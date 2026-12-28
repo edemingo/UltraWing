@@ -10,7 +10,7 @@ use std::fmt::Display;
 use std::ops::RangeInclusive;
 use std::str::FromStr;
 
-const FICHERO: &str = "ultrawing.conf";
+pub const FICHERO: &str = "ultrawing.conf";
 /// El de una serie de niveles, dentro de su carpeta.
 const FICHERO_SERIE: &str = "serie.conf";
 
@@ -18,7 +18,7 @@ const USO: &str = "\
 Uso: ultrawing [--nombre valor]...
 Los nombres son los de ultrawing.conf; el manual está en MANUAL.md";
 
-const COLORES: [(&str, u32); 10] = [
+pub const COLORES: [(&str, u32); 10] = [
     ("rojo", 0xE53935),
     ("verde", 0x35E07A),
     ("azul", 0x1E88E5),
@@ -40,6 +40,14 @@ pub struct Clase {
     /// Caras que quita con cada impacto.
     pub dano: usize,
     pub color: u32,
+    /// Los que salen de cada cien que diga el nivel. A los ortoedros no les afecta.
+    pub multiplicador: f32,
+    /// Lo que aguanta cada cara: impactos en los ortoedros, y en los demás, las caras que
+    /// habría perdido uno de dureza 1.
+    pub dureza: usize,
+    /// Huecos a los que ve, y segundos entre dos de sus disparos.
+    pub vision: f32,
+    pub espera: f32,
 }
 
 #[derive(Clone, Debug)]
@@ -55,6 +63,8 @@ pub struct Config {
     pub mapa: String,
     pub bloqueados: usize,
     pub obstaculos: usize,
+    /// Los que se ponen al azar, cada uno con su túnel.
+    pub edificios: usize,
     /// Si se ponen los obstáculos bajos, los del mapa y los que salen al azar.
     pub con_obstaculos: bool,
     pub altura_muros: f32,
@@ -94,6 +104,8 @@ pub struct Config {
     pub escudo: f32,
     /// Caras que se pierden al darse contra una pared.
     pub dano_choque: usize,
+    /// El daño que hace falta para que la nave pierda una cara.
+    pub blindaje: usize,
     pub nave: Modelo,
     /// Los modelos de los enemigos.
     pub modelo_helicopteros: helicoptero::Modelo,
@@ -129,8 +141,6 @@ pub struct Config {
     pub sin_dano: bool,
     pub todas_las_armas: bool,
     pub sin_gasto: bool,
-    /// Huecos a los que ve un enemigo.
-    pub vision_enemigos: f32,
     /// Segundos que siguen en alerta después de recibir un disparo sin ver quién ha sido.
     pub alerta_enemigos: f32,
     /// Enemigos que pueden disparar al jugador a la vez. Los demás esperan su turno.
@@ -146,13 +156,6 @@ pub struct Config {
     /// ciento, y la fuerza con la que un choque aparta a la nave.
     pub lentitud_persecucion: f32,
     pub empuje: f32,
-    /// Segundos entre dos disparos de un enemigo.
-    pub espera_enemigos: f32,
-    /// Y entre dos disparos de un ortoedro, y los huecos a los que ve.
-    pub espera_ortoedros: f32,
-    pub vision_ortoedros: f32,
-    /// Disparos normales que aguanta cada una de sus caras.
-    pub dureza_ortoedros: usize,
     /// Radio de la zona que vigila un tanque.
     pub zona_tanques: f32,
 }
@@ -168,6 +171,7 @@ impl Default for Config {
             mapa: String::new(),
             bloqueados: 30,
             obstaculos: 15,
+            edificios: 4,
             con_obstaculos: false,
             altura_muros: 7.2,
             altura_bloques: 16.0,
@@ -206,6 +210,7 @@ impl Default for Config {
             potencia_canon: 10,
             escudo: 3.0,
             dano_choque: 1,
+            blindaje: 1,
             nave: Modelo::Flecha,
             modelo_helicopteros: helicoptero::Modelo::Cobra,
             modelo_tanques: tanque::Modelo::Cuna,
@@ -225,12 +230,15 @@ impl Default for Config {
                     lentitud,
                     dano,
                     color,
+                    multiplicador: 100.0,
+                    dureza: if tipo.vigila() { 3 } else { 1 },
+                    vision: if tipo.vigila() { 25.0 } else { 14.0 },
+                    espera: if tipo.vigila() { 1.2 } else { 3.0 },
                 }
             }),
             sin_dano: false,
             todas_las_armas: false,
             sin_gasto: false,
-            vision_enemigos: 14.0,
             alerta_enemigos: 20.0,
             atacantes: 2,
             atacantes_helicopteros: 2,
@@ -239,10 +247,6 @@ impl Default for Config {
             lentitud_huida: 25.0,
             lentitud_persecucion: 10.0,
             empuje: 1.0,
-            espera_enemigos: 3.0,
-            espera_ortoedros: 1.2,
-            vision_ortoedros: 25.0,
-            dureza_ortoedros: 3,
             zona_tanques: 6.0,
         }
     }
@@ -256,7 +260,7 @@ impl Config {
         self
     }
 
-    fn aplicar(&mut self, nombre: &str, valor: &str) -> Result<(), String> {
+    pub fn aplicar(&mut self, nombre: &str, valor: &str) -> Result<(), String> {
         match nombre {
             "horizontales" => self.columnas = numero(nombre, valor, 3..=100)?,
             "verticales" => self.filas = numero(nombre, valor, 3..=100)?,
@@ -271,6 +275,7 @@ impl Config {
                 self.mapas = mapas.collect::<Result<_, _>>()?;
             }
             "bloqueados" => self.bloqueados = numero(nombre, valor, 0..=2499)?,
+            "edificios" => self.edificios = numero(nombre, valor, 0..=40)?,
             "con-obstaculos" => self.con_obstaculos = numero(nombre, valor, 0..=1)? == 1,
             "obstaculos" => self.obstaculos = numero(nombre, valor, 0..=2499)?,
             // Un muro más bajo se podría saltar, y un obstáculo más alto, no.
@@ -313,6 +318,7 @@ impl Config {
             "potencia-canon" => self.potencia_canon = numero(nombre, valor, 1..=100)?,
             "escudo" => self.escudo = numero(nombre, valor, 0.0..=30.0)?,
             "dano-choque" => self.dano_choque = numero(nombre, valor, 0..=20)?,
+            "blindaje" => self.blindaje = numero(nombre, valor, 1..=10)?,
             "nave" => self.nave = modelo("nave", &MODELOS, Modelo::nombre, valor)?,
             "modelo-helicopteros" => {
                 let (modelos, nombre) = (&helicoptero::MODELOS, helicoptero::Modelo::nombre);
@@ -353,19 +359,118 @@ impl Config {
                 self.sin_gasto = numero(nombre, valor, 0..=1)? == 1;
             }
             "alerta-enemigos" => self.alerta_enemigos = numero(nombre, valor, 0.0..=120.0)?,
-            "vision-enemigos" => self.vision_enemigos = numero(nombre, valor, 1.0..=50.0)?,
-            "espera-enemigos" => self.espera_enemigos = numero(nombre, valor, 0.2..=60.0)?,
-            "espera-ortoedros" => self.espera_ortoedros = numero(nombre, valor, 0.2..=60.0)?,
-            "vision-ortoedros" => self.vision_ortoedros = numero(nombre, valor, 1.0..=100.0)?,
-            "dureza-ortoedros" => self.dureza_ortoedros = numero(nombre, valor, 1..=50)?,
+            // Los de todos a la vez, menos los ortoedros. Los ficheros de antes solo dicen estos.
+            "vision-enemigos" => {
+                let vision = numero(nombre, valor, 1.0..=50.0)?;
+                self.los_demas().for_each(|c| c.vision = vision);
+            }
+            "espera-enemigos" => {
+                let espera = numero(nombre, valor, 0.2..=60.0)?;
+                self.los_demas().for_each(|c| c.espera = espera);
+            }
             "zona-tanques" => self.zona_tanques = numero(nombre, valor, 1.0..=20.0)?,
             _ => return self.aplicar_clase(nombre, valor),
         }
         Ok(())
     }
 
-    /// Los parámetros de cada tipo de enemigo: "octaedros", "lentitud-octaedros",
-    /// "dano-octaedros" y "color-octaedros".
+    /// Lo que hay que escribir en el fichero para que un parámetro valga lo que vale ahora.
+    pub fn valor(&self, nombre: &str) -> Option<String> {
+        Some(match nombre {
+            "horizontales" => self.columnas.to_string(),
+            "verticales" => self.filas.to_string(),
+            "cuadritos" => self.cuadritos.to_string(),
+            "divisiones" => self.divisiones.to_string(),
+            "bloqueados" => self.bloqueados.to_string(),
+            "edificios" => self.edificios.to_string(),
+            "con-obstaculos" => (self.con_obstaculos as u8).to_string(),
+            "obstaculos" => self.obstaculos.to_string(),
+            "altura-bloques" => self.altura_bloques.to_string(),
+            "altura-muros" => self.altura_muros.to_string(),
+            "altura-obstaculos" => self.altura_obstaculos.to_string(),
+            "dianas" => self.dianas.to_string(),
+            "velocidad" => self.velocidad.to_string(),
+            "dano" => self.dano.to_string(),
+            "disparos" => self.disparos.to_string(),
+            "cadencia" => self.cadencia.to_string(),
+            "recarga-lenta" => self.recarga_lenta.to_string(),
+            "apertura" => self.apertura.to_string(),
+            "sensibilidad" => self.sensibilidad.to_string(),
+            "volumen" => self.volumen.to_string(),
+            "ancho" => self.ancho.to_string(),
+            "alto" => self.alto.to_string(),
+            "color" => nombre_de_color(self.color),
+            "color-suelo" => nombre_de_color(self.color_suelo),
+            "color-cielo" => nombre_de_color(self.color_cielo),
+            "color-bloques" => nombre_de_color(self.color_bloques),
+            "color-muros" => nombre_de_color(self.color_muros),
+            "color-obstaculos" => nombre_de_color(self.color_obstaculos),
+            "color-dianas" => nombre_de_color(self.color_dianas),
+            "ayudas" => self.ayudas.to_string(),
+            "ayudas-a-la-vez" => self.ayudas_a_la_vez.to_string(),
+            "espera-ayudas" => self.espera_ayudas.to_string(),
+            "caras-salud" => self.caras_salud.to_string(),
+            "inicio-rapida" => self.inicio[0].to_string(),
+            "inicio-tridente" => self.inicio[1].to_string(),
+            "inicio-canon" => self.inicio[2].to_string(),
+            "municion-rapida" => self.municion_rapida.to_string(),
+            "municion-tridente" => self.municion_tridente.to_string(),
+            "municion-canon" => self.municion_canon.to_string(),
+            "cadencia-rapida" => self.cadencia_rapida.to_string(),
+            "cadencia-tridente" => self.cadencia_tridente.to_string(),
+            "cadencia-canon" => self.cadencia_canon.to_string(),
+            "potencia-canon" => self.potencia_canon.to_string(),
+            "escudo" => self.escudo.to_string(),
+            "dano-choque" => self.dano_choque.to_string(),
+            "blindaje" => self.blindaje.to_string(),
+            "altura-tuneles" => self.altura_tuneles.to_string(),
+            "espera-curacion" => self.espera_curacion.to_string(),
+            "ritmo-curacion" => self.ritmo_curacion.to_string(),
+            "radar" => self.radar.to_string(),
+            "vidas" => self.vidas.to_string(),
+            "atacantes" => self.atacantes.to_string(),
+            "atacantes-helicopteros" => self.atacantes_helicopteros.to_string(),
+            "freno-helicopteros" => self.freno.to_string(),
+            "tiempo-freno" => self.tiempo_freno.to_string(),
+            "lentitud-huida" => self.lentitud_huida.to_string(),
+            "lentitud-persecucion" => self.lentitud_persecucion.to_string(),
+            "empuje" => self.empuje.to_string(),
+            "alerta-enemigos" => self.alerta_enemigos.to_string(),
+            "zona-tanques" => self.zona_tanques.to_string(),
+            "nave" => self.nave.nombre().to_owned(),
+            "modelo-helicopteros" => self.modelo_helicopteros.nombre().to_owned(),
+            "modelo-tanques" => self.modelo_tanques.nombre().to_owned(),
+            "modelo-cazas" => self.modelo_cazas.nombre().to_owned(),
+            "godMode" => (self.sin_dano as u8).to_string(),
+            "AllWeapons" => (self.todas_las_armas as u8).to_string(),
+            "noReload" => (self.sin_gasto as u8).to_string(),
+            _ => return self.valor_de_clase(nombre),
+        })
+    }
+
+    fn valor_de_clase(&self, nombre: &str) -> Option<String> {
+        self.clases.iter().zip(TIPOS).find_map(|(clase, tipo)| {
+            Some(match nombre.strip_suffix(tipo.nombre())? {
+                "" => clase.cuantos.to_string(),
+                "lentitud-" => clase.lentitud.to_string(),
+                "dano-" => clase.dano.to_string(),
+                "color-" => nombre_de_color(clase.color),
+                "dureza-" => clase.dureza.to_string(),
+                "espera-" => clase.espera.to_string(),
+                "vision-" => clase.vision.to_string(),
+                "multiplicador-" if !tipo.vigila() => clase.multiplicador.to_string(),
+                _ => return None,
+            })
+        })
+    }
+
+    /// Los enemigos que no son ortoedros.
+    fn los_demas(&mut self) -> impl Iterator<Item = &mut Clase> {
+        let clases = self.clases.iter_mut().zip(TIPOS);
+        clases.filter(|(_, t)| !t.vigila()).map(|(c, _)| c)
+    }
+
+    /// Los parámetros de cada tipo de enemigo: "tanques", "lentitud-tanques", "dano-tanques"...
     fn aplicar_clase(&mut self, nombre: &str, valor: &str) -> Result<(), String> {
         for (clase, tipo) in self.clases.iter_mut().zip(TIPOS) {
             let Some(prefijo) = nombre.strip_suffix(tipo.nombre()) else {
@@ -376,6 +481,15 @@ impl Config {
                 "lentitud-" => clase.lentitud = numero(nombre, valor, 0.0..=90.0)?,
                 "dano-" => clase.dano = numero(nombre, valor, 0..=20)?,
                 "color-" => clase.color = color(valor)?,
+                "dureza-" => clase.dureza = numero(nombre, valor, 1..=50)?,
+                "espera-" => clase.espera = numero(nombre, valor, 0.2..=60.0)?,
+                "vision-" => {
+                    let lejos = if tipo.vigila() { 100.0 } else { 50.0 };
+                    clase.vision = numero(nombre, valor, 1.0..=lejos)?;
+                }
+                "multiplicador-" if !tipo.vigila() => {
+                    clase.multiplicador = numero(nombre, valor, 0.0..=300.0)?;
+                }
                 _ => continue,
             }
             return Ok(());
@@ -383,7 +497,7 @@ impl Config {
         Err(format!("parámetro desconocido: '{nombre}'"))
     }
 
-    fn aplicar_fichero(&mut self, texto: &str) -> Result<(), String> {
+    pub fn aplicar_fichero(&mut self, texto: &str) -> Result<(), String> {
         self.aplicar_lineas(texto, FICHERO, Self::aplicar)
     }
 
@@ -399,9 +513,8 @@ impl Config {
         };
         self.aplicar_lineas(&texto, &fichero, |config, nombre, valor| match nombre {
             // Unos eligen los mapas o los hacen al azar, y otros solo cuentan al abrir la ventana.
-            "plantilla" | "bloqueados" | "obstaculos" | "ancho" | "alto" | "volumen" => {
-                Err(format!("'{nombre}' solo se puede usar en {FICHERO}"))
-            }
+            "plantilla" | "bloqueados" | "obstaculos" | "edificios" | "ancho" | "alto"
+            | "volumen" => Err(format!("'{nombre}' solo se puede usar en {FICHERO}")),
             _ => config.aplicar(nombre, valor),
         })
     }
@@ -432,7 +545,7 @@ impl Config {
                 && !linea.trim_start().starts_with('#')
             {
                 match nombre.trim() {
-                    n @ ("plantilla" | "bloqueados" | "obstaculos") => {
+                    n @ ("plantilla" | "bloqueados" | "obstaculos" | "edificios") => {
                         Err(format!("'{n}' no se puede usar dentro de un mapa"))
                     }
                     n => self.aplicar(n, valor.trim()),
@@ -589,6 +702,34 @@ fn modelo<T: Copy>(
         let nombres = nombres.join(", ");
         format!("modelo de {que} no válido: '{texto}' (usa {nombres})")
     })
+}
+
+/// Como se escribe un color: por su nombre, si lo tiene.
+fn nombre_de_color(color: u32) -> String {
+    match COLORES.iter().find(|(_, c)| *c == color) {
+        Some((nombre, _)) => nombre.to_string(),
+        None => format!("{color:06X}"),
+    }
+}
+
+/// Los parámetros que dicen unos mapas, o el fichero de su serie: ahí no vale lo que ponga la
+/// configuración.
+pub fn los_que_fijan(mapas: &[String]) -> std::collections::HashSet<String> {
+    let mut ficheros: Vec<_> = mapas.iter().map(std::path::PathBuf::from).collect();
+    let series: std::collections::BTreeSet<_> = ficheros
+        .iter()
+        .map(|m| m.with_file_name(FICHERO_SERIE))
+        .collect();
+    ficheros.extend(series);
+    (ficheros.iter())
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .flat_map(|texto| {
+            (texto.lines())
+                .filter(|l| !l.trim_start().starts_with('#'))
+                .filter_map(|l| Some(l.split_once('=')?.0.trim().to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect()
 }
 
 fn color(texto: &str) -> Result<u32, String> {

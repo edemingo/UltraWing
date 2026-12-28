@@ -79,7 +79,7 @@ impl Tablero {
                 } else {
                     0
                 };
-                tablero.sortear(config.bloqueados, obstaculos)
+                tablero.sortear(config.edificios, config.bloqueados, obstaculos)
             }
         }
         if tablero.tope(tablero.inicio(), CUERPO) > 0.0 {
@@ -141,8 +141,8 @@ impl Tablero {
     /// De qué altura a qué altura es macizo un cuadro.
     pub fn macizo(&self, cuadro: Cuadro) -> [f32; 2] {
         match cuadro {
-            Cuadro::Tunel(true) => [self.altura_tunel, self.altura_bloque],
-            Cuadro::Tunel(false) => [self.altura_tunel, self.altura_muro],
+            Cuadro::Tunel(true) => self.con_techo(self.altura_bloque),
+            Cuadro::Tunel(false) => self.con_techo(self.altura_muro),
             _ => [0.0, self.altura_de(cuadro)],
         }
     }
@@ -388,16 +388,99 @@ impl Tablero {
         self.poner(c * d..=(c + 1) * d - 1, f * d..=(f + 1) * d - 1, cuadro);
     }
 
-    /// Pone muros de un hueco sin cortar el paso a ninguna parte, y vallas en huecos libres.
-    fn sortear(&mut self, muros: usize, obstaculos: usize) {
+    /// Lo que mide un túnel y hasta dónde llega lo que tiene encima, que siempre es algo.
+    fn con_techo(&self, alto: f32) -> [f32; 2] {
+        [self.altura_tunel.min(alto * 0.8), alto]
+    }
+
+    /// Pone edificios de cuatro a seis huecos por lado, con un túnel que los cruza. Quedan
+    /// separados entre sí y del borde: no cortan el paso. Devuelve los huecos que ocupan y los de
+    /// las bocas de los túneles, que tienen que quedar libres.
+    fn edificar(&mut self, edificios: usize, azar: &mut Azar) -> [Vec<(usize, usize)>; 2] {
+        let inicio = (self.columnas / 2, self.filas / 2);
+        let (mut ocupados, mut bocas) = (Vec::<(usize, usize)>::new(), Vec::new());
+        let (mut puestos, mut intentos) = (0, 0);
+        while puestos < edificios && intentos < 60 * edificios {
+            intentos += 1;
+            let (w, h) = (4 + azar.menor(3), 4 + azar.menor(3));
+            if w + 2 > self.columnas || h + 2 > self.filas {
+                continue;
+            }
+            let c = 1 + azar.menor(self.columnas - w - 1);
+            let f = 1 + azar.menor(self.filas - h - 1);
+            let cerca = |(x, z): (usize, usize), margen: usize| {
+                x + margen >= c && x < c + w + margen && z + margen >= f && z < f + h + margen
+            };
+            if cerca(inicio, 2) || ocupados.iter().any(|h| cerca(*h, 1)) {
+                continue;
+            }
+            for z in f..f + h {
+                for x in c..c + w {
+                    ocupados.push((x, z));
+                    self.poner_hueco((x, z), Cuadro::Bloque);
+                }
+            }
+            // El túnel, por el centro: de dos o tres huecos, para que quepa la nave.
+            let d = self.divisiones;
+            let eje = azar.menor(2);
+            let (desde, lado) = if eje == 0 { (f, h) } else { (c, w) };
+            let ancho = if lado == 4 { 2 } else { 3 };
+            let desde = desde + (lado - ancho) / 2;
+            let tramo = desde * d..=(desde + ancho) * d - 1;
+            let entrada = if eje == 0 { c } else { f } * d - 1;
+            let (cols, fils) = if eje == 0 {
+                (entrada..=entrada, tramo)
+            } else {
+                (tramo, entrada..=entrada)
+            };
+            let crece = true;
+            self.perforar(&Acceso {
+                cols,
+                fils,
+                eje,
+                crece,
+            });
+            // Dos huecos libres delante de cada boca.
+            for i in desde..desde + ancho {
+                bocas.extend(if eje == 0 {
+                    [
+                        (c - 1, i),
+                        (c.saturating_sub(2), i),
+                        (c + w, i),
+                        (c + w + 1, i),
+                    ]
+                } else {
+                    [
+                        (i, f - 1),
+                        (i, f.saturating_sub(2)),
+                        (i, f + h),
+                        (i, f + h + 1),
+                    ]
+                });
+            }
+            puestos += 1;
+        }
+        if puestos < edificios {
+            eprintln!("aviso: solo caben {puestos} edificios de {edificios}");
+        }
+        [ocupados, bocas]
+    }
+
+    /// Pone edificios, muros de un hueco sin cortar el paso a ninguna parte, y vallas en huecos
+    /// libres.
+    fn sortear(&mut self, edificios: usize, muros: usize, obstaculos: usize) {
         let mut azar = Azar::new();
         let inicio = (self.columnas / 2, self.filas / 2);
+        let [ocupados, bocas] = self.edificar(edificios, &mut azar);
         let mut huecos: Vec<_> = (0..self.columnas * self.filas)
             .map(|i| (i % self.columnas, i / self.columnas))
-            .filter(|h| *h != inicio)
+            .filter(|h| *h != inicio && !ocupados.contains(h) && !bocas.contains(h))
             .collect();
         azar.barajar(&mut huecos);
         let mut bloqueados = vec![false; self.columnas * self.filas];
+        for (c, f) in ocupados {
+            bloqueados[f * self.columnas + c] = true;
+        }
         let mut puestos = 0;
         huecos.retain(|&(c, f)| {
             let i = f * self.columnas + c;
@@ -949,6 +1032,7 @@ mod tests {
                 bloqueados: 50,
                 obstaculos: 10,
                 con_obstaculos: true,
+                edificios: 0,
                 ..Config::default()
             };
             let t = Tablero::new(&config, None).unwrap();
@@ -965,6 +1049,48 @@ mod tests {
                 50
             );
         }
+    }
+
+    #[test]
+    fn los_edificios_al_azar_tienen_un_tunel_y_no_encierran_a_nadie() {
+        for (lado, edificios) in [(20, 4), (20, 12), (40, 40), (3, 4), (6, 1)] {
+            for divisiones in [1, 3, 5] {
+                let config = Config {
+                    columnas: lado,
+                    filas: lado,
+                    divisiones,
+                    bloqueados: lado,
+                    edificios,
+                    ..Config::default()
+                };
+                let t = Tablero::new(&config, None).unwrap();
+                assert!(!t.aislados(), "{lado} {divisiones}");
+                let hay = |cuadro| t.cuadros.contains(&cuadro);
+                assert_eq!(hay(Cuadro::Bloque) || hay(Cuadro::Tunel(true)), lado >= 20);
+                assert_eq!(hay(Cuadro::Tunel(true)), lado >= 20);
+                // La nave cabe por todos: cada hueco con túnel lo es entero, y al lado hay otro.
+                for i in 0..lado * lado {
+                    let sitio = [i % lado, i / lado].map(|n| n as f32 + 0.5);
+                    let [c, f] = [i % lado, i / lado].map(|n| n * divisiones + divisiones / 2);
+                    if t.cuadro(c, f) == Cuadro::Tunel(true) {
+                        let centro = [sitio[0], 1.5, sitio[1]];
+                        assert!(!t.choca_bola(centro, crate::nave::CASCO), "{sitio:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn un_tunel_siempre_tiene_techo() {
+        let config = Config {
+            altura_muros: 0.8,
+            altura_tuneles: 6.0,
+            ..Config::default()
+        };
+        let t = Tablero::new(&config, Some("")).unwrap();
+        let [tunel, techo] = t.con_techo(t.altura_muro);
+        assert!(tunel < techo);
     }
 
     #[test]

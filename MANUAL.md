@@ -16,7 +16,8 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [Ayudas y armas](#ayudas-y-armas) y [energía](#energía)
 - [Enemigos](#enemigos): [helicópteros](#helicópteros), [tanques](#tanques), [cazas](#cazas),
   [Torres](#torres) y [cómo reaccionan](#qué-ven-y-cómo-reaccionan)
-- [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y [configuración](#configuración)
+- [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y
+  [configuración](#configuración), con la pantalla SETUP
 
 ## Controles
 
@@ -106,6 +107,9 @@ tablero, dobla y sale por un lado.
   placas.
 - Los tanques, los helicópteros y los cazas también pueden pasar por ellos.
 
+Las alturas valen para todos los niveles, y se cambian también en [SETUP](#la-pantalla-setup). Un túnel nunca
+es más alto que el 80 % de lo que atraviesa.
+
 Hay además obstáculos bajos, desactivados: solo aparecen con `con-obstaculos = 1`.
 
 ### La luz del suelo
@@ -130,14 +134,21 @@ disparos de Rapid fire. Su ficha está en [levels/theHunt/README.md](levels/theH
 
 ### Elegir los niveles
 
-![La portada, con START, LEVELS, LOAD y EXIT](capturas/portada.jpg)
+![La portada, con START, LEVELS, LOAD, SETUP y EXIT](capturas/portada.jpg)
 
 En la portada, LEVELS enseña las series que hay: una por cada carpeta de `levels` que tenga mapas,
 con el título de su fichero `.md` (la primera línea que empieza por `# `). Se pulsa una y luego
 START. Para cambiar a mitad de partida, MENU en la pausa vuelve a la portada; lo que no se haya
 guardado se pierde.
 
-![La pantalla de LEVELS, con las dos series](capturas/series.jpg)
+![La pantalla de LEVELS, con las dos series y el laberinto al azar](capturas/series.jpg)
+
+La última, **Random maze**, es un laberinto al azar, distinto cada vez que se elige. Su tamaño, sus muros, sus
+edificios y sus enemigos son los de la configuración: `horizontales`, `verticales`, `bloqueados`, `edificios`,
+`helicopteros`, `tanques` y `cazas`.
+
+Cada edificio mide de 4 a 6 huecos por lado y tiene un túnel de 2 o 3 de ancho. En un tablero de 20 por 20 caben
+unos seis: si se piden más, salen los que quepan.
 
 El juego recuerda la última que se eligió, en LEVELS o al cargar una partida, y la deja puesta al
 abrirlo de nuevo. La primera vez, o si después se cambia `plantilla` en `ultrawing.conf`, está la que
@@ -165,8 +176,8 @@ niveles. Se escribe igual, y basta con poner lo que cambia:
     # Se empieza con el arma automática y 2000 disparos
     inicio-rapida = 2000
 
-- Vale cualquier parámetro menos `plantilla`, `bloqueados`, `obstaculos`, `ancho`, `alto` y `volumen`,
-  que solo van en `ultrawing.conf`.
+- Vale cualquier parámetro menos `plantilla`, `bloqueados`, `obstaculos`, `edificios`, `ancho`,
+  `alto` y `volumen`, que solo van en `ultrawing.conf`.
 - `inicio-rapida`, `inicio-tridente` e `inicio-canon` son los disparos con los que se empieza. Se dan
   una vez, en el primer nivel, y tienen que durar toda la serie, con los que se recojan.
 
@@ -247,6 +258,10 @@ laberinto y se ve [más abajo](#torres).
 - Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
   mapa: los de `ultrawing.conf` solo valen para los mapas que no los digan. Las Torres, en cambio, se cambian
   en `ultrawing.conf`, para todos a la vez.
+- Para que haya más o menos en todos los niveles, sin tocar sus mapas: `multiplicador-helicopteros`,
+  `multiplicador-tanques` y `multiplicador-cazas`, de 0 a 300. Con 200 sale el doble, y con 0, ninguno.
+- Para que aguanten más: `dureza-helicopteros`, `dureza-tanques` y `dureza-cazas`. Con 2, hace falta el doble de
+  daño para quitarles cada placa.
 
 ### Elegir los modelos
 
@@ -353,9 +368,10 @@ Entonces, de una en una, sin dejar de moverte a los lados. Para superar el nivel
 
 ### Qué ven y cómo reaccionan
 
-- Ven a 14 huecos si no hay un muro en medio (`vision-enemigos`), y las Torres, a 25. Cuenta la distancia
+- Ven a 14 huecos si no hay un muro en medio (`vision-helicopteros`, `vision-tanques` y `vision-cazas`), y las
+  Torres, a 25. Cuenta la distancia
   sobre el mapa: subir no te aleja de ellos.
-- Disparan una vez cada 3 segundos (`espera-enemigos`), y las Torres, cada 1,2. Cuanto más brillan, menos les
+- Disparan una vez cada 3 segundos (`espera-helicopteros`, `espera-tanques` y `espera-cazas`), y las Torres, cada 1,2. Cuanto más brillan, menos les
   falta para el siguiente disparo.
 - **Apuntan a donde estarás** si sigues recto y a la misma velocidad. Para esquivarlos hay que cambiar de rumbo,
   acelerar o frenar.
@@ -382,7 +398,7 @@ dar la alarma.
 
 ### Más fácil o más difícil
 
-En `ultrawing.conf`. Por ejemplo, para empezar con calma:
+En la pantalla [SETUP](#la-pantalla-setup) o en `ultrawing.conf`. Por ejemplo, para empezar con calma:
 
     # Dispara uno cada vez, los cazas son más lentos y solo hay dos Torres, más blandas
     atacantes = 1
@@ -414,7 +430,7 @@ modelo-tanques = Antiaereo
 b10-16,10-15 v12-14,4-9
 ```
 
-Se pueden poner dentro los parámetros de `ultrawing.conf`, menos `plantilla`, `bloqueados` y `obstaculos`. Las
+Se pueden poner dentro los parámetros de `ultrawing.conf`, menos `plantilla`, `bloqueados`, `obstaculos` y `edificios`. Las
 coordenadas son `columna,fila`, empezando en 1,1 arriba a la izquierda, separadas por espacios o en líneas
 distintas:
 
@@ -463,7 +479,7 @@ el juego avisa en la terminal y se juega en silencio.
 
 ## Trucos
 
-Se activan en `ultrawing.conf` con un 1. Los que estén activos se ven arriba a la izquierda.
+Se activan en CHEATS, dentro de [SETUP](#la-pantalla-setup), o en `ultrawing.conf` con un 1. Los que estén activos se ven arriba a la izquierda.
 
 | Truco | Qué hace |
 |---|---|
@@ -474,6 +490,42 @@ Se activan en `ultrawing.conf` con un 1. Los que estén activos se ven arriba a 
 También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 1`.
 
 ## Configuración
+
+### La pantalla SETUP
+
+![La pantalla SETUP, con los parámetros de los tanques](capturas/setup.jpg)
+
+Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene cuatro secciones:
+
+| Sección | Qué se cambia |
+|---|---|
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: radar, ayudas y dianas. **Controls**: ratón, volumen, cámara y ventana. **Colours**: los del laberinto |
+| CHEATS | Los tres [trucos](#trucos) |
+| SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas |
+| ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
+
+- Los números se cambian con la barra, con − y +, o con la rueda del ratón encima de la fila. A la derecha se
+  explica lo que hace el que se señala, con sus límites y su valor de serie.
+- En amarillo, lo que se ha cambiado y no se ha guardado.
+- **set by the levels**: ese valor lo dicen los niveles que se juegan, y cambiarlo aquí no les afecta. Pasa con el
+  tamaño y el número de enemigos; para cambiar estos en todos los niveles está **Multiplier**.
+- Las velocidades de los enemigos se ven como parte de la de tu nave: un 48 % es una lentitud de 52 en el fichero.
+
+| Botón | Qué hace |
+|---|---|
+| OPEN | Lee otro fichero `.conf` de la carpeta del juego. Solo lo carga: no cambia ningún fichero |
+| SAVE | Guarda en el fichero que está abierto, el que pone en `File` |
+| SAVE AS | Guarda con otro nombre. Si ya existe, hay que pulsar SAVE otra vez para sustituirlo |
+| DEFAULTS | Devuelve los valores de serie a la página que se ve |
+| BACK o Esc | Vuelve a la portada y se juega con lo que haya, guardado o no, desde el primer nivel |
+
+Lo que no se guarda dura hasta cerrar el juego. Al abrirlo se lee siempre `ultrawing.conf`: para que otra
+configuración sea la de siempre, se abre con OPEN y se guarda con SAVE AS como `ultrawing`. Al guardar se
+conservan los comentarios del fichero.
+
+![La ventana para guardar con otro nombre](capturas/guardar-como.jpg)
+
+### El fichero
 
 Todos los parámetros están explicados en `ultrawing.conf`, y valen también en la línea de comandos, con dos
 guiones delante. Los que más se suelen cambiar:
@@ -487,6 +539,7 @@ guiones delante. Los que más se suelen cambiar:
 | `volumen` | El volumen, de 0 a 100 | 70 |
 | `ancho` y `alto` | El tamaño de la ventana | 1280 y 720 |
 | `vidas` | Las vidas de cada nivel | 3 |
+| `blindaje` | El daño que hace falta para que pierdas cada placa | 1 |
 | `escudo` | Los segundos de escudo al aparecer | 3 |
 | `dano-choque` | Las placas que se pierden al chocar. Con 0, chocar no hace daño | 1 |
 | `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar placas, y los que tarda cada una | 5 y 2 |
@@ -495,7 +548,8 @@ guiones delante. Los que más se suelen cambiar:
 Los colores se escriben por su nombre, como `verde` o `morado`, o con un código `RRGGBB`.
 
 De menos a más prioridad: `ultrawing.conf`, el `serie.conf` de los niveles, el mapa y la línea de comandos. Los
-niveles del juego dicen cuántos enemigos tienen: para cambiarlos hay que hacerlo en su mapa.
+niveles del juego dicen su tamaño y cuántos enemigos tienen: se cambian en su mapa o, los enemigos, con los
+multiplicadores.
 
 Hay también unas dianas de práctica, desactivadas: con `dianas = 8` aparecen ocho. No hay que romperlas para
 ganar, salvo que se juegue sin enemigos.

@@ -1,9 +1,11 @@
 //! UltraWing: una nave que nunca se para, por un laberinto de muros y edificios con túneles.
 
+mod ajustes;
 mod armas;
 mod atencion;
 mod caza;
 mod config;
+mod configurador;
 mod cuerpo;
 mod enemigos;
 mod escena;
@@ -22,6 +24,7 @@ mod tanque;
 mod torre;
 
 use config::Config;
+use configurador::Configurador;
 use eframe::egui;
 use partidas::Partidas;
 use series::Series;
@@ -52,14 +55,17 @@ pub fn jugar(guion: Option<Guion>) -> Result<(), String> {
         _ => leer_niveles(&fichero, &args)?,
     };
     // Las demás se leen cuando se eligen: si una está mal, no estropea las otras.
+    let configurador = Configurador::new(PathBuf::from("."), fichero.clone())?;
     let series = Series::buscar(
         series::CARPETA,
-        Box::new(move |plantilla| leer_niveles(&fichero, &con_plantilla(&args, plantilla))),
-    );
+        fichero,
+        Box::new(move |fichero, plantilla| leer_niveles(fichero, &con_plantilla(&args, plantilla))),
+    )
+    .con_azar();
     // El juego no escribe texto: sin método de entrada (ibus) las teclas no se retrasan.
     // SAFETY: todavía no hay más hilos que puedan leer el entorno.
     unsafe { std::env::set_var("XMODIFIERS", "@im=none") };
-    juego::abrir(niveles, series, partidas, guion)
+    juego::abrir(niveles, series, partidas, configurador, guion)
 }
 
 /// Los niveles, la configuración y las partidas están junto al ejecutable, se abra desde donde se

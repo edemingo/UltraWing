@@ -1,0 +1,1152 @@
+//! Lo que se puede cambiar en la pantalla SETUP, y cómo se escribe en un fichero de configuración.
+
+use crate::config::Config;
+use crate::enemigos::{TIPOS, Tipo};
+use crate::{caza, helicoptero, nave, tanque};
+
+/// Un parámetro del fichero, como se enseña.
+pub struct Ajuste {
+    /// El del fichero.
+    pub nombre: &'static str,
+    pub titulo: &'static str,
+    pub unidad: &'static str,
+    pub control: Control,
+    pub ayuda: &'static str,
+}
+
+pub enum Control {
+    Barra(Barra),
+    Interruptor,
+    Color,
+    /// La serie de niveles que se juega.
+    Niveles,
+    /// Los nombres de los modelos.
+    Modelo(fn() -> Vec<&'static str>),
+}
+
+/// Un número. Los límites son los del fichero.
+#[derive(Clone, Copy)]
+pub struct Barra {
+    min: f32,
+    max: f32,
+    /// Lo que cambia cada vez, tal como se ve.
+    paso: f32,
+    /// Lo que se ve por cada unidad del fichero.
+    escala: f32,
+    /// Si se enseña lo que le falta para 100: en el fichero va la lentitud, y se ve la rapidez.
+    al_reves: bool,
+}
+
+impl Barra {
+    /// Lo menor y lo mayor que se ve.
+    pub fn extremos(&self) -> [f32; 2] {
+        let [a, b] = [self.min, self.max].map(|n| self.visto(n));
+        [a.min(b), a.max(b)]
+    }
+
+    pub fn visto(&self, valor: f32) -> f32 {
+        redondo(if self.al_reves {
+            100.0 - valor
+        } else {
+            valor * self.escala
+        })
+    }
+
+    /// El valor del fichero para lo que se ve, ajustado a los pasos y a los límites.
+    pub fn valor(&self, visto: f32) -> f32 {
+        let visto = (visto / self.paso).round() * self.paso;
+        let valor = if self.al_reves {
+            100.0 - visto
+        } else {
+            visto / self.escala
+        };
+        redondo(valor).clamp(self.min, self.max)
+    }
+
+    /// Lo que se ve al dar un paso hacia un lado.
+    pub fn siguiente(&self, visto: f32, pasos: f32) -> f32 {
+        self.valor(visto + pasos * self.paso)
+    }
+
+    /// Donde cae en la barra, de 0 a 1. Si hay muchos valores, los pequeños ocupan más.
+    pub fn parte(&self, visto: f32) -> f32 {
+        let [a, b] = self.extremos();
+        ((visto - a) / (b - a))
+            .clamp(0.0, 1.0)
+            .powf(1.0 / self.curva())
+    }
+
+    pub fn en(&self, parte: f32) -> f32 {
+        let [a, b] = self.extremos();
+        self.valor(a + (b - a) * parte.clamp(0.0, 1.0).powf(self.curva()))
+    }
+
+    fn curva(&self) -> f32 {
+        let [a, b] = self.extremos();
+        match (b - a) / self.paso {
+            0.0..=150.0 => 1.0,
+            150.0..=2000.0 => 2.0,
+            _ => 3.0,
+        }
+    }
+}
+
+/// Sin los decimales que sobran.
+fn redondo(n: f32) -> f32 {
+    ((n as f64 * 1000.0).round() / 1000.0) as f32
+}
+
+pub struct Pagina {
+    pub nombre: &'static str,
+    pub ajustes: &'static [Ajuste],
+    /// El modelo que se ve al lado, aunque no se elija en ella.
+    pub foto: Option<&'static str>,
+}
+
+pub struct Seccion {
+    pub nombre: &'static str,
+    pub paginas: &'static [Pagina],
+}
+
+type Textos = (&'static str, &'static str, &'static str, &'static str);
+
+const fn barra(textos: Textos, [min, max]: [f32; 2], paso: f32) -> Ajuste {
+    let barra = Barra {
+        min,
+        max,
+        paso,
+        escala: 1.0,
+        al_reves: false,
+    };
+    con(textos, Control::Barra(barra))
+}
+
+/// Un tanto por ciento que en el fichero está al revés.
+const fn rapidez(textos: Textos, max: f32) -> Ajuste {
+    let barra = Barra {
+        min: 0.0,
+        max,
+        paso: 1.0,
+        escala: 1.0,
+        al_reves: true,
+    };
+    con(textos, Control::Barra(barra))
+}
+
+const fn con((nombre, titulo, unidad, ayuda): Textos, control: Control) -> Ajuste {
+    Ajuste {
+        nombre,
+        titulo,
+        unidad,
+        control,
+        ayuda,
+    }
+}
+
+const fn color(nombre: &'static str, titulo: &'static str) -> Ajuste {
+    let ayuda = "Click a colour. The file also takes any RRGGBB code.";
+    con((nombre, titulo, "", ayuda), Control::Color)
+}
+
+const ALERTA: Ajuste = barra(
+    (
+        "alerta-enemigos",
+        "Alert time",
+        "seconds, all enemies",
+        "How long they stay under cover after being hit by someone they can't see. With 0 they never hide.",
+    ),
+    [0.0, 120.0],
+    1.0,
+);
+const ATACANTES: Ajuste = barra(
+    (
+        "atacantes",
+        "Shooting at once",
+        "tanks and fighters",
+        "How many tanks and fighters, together, can shoot at you at the same time. The others wait for their turn.",
+    ),
+    [0.0, 300.0],
+    1.0,
+);
+
+const MULTIPLICADOR: &str = "Multiplies the number of them in every level: at 200 % there are twice as many. The levels keep getting harder.";
+const CUANTOS: &str = "How many there are when the level doesn't say. To change the game's levels, use the multiplier.";
+const DUREZA: &str =
+    "How much each plate resists: at 3, it takes three times as much damage to destroy them.";
+const RAPIDEZ: &str = "How fast they move, compared to your ship.";
+const VISION: &str = "How far they can see you.";
+const ESPERA: &str = "The time each one needs between two shots.";
+
+pub const SECCIONES: &[Seccion] = &[
+    Seccion {
+        nombre: "GENERAL",
+        paginas: &[
+            Pagina {
+                nombre: "Board",
+                foto: None,
+                ajustes: &[
+                    con(
+                        (
+                            "plantilla",
+                            "Levels",
+                            "",
+                            "The levels to play. A random maze is different every time and uses the size, buildings and walls of this page.",
+                        ),
+                        Control::Niveles,
+                    ),
+                    barra(
+                        (
+                            "horizontales",
+                            "Width",
+                            "cells",
+                            "Cells of the board, from left to right.",
+                        ),
+                        [3.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "verticales",
+                            "Length",
+                            "cells",
+                            "Cells of the board, from top to bottom.",
+                        ),
+                        [3.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "edificios",
+                            "Buildings",
+                            "random maze",
+                            "Buildings in a random maze, each one with a tunnel. If they don't all fit, there are fewer.",
+                        ),
+                        [0.0, 40.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "bloqueados",
+                            "Walls",
+                            "random maze",
+                            "Cells with a wall in a random maze. They never close off any area.",
+                        ),
+                        [0.0, 2499.0],
+                        1.0,
+                    ),
+                    Ajuste {
+                        nombre: "altura-bloques",
+                        titulo: "Building height",
+                        unidad: "cells",
+                        control: Control::Barra(Barra {
+                            min: 1.5,
+                            max: 20.0,
+                            paso: 0.4,
+                            escala: 0.8,
+                            al_reves: false,
+                        }),
+                        ayuda: "How tall the buildings are, in every level.",
+                    },
+                    barra(
+                        (
+                            "altura-muros",
+                            "Wall height",
+                            "cells",
+                            "How tall the walls are, in every level.",
+                        ),
+                        [0.8, 12.0],
+                        0.2,
+                    ),
+                    barra(
+                        (
+                            "altura-tuneles",
+                            "Tunnel height",
+                            "cells",
+                            "How tall the tunnels are inside. Low tunnels are harder to fly through.",
+                        ),
+                        [1.5, 6.0],
+                        0.1,
+                    ),
+                    con(
+                        (
+                            "con-obstaculos",
+                            "Low obstacles",
+                            "",
+                            "Puts the low fences of the levels, and those of the random maze.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "obstaculos",
+                            "Obstacles",
+                            "random maze",
+                            "Low fences in a random maze. They need low obstacles switched on.",
+                        ),
+                        [0.0, 2499.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "altura-obstaculos",
+                            "Obstacle height",
+                            "cells",
+                            "How tall the low obstacles are.",
+                        ),
+                        [0.05, 0.4],
+                        0.05,
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Game",
+                foto: None,
+                ajustes: &[
+                    barra(
+                        (
+                            "radar",
+                            "Radar range",
+                            "cells",
+                            "Enemies further away are shown on its edge. With 0 there is no radar.",
+                        ),
+                        [0.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "ayudas",
+                            "Power-ups",
+                            "per level",
+                            "Targets with health or a weapon inside that appear in each level.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "ayudas-a-la-vez",
+                            "Power-ups at once",
+                            "",
+                            "How many can be waiting at the same time.",
+                        ),
+                        [1.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "espera-ayudas",
+                            "Time between power-ups",
+                            "seconds",
+                            "More or less, from one to the next.",
+                        ),
+                        [1.0, 600.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "caras-salud",
+                            "Health power-up",
+                            "plates",
+                            "Plates that health gives back to your ship.",
+                        ),
+                        [1.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "dianas",
+                            "Practice targets",
+                            "",
+                            "Targets spread around the board. They only count to win when there are no enemies.",
+                        ),
+                        [0.0, 100.0],
+                        1.0,
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Controls",
+                foto: None,
+                ajustes: &[
+                    barra(
+                        (
+                            "sensibilidad",
+                            "Mouse speed",
+                            "",
+                            "How fast the sight moves with the mouse.",
+                        ),
+                        [0.1, 10.0],
+                        0.1,
+                    ),
+                    barra(
+                        ("volumen", "Volume", "%", "With 0 there is no sound."),
+                        [0.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "apertura",
+                            "Camera angle",
+                            "degrees",
+                            "How wide the view starts. The mouse wheel changes it while you play.",
+                        ),
+                        [55.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "ancho",
+                            "Window width",
+                            "pixels",
+                            "Size of the game window.",
+                        ),
+                        [480.0, 7680.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "alto",
+                            "Window height",
+                            "pixels",
+                            "Size of the game window.",
+                        ),
+                        [360.0, 4320.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "cuadritos",
+                            "Floor light detail",
+                            "",
+                            "The higher, the smoother the light on the floor. Lower it if the game runs slowly.",
+                        ),
+                        [1.0, 20.0],
+                        1.0,
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Colours",
+                foto: None,
+                ajustes: &[
+                    color("color-suelo", "Floor"),
+                    color("color-cielo", "Sky"),
+                    color("color-muros", "Walls"),
+                    color("color-bloques", "Buildings"),
+                    color("color-obstaculos", "Low obstacles"),
+                    color("color-dianas", "Targets"),
+                ],
+            },
+        ],
+    },
+    Seccion {
+        nombre: "CHEATS",
+        paginas: &[Pagina {
+            nombre: "Cheats",
+            foto: None,
+            ajustes: &[
+                con(
+                    (
+                        "godMode",
+                        "God mode",
+                        "",
+                        "Nothing takes plates or lives away. Helicopters still slow you down.",
+                    ),
+                    Control::Interruptor,
+                ),
+                con(
+                    (
+                        "AllWeapons",
+                        "All weapons",
+                        "",
+                        "You start with the four weapons loaded. Their ammo runs out as usual.",
+                    ),
+                    Control::Interruptor,
+                ),
+                con(
+                    (
+                        "noReload",
+                        "No reload",
+                        "",
+                        "Neither the ammo nor the energy bar runs out. It doesn't give you weapons.",
+                    ),
+                    Control::Interruptor,
+                ),
+            ],
+        }],
+    },
+    Seccion {
+        nombre: "SHIP",
+        paginas: &[
+            Pagina {
+                nombre: "Attack",
+                foto: Some("nave"),
+                ajustes: &[
+                    barra(
+                        (
+                            "velocidad",
+                            "Speed",
+                            "cells per second",
+                            "Without speeding up or slowing down. Enemies move in proportion to it.",
+                        ),
+                        [1.0, 15.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "dano",
+                            "Damage per shot",
+                            "plates",
+                            "Plates each of your shots takes from an enemy. Towers don't care.",
+                        ),
+                        [1.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "disparos",
+                            "Energy bar",
+                            "shots",
+                            "Shots in a full energy bar.",
+                        ),
+                        [1.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cadencia",
+                            "Fire rate",
+                            "shots per second",
+                            "With the normal weapon, while there is energy.",
+                        ),
+                        [0.5, 20.0],
+                        0.5,
+                    ),
+                    rapidez(
+                        (
+                            "recarga-lenta",
+                            "Recharge speed",
+                            "% of the fire rate",
+                            "How fast the energy bar fills up again.",
+                        ),
+                        95.0,
+                    ),
+                    color("color", "Colour"),
+                    con(
+                        ("nave", "Model", "", "Only changes how your ship looks."),
+                        Control::Modelo(naves),
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Defence",
+                foto: Some("nave"),
+                ajustes: &[
+                    barra(
+                        ("vidas", "Lives", "", "Lives in each level."),
+                        [1.0, 99.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "blindaje",
+                            "Armour",
+                            "damage per plate",
+                            "The damage it takes to lose each of your 20 plates: at 2, your ship lasts twice as long.",
+                        ),
+                        [1.0, 10.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "escudo",
+                            "Shield",
+                            "seconds",
+                            "When you appear, nobody sees you or hurts you for this long.",
+                        ),
+                        [0.0, 30.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "dano-choque",
+                            "Crash damage",
+                            "plates",
+                            "What hitting a wall or an enemy costs you.",
+                        ),
+                        [0.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "empuje",
+                            "Crash push",
+                            "",
+                            "How hard hitting an enemy pushes you away.",
+                        ),
+                        [0.0, 5.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            "espera-curacion",
+                            "Time to start healing",
+                            "seconds",
+                            "Without being hurt, before plates come back.",
+                        ),
+                        [0.0, 600.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "ritmo-curacion",
+                            "Time per plate",
+                            "seconds",
+                            "How long each plate takes to come back.",
+                        ),
+                        [0.1, 600.0],
+                        0.1,
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Weapons",
+                foto: Some("nave"),
+                ajustes: &[
+                    barra(
+                        (
+                            "municion-rapida",
+                            "Rapid: ammo",
+                            "shots",
+                            "Shots in each rapid fire power-up.",
+                        ),
+                        [1.0, 999.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cadencia-rapida",
+                            "Rapid: fire rate",
+                            "per second",
+                            "How fast it shoots.",
+                        ),
+                        [0.5, 20.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "inicio-rapida",
+                            "Rapid: at the start",
+                            "shots",
+                            "Shots you start the game with.",
+                        ),
+                        [0.0, 9999.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "municion-tridente",
+                            "Trident: ammo",
+                            "shots",
+                            "Shots in each trident power-up.",
+                        ),
+                        [1.0, 999.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cadencia-tridente",
+                            "Trident: fire rate",
+                            "per second",
+                            "How fast it shoots.",
+                        ),
+                        [0.5, 20.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "inicio-tridente",
+                            "Trident: at the start",
+                            "shots",
+                            "Shots you start the game with.",
+                        ),
+                        [0.0, 9999.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "municion-canon",
+                            "Cannon: ammo",
+                            "shots",
+                            "Shots in each cannon power-up.",
+                        ),
+                        [1.0, 999.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cadencia-canon",
+                            "Cannon: fire rate",
+                            "per second",
+                            "How fast it shoots.",
+                        ),
+                        [0.2, 20.0],
+                        0.2,
+                    ),
+                    barra(
+                        (
+                            "inicio-canon",
+                            "Cannon: at the start",
+                            "shots",
+                            "Shots you start the game with.",
+                        ),
+                        [0.0, 9999.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "potencia-canon",
+                            "Cannon: power",
+                            "normal shots",
+                            "Normal shots that one from the cannon is worth.",
+                        ),
+                        [1.0, 100.0],
+                        1.0,
+                    ),
+                ],
+            },
+        ],
+    },
+    Seccion {
+        nombre: "ENEMIES",
+        paginas: &[
+            Pagina {
+                nombre: "Helicopters",
+                foto: Some("modelo-helicopteros"),
+                ajustes: &[
+                    barra(
+                        (
+                            "multiplicador-helicopteros",
+                            "Multiplier",
+                            "%",
+                            MULTIPLICADOR,
+                        ),
+                        [0.0, 300.0],
+                        10.0,
+                    ),
+                    barra(("helicopteros", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                    barra(
+                        (
+                            "dano-helicopteros",
+                            "Damage per shot",
+                            "plates",
+                            "Plates each of their shots takes from your ship, besides slowing it down.",
+                        ),
+                        [0.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        ("dureza-helicopteros", "Toughness", "", DUREZA),
+                        [1.0, 50.0],
+                        1.0,
+                    ),
+                    rapidez(
+                        ("lentitud-helicopteros", "Speed", "% of your ship", RAPIDEZ),
+                        90.0,
+                    ),
+                    rapidez(
+                        (
+                            "lentitud-huida",
+                            "Escape speed",
+                            "% of your ship",
+                            "How fast they run away to hide when you shoot at them.",
+                        ),
+                        90.0,
+                    ),
+                    barra(
+                        (
+                            "freno-helicopteros",
+                            "Slowdown per shot",
+                            "%",
+                            "Their shots slow you down. Several add up, to 70 % at most.",
+                        ),
+                        [0.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "tiempo-freno",
+                            "Slowdown time",
+                            "seconds",
+                            "How long each slowdown lasts.",
+                        ),
+                        [0.1, 60.0],
+                        0.5,
+                    ),
+                    barra(
+                        ("vision-helicopteros", "Sight", "cells", VISION),
+                        [1.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "espera-helicopteros",
+                            "Time between shots",
+                            "seconds",
+                            ESPERA,
+                        ),
+                        [0.2, 60.0],
+                        0.2,
+                    ),
+                    barra(
+                        (
+                            "atacantes-helicopteros",
+                            "Shooting at once",
+                            "helicopters",
+                            "How many helicopters can shoot at you at the same time. The others wait for their turn.",
+                        ),
+                        [0.0, 300.0],
+                        1.0,
+                    ),
+                    ALERTA,
+                    color("color-helicopteros", "Colour"),
+                    con(
+                        ("modelo-helicopteros", "Model", "", "Both behave the same."),
+                        Control::Modelo(helicopteros),
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Tanks",
+                foto: Some("modelo-tanques"),
+                ajustes: &[
+                    barra(
+                        ("multiplicador-tanques", "Multiplier", "%", MULTIPLICADOR),
+                        [0.0, 300.0],
+                        10.0,
+                    ),
+                    barra(("tanques", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                    barra(
+                        (
+                            "dano-tanques",
+                            "Damage per shot",
+                            "plates",
+                            "Plates each of their shots takes from your ship.",
+                        ),
+                        [0.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        ("dureza-tanques", "Toughness", "", DUREZA),
+                        [1.0, 50.0],
+                        1.0,
+                    ),
+                    rapidez(
+                        ("lentitud-tanques", "Speed", "% of your ship", RAPIDEZ),
+                        90.0,
+                    ),
+                    barra(
+                        (
+                            "zona-tanques",
+                            "Patrol area",
+                            "cells",
+                            "Each tank patrols this far around the place where it starts.",
+                        ),
+                        [1.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        ("vision-tanques", "Sight", "cells", VISION),
+                        [1.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        ("espera-tanques", "Time between shots", "seconds", ESPERA),
+                        [0.2, 60.0],
+                        0.2,
+                    ),
+                    ATACANTES,
+                    ALERTA,
+                    color("color-tanques", "Colour"),
+                    con(
+                        ("modelo-tanques", "Model", "", "The three behave the same."),
+                        Control::Modelo(tanques),
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Fighters",
+                foto: Some("modelo-cazas"),
+                ajustes: &[
+                    barra(
+                        ("multiplicador-cazas", "Multiplier", "%", MULTIPLICADOR),
+                        [0.0, 300.0],
+                        10.0,
+                    ),
+                    barra(("cazas", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                    barra(
+                        (
+                            "dano-cazas",
+                            "Damage per shot",
+                            "plates",
+                            "Plates each of their shots takes from your ship.",
+                        ),
+                        [0.0, 20.0],
+                        1.0,
+                    ),
+                    barra(("dureza-cazas", "Toughness", "", DUREZA), [1.0, 50.0], 1.0),
+                    rapidez(("lentitud-cazas", "Speed", "% of your ship", RAPIDEZ), 90.0),
+                    rapidez(
+                        (
+                            "lentitud-persecucion",
+                            "Chase speed",
+                            "% of your ship",
+                            "How fast they come after you once they have seen you.",
+                        ),
+                        90.0,
+                    ),
+                    barra(("vision-cazas", "Sight", "cells", VISION), [1.0, 50.0], 1.0),
+                    barra(
+                        ("espera-cazas", "Time between shots", "seconds", ESPERA),
+                        [0.2, 60.0],
+                        0.2,
+                    ),
+                    ATACANTES,
+                    ALERTA,
+                    color("color-cazas", "Colour"),
+                    con(
+                        ("modelo-cazas", "Model", "", "The three behave the same."),
+                        Control::Modelo(cazas),
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Towers",
+                foto: Some("ortoedros"),
+                ajustes: &[
+                    barra(
+                        (
+                            "ortoedros",
+                            "How many",
+                            "one per side",
+                            "They patrol around the board, in every level.",
+                        ),
+                        [0.0, 4.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "dano-ortoedros",
+                            "Damage per shot",
+                            "plates",
+                            "Plates each of their shots takes from your ship.",
+                        ),
+                        [0.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "dureza-ortoedros",
+                            "Toughness",
+                            "hits per plate",
+                            "Hits it takes to break each plate, however strong your shots are.",
+                        ),
+                        [1.0, 50.0],
+                        1.0,
+                    ),
+                    rapidez(
+                        ("lentitud-ortoedros", "Speed", "% of your ship", RAPIDEZ),
+                        90.0,
+                    ),
+                    barra(
+                        ("vision-ortoedros", "Sight", "cells", VISION),
+                        [1.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        ("espera-ortoedros", "Time between shots", "seconds", ESPERA),
+                        [0.2, 60.0],
+                        0.2,
+                    ),
+                    color("color-ortoedros", "Colour"),
+                ],
+            },
+        ],
+    },
+];
+
+fn naves() -> Vec<&'static str> {
+    nave::MODELOS.map(|m| m.nombre()).to_vec()
+}
+
+fn helicopteros() -> Vec<&'static str> {
+    helicoptero::MODELOS.map(|m| m.nombre()).to_vec()
+}
+
+fn tanques() -> Vec<&'static str> {
+    tanque::MODELOS.map(|m| m.nombre()).to_vec()
+}
+
+fn cazas() -> Vec<&'static str> {
+    caza::MODELOS.map(|m| m.nombre()).to_vec()
+}
+
+/// Todos los ajustes. Los que salen en varias páginas, varias veces.
+pub fn todos() -> impl Iterator<Item = &'static Ajuste> {
+    let paginas = SECCIONES.iter().flat_map(|s| s.paginas);
+    paginas.flat_map(|p| p.ajustes)
+}
+
+/// El tipo de enemigo cuya dureza dice un parámetro.
+pub fn dureza_de(nombre: &str) -> Option<Tipo> {
+    let tipo = nombre.strip_prefix("dureza-")?;
+    TIPOS.into_iter().find(|t| t.nombre() == tipo)
+}
+
+/// La configuración que dice un fichero.
+pub fn leer(texto: &str) -> Result<Config, String> {
+    let mut config = Config::default();
+    config.aplicar_fichero(texto)?;
+    Ok(config)
+}
+
+/// Lo que hay en la configuración de un parámetro, como se escribe en el fichero.
+pub fn valor(config: &Config, nombre: &str) -> String {
+    match nombre {
+        "plantilla" => {
+            let mapas = config.mapas.iter().map(|m| match m.as_str() {
+                "" => "ninguna",
+                m => m,
+            });
+            mapas.collect::<Vec<_>>().join(",")
+        }
+        _ => config.valor(nombre).unwrap_or_default(),
+    }
+}
+
+/// Los parámetros que no valen lo mismo en dos configuraciones, y lo que valen en la segunda.
+pub fn cambios(antes: &Config, ahora: &Config) -> Vec<(&'static str, String)> {
+    let mut cambios = Vec::new();
+    for ajuste in todos() {
+        let nuevo = valor(ahora, ajuste.nombre);
+        if nuevo != valor(antes, ajuste.nombre) && !cambios.iter().any(|(n, _)| *n == ajuste.nombre)
+        {
+            cambios.push((ajuste.nombre, nuevo));
+        }
+    }
+    cambios
+}
+
+/// El texto de un fichero con unos cambios. Lo demás, con sus comentarios, se queda como está.
+pub fn escribir(texto: &str, cambios: &[(&'static str, String)]) -> Result<String, String> {
+    if cambios.is_empty() {
+        return Ok(texto.to_owned());
+    }
+    let mut lineas: Vec<String> = texto.lines().map(str::to_owned).collect();
+    for (nombre, valor) in cambios {
+        for linea in &mut lineas {
+            let es = |n: &str| n.trim().eq_ignore_ascii_case(nombre);
+            if (linea.split_once('=')).is_some_and(|(n, _)| es(n)) {
+                *linea = format!("{nombre} = {valor}");
+            }
+        }
+    }
+    // Lo que no estaba, o lo que otra línea de más abajo cambia, va al final.
+    let escrita = leer(&lineas.join("\n"))?;
+    let faltan = (cambios.iter()).filter(|(nombre, v)| valor(&escrita, nombre) != *v);
+    lineas.extend(faltan.map(|(nombre, v)| format!("{nombre} = {v}")));
+    Ok(lineas.join("\n") + "\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DE_SERIE: &str = include_str!("../ultrawing.conf");
+
+    #[test]
+    fn las_barras_tienen_los_limites_del_fichero() {
+        for ajuste in todos() {
+            let mut config = Config::default();
+            let Control::Barra(barra) = ajuste.control else {
+                let ahora = valor(&config, ajuste.nombre);
+                config.aplicar(ajuste.nombre, &ahora).unwrap();
+                continue;
+            };
+            let nombre = ajuste.nombre;
+            for n in [barra.min, barra.max] {
+                config.aplicar(nombre, &n.to_string()).unwrap();
+                assert_eq!(valor(&config, nombre), n.to_string());
+                assert_eq!(barra.valor(barra.visto(n)), n, "{nombre}");
+            }
+            // De las Torres el fichero admite más, pero solo cabe una por lado.
+            let mayor = if nombre == "ortoedros" {
+                50.0
+            } else {
+                barra.max
+            };
+            for n in [barra.min - 0.01, mayor + 1.0] {
+                assert!(config.aplicar(nombre, &n.to_string()).is_err(), "{nombre}");
+            }
+            // Vale cualquier sitio de la barra, y se vuelve a él.
+            for i in 0..=200 {
+                let n = barra.en(i as f32 / 200.0);
+                config.aplicar(nombre, &n.to_string()).unwrap();
+                let otra = barra.en(barra.parte(barra.visto(n)));
+                assert!((otra - n).abs() <= 1e-3, "{nombre}: {n} {otra}");
+            }
+            // Paso a paso se llega de un extremo al otro.
+            let [desde, hasta] = barra.extremos();
+            let mut visto = desde;
+            for _ in 0..100_000 {
+                let nuevo = barra.visto(barra.siguiente(visto, 1.0));
+                if nuevo <= visto {
+                    break;
+                }
+                visto = nuevo;
+            }
+            assert_eq!(visto, hasta, "{nombre}");
+        }
+    }
+
+    #[test]
+    fn al_escribir_se_queda_todo_lo_demas() {
+        let antes = leer(DE_SERIE).unwrap();
+        assert_eq!(escribir(DE_SERIE, &[]).unwrap(), DE_SERIE);
+        let mut ahora = antes.clone();
+        for (nombre, v) in [
+            ("tanques", "13"),
+            ("color", "morado"),
+            ("vision-cazas", "9"),
+        ] {
+            ahora.aplicar(nombre, v).unwrap();
+        }
+        let cambios = cambios(&antes, &ahora);
+        assert_eq!(cambios.len(), 3);
+        let texto = escribir(DE_SERIE, &cambios).unwrap();
+        assert_eq!(format!("{:?}", leer(&texto).unwrap()), format!("{ahora:?}"));
+        let distintas = DE_SERIE.lines().zip(texto.lines()).filter(|(a, b)| a != b);
+        assert_eq!(distintas.count(), 3);
+        assert_eq!(texto.lines().count(), DE_SERIE.lines().count());
+    }
+
+    #[test]
+    fn lo_que_no_estaba_o_se_dice_dos_veces_va_al_final() {
+        // El segundo cambia lo que dice el primero.
+        let fichero = "# hola\nvision-tanques = 3\nvision-enemigos = 10\nGODMODE = 1";
+        let antes = leer(fichero).unwrap();
+        let mut ahora = antes.clone();
+        for (nombre, v) in [("vision-tanques", "20"), ("vidas", "7"), ("godMode", "0")] {
+            ahora.aplicar(nombre, v).unwrap();
+        }
+        let texto = escribir(fichero, &cambios(&antes, &ahora)).unwrap();
+        assert_eq!(format!("{:?}", leer(&texto).unwrap()), format!("{ahora:?}"));
+        assert!(texto.starts_with("# hola\n") && texto.contains("\ngodMode = 0\n"));
+        // De vacío también, y un fichero con un error no se toca.
+        assert_eq!(
+            escribir("", &[("vidas", "4".into())]).unwrap(),
+            "vidas = 4\n"
+        );
+        assert!(escribir("nada = 1", &[("vidas", "4".into())]).is_err());
+    }
+}

@@ -1,7 +1,7 @@
 //! Lo que pasa en la partida: el jugador, los disparos, los impactos y las vidas. Sin gráficos.
 
 use crate::armas::{Arma, Arsenal, Ayuda, PREMIOS, Premio};
-use crate::config::Config;
+use crate::config::{Clase, Config};
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, repartir_turnos, se_ven};
 use crate::huella::{Foco, Huella};
@@ -240,6 +240,8 @@ pub struct Mundo {
     frenado: f32,
     /// Segundos que le quedan de escudo.
     escudo: f32,
+    /// El daño que lleva encajado la cara que perderá la siguiente.
+    mella: usize,
     /// Disparos que quedan, con decimales.
     energia: f32,
     capacidad: f32,
@@ -290,6 +292,15 @@ pub fn hacia(angulo: f32) -> [f32; 2] {
     [s, -c]
 }
 
+/// Los que salen de una clase. Si el nivel tiene alguno, al menos uno, salvo que se quiten todos.
+fn multiplicados(clase: &Clase) -> usize {
+    if clase.cuantos == 0 || clase.multiplicador == 0.0 {
+        return 0;
+    }
+    let cuantos = clase.cuantos as f32 * clase.multiplicador / 100.0;
+    (cuantos.round() as usize).max(1)
+}
+
 /// La nave entera, en la salida.
 fn entera(config: &Config, tablero: &Tablero) -> Cuerpo {
     let mut solido = Solido::new(Forma::nave(&piezas(config.nave)), TAMANO);
@@ -315,7 +326,13 @@ impl Mundo {
                 continue;
             }
             let lejos = LEJOS_DE_LA_SALIDA;
-            let sitios = coger(&mut sitios, clase.cuantos, lejos, &tablero, tipo.nombre());
+            let sitios = coger(
+                &mut sitios,
+                multiplicados(clase),
+                lejos,
+                &tablero,
+                tipo.nombre(),
+            );
             enemigos.extend((sitios.into_iter()).map(|sitio| Enemigo::new(tipo, sitio, config)));
         }
         let capacidad = config.disparos as f32;
@@ -330,6 +347,7 @@ impl Mundo {
             freno: 0.0,
             frenado: 0.0,
             escudo: config.escudo,
+            mella: 0,
             energia: capacidad,
             capacidad,
             cadencia: config.cadencia,
@@ -971,7 +989,10 @@ impl Mundo {
         }
         // Cuanto más daño, más grave.
         self.suena(Sonido::HierePropio, centro, 1.1 - 0.06 * dano.min(6) as f32);
-        for _ in 0..dano {
+        self.mella += dano;
+        let quita = self.mella / self.config.blindaje;
+        self.mella %= self.config.blindaje;
+        for _ in 0..quita {
             if let Some((sitio, normal)) = self.cuerpo.solido.perder(desde) {
                 self.saltar_cara(suma(centro, sitio), normal, self.color);
             }
@@ -1443,10 +1464,8 @@ mod tests {
 
     fn con_vista(mapa: &str, tipo: Tipo, sitio: [f32; 2], vision: f32) -> Mundo {
         let mut m = con_enemigo(mapa, tipo, sitio);
-        let config = Config {
-            vision_enemigos: vision,
-            ..Config::default()
-        };
+        let mut config = Config::default();
+        config.clases[tipo as usize].vision = vision;
         m.enemigos = vec![Enemigo::new(tipo, sitio, &config)];
         m
     }
@@ -2301,10 +2320,16 @@ mod tests {
 
     #[test]
     fn nadie_se_mete_en_otro_ni_en_un_muro() {
+        // Con edificios y sin ellos.
+        nadie_se_mete_en(12, 25);
+        nadie_se_mete_en(20, 40);
+    }
+
+    fn nadie_se_mete_en(lado: usize, bloqueados: usize) {
         let mut config = Config {
-            columnas: 12,
-            filas: 12,
-            bloqueados: 25,
+            columnas: lado,
+            filas: lado,
+            bloqueados,
             obstaculos: 12,
             ..Config::default()
         };
@@ -2419,7 +2444,10 @@ mod tests {
         assert!(salen.len() >= 5, "{salen:?}");
         for par in salen.windows(2) {
             let pasa = par[1] - par[0];
-            assert!((pasa - m.config.espera_ortoedros).abs() < 0.05, "{salen:?}");
+            assert!(
+                (pasa - m.config.clases[Tipo::Ortoedro as usize].espera).abs() < 0.05,
+                "{salen:?}"
+            );
         }
         let quedan = m.cuerpo.solido.quedan();
         assert!(quedan <= 12 && quedan.is_multiple_of(2), "{quedan}");
@@ -2668,5 +2696,67 @@ mod tests {
         let blanco = jugador.donde_estara(desde);
         let tarda = largo(resta(blanco, desde)) / VELOCIDAD_DISPARO;
         assert!((blanco[0] - 5.0 * tarda).abs() < 0.05, "{blanco:?}");
+    }
+
+    #[test]
+    fn el_multiplicador_cambia_los_que_salen() {
+        for (cuantos, por_cien, salen) in [
+            (4, 100.0, 4),
+            (4, 150.0, 6),
+            (1, 20.0, 1),
+            (3, 0.0, 0),
+            (0, 300.0, 0),
+        ] {
+            let mut config = Config::default().sin_enemigos();
+            let clase = &mut config.clases[Tipo::Caza as usize];
+            (clase.cuantos, clase.multiplicador) = (cuantos, por_cien);
+            let tablero = Tablero::new(&config, Some("")).unwrap();
+            assert_eq!(Mundo::new(&config, tablero).enemigos.len(), salen);
+        }
+    }
+
+    #[test]
+    fn la_dureza_alarga_lo_que_aguanta_cada_enemigo() {
+        for tipo in TIPOS {
+            for (dureza, dano) in [(1, 2), (3, 2), (2, 5), (5, 1)] {
+                let mut config = Config {
+                    dano,
+                    ..Config::default()
+                };
+                config.clases[tipo as usize].dureza = dureza;
+                let mut e = Enemigo::new(tipo, [3.5, 3.5], &config);
+                let mut tiros = 1;
+                while e.cuerpo.solido.quedan() > 0 {
+                    for _ in 0..e.encajar(dano).unwrap_or(0) {
+                        e.cuerpo.solido.perder([1.0, 0.0, 0.0]);
+                    }
+                    tiros += 1;
+                }
+                assert!(e.encajar(dano).is_some());
+                assert_eq!(
+                    tiros,
+                    tipo.aguanta(&config),
+                    "{} {dureza} {dano}",
+                    tipo.nombre()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn con_blindaje_se_pierden_menos_placas() {
+        for (blindaje, golpes, pierde) in [(1, 3, 6), (2, 3, 3), (5, 2, 0), (5, 3, 1)] {
+            let config = Config {
+                blindaje,
+                escudo: 0.0,
+                ..Config::default()
+            }
+            .sin_enemigos();
+            let tablero = Tablero::new(&config, Some("")).unwrap();
+            let mut m = Mundo::new(&config, tablero);
+            let antes = m.cuerpo.solido.quedan();
+            (0..golpes).for_each(|_| m.herir(2, [1.0, 0.0, 0.0]));
+            assert_eq!(antes - m.cuerpo.solido.quedan(), pierde);
+        }
     }
 }

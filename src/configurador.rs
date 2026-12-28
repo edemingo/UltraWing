@@ -1,0 +1,1014 @@
+//! La pantalla SETUP: cambia la configuración, la guarda en un fichero y lee otros.
+
+use crate::ajustes::{self, Ajuste, Barra, Control, Pagina, SECCIONES};
+use crate::config::{self, COLORES, Config, FICHERO};
+use crate::juego::{opaco, placa, rotulo, titular};
+use crate::partidas::recortado;
+use crate::series::Series;
+use eframe::egui::text::{CCursor, CCursorRange};
+use eframe::egui::text_edit::TextEditState;
+use eframe::egui::{
+    self, Align2, Color32, CursorIcon, Event, FontId, Key, Rect, Response, Role, Sense, Stroke,
+    TextEdit, TextureHandle, WidgetInfo, pos2, vec2,
+};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+/// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
+const FOTOS: [(&str, &str, &[u8]); 12] = [
+    ("nave", "Flecha", include_bytes!("modelos/flecha.png")),
+    ("nave", "Ala", include_bytes!("modelos/ala.png")),
+    ("nave", "XWing", include_bytes!("modelos/xwing.png")),
+    (
+        "modelo-helicopteros",
+        "Cobra",
+        include_bytes!("modelos/cobra.png"),
+    ),
+    (
+        "modelo-helicopteros",
+        "Libelula",
+        include_bytes!("modelos/libelula.png"),
+    ),
+    (
+        "modelo-tanques",
+        "Clasico",
+        include_bytes!("modelos/clasico.png"),
+    ),
+    ("modelo-tanques", "Cuña", include_bytes!("modelos/cuna.png")),
+    (
+        "modelo-tanques",
+        "Antiaereo",
+        include_bytes!("modelos/antiaereo.png"),
+    ),
+    ("modelo-cazas", "Daga", include_bytes!("modelos/daga.png")),
+    (
+        "modelo-cazas",
+        "Tenaza",
+        include_bytes!("modelos/tenaza.png"),
+    ),
+    (
+        "modelo-cazas",
+        "Aguijon",
+        include_bytes!("modelos/aguijon.png"),
+    ),
+    ("ortoedros", "", include_bytes!("modelos/torre.png")),
+];
+
+/// Los ficheros que caben en la ventana de elegir uno.
+const POR_PAGINA: usize = 10;
+/// Las letras que puede tener el nombre de un fichero.
+const LETRAS: usize = 32;
+/// Los que solo cuentan en un laberinto al azar.
+const AL_AZAR: [&str; 3] = ["bloqueados", "obstaculos", "edificios"];
+
+const AMARILLO: Color32 = Color32::from_rgb(0xFD, 0xD8, 0x35);
+const APAGADO: Color32 = Color32::from_rgb(0x33, 0x40, 0x3A);
+const SUAVE: Color32 = Color32::from_rgb(0xAA, 0xB5, 0xB0);
+
+/// Lo que tiene que hacer el juego.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Orden {
+    Nada,
+    /// Se vuelve a la portada: a partir de ahora se juega con lo que hay aquí.
+    Volver,
+    /// Se ha escrito el fichero que se lee al abrir el juego.
+    Guardada,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+enum Ventana {
+    Abrir,
+    Guardar,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Boton {
+    Abrir,
+    Guardar,
+    GuardarComo,
+    DeSerie,
+    Volver,
+}
+
+const BOTONES: [(&str, Boton, f32); 5] = [
+    ("OPEN", Boton::Abrir, 290.0),
+    ("SAVE", Boton::Guardar, 442.0),
+    ("SAVE AS", Boton::GuardarComo, 594.0),
+    ("DEFAULTS", Boton::DeSerie, 746.0),
+    ("BACK", Boton::Volver, 1096.0),
+];
+
+pub struct Configurador {
+    carpeta: PathBuf,
+    /// El fichero que se está cambiando, y lo que decía al leerlo o al guardarlo.
+    fichero: String,
+    texto: String,
+    guardada: Config,
+    config: Config,
+    /// La serie que se elige aquí; si no, sigue la que esté.
+    serie: Option<usize>,
+    seccion: usize,
+    paginas: [usize; SECCIONES.len()],
+    /// El ajuste que se explica.
+    mirado: Option<&'static str>,
+    ventana: Option<Ventana>,
+    ficheros: Vec<String>,
+    hoja: usize,
+    /// Lo que se escribe para guardar con otro nombre, y el que se va a pisar si se insiste.
+    nombre: String,
+    /// Si hay que seleccionarlo entero, para escribir otro encima.
+    seleccionar: bool,
+    pisar: Option<String>,
+    mensaje: String,
+    /// Lo que dicen los niveles de una serie, para no leerlos en cada fotograma.
+    fijados: Option<(usize, HashSet<String>)>,
+    fotos: Vec<TextureHandle>,
+}
+
+/// La pantalla se diseña en 1280 x 720 y se estira a lo que mida la ventana.
+#[derive(Clone, Copy)]
+struct Lienzo {
+    origen: egui::Pos2,
+    escala: f32,
+    verde: Color32,
+}
+
+impl Lienzo {
+    fn new(zona: Rect, verde: Color32) -> Self {
+        let escala = (zona.width() / 1280.0).min(zona.height() / 720.0);
+        Self {
+            origen: zona.center() - vec2(640.0, 360.0) * escala,
+            escala,
+            verde,
+        }
+    }
+
+    fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        let esquina = self.origen + vec2(x, y) * self.escala;
+        Rect::from_min_size(esquina, vec2(w, h) * self.escala)
+    }
+
+    fn punto(&self, x: f32, y: f32) -> egui::Pos2 {
+        self.origen + vec2(x, y) * self.escala
+    }
+
+    fn letra(&self, tamano: f32) -> FontId {
+        FontId::proportional(tamano * self.escala)
+    }
+
+    fn escribe(&self, ui: &egui::Ui, (x, y): (f32, f32), tamano: f32, color: Color32, t: &str) {
+        let (sitio, letra) = (self.punto(x, y), self.letra(tamano));
+        ui.painter()
+            .text(sitio, Align2::LEFT_CENTER, t, letra, color);
+    }
+
+    /// Un trozo que se puede pulsar o arrastrar.
+    fn toca(
+        &self,
+        ui: &egui::Ui,
+        sitio: Rect,
+        id: impl std::hash::Hash + std::fmt::Debug,
+        nombre: &str,
+    ) -> Response {
+        let r = ui.interact(sitio, ui.scope_id().with(id), Sense::click_and_drag());
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, nombre));
+        r.on_hover_cursor(CursorIcon::PointingHand)
+    }
+
+    /// Un botón como los de la portada. Devuelve si se ha pulsado.
+    fn boton(&self, ui: &egui::Ui, sitio: Rect, nombre: &str, puesto: bool) -> bool {
+        let r = self.toca(ui, sitio, ("boton", nombre), nombre);
+        let encendido = puesto || r.hovered() || r.has_focus();
+        let (fondo, letras) = if encendido {
+            (self.verde, Color32::BLACK)
+        } else {
+            (Color32::from_black_alpha(200), Color32::WHITE)
+        };
+        let borde = Stroke::new(2.0 * self.escala, self.verde);
+        placa(ui.painter(), sitio, fondo, borde);
+        rotulo(ui.painter(), sitio, nombre, letras, 19.0 * self.escala);
+        r.clicked()
+    }
+}
+
+/// Lo que mide una fila.
+const ALTO: f32 = 33.0;
+
+/// El sitio de una fila de la página, en el lienzo.
+fn fila(i: usize) -> f32 {
+    64.0 + i as f32 * ALTO
+}
+
+impl Configurador {
+    pub fn new(carpeta: PathBuf, texto: String) -> Result<Self, String> {
+        let config = ajustes::leer(&texto)?;
+        Ok(Self {
+            carpeta,
+            fichero: FICHERO.into(),
+            texto,
+            guardada: config.clone(),
+            config,
+            serie: None,
+            seccion: 0,
+            paginas: [0; SECCIONES.len()],
+            mirado: None,
+            ventana: None,
+            ficheros: Vec::new(),
+            hoja: 0,
+            nombre: String::new(),
+            seleccionar: false,
+            pisar: None,
+            mensaje: String::new(),
+            fijados: None,
+            fotos: Vec::new(),
+        })
+    }
+
+    pub fn cargar_fotos(&mut self, ctx: &egui::Context) -> Result<(), image::ImageError> {
+        for (parametro, modelo, png) in FOTOS {
+            let foto = image::load_from_memory(png)?.into_rgba8();
+            let tamano = [foto.width() as usize, foto.height() as usize];
+            let foto = egui::ColorImage::from_rgba_unmultiplied(tamano, &foto);
+            let nombre = format!("{parametro}-{modelo}");
+            (self.fotos).push(ctx.load_texture(nombre, foto, Default::default()));
+        }
+        Ok(())
+    }
+
+    /// Al entrar.
+    pub fn abrir(&mut self) {
+        (self.serie, self.ventana, self.mensaje) = (None, None, String::new());
+        self.fijados = None;
+    }
+
+    /// Lo que habría en el fichero si se guardara ahora.
+    pub fn texto_nuevo(&self) -> Result<String, String> {
+        ajustes::escribir(&self.texto, &self.cambios())
+    }
+
+    pub fn serie(&self) -> Option<usize> {
+        self.serie
+    }
+
+    /// Los niveles que dice el fichero.
+    pub fn plantilla(&self) -> String {
+        ajustes::valor(&self.config, "plantilla")
+    }
+
+    pub fn avisar(&mut self, mensaje: &str) {
+        self.mensaje = mensaje.into();
+    }
+
+    fn cambios(&self) -> Vec<(&'static str, String)> {
+        ajustes::cambios(&self.guardada, &self.config)
+    }
+
+    fn pagina(&self) -> &'static Pagina {
+        &SECCIONES[self.seccion].paginas[self.paginas[self.seccion]]
+    }
+
+    /// Lee otro fichero. Lo que hubiera sin guardar se pierde; si está mal, no cambia nada.
+    fn leer(&mut self, fichero: &str, series: &Series) {
+        let leido = std::fs::read_to_string(self.carpeta.join(fichero))
+            .map_err(|e| format!(": {e}"))
+            .and_then(|texto| Ok((ajustes::leer(&texto)?, texto)));
+        self.mensaje = match leido {
+            Ok((config, texto)) => {
+                // Si pide otros niveles, se cambia a ellos.
+                let plantilla = ajustes::valor(&config, "plantilla");
+                if plantilla != ajustes::valor(&self.config, "plantilla") {
+                    let lista = series.lista().iter();
+                    self.serie = lista.clone().position(|s| s.plantilla == plantilla);
+                }
+                (self.guardada, self.config, self.texto) = (config.clone(), config, texto);
+                self.fichero = fichero.into();
+                self.ventana = None;
+                format!("{fichero} is loaded")
+            }
+            Err(e) => {
+                // El lector de la configuración solo conoce el nombre del de siempre.
+                let e = e.strip_prefix(FICHERO).unwrap_or(&e);
+                eprintln!("aviso: {fichero}{e}");
+                "This file has a mistake: see the terminal".into()
+            }
+        };
+    }
+
+    /// Escribe la configuración en un fichero, que pasa a ser el que se está cambiando.
+    fn guardar(&mut self, fichero: &str) -> Orden {
+        let sitio = self.carpeta.join(fichero);
+        // Si es el mismo, se respeta lo que se le haya cambiado por fuera.
+        let texto = match std::fs::read_to_string(&sitio) {
+            Ok(texto) if fichero == self.fichero => texto,
+            _ => self.texto.clone(),
+        };
+        let escrito = ajustes::escribir(&texto, &self.cambios()).and_then(|texto| {
+            let config = ajustes::leer(&texto)?;
+            // Primero en otro: si algo falla a medias, no se pierde el que había.
+            let nuevo = sitio.with_extension("conf.tmp");
+            std::fs::write(&nuevo, &texto)
+                .and_then(|()| std::fs::rename(&nuevo, &sitio))
+                .map_err(|e| e.to_string())?;
+            Ok((config, texto))
+        });
+        match escrito {
+            Ok((config, texto)) => {
+                (self.guardada, self.config, self.texto) = (config.clone(), config, texto);
+                (self.fichero, self.ventana) = (fichero.into(), None);
+                self.mensaje = format!("Saved in {fichero}");
+                if fichero == FICHERO {
+                    return Orden::Guardada;
+                }
+            }
+            Err(e) => {
+                eprintln!("aviso: no se puede guardar {fichero}: {e}");
+                self.mensaje = "It could not be saved: see the terminal".into();
+            }
+        }
+        Orden::Nada
+    }
+
+    /// Guarda con el nombre escrito. Si ya hay uno que se llama así, hay que pedirlo dos veces.
+    fn guardar_como(&mut self) -> Orden {
+        let Some(fichero) = nombre_de_fichero(&self.nombre) else {
+            self.mensaje = "Write a name first".into();
+            return Orden::Nada;
+        };
+        if self.carpeta.join(&fichero).exists() && self.pisar.as_ref() != Some(&fichero) {
+            self.mensaje = format!("{fichero} already exists: press SAVE again to replace it");
+            self.pisar = Some(fichero);
+            return Orden::Nada;
+        }
+        self.pisar = None;
+        self.guardar(&fichero)
+    }
+
+    fn abrir_ventana(&mut self, ventana: Ventana) {
+        self.ficheros = configuraciones(&self.carpeta);
+        self.nombre = self.fichero.trim_end_matches(".conf").into();
+        (self.ventana, self.hoja, self.pisar) = (Some(ventana), 0, None);
+        self.seleccionar = true;
+        self.mensaje.clear();
+    }
+
+    /// Deja la página como viene de serie.
+    fn de_serie(&mut self) {
+        let serie = Config::default();
+        for ajuste in self.pagina().ajustes {
+            // Los niveles no se tocan: el programa no trae ninguno.
+            if !matches!(ajuste.control, Control::Niveles) {
+                self.poner(ajuste.nombre, &ajustes::valor(&serie, ajuste.nombre));
+            }
+        }
+        self.mensaje = format!("{} is back to its defaults", self.pagina().nombre);
+    }
+
+    fn poner(&mut self, nombre: &'static str, valor: &str) {
+        if let Err(e) = self.config.aplicar(nombre, valor) {
+            eprintln!("aviso: {e}");
+        }
+        self.mensaje.clear();
+    }
+
+    /// `actual` es la serie que se está jugando.
+    pub fn mostrar(
+        &mut self,
+        ui: &mut egui::Ui,
+        zona: Rect,
+        verde: u32,
+        series: &Series,
+        actual: usize,
+    ) -> Orden {
+        let l = Lienzo::new(zona, opaco(verde));
+        ui.painter()
+            .rect_filled(zona, 0.0, Color32::from_black_alpha(238));
+        let escape = ui.input(|i| i.key_pressed(Key::Escape));
+        if self.ventana.is_some() {
+            if escape {
+                self.ventana = None;
+                self.mensaje.clear();
+                return Orden::Nada;
+            }
+            return self.elegir_fichero(ui, l, series);
+        }
+        self.menu(ui, l);
+        let serie = self.serie.unwrap_or(actual);
+        let fijados = match self.fijados.take() {
+            Some((de, fijados)) if de == serie => fijados,
+            _ => fijados_por(&series.lista()[serie].mapas),
+        };
+        let pagina = self.pagina();
+        ui.painter().text(
+            l.punto(290.0, 40.0),
+            Align2::LEFT_CENTER,
+            pagina.nombre,
+            titular(22.0 * l.escala),
+            Color32::WHITE,
+        );
+        let filas = pagina.ajustes.iter();
+        for (i, ajuste) in filas
+            .filter(|a| !matches!(a.control, Control::Modelo(_)))
+            .enumerate()
+        {
+            let fijo = fijados.contains(ajuste.nombre);
+            self.fila(ui, l, fila(i), ajuste, fijo, series, serie);
+        }
+        for ajuste in pagina.ajustes {
+            if let Control::Modelo(nombres) = ajuste.control {
+                self.modelos(ui, l, ajuste.nombre, &nombres());
+            }
+        }
+        self.explicacion(ui, l, pagina, &fijados);
+        self.fijados = Some((serie, fijados));
+        self.pie(ui, l, escape)
+    }
+
+    /// Las secciones, y las páginas de la que está abierta.
+    fn menu(&mut self, ui: &egui::Ui, l: Lienzo) {
+        ui.painter().text(
+            l.punto(44.0, 46.0),
+            Align2::LEFT_CENTER,
+            "SETUP",
+            titular(34.0 * l.escala),
+            Color32::WHITE,
+        );
+        let mut y = 88.0;
+        for (i, seccion) in SECCIONES.iter().enumerate() {
+            let abierta = self.seccion == i;
+            if l.boton(ui, l.rect(44.0, y, 210.0, 42.0), seccion.nombre, abierta) {
+                (self.seccion, self.mirado) = (i, None);
+                self.mensaje.clear();
+            }
+            y += 52.0;
+            if !abierta || seccion.paginas.len() < 2 {
+                continue;
+            }
+            for (j, pagina) in seccion.paginas.iter().enumerate() {
+                let sitio = l.rect(70.0, y, 184.0, 44.0);
+                let r = l.toca(ui, sitio, ("pagina", i, j), pagina.nombre);
+                let puesta = self.paginas[i] == j;
+                let fondo = match (puesta, r.hovered() || r.has_focus()) {
+                    (true, _) => l.verde.gamma_multiply(0.18),
+                    (_, true) => l.verde.gamma_multiply(0.09),
+                    _ => Color32::TRANSPARENT,
+                };
+                let pintor = ui.painter();
+                pintor.rect_filled(sitio, 0.0, fondo);
+                let raya = if puesta { l.verde } else { APAGADO };
+                pintor.rect_filled(l.rect(70.0, y, 3.0, 44.0), 0.0, raya);
+                let mut x = 86.0;
+                // En la nave, la foto sería siempre la misma.
+                if SECCIONES[i].nombre == "ENEMIES"
+                    && let Some(foto) = pagina.foto.and_then(|p| self.foto(p))
+                {
+                    pintar(ui, foto, l.rect(82.0, y + 4.0, 48.0, 36.0), Color32::WHITE);
+                    x = 140.0;
+                }
+                l.escribe(ui, (x, y + 22.0), 15.0, Color32::WHITE, pagina.nombre);
+                if r.clicked() {
+                    (self.paginas[i], self.mirado) = (j, None);
+                    self.mensaje.clear();
+                }
+                y += 48.0;
+            }
+            y += 6.0;
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn fila(
+        &mut self,
+        ui: &egui::Ui,
+        l: Lienzo,
+        y: f32,
+        ajuste: &'static Ajuste,
+        fijo: bool,
+        series: &Series,
+        serie: usize,
+    ) {
+        let nombre = ajuste.nombre;
+        let sitio = l.rect(290.0, y, 610.0, ALTO);
+        let encima = ui.rect_contains_pointer(sitio);
+        if encima {
+            self.mirado = Some(nombre);
+        }
+        if self.mirado == Some(nombre) {
+            (ui.painter()).rect_filled(sitio, 0.0, Color32::from_white_alpha(10));
+        }
+        let raya = l.rect(290.0, y + ALTO - 1.0, 610.0, 1.0);
+        ui.painter().rect_filled(raya, 0.0, Color32::from_gray(38));
+        let medio = y + ALTO / 2.0;
+        let color = if fijo {
+            Color32::from_gray(140)
+        } else {
+            Color32::WHITE
+        };
+        l.escribe(ui, (298.0, medio), 16.0, color, ajuste.titulo);
+        let largo = (ui.painter())
+            .layout_no_wrap(ajuste.titulo.into(), l.letra(16.0), color)
+            .size();
+        let x = 308.0 + largo.x / l.escala;
+        let (unidad, tono) = match (fijo, AL_AZAR.contains(&nombre)) {
+            (true, false) => ("set by the levels", AMARILLO),
+            _ => (ajuste.unidad, SUAVE),
+        };
+        l.escribe(ui, (x, medio + 1.0), 12.5, tono, unidad);
+        let ahora = ajustes::valor(&self.config, nombre);
+        let cambiado = ahora != ajustes::valor(&self.guardada, nombre);
+        let color = if cambiado { AMARILLO } else { color };
+        match ajuste.control {
+            Control::Barra(barra) => {
+                let visto = barra.visto(ahora.parse().unwrap_or_default());
+                if let Some(nuevo) = barra_en(ui, l, medio, ajuste, &barra, visto, encima)
+                    && nuevo.to_string() != ahora
+                {
+                    self.poner(nombre, &nuevo.to_string());
+                }
+                let (sitio, letra) = (l.punto(892.0, medio), l.letra(16.0));
+                let visto = barra.visto(self.numero(nombre)).to_string();
+                (ui.painter()).text(sitio, Align2::RIGHT_CENTER, visto, letra, color);
+            }
+            Control::Interruptor => {
+                let puesto = ahora == "1";
+                let sitio = l.rect(836.0, y + 5.0, 56.0, 23.0);
+                let r = l.toca(ui, sitio, ("interruptor", nombre), ajuste.titulo);
+                let (fondo, lado) = if puesto {
+                    (l.verde, 866.0)
+                } else {
+                    (APAGADO, 840.0)
+                };
+                let borde = if r.hovered() || r.has_focus() {
+                    Color32::WHITE
+                } else {
+                    l.verde
+                };
+                placa(
+                    ui.painter(),
+                    sitio,
+                    fondo,
+                    Stroke::new(1.5 * l.escala, borde),
+                );
+                let boton = l.rect(lado, y + 8.0, 20.0, 17.0);
+                placa(ui.painter(), boton, Color32::WHITE, Stroke::NONE);
+                let (texto, letra) = (if puesto { "On" } else { "Off" }, l.letra(16.0));
+                let sitio = l.punto(824.0, medio);
+                (ui.painter()).text(sitio, Align2::RIGHT_CENTER, texto, letra, color);
+                if r.clicked() {
+                    self.poner(nombre, if puesto { "0" } else { "1" });
+                }
+            }
+            Control::Color => self.colores(ui, l, y, nombre, &ahora),
+            Control::Niveles => {
+                let cuantas = series.lista().len();
+                let mut elegida = None;
+                for (signo, x, paso) in [("<", 610.0, cuantas - 1), (">", 868.0, 1)] {
+                    if pulsador(ui, l, l.rect(x, y + 4.0, 26.0, 25.0), signo, nombre).clicked() {
+                        elegida = Some((serie + paso) % cuantas);
+                    }
+                }
+                let (sitio, letra) = (l.punto(752.0, medio), l.letra(16.0));
+                let texto = recortado(&series.lista()[serie].nombre, 24);
+                (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, letra, color);
+                if let Some(i) = elegida {
+                    self.serie = Some(i);
+                    self.poner(nombre, &series.lista()[i].plantilla);
+                }
+            }
+            Control::Modelo(_) => {}
+        }
+    }
+
+    fn numero(&self, nombre: &str) -> f32 {
+        (ajustes::valor(&self.config, nombre).parse()).unwrap_or_default()
+    }
+
+    /// Los colores con nombre y, si es otro, el que tiene.
+    fn colores(&mut self, ui: &egui::Ui, l: Lienzo, y: f32, nombre: &'static str, ahora: &str) {
+        let otro = !COLORES.iter().any(|(n, _)| *n == ahora);
+        let suyo = u32::from_str_radix(ahora, 16).ok().filter(|_| otro);
+        let de_serie = ajustes::valor(&Config::default(), nombre);
+        let el_de_serie = u32::from_str_radix(&de_serie, 16).ok();
+        let muestras = (COLORES.iter().map(|(n, c)| (n.to_string(), *c)))
+            .chain(suyo.or(el_de_serie).map(|c| (format!("{c:06X}"), c)));
+        for (i, (texto, color)) in muestras.enumerate() {
+            let sitio = l.rect(610.0 + i as f32 * 26.0, y + 6.0, 21.0, 21.0);
+            let r = l.toca(ui, sitio, ("color", nombre, i), &texto);
+            let borde = if texto == ahora {
+                Stroke::new(3.0 * l.escala, l.verde)
+            } else if r.hovered() || r.has_focus() {
+                Stroke::new(2.0 * l.escala, Color32::WHITE)
+            } else {
+                Stroke::new(1.0, Color32::from_gray(90))
+            };
+            let pintor = ui.painter();
+            pintor.rect_filled(sitio, 0.0, opaco(color));
+            pintor.rect_stroke(sitio, 0.0, borde, egui::StrokeKind::Outside);
+            if r.clicked() {
+                self.poner(nombre, &texto);
+            }
+        }
+    }
+
+    /// Las fotos de los modelos, para elegir uno.
+    fn modelos(&mut self, ui: &egui::Ui, l: Lienzo, nombre: &'static str, nombres: &[&str]) {
+        let ahora = ajustes::valor(&self.config, nombre);
+        for (i, modelo) in nombres.iter().enumerate() {
+            let sitio = l.rect(290.0 + i as f32 * 206.0, 499.0, 198.0, 110.0);
+            let r = l.toca(ui, sitio, ("modelo", nombre, i), modelo);
+            if r.hovered() {
+                self.mirado = Some(nombre);
+            }
+            let puesto = *modelo == ahora;
+            let encendido = puesto || r.hovered() || r.has_focus();
+            if let Some(foto) = self.foto_de(nombre, modelo) {
+                let tinte = Color32::from_gray(if encendido { 255 } else { 130 });
+                pintar(ui, foto, sitio, tinte);
+            }
+            let borde = if puesto { l.verde } else { APAGADO };
+            let borde = Stroke::new(2.0 * l.escala, borde);
+            let pintor = ui.painter();
+            pintor.rect_stroke(sitio, 0.0, borde, egui::StrokeKind::Inside);
+            let pie = sitio.center_bottom() - vec2(0.0, 13.0) * l.escala;
+            for (corre, color) in [(1.0, Color32::BLACK), (0.0, Color32::WHITE)] {
+                let sitio = pie + vec2(corre, corre);
+                pintor.text(sitio, Align2::CENTER_CENTER, modelo, l.letra(14.0), color);
+            }
+            if r.clicked() {
+                self.poner(nombre, modelo);
+            }
+        }
+    }
+
+    fn foto_de(&self, parametro: &str, modelo: &str) -> Option<&TextureHandle> {
+        let cual = FOTOS
+            .iter()
+            .position(|f| (f.0, f.1) == (parametro, modelo))?;
+        self.fotos.get(cual)
+    }
+
+    /// La del modelo que está elegido.
+    fn foto(&self, parametro: &str) -> Option<&TextureHandle> {
+        let modelo = match parametro {
+            "ortoedros" => String::new(),
+            _ => ajustes::valor(&self.config, parametro),
+        };
+        self.foto_de(parametro, &modelo)
+    }
+
+    /// A la derecha: la foto, y para qué sirve lo que se está mirando.
+    fn explicacion(
+        &self,
+        ui: &egui::Ui,
+        l: Lienzo,
+        pagina: &'static Pagina,
+        fijados: &HashSet<String>,
+    ) {
+        let mut y = 64.0;
+        if let Some(foto) = pagina.foto.and_then(|p| self.foto(p)) {
+            let sitio = l.rect(930.0, y, 306.0, 230.0);
+            pintar(ui, foto, sitio, Color32::WHITE);
+            let borde = Stroke::new(2.0 * l.escala, l.verde);
+            (ui.painter()).rect_stroke(sitio, 0.0, borde, egui::StrokeKind::Inside);
+            y += 250.0;
+        }
+        let ajustes = pagina.ajustes;
+        let mirado = ajustes.iter().find(|a| Some(a.nombre) == self.mirado);
+        let ajuste = mirado.unwrap_or(&ajustes[0]);
+        l.escribe(ui, (930.0, y + 8.0), 17.0, Color32::WHITE, ajuste.titulo);
+        y += 26.0;
+        for (texto, color) in self.detalles(ajuste, fijados) {
+            let ancho = 306.0 * l.escala;
+            let letra = l.letra(15.0);
+            let texto = ui.painter().layout(texto, letra, color, ancho);
+            let alto = texto.size().y / l.escala;
+            ui.painter().galley(l.punto(930.0, y), texto, color);
+            y += alto + 10.0;
+        }
+    }
+
+    fn detalles(&self, ajuste: &Ajuste, fijados: &HashSet<String>) -> Vec<(String, Color32)> {
+        let nombre = ajuste.nombre;
+        let mut lineas = vec![(ajuste.ayuda.to_owned(), SUAVE)];
+        if let Some(tipo) = ajustes::dureza_de(nombre) {
+            let tiros = tipo.aguanta(&self.config);
+            lineas.push((format!("Now: {tiros} normal shots to destroy one."), SUAVE));
+        }
+        if let Control::Barra(barra) = ajuste.control {
+            let [a, b] = barra.extremos();
+            let serie = ajustes::valor(&Config::default(), nombre);
+            let serie = barra.visto(serie.parse().unwrap_or_default());
+            let limites = format!("From {a} to {b}. Default: {serie}.");
+            lineas.push((limites, Color32::from_gray(140)));
+        }
+        if fijados.contains(nombre) {
+            let aviso = if AL_AZAR.contains(&nombre) {
+                "Only for random mazes: choose one in Levels, on the Board page."
+            } else {
+                "The levels you are playing set their own, so this changes nothing in them."
+            };
+            lineas.push((aviso.into(), AMARILLO));
+        }
+        lineas
+    }
+
+    /// El fichero y los botones de abajo.
+    fn pie(&mut self, ui: &egui::Ui, l: Lienzo, escape: bool) -> Orden {
+        let texto = format!("File: {}", self.fichero);
+        l.escribe(ui, (290.0, 624.0), 15.0, Color32::WHITE, &texto);
+        let largo = (ui.painter())
+            .layout_no_wrap(texto, l.letra(15.0), Color32::WHITE)
+            .size();
+        let cuantos = self.cambios().len();
+        let (estado, color) = match (self.mensaje.as_str(), cuantos) {
+            ("", 0) => (String::new(), SUAVE),
+            ("", 1) => ("1 change not saved".into(), AMARILLO),
+            ("", n) => (format!("{n} changes not saved"), AMARILLO),
+            (mensaje, _) => (mensaje.into(), l.verde),
+        };
+        l.escribe(
+            ui,
+            (306.0 + largo.x / l.escala, 624.0),
+            15.0,
+            color,
+            &estado,
+        );
+        let mut pulsado = escape.then_some(Boton::Volver);
+        for (nombre, boton, x) in BOTONES {
+            if l.boton(ui, l.rect(x, 650.0, 140.0, 40.0), nombre, false) {
+                pulsado = Some(boton);
+            }
+        }
+        match pulsado {
+            None => return Orden::Nada,
+            Some(Boton::Volver) => return Orden::Volver,
+            Some(Boton::Guardar) => return self.guardar(&self.fichero.clone()),
+            Some(Boton::Abrir) => self.abrir_ventana(Ventana::Abrir),
+            Some(Boton::GuardarComo) => self.abrir_ventana(Ventana::Guardar),
+            Some(Boton::DeSerie) => self.de_serie(),
+        }
+        ui.ctx().request_repaint();
+        Orden::Nada
+    }
+
+    /// La ventana para leer otro fichero o para guardar con otro nombre.
+    fn elegir_fichero(&mut self, ui: &mut egui::Ui, l: Lienzo, series: &Series) -> Orden {
+        let guardar = self.ventana == Some(Ventana::Guardar);
+        let centrado = |ui: &egui::Ui, y: f32, letra: FontId, color: Color32, texto: &str| {
+            let sitio = l.punto(640.0, y);
+            (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, letra, color);
+        };
+        let titulo = if guardar { "Save as" } else { "Open" };
+        centrado(ui, 90.0, titular(34.0 * l.escala), Color32::WHITE, titulo);
+        let (mensaje, color) = match (self.mensaje.as_str(), guardar) {
+            ("", true) => ("Write a name, or choose a file to replace it", SUAVE),
+            ("", false) if self.cambios().is_empty() => {
+                ("It is only loaded: no file changes until you save", SUAVE)
+            }
+            ("", false) => ("The changes you haven't saved will be lost", AMARILLO),
+            (mensaje, _) => (mensaje, AMARILLO),
+        };
+        centrado(ui, 130.0, l.letra(16.0), color, mensaje);
+        let mut orden = Orden::Nada;
+        if guardar {
+            let sitio = l.rect(440.0, 158.0, 320.0, 40.0);
+            let borde = Stroke::new(2.0 * l.escala, l.verde);
+            ui.painter()
+                .rect(sitio, 0.0, Color32::BLACK, borde, egui::StrokeKind::Inside);
+            let campo = TextEdit::singleline(&mut self.nombre)
+                .font(l.letra(19.0))
+                .text_color(Color32::WHITE)
+                .char_limit(LETRAS)
+                .frame(egui::Frame::NONE)
+                .desired_width(f32::INFINITY);
+            let r = ui.put(sitio.shrink(9.0 * l.escala), campo);
+            if std::mem::take(&mut self.seleccionar) {
+                let mut estado = TextEditState::load(ui.ctx(), r.id).unwrap_or_default();
+                let fin = CCursor::new(self.nombre.chars().count());
+                let todo = CCursorRange::two(CCursor::new(0), fin);
+                estado.cursor.set_char_range(Some(todo));
+                estado.store(ui.ctx(), r.id);
+                r.request_focus();
+            }
+            if r.changed() {
+                self.pisar = None;
+                self.mensaje.clear();
+            }
+            let intro = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+            if ui.memory(|m| m.focused().is_none()) && !intro {
+                r.request_focus();
+            }
+            l.escribe(ui, (770.0, 178.0), 17.0, SUAVE, ".conf");
+            if l.boton(ui, l.rect(420.0, 636.0, 210.0, 42.0), "SAVE", false) || intro {
+                orden = self.guardar_como();
+            }
+        }
+        if self.ventana.is_none() {
+            return orden;
+        }
+        let desde = self.hoja * POR_PAGINA;
+        let mut elegido = None;
+        let vistos = self.ficheros.iter().skip(desde).take(POR_PAGINA);
+        for (i, fichero) in vistos.enumerate() {
+            let sitio = hueco_de_fichero(l, i);
+            let r = l.toca(ui, sitio, ("fichero", i), fichero);
+            let encima = r.hovered() || r.has_focus();
+            let (fondo, letras) = if encima {
+                (l.verde, Color32::BLACK)
+            } else {
+                (Color32::from_black_alpha(200), Color32::WHITE)
+            };
+            placa(
+                ui.painter(),
+                sitio,
+                fondo,
+                Stroke::new(2.0 * l.escala, l.verde),
+            );
+            let izquierda = sitio.left_center() + vec2(24.0, 0.0) * l.escala;
+            let texto = recortado(fichero, 30);
+            (ui.painter()).text(izquierda, Align2::LEFT_CENTER, texto, l.letra(18.0), letras);
+            let nota = match (*fichero == self.fichero, fichero == FICHERO) {
+                (true, _) => "open now",
+                (_, true) => "used at the start",
+                _ => "",
+            };
+            let derecha = sitio.right_center() - vec2(20.0, 0.0) * l.escala;
+            (ui.painter()).text(derecha, Align2::RIGHT_CENTER, nota, l.letra(13.0), letras);
+            if r.clicked() {
+                elegido = Some(fichero.clone());
+            }
+        }
+        if let Some(fichero) = elegido {
+            if guardar {
+                self.nombre = fichero.trim_end_matches(".conf").into();
+                self.pisar = None;
+                self.mensaje.clear();
+            } else {
+                self.leer(&fichero, series);
+            }
+            ui.ctx().request_repaint();
+        }
+        if self.ficheros.len() > POR_PAGINA
+            && l.boton(ui, l.rect(900.0, 636.0, 150.0, 42.0), "MORE", false)
+        {
+            self.hoja = (self.hoja + 1) % self.ficheros.len().div_ceil(POR_PAGINA);
+        }
+        let x = if guardar { 650.0 } else { 535.0 };
+        if l.boton(ui, l.rect(x, 636.0, 210.0, 42.0), "CANCEL", false) {
+            self.ventana = None;
+            self.mensaje.clear();
+        }
+        orden
+    }
+}
+
+fn hueco_de_fichero(l: Lienzo, i: usize) -> Rect {
+    let (columna, fila) = ((i / 5) as f32, (i % 5) as f32);
+    l.rect(230.0 + columna * 420.0, 226.0 + fila * 76.0, 400.0, 60.0)
+}
+
+/// Los parámetros en los que no manda la configuración, con unos mapas.
+fn fijados_por(mapas: &[String]) -> HashSet<String> {
+    if mapas.iter().any(String::is_empty) {
+        return HashSet::new();
+    }
+    let mut fijados = config::los_que_fijan(mapas);
+    fijados.extend(AL_AZAR.map(str::to_owned));
+    fijados
+}
+
+/// Los ficheros de configuración de la carpeta del juego: primero, el que se lee al abrirlo.
+fn configuraciones(carpeta: &Path) -> Vec<String> {
+    let mut ficheros: Vec<_> = std::fs::read_dir(carpeta)
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".conf") && !n.starts_with('.'))
+        .collect();
+    ficheros.sort_by_cached_key(|n| (n != FICHERO, n.to_lowercase()));
+    ficheros
+}
+
+/// El fichero que corresponde a lo que se ha escrito, siempre dentro de la carpeta del juego.
+fn nombre_de_fichero(escrito: &str) -> Option<String> {
+    let nombre = escrito.trim();
+    let nombre = nombre.strip_suffix(".conf").unwrap_or(nombre);
+    let vale = |c: char| c.is_alphanumeric() || " -_.".contains(c);
+    let nombre: String = nombre.chars().filter(|c| vale(*c)).collect();
+    let nombre = nombre.trim().trim_start_matches('.');
+    (!nombre.is_empty()).then(|| format!("{nombre}.conf"))
+}
+
+/// Una foto que llena su sitio, aunque haya que recortarla.
+fn pintar(ui: &egui::Ui, foto: &TextureHandle, sitio: Rect, tinte: Color32) {
+    let tamano = foto.resolution_vec2();
+    let escala = (sitio.width() / tamano.x).max(sitio.height() / tamano.y);
+    let parte = sitio.size() / (tamano * escala);
+    let trozo = Rect::from_center_size(pos2(0.5, 0.5), parte);
+    ui.painter().image(foto.id(), sitio, trozo, tinte);
+}
+
+/// Un cuadro pequeño con un signo.
+fn pulsador(ui: &egui::Ui, l: Lienzo, sitio: Rect, signo: &str, nombre: &str) -> Response {
+    let r = l.toca(
+        ui,
+        sitio,
+        ("signo", nombre, signo),
+        &format!("{signo} {nombre}"),
+    );
+    let (fondo, color) = if r.hovered() || r.has_focus() {
+        (l.verde, Color32::BLACK)
+    } else {
+        (Color32::BLACK, Color32::WHITE)
+    };
+    let borde = Stroke::new(1.5 * l.escala, l.verde);
+    let pintor = ui.painter();
+    pintor.rect(sitio, 0.0, fondo, borde, egui::StrokeKind::Inside);
+    let centro = sitio.center();
+    // Los signos son rayas: así quedan centrados con cualquier letra.
+    let raya = Stroke::new(2.0 * l.escala, color);
+    let linea = |a: (f32, f32), b: (f32, f32)| {
+        let puntos = [a, b].map(|(x, y)| centro + vec2(x, y) * l.escala);
+        pintor.line_segment(puntos, raya);
+    };
+    match signo {
+        "<" | ">" => {
+            let punta = if signo == "<" { -3.0 } else { 3.0 };
+            linea((-punta, -6.0), (punta, 0.0));
+            linea((punta, 0.0), (-punta, 6.0));
+        }
+        _ => {
+            linea((-5.5, 0.0), (5.5, 0.0));
+            if signo == "+" {
+                linea((0.0, -5.5), (0.0, 5.5));
+            }
+        }
+    }
+    r
+}
+
+/// La barra de un número, con un botón a cada lado. Devuelve el valor nuevo del fichero si se
+/// cambia: arrastrando, con los botones, con la rueda o, si se llega a ella con el tabulador, con
+/// las flechas.
+fn barra_en(
+    ui: &egui::Ui,
+    l: Lienzo,
+    medio: f32,
+    ajuste: &Ajuste,
+    barra: &Barra,
+    visto: f32,
+    encima: bool,
+) -> Option<f32> {
+    let nombre = ajuste.nombre;
+    let mut pasos = 0.0;
+    for (signo, x, paso) in [("-", 610.0, -1.0), ("+", 806.0, 1.0)] {
+        let sitio = l.rect(x, medio - 12.5, 26.0, 25.0);
+        if pulsador(ui, l, sitio, signo, nombre).clicked() {
+            pasos += paso;
+        }
+    }
+    let r = l.toca(
+        ui,
+        l.rect(642.0, medio - 14.0, 158.0, 28.0),
+        ("barra", nombre),
+        ajuste.titulo,
+    );
+    let via = l.rect(648.0, medio - 3.0, 146.0, 6.0);
+    let pintor = ui.painter();
+    pintor.rect_filled(via, 3.0, APAGADO);
+    let x = via.left() + via.width() * barra.parte(visto);
+    let lleno = Rect::from_min_max(via.min, pos2(x, via.bottom()));
+    pintor.rect_filled(lleno, 3.0, l.verde);
+    let mango = Rect::from_center_size(pos2(x, via.center().y), vec2(9.0, 19.0) * l.escala);
+    let color = if r.hovered() || r.dragged() || r.has_focus() {
+        l.verde
+    } else {
+        Color32::WHITE
+    };
+    let sale = vec2(2.0 * l.escala, 0.0);
+    let puntos = vec![
+        mango.left_top() + sale,
+        mango.right_top() + sale,
+        mango.right_bottom() - sale,
+        mango.left_bottom() - sale,
+    ];
+    pintor.add(egui::Shape::convex_polygon(puntos, color, Stroke::NONE));
+    if encima {
+        pasos += ui.input(|i| {
+            let vueltas = i.events.iter().map(|e| match e {
+                Event::MouseWheel { delta, .. } if delta.y != 0.0 => delta.y.signum(),
+                _ => 0.0,
+            });
+            vueltas.sum::<f32>()
+        });
+    }
+    if r.has_focus() {
+        pasos += ui.input(|i| {
+            i.num_presses(Key::ArrowRight) as f32 - i.num_presses(Key::ArrowLeft) as f32
+        });
+    }
+    if pasos != 0.0 {
+        return Some(barra.siguiente(visto, pasos));
+    }
+    let raton = r.interact_pointer_pos()?;
+    Some(barra.en((raton.x - via.left()) / via.width()))
+}

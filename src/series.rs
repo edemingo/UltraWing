@@ -8,9 +8,10 @@ pub const CARPETA: &str = "levels";
 /// La que sale primero, y cómo se llama en la pantalla lo que no es una carpeta de `levels`.
 const PRIMERA: &str = "default";
 const OTRA: &str = "Custom levels";
+const AL_AZAR: &str = "Random maze";
 
-/// Lee los niveles de una plantilla.
-pub type Lector = Box<dyn Fn(&str) -> Result<Niveles, String>>;
+/// Lee los niveles de una plantilla, con lo que diga el texto de un fichero de configuración.
+pub type Lector = Box<dyn Fn(&str, &str) -> Result<Niveles, String>>;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Serie {
@@ -23,11 +24,13 @@ pub struct Serie {
 pub struct Series {
     lista: Vec<Serie>,
     leer: Lector,
+    /// El texto de la configuración con la que se juega.
+    pub conf: String,
 }
 
 impl Series {
     /// Las carpetas de `raiz` que tienen mapas.
-    pub fn buscar(raiz: &str, leer: Lector) -> Self {
+    pub fn buscar(raiz: &str, conf: String, leer: Lector) -> Self {
         let mut carpetas: Vec<_> = std::fs::read_dir(raiz)
             .into_iter()
             .flatten()
@@ -48,7 +51,17 @@ impl Series {
                 })
             })
             .collect();
-        Self { lista, leer }
+        Self { lista, leer, conf }
+    }
+
+    /// Añade al final un laberinto al azar.
+    pub fn con_azar(mut self) -> Self {
+        self.lista.push(Serie {
+            nombre: AL_AZAR.into(),
+            plantilla: "ninguna".into(),
+            mapas: vec![String::new()],
+        });
+        self
     }
 
     pub fn lista(&self) -> &[Serie] {
@@ -74,7 +87,7 @@ impl Series {
     }
 
     pub fn leer(&mut self, i: usize) -> Result<Niveles, String> {
-        let niveles = (self.leer)(&self.lista[i].plantilla)?;
+        let niveles = (self.leer)(&self.conf, &self.lista[i].plantilla)?;
         // Los ficheros pueden haber cambiado desde que se abrió el juego.
         self.lista[i].mapas = niveles.iter().map(|(c, _)| c.mapa.clone()).collect();
         Ok(niveles)
@@ -109,10 +122,11 @@ pub mod tests {
                 mapas: mapas.iter().map(|m| m.to_string()).collect(),
             })
             .collect();
-        let leer = |plantilla: &str| plantilla.split(',').map(nivel).collect();
+        let leer = |_: &str, plantilla: &str| plantilla.split(',').map(nivel).collect();
         Series {
             lista,
             leer: Box::new(leer),
+            conf: String::new(),
         }
     }
 
@@ -150,7 +164,7 @@ pub mod tests {
             std::fs::write(fichero, texto).unwrap();
         }
         let ruta = raiz.to_str().unwrap();
-        let series = Series::buscar(ruta, Box::new(|_| Ok(Vec::new())));
+        let series = Series::buscar(ruta, String::new(), Box::new(|_, _| Ok(Vec::new())));
         std::fs::remove_dir_all(&raiz).unwrap();
         let vistas: Vec<_> = (series.lista().iter())
             .map(|s| (s.nombre.as_str(), s.mapas.len()))
@@ -161,7 +175,8 @@ pub mod tests {
             format!("{ruta}/default/mapa10.txt")
         );
         // Sin carpeta no hay ninguna, y lo que se juegue se añade.
-        let mut ninguna = Series::buscar("no/existe", Box::new(|_| Ok(Vec::new())));
+        let mut ninguna =
+            Series::buscar("no/existe", String::new(), Box::new(|_, _| Ok(Vec::new())));
         assert!(ninguna.lista().is_empty());
         let niveles = vec![nivel("a").unwrap(), nivel("").unwrap()];
         assert_eq!((ninguna.la_de(&niveles), ninguna.la_de(&niveles)), (0, 0));
@@ -170,7 +185,7 @@ pub mod tests {
 
     #[test]
     fn estan_las_que_trae_el_juego() {
-        let series = Series::buscar(CARPETA, Box::new(|_| Ok(Vec::new())));
+        let series = Series::buscar(CARPETA, String::new(), Box::new(|_, _| Ok(Vec::new())));
         for (nombre, total) in [("Default levels", 11), ("theHunt", 6)] {
             let serie = series.lista().iter().find(|s| s.nombre == nombre);
             assert_eq!(serie.map(|s| s.mapas.len()), Some(total), "{nombre}");

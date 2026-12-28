@@ -94,7 +94,7 @@ fn main() {
                 Boton(pressed) => {
                     // Donde está START en la portada; jugando da igual dónde sea.
                     let zona = ctx.viewport_rect();
-                    let pos = pos2(zona.center().x - 231.0, zona.bottom() - 144.0);
+                    let pos = pos2(zona.center().x - 308.0, zona.bottom() - 144.0);
                     entrada.events.push(Event::PointerMoved(pos));
                     entrada.events.push(Event::PointerButton {
                         pos,

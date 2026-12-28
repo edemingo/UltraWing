@@ -50,6 +50,13 @@ impl Tipo {
         Solido::new(forma, radio)
     }
 
+    /// Los disparos normales que hacen falta para eliminar a uno: el último, ya sin caras.
+    pub fn aguanta(self, config: &Config) -> usize {
+        let total = self.solido(config).total() * config.clases[self as usize].dureza;
+        let dano = if self.vigila() { 1 } else { config.dano };
+        total.div_ceil(dano) + 1
+    }
+
     /// Lo agudo que suena: los mayores, más graves.
     pub fn tono(self) -> f32 {
         match self {
@@ -165,8 +172,8 @@ pub struct Enemigo {
     recalcular: f32,
     descanso: f32,
     atascado: f32,
-    /// Los impactos que aguanta cada cara, si no es la de todos, y los que lleva la de ahora.
-    dureza: Option<usize>,
+    /// Lo que aguanta cada cara, y lo que lleva encajado la de ahora.
+    dureza: usize,
     golpes: usize,
 }
 
@@ -268,16 +275,8 @@ impl Enemigo {
                 };
                 config.velocidad * (1.0 - lentitud / 100.0)
             },
-            vision: if tipo.vigila() {
-                config.vision_ortoedros
-            } else {
-                config.vision_enemigos
-            },
-            cadencia: if tipo.vigila() {
-                config.espera_ortoedros
-            } else {
-                config.espera_enemigos
-            },
+            vision: clase.vision,
+            cadencia: clase.espera,
             zona: (tipo == Tipo::Tanque).then_some((sitio, config.zona_tanques)),
             ruta: Vec::new(),
             ve: false,
@@ -295,7 +294,7 @@ impl Enemigo {
             // Cada uno empieza su ronda en un momento, para no calcularlas todas a la vez.
             descanso: (sitio[0] * 0.37 + sitio[1] * 0.61).fract(),
             atascado: 0.0,
-            dureza: tipo.vigila().then_some(config.dureza_ortoedros),
+            dureza: clase.dureza,
             golpes: 0,
         }
     }
@@ -464,20 +463,19 @@ impl Enemigo {
     /// Recibe un impacto de los que quitan unas cuantas caras. Devuelve las que pierde de verdad, o nada
     /// si la que tiene debajo aguanta.
     pub fn encajar(&mut self, caras: usize) -> Option<usize> {
-        let Some(dureza) = self.dureza else {
-            return Some(caras);
-        };
-        self.golpes += 1;
-        if self.golpes < dureza && self.cuerpo.solido.quedan() > 0 {
-            return None;
+        if self.cuerpo.solido.quedan() == 0 {
+            return Some(1);
         }
-        self.golpes = 0;
-        Some(1)
+        // A una torre le da igual lo fuerte que sea el impacto.
+        self.golpes += if self.tipo.vigila() { 1 } else { caras };
+        let quita = self.golpes / self.dureza;
+        self.golpes %= self.dureza;
+        (quita > 0).then_some(quita)
     }
 
     /// El daño que lleva, de 0 a 1: cuenta también los impactos que no han llegado a quitarle una cara.
     pub fn danado(&self) -> f32 {
-        let (solido, dureza) = (&self.cuerpo.solido, self.dureza.unwrap_or(1));
+        let (solido, dureza) = (&self.cuerpo.solido, self.dureza);
         let lleva = (solido.total() - solido.quedan()) * dureza + self.golpes;
         (lleva as f32 / (solido.total() * dureza) as f32).min(1.0)
     }

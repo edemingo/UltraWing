@@ -2,6 +2,7 @@
 
 use crate::armas::{ARMAS, Arma, Arsenal, Premio};
 use crate::config::Config;
+use crate::configurador::{Configurador, Orden};
 use crate::escena::{Camara, Escena};
 use crate::mundo::{self, Final, Mundo, Ordenes};
 use crate::partidas::{self, HUECOS, Hueco, Partida, Partidas, recortado};
@@ -44,6 +45,9 @@ struct Juego {
     serie: usize,
     /// La pantalla para elegir serie, si está abierta.
     eligiendo: Option<Eligiendo>,
+    /// La pantalla de la configuración, y si está abierta.
+    configurador: Configurador,
+    configurando: bool,
 }
 
 #[derive(Clone, Default)]
@@ -71,6 +75,8 @@ enum Opcion {
     Cargar,
     /// Elegir otra serie de niveles, y volver a la portada.
     Series,
+    /// Cambiar la configuración.
+    Configurar,
     Portada,
     Cerrar,
 }
@@ -102,7 +108,13 @@ Arrows or W A S D: speed up, slow down or slide sideways
 Tab or 1 - 4: change weapon      Esc: pause";
 
 impl Juego {
-    fn new(niveles: Niveles, mut series: Series, guion: Option<Guion>, partidas: Partidas) -> Self {
+    fn new(
+        niveles: Niveles,
+        mut series: Series,
+        guion: Option<Guion>,
+        partidas: Partidas,
+        configurador: Configurador,
+    ) -> Self {
         let (config, tablero) = niveles[0].clone();
         let mundo = Mundo::new(&config, tablero);
         let serie = series.la_de(&niveles);
@@ -129,6 +141,8 @@ impl Juego {
             serie,
             series,
             eligiendo: None,
+            configurador,
+            configurando: false,
         }
     }
 
@@ -234,6 +248,64 @@ impl Juego {
                 Err("These levels have a mistake: see the terminal".into())
             }
         }
+    }
+
+    /// Juega con lo que dice la pantalla de la configuración, aunque no se haya guardado. Si no se
+    /// puede, sigue como estaba.
+    fn aplicar_configuracion(&mut self, ctx: &egui::Context) -> Result<(), String> {
+        let texto = self.configurador.texto_nuevo()?;
+        let serie = self.configurador.serie().unwrap_or(self.serie);
+        if texto == self.series.conf && serie == self.serie {
+            return Ok(());
+        }
+        let antes = std::mem::replace(&mut self.series.conf, texto);
+        let niveles = self
+            .series
+            .leer(serie)
+            .inspect_err(|_| self.series.conf = antes)?;
+        let antes = self.config.clone();
+        (self.niveles, self.serie) = (niveles, serie);
+        self.al_principio();
+        let ahora = &self.config;
+        if let Some(escena) = &mut self.escena {
+            escena.cambiar(ahora, &self.mundo.tablero);
+            if ahora.volumen != antes.volumen {
+                self.altavoz = Altavoz::new(ahora.volumen / 100.0);
+            }
+        }
+        if ahora.apertura != antes.apertura {
+            self.camara = Camara::new(ahora.apertura);
+        }
+        if (ahora.ancho, ahora.alto) != (antes.ancho, antes.alto) {
+            let tamano = vec2(ahora.ancho, ahora.alto);
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(tamano));
+        }
+        Ok(())
+    }
+
+    fn pantalla_configuracion(&mut self, ui: &mut egui::Ui, zona: Rect) {
+        let (color, serie) = (self.config.color, self.serie);
+        let orden = (self.configurador).mostrar(ui, zona, color, &self.series, serie);
+        match orden {
+            Orden::Nada => return,
+            Orden::Guardada => {
+                // La próxima vez se empieza con los niveles de ahora.
+                self.partidas.plantilla = self.configurador.plantilla();
+                let serie = self.configurador.serie().unwrap_or(self.serie);
+                let plantilla = &self.series.lista()[serie].plantilla;
+                if let Err(e) = self.partidas.recordar(plantilla) {
+                    eprintln!("aviso: {e}");
+                }
+            }
+            Orden::Volver => match self.aplicar_configuracion(ui.ctx()) {
+                Ok(()) => self.configurando = false,
+                Err(e) => {
+                    eprintln!("aviso: {e}");
+                    (self.configurador).avisar("The game can't use this: see the terminal");
+                }
+            },
+        }
+        ui.ctx().request_repaint();
     }
 
     /// Prepara el primer nivel, con las armas del principio.
@@ -390,6 +462,11 @@ impl Juego {
         }
         self.camara
             .seguir(self.mundo.centro(), &self.mundo.tablero, segundos);
+        if self.configurando {
+            self.fondo(ui, zona);
+            self.pantalla_configuracion(ui, zona);
+            return;
+        }
         if !self.empezada {
             let opcion = self.portada(ui, zona);
             self.elegir(&ctx, opcion);
@@ -432,6 +509,10 @@ impl Juego {
                 });
             }
             Some(Opcion::Series) => self.eligiendo = Some(Eligiendo::default()),
+            Some(Opcion::Configurar) => {
+                self.configurador.abrir();
+                self.configurando = true;
+            }
             Some(Opcion::Portada) => {
                 self.al_principio();
                 self.empezada = false;
@@ -649,9 +730,8 @@ impl Juego {
         ));
     }
 
-    /// La pantalla de inicio: el logo, que la llena entera, y debajo los botones y las
-    /// instrucciones. Devuelve el botón que se ha pulsado.
-    fn portada(&self, ui: &egui::Ui, zona: Rect) -> Option<Opcion> {
+    /// El logo, que llena la pantalla entera.
+    fn fondo(&self, ui: &egui::Ui, zona: Rect) {
         let pintor = ui.painter_at(zona);
         pintor.rect_filled(zona, 0.0, Color32::BLACK);
         if let Some(logo) = &self.logo {
@@ -661,6 +741,13 @@ impl Juego {
             let entero = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             pintor.image(logo.id(), sitio, entero, Color32::WHITE);
         }
+    }
+
+    /// La pantalla de inicio: el logo y, debajo, los botones y las
+    /// instrucciones. Devuelve el botón que se ha pulsado.
+    fn portada(&self, ui: &egui::Ui, zona: Rect) -> Option<Opcion> {
+        let pintor = ui.painter_at(zona);
+        self.fondo(ui, zona);
         let esquina = zona.right_bottom() - vec2(16.0, 12.0);
         texto(&pintor, esquina, Align2::RIGHT_BOTTOM, 15.0, VERSION);
         if self.ranuras.is_some() || self.eligiendo.is_some() {
@@ -699,7 +786,7 @@ impl Juego {
                 (Color32::from_black_alpha(200), Color32::WHITE)
             };
             placa(pintor, sitio, fondo, Stroke::new(2.0, verde));
-            rotulo(pintor, sitio, nombre, letras);
+            rotulo(pintor, sitio, nombre, letras, 22.0);
             if boton.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                 elegida = Some(*opcion);
             }
@@ -773,7 +860,7 @@ impl Juego {
         let sitio = centro - vec2(0.0, 240.0);
         titulo_en(pintor, sitio, 38.0, "Choose levels");
         let mensaje = if eligiendo.mensaje.is_empty() {
-            "Each one is a folder inside levels"
+            "The folders inside levels, and a random maze"
         } else {
             &eligiendo.mensaje
         };
@@ -883,7 +970,7 @@ impl Juego {
                 &lineas[1],
             );
         } else {
-            rotulo(pintor, sitio, &lineas[0], letras);
+            rotulo(pintor, sitio, &lineas[0], letras, 22.0);
         }
         boton.on_hover_cursor(CursorIcon::PointingHand).clicked()
     }
@@ -953,6 +1040,7 @@ const PORTADA: Fila = Fila {
         ("START", Opcion::Seguir),
         ("LEVELS", Opcion::Series),
         ("LOAD", Opcion::Cargar),
+        ("SETUP", Opcion::Configurar),
         ("EXIT", Opcion::Cerrar),
     ],
     desde_abajo: Some(144.0),
@@ -1123,7 +1211,7 @@ fn icono(pintor: &egui::Painter, centro: egui::Pos2, premio: Premio, color: Colo
     }
 }
 
-fn opaco(color: u32) -> Color32 {
+pub fn opaco(color: u32) -> Color32 {
     let [_, r, g, b] = color.to_be_bytes();
     Color32::from_rgb(r, g, b)
 }
@@ -1171,7 +1259,7 @@ fn con_sombra(
 }
 
 /// La letra del logo.
-fn titular(tamano: f32) -> FontId {
+pub fn titular(tamano: f32) -> FontId {
     FontId::new(tamano, FontFamily::Name("titulos".into()))
 }
 
@@ -1188,7 +1276,7 @@ fn poner_letras(ctx: &egui::Context) {
 }
 
 /// El fondo de un botón: inclinado como la letra, y con una esquina cortada.
-fn placa(pintor: &egui::Painter, sitio: Rect, fondo: Color32, borde: Stroke) {
+pub fn placa(pintor: &egui::Painter, sitio: Rect, fondo: Color32, borde: Stroke) {
     let sale = sitio.height() * INCLINA / 2.0;
     let puntos = vec![
         sitio.left_top() + vec2(sale, 0.0),
@@ -1200,13 +1288,13 @@ fn placa(pintor: &egui::Painter, sitio: Rect, fondo: Color32, borde: Stroke) {
     pintor.add(egui::Shape::convex_polygon(puntos, fondo, borde));
 }
 
-/// Lo que pone en un botón, más pequeño si no cabe.
-fn rotulo(pintor: &egui::Painter, sitio: Rect, nombre: &str, color: Color32) {
+/// Lo que pone en un botón: con letra de ese tamaño, o más pequeña si no cabe.
+pub fn rotulo(pintor: &egui::Painter, sitio: Rect, nombre: &str, color: Color32, mayor: f32) {
     let largo = |tamano| {
         let linea = pintor.layout_no_wrap(nombre.to_owned(), titular(tamano), color);
         linea.size().x
     };
-    let tamano = 22.0 * ((sitio.width() - 18.0) / largo(22.0)).min(1.0);
+    let tamano = mayor * ((sitio.width() - 18.0) / largo(mayor)).min(1.0);
     let centro = sitio.center();
     pintor.text(
         centro,
@@ -1235,6 +1323,7 @@ pub fn abrir(
     niveles: Niveles,
     series: Series,
     partidas: Partidas,
+    configurador: Configurador,
     guion: Option<Guion>,
 ) -> Result<(), String> {
     let config = &niveles[0].0;
@@ -1244,7 +1333,7 @@ pub fn abrir(
         multisampling: 4,
         ..Default::default()
     };
-    let mut juego = Juego::new(niveles, series, guion, partidas);
+    let mut juego = Juego::new(niveles, series, guion, partidas, configurador);
     eframe::run_native(
         NOMBRE,
         opciones,
@@ -1256,6 +1345,7 @@ pub fn abrir(
             let logo = image::load_from_memory(LOGO)?.into_rgba8();
             let tamano = [logo.width() as usize, logo.height() as usize];
             let logo = egui::ColorImage::from_rgba_unmultiplied(tamano, &logo);
+            juego.configurador.cargar_fotos(&cc.egui_ctx)?;
             juego.logo = Some((cc.egui_ctx).load_texture("logo", logo, Default::default()));
             Ok(Box::new(juego))
         }),
@@ -1336,6 +1426,10 @@ mod tests {
         Partidas::leer(partidas::tests::fichero_de_prueba())
     }
 
+    fn sin_configurar() -> Configurador {
+        Configurador::new("/no/existe".into(), String::new()).unwrap()
+    }
+
     fn juego() -> Juego {
         let config = Config {
             escudo: 0.0,
@@ -1348,6 +1442,7 @@ mod tests {
             inventadas(&[]),
             None,
             sin_partidas(),
+            sin_configurar(),
         )
     }
 
@@ -1358,7 +1453,7 @@ mod tests {
         assert_eq!(j.mundo.cuerpo.sitio, j.mundo.tablero.inicio());
         // Un clic en otro sitio no hace nada, y EXIT cierra.
         assert!(!pasar(&ctx, &mut j, 2, vec![boton(true), boton(false)]));
-        assert!(pulsar(&ctx, &mut j, &PORTADA, 3));
+        assert!(pulsar(&ctx, &mut j, &PORTADA, 4));
         assert!(!j.jugando && !j.empezada);
         assert!(!pulsar(&ctx, &mut j, &PORTADA, 0));
         pasar(&ctx, &mut j, 5, vec![]);
@@ -1440,6 +1535,7 @@ mod tests {
             inventadas(&[]),
             None,
             sin_partidas(),
+            sin_configurar(),
         );
         pulsar(&ctx, &mut j, &PORTADA, 0);
         for (i, lado) in [11, 13].into_iter().enumerate() {
@@ -1508,6 +1604,7 @@ mod tests {
                 inventadas(&[]),
                 None,
                 Partidas::leer(fichero.clone()),
+                sin_configurar(),
             )
         };
         let lleno = |j: &Juego, i: usize| match &j.partidas.huecos()[i] {
@@ -1579,7 +1676,13 @@ mod tests {
         };
         let nuevo = || {
             let niveles = ["a", "b"].map(|m| nivel_de(m).unwrap()).into();
-            Juego::new(niveles, series(), None, Partidas::leer(fichero.clone()))
+            Juego::new(
+                niveles,
+                series(),
+                None,
+                Partidas::leer(fichero.clone()),
+                sin_configurar(),
+            )
         };
         let (ctx, mut j) = (egui::Context::default(), nuevo());
         assert_eq!((j.serie, j.series.lista().len()), (0, 3));
@@ -1628,7 +1731,13 @@ mod tests {
             nivel("otra/2", 2000),
         ];
         let ctx = egui::Context::default();
-        let mut j = Juego::new(niveles, inventadas(&[]), None, sin_partidas());
+        let mut j = Juego::new(
+            niveles,
+            inventadas(&[]),
+            None,
+            sin_partidas(),
+            sin_configurar(),
+        );
         pulsar(&ctx, &mut j, &PORTADA, 0);
         for (nivel, quedan, gasta) in [(0, 0, 0), (1, 2000, 500), (2, 1500, 0)] {
             assert_eq!(
@@ -1654,7 +1763,13 @@ mod tests {
         let niveles = vec![nivel_de("m0").unwrap()];
         let (ctx, mut j) = (
             egui::Context::default(),
-            Juego::new(niveles, inventadas(&lista), None, sin_partidas()),
+            Juego::new(
+                niveles,
+                inventadas(&lista),
+                None,
+                sin_partidas(),
+                sin_configurar(),
+            ),
         );
         pulsar(&ctx, &mut j, &PORTADA, 1);
         let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
@@ -1797,5 +1912,120 @@ mod tests {
             };
             assert!(bien, "{letra:?} {avanza} {derecha}");
         }
+    }
+
+    /// Pulsa un punto de la pantalla de la configuración, en las medidas de su diseño.
+    fn en_setup(ctx: &egui::Context, j: &mut Juego, x: f32, y: f32) {
+        let pos = pos2(400.0, 300.0) + (vec2(x, y) - vec2(640.0, 360.0)) * 0.625;
+        pasar(ctx, j, 2, vec![Event::PointerMoved(pos)]);
+        pasar(ctx, j, 1, vec![boton_en(pos, true)]);
+        pasar(ctx, j, 2, vec![boton_en(pos, false)]);
+    }
+
+    /// Un juego de verdad, con sus series, y la configuración en una carpeta de prueba.
+    fn con_setup(nombre: &str, conf: &str) -> (Juego, std::path::PathBuf) {
+        let carpeta = std::env::temp_dir().join(format!("uw-{nombre}-{}", std::process::id()));
+        std::fs::create_dir_all(&carpeta).unwrap();
+        std::fs::write(carpeta.join("ultrawing.conf"), conf).unwrap();
+        let leer = |conf: &str, plantilla: &str| {
+            crate::leer_niveles(conf, &crate::con_plantilla(&[], plantilla))
+        };
+        let niveles = leer(conf, "levels/default").unwrap();
+        let series = Series::buscar("levels", conf.into(), Box::new(leer)).con_azar();
+        let configurador = Configurador::new(carpeta.clone(), conf.into()).unwrap();
+        let mut partidas = Partidas::leer(carpeta.join("partidas.txt"));
+        partidas.plantilla = configurador.plantilla();
+        (
+            Juego::new(niveles, series, None, partidas, configurador),
+            carpeta,
+        )
+    }
+
+    #[test]
+    fn en_setup_se_cambia_se_juega_y_solo_se_escribe_al_guardar() {
+        let conf = "# Mío\nplantilla = levels/default\nvidas = 3\n";
+        let (mut j, carpeta) = con_setup("cambia", conf);
+        let ctx = egui::Context::default();
+        let en_disco = |f: &str| std::fs::read_to_string(carpeta.join(f)).unwrap();
+        let tanques = |j: &Juego| {
+            let es = |e: &&crate::enemigos::Enemigo| e.tipo == crate::enemigos::Tipo::Tanque;
+            j.mundo.enemigos.iter().filter(es).count()
+        };
+        let antes = tanques(&j);
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        assert!(j.configurando);
+        // Un truco, y el multiplicador de los tanques al 200 %.
+        en_setup(&ctx, &mut j, 149.0, 359.0);
+        en_setup(&ctx, &mut j, 864.0, 81.0);
+        en_setup(&ctx, &mut j, 149.0, 265.0);
+        en_setup(&ctx, &mut j, 160.0, 366.0);
+        for _ in 0..10 {
+            en_setup(&ctx, &mut j, 819.0, 81.0);
+        }
+        // BACK: se juega con ello, y el fichero sigue igual.
+        en_setup(&ctx, &mut j, 1166.0, 670.0);
+        assert!(!j.configurando && j.config.sin_dano);
+        assert_eq!(tanques(&j), 2 * antes);
+        assert_eq!(en_disco("ultrawing.conf"), conf);
+        // Al volver a entrar sigue ahí, y SAVE lo escribe sin perder lo demás.
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        en_setup(&ctx, &mut j, 512.0, 670.0);
+        let texto = en_disco("ultrawing.conf");
+        assert!(texto.starts_with(conf), "{texto}");
+        assert!(
+            texto.contains("\ngodMode = 1\n") && texto.contains("\nmultiplicador-tanques = 200\n")
+        );
+        std::fs::remove_dir_all(&carpeta).unwrap();
+    }
+
+    #[test]
+    fn leer_otro_fichero_no_toca_el_de_siempre_hasta_guardar_como() {
+        let conf = "plantilla = levels/default\nvidas = 3\n";
+        let (mut j, carpeta) = con_setup("lee", conf);
+        let otro = "plantilla = ninguna\nvidas = 9\nedificios = 3\n";
+        std::fs::write(carpeta.join("dificil.conf"), otro).unwrap();
+        std::fs::write(carpeta.join("roto.conf"), "vidas = muchas").unwrap();
+        let ctx = egui::Context::default();
+        let en_disco = |f: &str| std::fs::read_to_string(carpeta.join(f)).unwrap();
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        // OPEN: el primero es ultrawing.conf, luego dificil y roto. El roto no cambia nada.
+        en_setup(&ctx, &mut j, 360.0, 670.0);
+        en_setup(&ctx, &mut j, 430.0, 256.0 + 152.0);
+        en_setup(&ctx, &mut j, 430.0, 256.0 + 76.0);
+        en_setup(&ctx, &mut j, 1166.0, 670.0);
+        assert!(!j.configurando);
+        // Se juega con él: un laberinto al azar.
+        assert_eq!(
+            (j.config.vidas, j.config.mapa.as_str(), j.niveles.len()),
+            (9, "", 1)
+        );
+        assert_eq!(
+            (en_disco("ultrawing.conf"), en_disco("dificil.conf")),
+            (conf.into(), otro.into())
+        );
+        // SAVE AS con el nombre del de siempre: a la primera avisa, y a la segunda lo pisa.
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        en_setup(&ctx, &mut j, 664.0, 670.0);
+        en_setup(&ctx, &mut j, 430.0, 256.0);
+        en_setup(&ctx, &mut j, 525.0, 657.0);
+        assert_eq!(en_disco("ultrawing.conf"), conf);
+        en_setup(&ctx, &mut j, 525.0, 657.0);
+        assert_eq!(en_disco("ultrawing.conf"), otro);
+        // Y con otro nombre, escribiéndolo.
+        en_setup(&ctx, &mut j, 664.0, 670.0);
+        pasar(&ctx, &mut j, 2, vec![]);
+        pasar(&ctx, &mut j, 2, vec![Event::Text("mio/2".into())]);
+        en_setup(&ctx, &mut j, 525.0, 657.0);
+        assert_eq!(en_disco("mio2.conf"), otro);
+        // Escape vuelve, y no queda ningún fichero a medias.
+        pasar(&ctx, &mut j, 2, vec![tecla(Key::Escape, true)]);
+        assert!(!j.configurando && !j.empezada);
+        let restos = std::fs::read_dir(&carpeta).unwrap();
+        assert!(
+            !restos
+                .flatten()
+                .any(|e| e.file_name().to_string_lossy().ends_with("tmp"))
+        );
+        std::fs::remove_dir_all(&carpeta).unwrap();
     }
 }

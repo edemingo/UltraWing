@@ -16,7 +16,7 @@ Desde el código:
 
 Cómo se juega, los enemigos y sus modelos: [MANUAL.md](MANUAL.md). Los niveles: [levels/default](levels/default/README.md) y
 [levels/theHunt](levels/theHunt/README.md). La configuración, con cada parámetro explicado, está en
-`ultrawing.conf`.
+`ultrawing.conf`, y casi todo se cambia también dentro del juego, con el botón SETUP.
 
 Para preparar un `.AppImage`: `./empaquetar.sh`.
 
