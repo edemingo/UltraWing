@@ -29,4 +29,3 @@ metadata:
 **How to apply:** no tocar `icosaedro` al trabajar aquí; valen [[juego-forma-de-trabajo]] y [[icosaedro-progreso-en-vivo]]. Diseños: lámina antes de tocar el juego, en una copia. Capturas: `GUION=fichero CAPTURAS=dir …/examples/captura`; en `herramientas/ultrawing-*` están los guiones, los mapas de prueba, las láminas y el código de los modelos.
 
 **Capturas del manual:** en una copia temporal, `patch -p1` con `herramientas/ultrawing-escenas.patch` (revisar rutas), compilar `captura` y usar `ultrawing-escenas.sh` y `ultrawing-foto.sh`: variables `ESCENA`, `YO`, `RETRATO`, `QUIETOS`, `PARADA`, `SINNAVE`, `SINMARCA`. Si cambia el aspecto o las reglas de un enemigo, rehacer su foto y su apartado.
-**Pendiente de decirle si lo quiere:** al recoger salud sale «+5 faces», y el resto de la pantalla habla de «Hull».

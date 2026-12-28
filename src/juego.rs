@@ -585,7 +585,7 @@ impl Juego {
             && hace < 2.0
         {
             let linea = match premio {
-                Premio::Salud => format!("+{} faces", self.config.caras_salud),
+                Premio::Salud => format!("+{} plates", self.config.caras_salud),
                 Premio::Arma(a) => format!("{} +{}", a.nombre(), a.municion(&self.config)),
             };
             let centro = zona.center_bottom() - vec2(0.0, 112.0);
