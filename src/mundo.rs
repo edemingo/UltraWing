@@ -1569,7 +1569,10 @@ mod tests {
         };
         // El primero es el más lejano, y le toca esperar.
         assert_eq!(tiran(&mut m, 2.0), [1, 2]);
-        acertar(&mut m);
+        // Solo a él: con un disparo de verdad, a veces rozaría también a los otros, que podrían responder
+        // igual.
+        let origen = m.centro();
+        m.enemigos[0].recibir(origen, 20.0);
         m.disparos.clear();
         // Puede tener que darle media vuelta a la torreta.
         let quienes = tiran(&mut m, 1.6);
@@ -2170,7 +2173,9 @@ mod tests {
         let mut colores = std::collections::BTreeSet::new();
         for _ in 0..600 {
             m.avanzar(DT, &Ordenes::default());
-            colores.extend(m.disparos.iter().map(|d| (d.color, d.frena)));
+            // Recién disparado es cuando menos brilla. Un tiro a bocajarro no se llega a ver.
+            let acaban = m.enemigos.iter().filter(|e| e.brillo() < 0.251);
+            colores.extend(acaban.map(|e| (e.color, e.tipo.frena())));
         }
         let frenan = colores.iter().filter(|c| c.1).count();
         assert_eq!((frenan, colores.len()), (2, 4), "{colores:?}");
@@ -2447,7 +2452,9 @@ mod tests {
         let mut colores = std::collections::HashSet::new();
         for _ in 0..600 {
             m.avanzar(DT, &Ordenes::default());
-            colores.extend(m.disparos.iter().map(|d| d.color));
+            // Recién disparado es cuando menos brilla. Un tiro a bocajarro no se llega a ver.
+            let acaban = m.enemigos.iter().filter(|e| e.brillo() < 0.251);
+            colores.extend(acaban.map(|e| e.color));
         }
         assert_eq!(colores.len(), 2);
     }

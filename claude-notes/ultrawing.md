@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-`lab/UltraWing` (crate `ultrawing`, v0.1.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. Sin versión publicada ni AppImage.
+`lab/UltraWing` (crate `ultrawing`, v0.1.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicada la v0.1.0** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
 
 **Lo que pidió:** una nave libre en todas direcciones que avanza siempre y no sube más que las Torres; los laberintos de siempre con paredes ×3, edificios ×4 y túneles; se gana al acabar con todos los enemigos. Las figuras geométricas pasan a ser vehículos.
 
@@ -16,7 +16,7 @@ metadata:
 - `modelo-cazas = Daga|Tenaza|Aguijon`, antes dodecaedros (`src/caza.rs`): vuelan con `Nave` y un piloto. Tenaza por defecto, sin confirmar.
 - Torres: como en ICO Adventures (en el `.conf`, `ortoedros`).
 
-**Falta:** que lo juegue y ajustar la dificultad (probar `atacantes` y `lentitud-persecucion`); que oiga los sonidos nuevos de tanques y cazas, que no se han podido escuchar; logo definitivo; publicar una versión, si la pide.
+**Falta:** que lo juegue y ajustar la dificultad (probar `atacantes` y `lentitud-persecucion`); que oiga los sonidos nuevos de tanques y cazas, que no se han podido escuchar; logo definitivo.
 
 **Decidido por mí, sin confirmar:** sin jefe, octaedros ni estrellados; escudo de 3 s al aparecer en vez de zona segura; chocar quita 1 placa y rebota; el freno es del 30 % y como mucho del 70; se cura sin quedarse quieta; los enemigos apuntan a donde estará la nave.
 
@@ -24,8 +24,10 @@ metadata:
 
 **Al hacer commit:** no usar `git add -A` ni `commit -a` sin más: el `ultrawing.conf` se sube con los trucos a 0. Si cambia, meter en el índice una copia corregida con `git hash-object -w` y `git update-index --cacheinfo`, y probar lo que entra con `git checkout-index -a --prefix=`. Copiar antes estas notas a `claude-notes/`. El repositorio es SHA-256 (identificadores de 64 letras): se creó así en GitHub y el local se convirtió.
 
-**Pruebas:** un tiro a bocajarro da en el mismo fotograma y no se ve en `disparos`; para saber quién dispara, `brillo() < 0.251`. Los fallos raros solo salen repitiendo: 15 veces.
+**Pruebas:** un tiro a bocajarro da en el mismo fotograma y no se ve en `disparos`; para saber quién dispara, `brillo() < 0.251`. Los fallos raros solo salen repitiendo: 15 veces todas y, si una falla, ella sola durante un minuto con `xargs -P 8` sobre el binario `--release`. Antes de la v0.1.0 salieron así dos pruebas mal hechas; el juego estaba bien.
 
 **How to apply:** no tocar `icosaedro` al trabajar aquí; valen [[juego-forma-de-trabajo]] y [[icosaedro-progreso-en-vivo]]. Diseños: lámina antes de tocar el juego, en una copia. Capturas: `GUION=fichero CAPTURAS=dir …/examples/captura`; en `herramientas/ultrawing-*` están los guiones, los mapas de prueba, las láminas y el código de los modelos.
 
 **Capturas del manual:** en una copia temporal, `patch -p1` con `herramientas/ultrawing-escenas.patch` (revisar rutas), compilar `captura` y usar `ultrawing-escenas.sh` y `ultrawing-foto.sh`: variables `ESCENA`, `YO`, `RETRATO`, `QUIETOS`, `PARADA`, `SINNAVE`, `SINMARCA`. Si cambia el aspecto o las reglas de un enemigo, rehacer su foto y su apartado.
+
+**Publicar:** como [[icosaedro-publicar]], con `./empaquetar.sh`, `dist/UltraWing-X-x86_64.tar.gz`, etiqueta `vX` y `gh release create -R edemingo/UltraWing`. Probar antes el `.tar.gz` extraído. Si cambia el número, rehacer `portada.jpg` y `series.jpg`, que lo llevan.

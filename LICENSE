@@ -36,8 +36,6 @@ sonidos y su documentación («el Juego»).
       repositorio sea público, como verlo y bifurcarlo dentro de GitHub.
    c) Las bibliotecas y tipos de letra de terceros, que siguen cada uno con su
       licencia. Están en LICENCIAS-DE-TERCEROS.txt, junto al Juego.
-   d) Las versiones hasta la 1.6.0 incluida, que se publicaron con la licencia
-      MIT y la conservan.
 
 4. Sin garantía
 
@@ -53,5 +51,5 @@ All rights reserved. You may download the Game from its official page and play
 it for free, for personal, non-commercial use, change its settings and make
 your own levels to play. Without prior written permission you may not
 redistribute, sell, modify or reverse engineer it, or reuse its code, levels,
-images or sounds. Statutory rights, GitHub's terms, third-party licenses and
-the MIT license of versions up to 1.6.0 are not affected. No warranty.
+images or sounds. Statutory rights, GitHub's terms and third-party licenses are
+not affected. No warranty.

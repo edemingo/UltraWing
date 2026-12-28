@@ -6,6 +6,12 @@ nivel. Está empezando: el motor viene de ICO Adventures 1.8.10.
 
 ![Un combate: un helicóptero, un caza y un tanque atacan a la nave](capturas/combate.jpg)
 
+Para jugar sin compilarlo, descarga el `.tar.gz` de la
+[última versión](https://github.com/edemingo/UltraWing/releases/latest), descomprímelo y abre
+`UltraWing.AppImage`. Necesita Ubuntu 26.04 o un Linux de 64 bits igual de reciente (glibc 2.43).
+
+Desde el código:
+
     cargo run
 
 Cómo se juega, los enemigos y sus modelos: [MANUAL.md](MANUAL.md). Los niveles: [levels/default](levels/default/README.md) y
