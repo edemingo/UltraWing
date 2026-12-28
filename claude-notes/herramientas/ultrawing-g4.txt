@@ -1,0 +1,8 @@
+0.4 boton 0
+0.5 boton 1
+0.6 boton 0
+0.8 raton 0 -190
+1.1 foto recta
+3.55 raton 330 40
+3.75 foto giro
+4.6 fin

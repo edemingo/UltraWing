@@ -1,0 +1,812 @@
+//! Los enemigos: qué tipos hay, qué ven y qué deciden hacer.
+
+use crate::atencion::{Atencion, DUDA};
+use crate::caza::{self, Caza};
+use crate::config::Config;
+use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
+use crate::helicoptero::{self, Helicoptero, Plan};
+use crate::mates::*;
+use crate::mundo::{IMPACTO, VELOCIDAD_DISPARO};
+use crate::solido::{Forma, Solido};
+use crate::sonido::Sonido;
+use crate::tablero::{CUERPO, PEGADO, Tablero};
+use crate::tanque;
+use crate::torre::Torre;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tipo {
+    Helicoptero,
+    Tanque,
+    Caza,
+    Ortoedro,
+}
+
+pub const TIPOS: [Tipo; 4] = [Tipo::Helicoptero, Tipo::Tanque, Tipo::Caza, Tipo::Ortoedro];
+
+impl Tipo {
+    /// Nombre en la configuración.
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Helicoptero => "helicopteros",
+            Self::Tanque => "tanques",
+            Self::Caza => "cazas",
+            Self::Ortoedro => "ortoedros",
+        }
+    }
+
+    fn solido(self, config: &Config) -> Solido {
+        let (forma, radio) = match self {
+            Self::Helicoptero => (
+                helicoptero::forma(config.modelo_helicopteros),
+                helicoptero::TAMANO,
+            ),
+            Self::Tanque => (tanque::forma(config.modelo_tanques), 1.0),
+            Self::Caza => (
+                Forma::nave(&caza::piezas(config.modelo_cazas)),
+                caza::TAMANO,
+            ),
+            Self::Ortoedro => (Forma::ortoedro(), 1.0),
+        };
+        Solido::new(forma, radio)
+    }
+
+    /// Lo agudo que suena: los mayores, más graves.
+    pub fn tono(self) -> f32 {
+        match self {
+            Self::Helicoptero => 1.3,
+            Self::Tanque => 1.0,
+            Self::Caza => 0.78,
+            Self::Ortoedro => 0.55,
+        }
+    }
+
+    /// Lo que se oye cuando pasa cerca.
+    pub fn zumbido(self) -> Sonido {
+        match self {
+            Self::Helicoptero => Sonido::Levita,
+            Self::Tanque => Sonido::RuedaTanque,
+            Self::Ortoedro => Sonido::LevitaOrtoedro,
+            Self::Caza => Sonido::PasaCaza,
+        }
+    }
+
+    /// Los que con sus disparos hacen ir más despacio.
+    pub fn frena(self) -> bool {
+        self == Self::Helicoptero
+    }
+
+    /// Los que huyen a esconderse cuando les disparan, aunque vean al jugador.
+    pub fn huye(self) -> bool {
+        self == Self::Helicoptero
+    }
+
+    /// Las torres, que vigilan desde fuera del tablero.
+    pub fn vigila(self) -> bool {
+        self == Self::Ortoedro
+    }
+}
+
+/// Distancia a la que deja de acercarse.
+const CERCA: f32 = 2.5;
+/// Segundos que tarda en reaccionar al ver al jugador.
+const REACCION: f32 = 0.6;
+/// Segundos huyendo a partir de los que otro disparo es que lo hostigan: uno solo pasa cerca varios
+/// instantes seguidos.
+const ACOSO: f32 = 0.3;
+/// Sitios que prueba de una vez al elegir adónde va en su ronda.
+const INTENTOS: usize = 2;
+/// Segundos entre dos cálculos del camino en una persecución.
+const RECALCULAR: f32 = 0.5;
+/// En alerta, por cuánto se multiplica la distancia a la que ve, y huecos que recorre como mucho
+/// para ponerse a cubierto.
+const ATENTO: f32 = 2.5;
+const REFUGIO: f32 = 12.0;
+/// Lo que tiene que sobrar a cada lado en un escondite.
+const MARGEN: f32 = 0.1;
+/// Segundos después de recibir un disparo en los que tiene preferencia para responder.
+const RESPUESTA: f32 = 5.0;
+
+/// Lo que los enemigos saben del jugador; no hay si está eliminado o con el escudo.
+#[derive(Clone, Copy)]
+pub struct Jugador {
+    pub sitio: [f32; 2],
+    pub centro: V3,
+    pub velocidad: V3,
+}
+
+impl Jugador {
+    /// Dónde estará cuando llegue un disparo desde un sitio, si sigue como va.
+    pub fn donde_estara(&self, desde: V3) -> V3 {
+        let mut blanco = self.centro;
+        for _ in 0..3 {
+            let tarda = largo(resta(blanco, desde)) / VELOCIDAD_DISPARO;
+            blanco = suma(self.centro, por(self.velocidad, tarda));
+        }
+        blanco
+    }
+}
+
+pub struct Enemigo {
+    pub tipo: Tipo,
+    pub cuerpo: Cuerpo,
+    /// Si es un caza o un helicóptero, quien lo lleva.
+    pub caza: Option<Caza>,
+    pub helicoptero: Option<Helicoptero>,
+    pub color: u32,
+    pub dano: usize,
+    rapidez: f32,
+    /// La que lleva al perseguir volando o al huir.
+    carrera: f32,
+    vision: f32,
+    /// Segundos entre disparos.
+    cadencia: f32,
+    /// Centro de la zona que patrulla y su radio, si se limita a una. Quien la tiene no se para.
+    zona: Option<([f32; 2], f32)>,
+    ruta: Vec<[f32; 2]>,
+    pub ve: bool,
+    pub atencion: Atencion,
+    /// Si lo ha descubierto en este instante.
+    pub sorprendido: bool,
+    /// Si es de los que pueden disparar ahora.
+    turno: bool,
+    /// Dónde vio al jugador por última vez, y segundos que lo seguirá buscando.
+    visto: Option<[f32; 2]>,
+    olvido: f32,
+    /// De dónde le han disparado, si está en alerta.
+    pub peligro: Option<V3>,
+    /// Segundos que le quedan de preferencia para responder a un disparo.
+    agredido: f32,
+    /// Si le han vuelto a disparar mientras huía: puede responder una vez.
+    hostigado: bool,
+    /// Segundos para el siguiente disparo.
+    espera: f32,
+    /// Si en este instante se ha desplazado.
+    pub se_mueve: bool,
+    recalcular: f32,
+    descanso: f32,
+    atascado: f32,
+    /// Los impactos que aguanta cada cara, si no es la de todos, y los que lleva la de ahora.
+    dureza: Option<usize>,
+    golpes: usize,
+}
+
+/// Si dos puntos se ven, sin muros de por medio.
+pub fn se_ven(tablero: &Tablero, a: V3, b: V3) -> bool {
+    let pasos = (largo(resta(b, a)) / 0.08).ceil().max(1.0);
+    (0..=pasos as usize).all(|i| !tablero.choca(suma(a, por(resta(b, a), i as f32 / pasos))))
+}
+
+fn separacion(a: [f32; 2], b: [f32; 2]) -> f32 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+/// Si al ir en línea recta de un sitio a otro se pasa demasiado cerca de algo. De lo que se aleja, da
+/// igual lo cerca que esté.
+fn pasa_por([x, z]: [f32; 2], hasta: [f32; 2], estorban: &[([f32; 2], f32)]) -> bool {
+    let (dx, dz) = (hasta[0] - x, hasta[1] - z);
+    estorban.iter().any(|([px, pz], margen)| {
+        let parte = ((px - x) * dx + (pz - z) * dz) / (dx * dx + dz * dz).max(1e-6);
+        let parte = parte.min(1.0);
+        parte > 0.0 && separacion([x + dx * parte, z + dz * parte], [*px, *pz]) < *margen
+    })
+}
+
+/// Reparte los turnos de disparo entre los que ven al jugador. Quien tiene uno lo conserva
+/// mientras lo vea; los que quedan libres son para los más cercanos. Los que acaban de recibir un
+/// disparo van antes, aunque tengan que quitárselo a otro.
+/// Los helicópteros tienen los suyos aparte, que son los segundos de `atacantes`. Las torres no los
+/// necesitan.
+pub fn repartir_turnos(enemigos: &mut [Enemigo], atacantes: [usize; 2], jugador: Option<Jugador>) {
+    for e in enemigos.iter_mut().filter(|e| e.tipo.vigila()) {
+        e.turno = e.ataca();
+    }
+    for (frenan, atacantes) in [false, true].into_iter().zip(atacantes) {
+        let mut suyos: Vec<_> = (enemigos.iter_mut())
+            .filter(|e| e.tipo.frena() == frenan && !e.tipo.vigila())
+            .collect();
+        repartir(&mut suyos, atacantes, jugador);
+    }
+}
+
+fn repartir(enemigos: &mut [&mut Enemigo], atacantes: usize, jugador: Option<Jugador>) {
+    let mut libres = atacantes;
+    for e in enemigos.iter_mut() {
+        e.turno &= e.ataca() && libres > 0;
+        libres -= e.turno as usize;
+    }
+    let Some(jugador) = jugador else { return };
+    let responde = |e: &Enemigo| e.agredido > 0.0;
+    let piden = (enemigos.iter())
+        .filter(|e| e.ataca() && !e.turno && responde(e))
+        .count();
+    let ceden = (enemigos.iter_mut()).filter(|e| e.turno && !responde(e));
+    for e in ceden.take(piden.saturating_sub(libres)) {
+        e.turno = false;
+        libres += 1;
+    }
+    let mut esperan: Vec<_> = (enemigos.iter_mut())
+        .filter(|e| e.ataca() && !e.turno)
+        .collect();
+    let lejos = |e: &Enemigo| separacion(e.cuerpo.sitio, jugador.sitio);
+    esperan.sort_by(|a, b| {
+        let antes = responde(b).cmp(&responde(a));
+        antes.then(lejos(a).total_cmp(&lejos(b)))
+    });
+    for e in esperan.into_iter().take(libres) {
+        e.turno = true;
+        e.espera = e.espera.max(REACCION);
+    }
+}
+
+impl Enemigo {
+    pub fn new(tipo: Tipo, sitio: [f32; 2], config: &Config) -> Self {
+        let clase = &config.clases[tipo as usize];
+        Self {
+            tipo,
+            cuerpo: match tipo {
+                Tipo::Tanque => Cuerpo::tanque(config.modelo_tanques, tipo.solido(config), sitio),
+                // En el suelo no cabe: al empezar a volar busca una altura.
+                Tipo::Caza => Cuerpo::nave(tipo.solido(config), [sitio[0], 0.0, sitio[1]]),
+                Tipo::Helicoptero | Tipo::Ortoedro => {
+                    Cuerpo::nave(tipo.solido(config), [sitio[0], helicoptero::BAJO, sitio[1]])
+                }
+            },
+            helicoptero: (tipo == Tipo::Helicoptero).then(|| {
+                let fase = sitio[0] * 1.7 + sitio[1] * 2.3;
+                Helicoptero::new(config.modelo_helicopteros, fase)
+            }),
+            caza: (tipo == Tipo::Caza)
+                .then(|| Caza::new(sitio[0] * 1.7 + sitio[1] * 2.3, config.velocidad)),
+            color: clase.color,
+            dano: clase.dano,
+            rapidez: config.velocidad * (1.0 - clase.lentitud / 100.0),
+            carrera: {
+                let lentitud = if tipo.huye() {
+                    config.lentitud_huida
+                } else {
+                    config.lentitud_persecucion
+                };
+                config.velocidad * (1.0 - lentitud / 100.0)
+            },
+            vision: if tipo.vigila() {
+                config.vision_ortoedros
+            } else {
+                config.vision_enemigos
+            },
+            cadencia: if tipo.vigila() {
+                config.espera_ortoedros
+            } else {
+                config.espera_enemigos
+            },
+            zona: (tipo == Tipo::Tanque).then_some((sitio, config.zona_tanques)),
+            ruta: Vec::new(),
+            ve: false,
+            atencion: Atencion::NINGUNA,
+            sorprendido: false,
+            turno: false,
+            visto: None,
+            olvido: 0.0,
+            peligro: None,
+            agredido: 0.0,
+            hostigado: false,
+            espera: 0.0,
+            se_mueve: false,
+            recalcular: 0.0,
+            // Cada uno empieza su ronda en un momento, para no calcularlas todas a la vez.
+            descanso: (sitio[0] * 0.37 + sitio[1] * 0.61).fract(),
+            atascado: 0.0,
+            dureza: tipo.vigila().then_some(config.dureza_ortoedros),
+            golpes: 0,
+        }
+    }
+
+    /// El ortoedro de un lado del tablero. `parte` es por dónde de él empieza, de 0 a 1.
+    pub fn torre(lado: usize, parte: f32, config: &Config, tablero: &Tablero) -> Self {
+        let (torre, sitio) = Torre::new(lado, parte, tablero);
+        let tipo = Tipo::Ortoedro;
+        Self {
+            cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio),
+            ..Self::new(tipo, sitio, config)
+        }
+    }
+
+    /// Lo cargado que está, de 0 a 1: es lo que brilla. Si espera su turno, poco.
+    pub fn brillo(&self) -> f32 {
+        if self.ve && !self.turno {
+            return 0.3;
+        }
+        1.0 - 0.75 * (self.espera / self.cadencia).clamp(0.0, 1.0)
+    }
+
+    /// Le dan con un disparo que ha salido de un sitio. Si no ve quién ha sido, o si es de los que
+    /// huyen, se queda un tiempo en alerta.
+    pub fn recibir(&mut self, origen: V3, alerta: f32) {
+        if self.agredido == 0.0 {
+            // Responde enseguida, pero solo al primero: si no, dispararía más cuanto más le dan.
+            self.espera = self.espera.min(REACCION);
+        }
+        self.agredido = RESPUESTA;
+        self.hostigado |= self.huyendo() && self.atencion.alarmado() > ACOSO;
+        if self.ve && !self.tipo.huye() || alerta == 0.0 {
+            return;
+        }
+        let nuevo = !self.atencion.en_alerta()
+            || (self.peligro).is_none_or(|p| largo(resta(p, origen)) > 1.5);
+        if nuevo {
+            self.ruta.clear();
+            self.recalcular = 0.0;
+        }
+        self.atencion.alertar(alerta);
+        (self.peligro, self.visto) = (Some(origen), None);
+    }
+
+    /// Si algo que está en un punto, o a menos de un margen de él, le da.
+    pub fn toca(&self, punto: V3, margen: f32) -> bool {
+        let radio = if self.caza.is_some() {
+            caza::BLANCO
+        } else if self.helicoptero.is_some() {
+            helicoptero::BLANCO
+        } else {
+            IMPACTO
+        };
+        self.cuerpo.toca(punto, radio, margen)
+    }
+
+    /// De dónde salen sus disparos.
+    pub fn boca(&self) -> V3 {
+        match &self.helicoptero {
+            Some(h) => suma(self.cuerpo.centro(), h.boca()),
+            None => self.cuerpo.boca(),
+        }
+    }
+
+    /// Si está huyendo del jugador o escondido de él.
+    fn huyendo(&self) -> bool {
+        self.tipo.huye() && self.atencion.en_alerta()
+    }
+
+    /// Si quiere disparar al jugador: el que huye, solo cuando lo hostigan.
+    fn ataca(&self) -> bool {
+        self.ve && (!self.huyendo() || self.hostigado)
+    }
+
+    /// Lo rápido que va ahora.
+    fn rapidez(&self) -> f32 {
+        if self.caza.is_some() && self.ve || self.huyendo() {
+            self.carrera
+        } else {
+            self.rapidez
+        }
+    }
+
+    #[cfg(test)]
+    pub fn vision(&mut self, vision: f32) {
+        self.vision = vision;
+    }
+
+    /// Olvida al jugador del todo.
+    pub fn olvidar(&mut self) {
+        self.soltar();
+        self.atencion = Atencion::NINGUNA;
+        (self.peligro, self.agredido, self.hostigado) = (None, 0.0, false);
+    }
+
+    fn soltar(&mut self) {
+        (self.ve, self.visto) = (false, None);
+        self.ruta.clear();
+    }
+
+    /// Devuelve si dispara.
+    pub fn avanzar(
+        &mut self,
+        segundos: f32,
+        tablero: &Tablero,
+        jugador: Option<Jugador>,
+        otros: &Obstaculos,
+        azar: &mut Azar,
+    ) -> bool {
+        self.espera = (self.espera - segundos).max(0.0);
+        self.agredido = (self.agredido - segundos).max(0.0);
+        self.mirar(segundos, tablero, jugador);
+        // El que huye no ataca, aunque lo vea: sigue en alerta.
+        let ataca = self.ve && !self.huyendo();
+        self.sorprendido = self.atencion.avanzar(segundos, ataca);
+        self.hostigado &= self.huyendo();
+        if self.tipo.vigila() {
+            self.cuerpo.flotar(segundos);
+            let dispara = self.vigilar(segundos, tablero, jugador) && self.espera == 0.0;
+            if dispara {
+                self.espera = self.cadencia;
+            }
+            return dispara;
+        }
+        if self.caza.is_some() {
+            let dispara = self.volar(segundos, tablero, jugador, otros, azar)
+                && self.turno
+                && self.espera == 0.0;
+            if dispara {
+                self.espera = self.cadencia;
+            }
+            return dispara;
+        }
+        if self.helicoptero.is_some() {
+            self.volar_despacio(segundos, tablero, jugador, otros, azar);
+        } else {
+            let suelo = tablero.tope(self.cuerpo.sitio, CUERPO);
+            self.cuerpo.caer(segundos, self.cuerpo.debajo(suelo, otros));
+            self.moverse(segundos, tablero, jugador, otros, azar);
+        }
+        let apunta = self.apuntar(segundos, jugador);
+        let dispara = self.turno && self.ataca() && self.espera == 0.0 && apunta;
+        if dispara {
+            self.espera = self.cadencia;
+            self.hostigado = false;
+        }
+        dispara
+    }
+
+    /// Un tanque gira la torreta hacia donde estará el jugador, o al frente si no lo ve. Devuelve si ya
+    /// le apunta; los demás no lo necesitan.
+    fn apuntar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
+        if let Some(h) = &self.helicoptero {
+            let desde = self.cuerpo.centro();
+            return jugador.is_some_and(|j| h.apunta(desde, j.donde_estara(desde)));
+        }
+        let boca = self.cuerpo.boca();
+        let centro = self.cuerpo.centro();
+        let blanco = (jugador.filter(|_| self.ve)).map(|j| resta(j.donde_estara(boca), centro));
+        let Some(tanque) = &mut self.cuerpo.tanque else {
+            return true;
+        };
+        tanque.apuntar(blanco, segundos)
+    }
+
+    /// Recibe un impacto de los que quitan unas cuantas caras. Devuelve las que pierde de verdad, o nada
+    /// si la que tiene debajo aguanta.
+    pub fn encajar(&mut self, caras: usize) -> Option<usize> {
+        let Some(dureza) = self.dureza else {
+            return Some(caras);
+        };
+        self.golpes += 1;
+        if self.golpes < dureza && self.cuerpo.solido.quedan() > 0 {
+            return None;
+        }
+        self.golpes = 0;
+        Some(1)
+    }
+
+    /// El daño que lleva, de 0 a 1: cuenta también los impactos que no han llegado a quitarle una cara.
+    pub fn danado(&self) -> f32 {
+        let (solido, dureza) = (&self.cuerpo.solido, self.dureza.unwrap_or(1));
+        let lleva = (solido.total() - solido.quedan()) * dureza + self.golpes;
+        (lleva as f32 / (solido.total() * dureza) as f32).min(1.0)
+    }
+
+    /// Un helicóptero va por los mismos caminos que quien va por el suelo, pero por el aire. Mira a quien
+    /// ataca, y si no, hacia donde va.
+    fn volar_despacio(
+        &mut self,
+        segundos: f32,
+        tablero: &Tablero,
+        jugador: Option<Jugador>,
+        otros: &Obstaculos,
+        azar: &mut Azar,
+    ) {
+        let desde = self.cuerpo.centro();
+        let destino = self.decidir(segundos, tablero, jugador, otros, azar);
+        let plan = Plan {
+            destino,
+            de_paso: self.ruta.len() > 1,
+            rapidez: self.rapidez(),
+            mira: (jugador.filter(|_| self.ataca())).map(|j| j.donde_estara(desde)),
+            esconderse: self.atencion.en_alerta(),
+        };
+        let antes = self.cuerpo.sitio;
+        let Some(h) = &mut self.helicoptero else {
+            return;
+        };
+        let queda = h.volar(segundos, desde, &plan, tablero, otros, azar);
+        self.cuerpo.poner(queda);
+        self.cuerpo.solido.orientar(h.giro());
+        self.contar_atasco(segundos, antes, destino.is_some());
+    }
+
+    /// Lo que hace un caza: persigue a quien ve, busca a quien le ha disparado o a quien ha perdido de
+    /// vista, y si no, patrulla. Devuelve si lo tiene delante.
+    fn volar(
+        &mut self,
+        segundos: f32,
+        tablero: &Tablero,
+        jugador: Option<Jugador>,
+        otros: &Obstaculos,
+        azar: &mut Azar,
+    ) -> bool {
+        let (desde, rapidez) = (self.cuerpo.centro(), self.rapidez());
+        let presa = if self.ve {
+            jugador.map(|j| j.centro)
+        } else if self.atencion.en_alerta() {
+            self.peligro
+        } else {
+            self.visto.map(|[x, z]| [x, desde[1], z])
+        };
+        let Some(caza) = &mut self.caza else {
+            return false;
+        };
+        let queda = caza.volar(segundos, desde, presa, rapidez, tablero, otros, azar);
+        self.cuerpo.poner(queda);
+        self.cuerpo.solido.orientar(caza.giro());
+        self.se_mueve = true;
+        let blanco = jugador.filter(|_| self.ve);
+        blanco.is_some_and(|j| caza.apunta(queda, j.donde_estara(queda)))
+    }
+
+    /// Lo que hace una torre: va y viene por su lado, y si ve al jugador le apunta el cañón. Devuelve si
+    /// dispara.
+    fn vigilar(&mut self, segundos: f32, tablero: &Tablero, jugador: Option<Jugador>) -> bool {
+        let sabe = self.ve || self.atencion.en_alerta();
+        let blanco = self.peligro.filter(|_| sabe && jugador.is_some());
+        let (desde, paso) = (self.cuerpo.cabeza(), self.rapidez * segundos);
+        let Some(torre) = &mut self.cuerpo.torre else {
+            return false;
+        };
+        torre.patrullar(&mut self.cuerpo.sitio, paso, tablero);
+        self.se_mueve = true;
+        torre.apuntar(desde, blanco, segundos) && self.ve
+    }
+
+    fn moverse(
+        &mut self,
+        segundos: f32,
+        tablero: &Tablero,
+        jugador: Option<Jugador>,
+        otros: &Obstaculos,
+        azar: &mut Azar,
+    ) {
+        let destino = self.decidir(segundos, tablero, jugador, otros, azar);
+        let antes = self.cuerpo.sitio;
+        if let Some(destino) = destino {
+            self.ir(destino, segundos, tablero, otros);
+        }
+        self.contar_atasco(segundos, antes, destino.is_some());
+    }
+
+    /// Si algo no lo deja avanzar un rato, busca otro camino.
+    fn contar_atasco(&mut self, segundos: f32, antes: [f32; 2], iba: bool) {
+        self.se_mueve = separacion(antes, self.cuerpo.sitio) > 0.3 * self.rapidez() * segundos;
+        self.atascado = if !iba || self.se_mueve {
+            0.0
+        } else {
+            self.atascado + segundos
+        };
+        let paciencia = if self.zona.is_some() { 0.2 } else { 1.0 };
+        if self.atascado > paciencia {
+            self.atascado = 0.0;
+            self.ruta.clear();
+        }
+    }
+
+    fn mirar(&mut self, segundos: f32, tablero: &Tablero, jugador: Option<Jugador>) {
+        let veia = self.ve;
+        let ojo = self.cuerpo.cabeza();
+        let alerta = self.atencion.en_alerta();
+        let vision = self.vision * if alerta { ATENTO } else { 1.0 };
+        self.ve = jugador.is_some_and(|j| {
+            separacion(j.sitio, self.cuerpo.sitio) <= vision && se_ven(tablero, ojo, j.centro)
+        });
+        if self.ve {
+            self.visto = jugador.map(|j| j.sitio);
+            self.olvido = DUDA;
+            self.peligro = jugador.map(|j| j.centro);
+            if !veia {
+                self.espera = self.espera.max(REACCION);
+                self.ruta.clear();
+            }
+        } else if alerta {
+            // No va a buscarlo: se cubre de donde lo vio.
+            if self.visto.take().is_some() {
+                self.ruta.clear();
+                self.recalcular = 0.0;
+            }
+        } else if self.visto.is_some() {
+            // Va adonde lo vio, y si no lo encuentra lo olvida.
+            self.olvido -= segundos;
+            if self.olvido <= 0.0 {
+                self.soltar();
+            }
+        }
+    }
+
+    /// Adónde ir ahora, si es que tiene que moverse.
+    fn decidir(
+        &mut self,
+        segundos: f32,
+        tablero: &Tablero,
+        jugador: Option<Jugador>,
+        otros: &Obstaculos,
+        azar: &mut Azar,
+    ) -> Option<[f32; 2]> {
+        let sitio = self.cuerpo.sitio;
+        self.recalcular -= segundos;
+        if let Some(zona) = self.zona {
+            return self.patrullar(zona, tablero, jugador, otros, azar);
+        }
+        let se_cubre = self.huyendo() || self.atencion.en_alerta() && !self.ve;
+        if let (true, Some(peligro)) = (se_cubre, self.peligro) {
+            return self.cubrirse(tablero, peligro);
+        }
+        let blanco = if self.ve {
+            jugador.map(|j| j.sitio)
+        } else {
+            self.visto
+        };
+        if let Some(blanco) = blanco {
+            if self.ve && separacion(blanco, sitio) <= CERCA {
+                return None;
+            }
+            if tablero.recto(sitio, blanco) {
+                self.ruta.clear();
+                return (separacion(blanco, sitio) > 0.1).then_some(blanco);
+            }
+            if self.recalcular <= 0.0 || self.ruta.is_empty() {
+                self.recalcular = RECALCULAR;
+                self.ruta = tablero.camino(sitio, blanco, |_| true);
+            }
+            return self.siguiente(tablero, &[]);
+        }
+        // Ronda: de un sitio al azar a otro, con una pausa en cada uno.
+        if self.ruta.is_empty() {
+            self.descanso -= segundos;
+            if self.descanso <= 0.0 {
+                self.descanso = 0.4 + azar.parte();
+                self.ruta = self.ronda(tablero, azar);
+                if self.ruta.is_empty() {
+                    self.descanso = 0.1;
+                }
+            }
+        }
+        self.siguiente(tablero, &[])
+    }
+
+    /// Recorre su zona sin pararse nunca. Si ve al jugador se acerca, sin salir de ella, y al llegar
+    /// sigue dando vueltas.
+    fn patrullar(
+        &mut self,
+        (casa, radio): ([f32; 2], f32),
+        tablero: &Tablero,
+        jugador: Option<Jugador>,
+        otros: &Obstaculos,
+        azar: &mut Azar,
+    ) -> Option<[f32; 2]> {
+        let sitio = self.cuerpo.sitio;
+        // Los que tiene a su altura, para rodearlos.
+        let estorban: Vec<_> = (otros.iter())
+            .filter(|(_, pies)| (pies - self.cuerpo.pies).abs() < 0.6)
+            .map(|(otro, _)| (*otro, HOLGURA + 0.05))
+            .collect();
+        if let (true, true, Some(j)) = (self.ve, self.ruta.is_empty(), jugador) {
+            let lejos = separacion(j.sitio, casa).max(0.01);
+            let parte = (radio / lejos).min(1.0);
+            let borde = [0, 1].map(|i| casa[i] + (j.sitio[i] - casa[i]) * parte);
+            // Va hacia el jugador: a él no lo rodea, se para antes.
+            let mut los_demas = estorban.clone();
+            los_demas.retain(|(otro, _)| *otro != j.sitio);
+            if separacion(j.sitio, sitio) > CERCA
+                && separacion(borde, sitio) > 0.2
+                && tablero.recto(sitio, borde)
+                && !pasa_por(sitio, borde, &los_demas)
+            {
+                return Some(borde);
+            }
+        }
+        if let Some(destino) = self.siguiente(tablero, &estorban) {
+            return Some(destino);
+        }
+        // De quien ya tiene pegado se puede alejar.
+        let libre = |p| {
+            (estorban.iter())
+                .all(|(otro, margen)| separacion(p, *otro) > margen.min(separacion(sitio, *otro)))
+        };
+        // Ni empieza rozando de lado al que tiene pegado.
+        let pegados: Vec<_> = estorban.iter().map(|(otro, _)| (*otro, HOLGURA)).collect();
+        let sale = |p| separacion(p, sitio) > 0.4 || !pasa_por(sitio, p, &pegados);
+        let dentro = |p| separacion(p, casa) <= radio && libre(p) && sale(p);
+        self.ruta = tablero.paseo(sitio, azar, dentro);
+        self.siguiente(tablero, &estorban)
+    }
+
+    /// Va a donde no lo vean desde el peligro, y se queda ahí.
+    fn cubrirse(&mut self, tablero: &Tablero, peligro: V3) -> Option<[f32; 2]> {
+        // Los que vuelan bajan a esconderse.
+        let alto = if self.helicoptero.is_some() {
+            helicoptero::BAJO
+        } else {
+            self.cuerpo.altura()
+        };
+        // El cuerpo entero: el centro y los dos lados.
+        let oculto = |[x, z]: [f32; 2], y: f32, medio: f32| {
+            let (dx, dz) = (x - peligro[0], z - peligro[2]);
+            let lejos = dx.hypot(dz).max(1e-3);
+            [0.0, medio, -medio].into_iter().all(|lado| {
+                let punto = [x - dz / lejos * lado, y, z + dx / lejos * lado];
+                !se_ven(tablero, punto, peligro)
+            })
+        };
+        let sitio = self.cuerpo.sitio;
+        if oculto(sitio, self.cuerpo.centro()[1], CUERPO) {
+            self.ruta.clear();
+            return None;
+        }
+        // Si lo ve, el peligro se mueve, y puede que ya no valga el sitio al que iba.
+        if (self.ruta.is_empty() || self.ve) && self.recalcular <= 0.0 {
+            self.recalcular = RECALCULAR;
+            let de = [peligro[0], peligro[2]];
+            // Con margen a los lados y por arriba: los que flotan suben y bajan.
+            let vale = |p| {
+                let pies = tablero.tope(p, CUERPO) + alto;
+                oculto(p, pies, CUERPO)
+                    && oculto(p, pies, CUERPO + MARGEN)
+                    && oculto(p, pies + MARGEN, CUERPO)
+            };
+            self.ruta = tablero.refugio(sitio, de, REFUGIO, vale);
+        }
+        let estorba = self
+            .huyendo()
+            .then_some(([peligro[0], peligro[2]], PEGADO * 0.8));
+        self.siguiente(tablero, estorba.as_slice())
+    }
+
+    fn ronda(&self, tablero: &Tablero, azar: &mut Azar) -> Vec<[f32; 2]> {
+        // Si no encuentra adónde ir, lo intenta otra vez al rato: buscar camino es lento.
+        for _ in 0..INTENTOS {
+            let destino = [tablero.columnas, tablero.filas].map(|t| azar.parte() * t as f32);
+            if tablero.cabe_en(destino) {
+                let ruta = tablero.camino(self.cuerpo.sitio, destino, |_| true);
+                if !ruta.is_empty() {
+                    return ruta;
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    /// El punto más avanzado de la ruta al que se puede ir en línea recta, sin pasar cerca de lo que
+    /// estorba.
+    fn siguiente(&mut self, tablero: &Tablero, estorban: &[([f32; 2], f32)]) -> Option<[f32; 2]> {
+        let sitio = self.cuerpo.sitio;
+        let vista = self.ruta.len().min(12);
+        let directo = (0..vista).rev().find(|i| {
+            !pasa_por(sitio, self.ruta[*i], estorban) && tablero.recto(sitio, self.ruta[*i])
+        });
+        self.ruta.drain(..directo.unwrap_or(0));
+        // Al último hay que llegar de verdad: un escondite puede no tapar desde un poco antes.
+        let llega = if self.ruta.len() == 1 { 0.02 } else { 0.1 };
+        if separacion(*self.ruta.first()?, sitio) < llega {
+            self.ruta.remove(0);
+        }
+        self.ruta.first().copied()
+    }
+
+    fn ir(&mut self, destino: [f32; 2], segundos: f32, tablero: &Tablero, otros: &Obstaculos) {
+        let falta = separacion(destino, self.cuerpo.sitio).max(1e-4);
+        let distancia = (self.rapidez() * segundos).min(falta);
+        let rumbo = [0, 1].map(|i| (destino[i] - self.cuerpo.sitio[i]) / falta);
+        // Salta lo que se puede saltar. Las cuestas suben menos que un escalón.
+        let delante = [0, 1].map(|i| self.cuerpo.sitio[i] + rumbo[i] * 0.05);
+        let sube = tablero.tope(delante, CUERPO) - self.cuerpo.pies;
+        if sube > ESCALON && sube <= tablero.altura_obstaculo + 1e-4 {
+            self.cuerpo.saltar();
+        }
+        let tope = |sitio| tablero.tope(sitio, CUERPO);
+        // Lo poco que se desvía de un eje lo corrige de una vez: en un pasillo justo, rozaría la
+        // esquina sin llegar a pasar.
+        let paso = [0, 1].map(|i| {
+            let desvio = destino[i] - self.cuerpo.sitio[i];
+            if desvio.abs() < 0.01 {
+                desvio
+            } else {
+                rumbo[i] * distancia
+            }
+        });
+        self.cuerpo.mover(paso, segundos, tope, otros);
+    }
+}

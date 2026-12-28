@@ -1,0 +1,990 @@
+//! El tablero: huecos partidos en cuadros, y lo que hay en cada cuadro.
+//!
+//! Un hueco mide 1 x 1. La columna crece hacia +x y la fila hacia +z.
+
+use crate::config::Config;
+use crate::mates::{Azar, V3};
+use crate::mundo::RADIO;
+use crate::torre::TECHO;
+use std::ops::RangeInclusive;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cuadro {
+    Libre,
+    /// Se puede saltar por encima.
+    Obstaculo,
+    Muro,
+    /// Un edificio, más alto que los muros.
+    Bloque,
+    /// Un túnel que atraviesa un muro o, si es verdad, un edificio.
+    Tunel(bool),
+}
+
+/// Por dónde entra un túnel: el tramo de cuadros que lleva a un edificio y hacia dónde.
+struct Acceso {
+    cols: RangeInclusive<usize>,
+    fils: RangeInclusive<usize>,
+    /// 0 si va a lo ancho y 1 si va a lo largo; y si lo hace hacia donde crece.
+    eje: usize,
+    crece: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct Tablero {
+    /// Tamaño en huecos.
+    pub columnas: usize,
+    pub filas: usize,
+    /// Cuadros por lado de cada hueco.
+    pub divisiones: usize,
+    altura_muro: f32,
+    pub altura_obstaculo: f32,
+    altura_bloque: f32,
+    /// Lo que mide de alto un túnel por dentro.
+    altura_tunel: f32,
+    /// Lo más alto que se puede volar.
+    pub techo: f32,
+    cuadros: Vec<Cuadro>,
+    /// Altura a la que se está en cada cuadro; infinita si un muro lo impide.
+    apoyos: Vec<f32>,
+}
+
+/// Lo que ocupa un enemigo por el suelo alrededor de su centro, en huecos.
+pub const CUERPO: f32 = 0.3;
+/// Lo más que se acerca al peligro quien busca refugio: más cerca, chocaría con él.
+pub const PEGADO: f32 = 1.0;
+
+impl Tablero {
+    /// Con un mapa, lo que diga; si no, muros y obstáculos al azar.
+    pub fn new(config: &Config, mapa: Option<&str>) -> Result<Self, String> {
+        let d = config.divisiones;
+        let mut tablero = Self {
+            columnas: config.columnas,
+            filas: config.filas,
+            divisiones: d,
+            altura_muro: config.altura_muros,
+            altura_obstaculo: config.altura_obstaculos,
+            altura_bloque: 2.0 * RADIO * config.altura_bloques,
+            altura_tunel: config.altura_tuneles,
+            techo: TECHO,
+            cuadros: vec![Cuadro::Libre; config.columnas * config.filas * d * d],
+            apoyos: Vec::new(),
+        };
+        match mapa {
+            Some(texto) => tablero
+                .leer(texto, config.con_obstaculos)
+                .map_err(|e| format!("{}, {e}", config.mapa))?,
+            None => {
+                let obstaculos = if config.con_obstaculos {
+                    config.obstaculos
+                } else {
+                    0
+                };
+                tablero.sortear(config.bloqueados, obstaculos)
+            }
+        }
+        if tablero.tope(tablero.inicio(), CUERPO) > 0.0 {
+            let [x, z] = tablero.inicio();
+            return Err(format!(
+                "{}: la nave empieza en el hueco {},{}, que tiene que quedar libre",
+                config.mapa,
+                x as usize + 1,
+                z as usize + 1
+            ));
+        }
+        let ancho = tablero.ancho();
+        tablero.apoyos = (0..tablero.cuadros.len())
+            .map(|i| tablero.apoyo(tablero.centro_de(i % ancho, i / ancho)))
+            .collect();
+        Ok(tablero)
+    }
+
+    pub fn ancho(&self) -> usize {
+        self.columnas * self.divisiones
+    }
+
+    pub fn largo(&self) -> usize {
+        self.filas * self.divisiones
+    }
+
+    /// Centro del hueco del que se sale.
+    pub fn inicio(&self) -> [f32; 2] {
+        [
+            (self.columnas / 2) as f32 + 0.5,
+            (self.filas / 2) as f32 + 0.5,
+        ]
+    }
+
+    pub fn cuadro(&self, x: usize, z: usize) -> Cuadro {
+        self.cuadros[z * self.ancho() + x]
+    }
+
+    /// Altura de lo que hay en un cuadro para quien va por el suelo.
+    pub fn altura_de(&self, cuadro: Cuadro) -> f32 {
+        match cuadro {
+            Cuadro::Libre => 0.0,
+            Cuadro::Obstaculo => self.altura_obstaculo,
+            Cuadro::Muro => self.altura_muro,
+            Cuadro::Bloque => self.altura_bloque,
+            // Por el suelo se pasa.
+            Cuadro::Tunel(_) => 0.0,
+        }
+    }
+
+    /// Altura de lo que hay en un punto; `None` fuera del tablero.
+    pub fn altura(&self, x: f32, z: f32) -> Option<f32> {
+        let d = self.divisiones as f32;
+        let (c, f) = ((x * d).floor(), (z * d).floor());
+        let dentro = c >= 0.0 && f >= 0.0 && c < self.ancho() as f32 && f < self.largo() as f32;
+        dentro.then(|| self.altura_de(self.cuadro(c as usize, f as usize)))
+    }
+
+    /// De qué altura a qué altura es macizo un cuadro.
+    pub fn macizo(&self, cuadro: Cuadro) -> [f32; 2] {
+        match cuadro {
+            Cuadro::Tunel(true) => [self.altura_tunel, self.altura_bloque],
+            Cuadro::Tunel(false) => [self.altura_tunel, self.altura_muro],
+            _ => [0.0, self.altura_de(cuadro)],
+        }
+    }
+
+    /// Si un punto está dentro de algo, o bajo el suelo. Fuera del tablero no hay nada.
+    pub fn choca(&self, [x, y, z]: V3) -> bool {
+        let d = self.divisiones as f32;
+        let (c, f) = ((x * d).floor(), (z * d).floor());
+        let dentro = c >= 0.0 && f >= 0.0 && c < self.ancho() as f32 && f < self.largo() as f32;
+        dentro && {
+            let [desde, hasta] = self.macizo(self.cuadro(c as usize, f as usize));
+            y <= hasta && y >= desde || y <= 0.0
+        }
+    }
+
+    /// La altura de lo que hay debajo de un punto: por encima de algo macizo, su tapa.
+    pub fn debajo(&self, [x, y, z]: V3) -> f32 {
+        let d = self.divisiones as f32;
+        let (c, f) = ((x * d).floor(), (z * d).floor());
+        if c < 0.0 || f < 0.0 || c >= self.ancho() as f32 || f >= self.largo() as f32 {
+            return 0.0;
+        }
+        let [_, hasta] = self.macizo(self.cuadro(c as usize, f as usize));
+        if y >= hasta { hasta } else { 0.0 }
+    }
+
+    /// Si una bola está dentro de los límites para volar: el borde del tablero y el techo.
+    pub fn dentro(&self, [x, y, z]: V3, radio: f32) -> bool {
+        let cabe = |n: f32, total: f32| n >= radio && n <= total - radio;
+        y <= self.techo - radio && cabe(x, self.columnas as f32) && cabe(z, self.filas as f32)
+    }
+
+    /// Si una bola toca algo, el suelo, el techo o el borde del tablero.
+    pub fn choca_bola(&self, [x, y, z]: V3, radio: f32) -> bool {
+        if y < radio || !self.dentro([x, y, z], radio) {
+            return true;
+        }
+        self.cuadros_cerca([x, z], radio).any(|(cuadro, lejos)| {
+            let [desde, hasta] = self.macizo(cuadro);
+            let alcance = (radio * radio - lejos * lejos).max(0.0).sqrt();
+            hasta > 0.0 && y - alcance < hasta && y + alcance > desde
+        })
+    }
+
+    /// Los cuadros que toca un círculo que está dentro del tablero, y lo lejos que están de su centro.
+    fn cuadros_cerca(&self, [x, z]: [f32; 2], radio: f32) -> impl Iterator<Item = (Cuadro, f32)> {
+        let d = self.divisiones as f32;
+        let tramo = move |c: f32, total: usize| {
+            let hasta = (((c + radio) * d) as usize).min(total - 1);
+            ((c - radio) * d) as usize..=hasta
+        };
+        let (cols, fils) = (tramo(x, self.ancho()), tramo(z, self.largo()));
+        fils.flat_map(move |f| cols.clone().map(move |c| (c, f)))
+            .filter_map(move |(c, f)| {
+                let cerca = |n: f32, i: usize| n - n.clamp(i as f32 / d, (i + 1) as f32 / d);
+                let lejos = cerca(x, c).hypot(cerca(z, f));
+                (lejos < radio - 1e-4).then(|| (self.cuadro(c, f), lejos))
+            })
+    }
+
+    /// Altura de lo más alto que toca un círculo. Fuera del tablero no se puede estar.
+    pub fn tope(&self, sitio: [f32; 2], radio: f32) -> f32 {
+        self.lo_mas_alto(sitio, radio).0
+    }
+
+    /// Altura a la que se está en un sitio; infinita si un muro lo impide.
+    fn apoyo(&self, sitio: [f32; 2]) -> f32 {
+        match self.lo_mas_alto(sitio, CUERPO) {
+            (_, Cuadro::Muro | Cuadro::Bloque) => f32::INFINITY,
+            (altura, _) => altura,
+        }
+    }
+
+    /// Lo más alto que toca un círculo: su altura y qué es.
+    fn lo_mas_alto(&self, [x, z]: [f32; 2], radio: f32) -> (f32, Cuadro) {
+        if x < radio
+            || z < radio
+            || x > self.columnas as f32 - radio
+            || z > self.filas as f32 - radio
+        {
+            return (f32::INFINITY, Cuadro::Muro);
+        }
+        let altos = (self.cuadros_cerca([x, z], radio)).map(|(c, _)| (self.altura_de(c), c));
+        altos.fold((0.0, Cuadro::Libre), |a, b| if b.0 > a.0 { b } else { a })
+    }
+
+    /// Lee las coordenadas de un mapa. Las líneas con '=' son parámetros de `Config`. Los
+    /// obstáculos se comprueban siempre, aunque no se pongan.
+    fn leer(&mut self, texto: &str, con_obstaculos: bool) -> Result<(), String> {
+        let d = self.divisiones;
+        let mut accesos = Vec::new();
+        for (i, linea) in texto.lines().enumerate() {
+            if linea.trim_start().starts_with('#') || linea.contains('=') {
+                continue;
+            }
+            for palabra in linea.split_whitespace() {
+                let error = |motivo: String| format!("línea {}: '{palabra}' {motivo}", i + 1);
+                // El acceso a un túnel se escribe con la flecha de hacia dónde entra.
+                let entra = match palabra.as_bytes()[0] {
+                    b'>' => Some((0, true)),
+                    b'<' => Some((0, false)),
+                    b'v' => Some((1, true)),
+                    b'^' => Some((1, false)),
+                    _ => None,
+                };
+                let (cuadro, resto) = match palabra.as_bytes()[0] {
+                    _ if entra.is_some() => (Cuadro::Libre, &palabra[1..]),
+                    b'o' => (Cuadro::Obstaculo, &palabra[1..]),
+                    b'b' => (Cuadro::Bloque, &palabra[1..]),
+                    _ => (Cuadro::Muro, palabra),
+                };
+                let (cols, fils) = (resto.split_once(','))
+                    .and_then(|(c, f)| Some((leer_tramo(c, d)?, leer_tramo(f, d)?)))
+                    .ok_or_else(|| {
+                        error(format!(
+                            "no es una coordenada columna,fila (cuadros de .1 a .{d})"
+                        ))
+                    })?;
+                if *cols.end() >= self.ancho() || *fils.end() >= self.largo() {
+                    return Err(error(format!(
+                        "queda fuera del tablero de {}x{}",
+                        self.columnas, self.filas
+                    )));
+                }
+                if let Some((eje, crece)) = entra {
+                    accesos.push(Acceso {
+                        cols: cols.clone(),
+                        fils: fils.clone(),
+                        eje,
+                        crece,
+                    });
+                }
+                if cuadro != Cuadro::Obstaculo || con_obstaculos {
+                    self.poner(cols, fils, cuadro);
+                }
+            }
+        }
+        // Cuando ya está todo puesto.
+        for acceso in accesos {
+            self.perforar(&acceso);
+        }
+        Ok(())
+    }
+
+    /// Abre un túnel en el edificio al que lleva un acceso. Lo cruza entero, y el muro que tenga pegado
+    /// detrás; si por ahí se sale del tablero, dobla a un lado o a los dos.
+    fn perforar(&mut self, acceso: &Acceso) {
+        let (cols, fils) = (acceso.cols.clone(), acceso.fils.clone());
+        let recto = self.excavar(cols, fils, acceso.eje, acceso.crece);
+        let (hechos, sale) = recto;
+        if sale || hechos.is_empty() {
+            return self.abrir(hechos);
+        }
+        // Solo hasta la mitad del edificio, y desde ahí a los lados.
+        let e = 1 - acceso.eje;
+        let coordenada = |(c, f): (usize, usize), eje: usize| if eje == 0 { c } else { f };
+        let lados = hechos.iter().map(|h| coordenada(*h, acceso.eje));
+        let (min, max) = (lados.clone().min(), lados.max());
+        let (Some(min), Some(max)) = (min, max) else {
+            return;
+        };
+        let ancho = [&acceso.cols, &acceso.fils][e].clone().count();
+        let medio = (min + max).div_ceil(2).saturating_sub(ancho / 2);
+        let cruce = medio..=medio + ancho - 1;
+        let mut abiertos: Vec<_> = (hechos.iter().copied())
+            .filter(|h| {
+                let c = coordenada(*h, acceso.eje);
+                if acceso.crece {
+                    c <= *cruce.end()
+                } else {
+                    c >= *cruce.start()
+                }
+            })
+            .collect();
+        let centro = [&acceso.cols, &acceso.fils][e].clone();
+        for crece in [true, false] {
+            let (cols, fils) = if e == 0 {
+                (centro.clone(), cruce.clone())
+            } else {
+                (cruce.clone(), centro.clone())
+            };
+            let (mas, sale) = self.excavar(cols, fils, e, crece);
+            if sale {
+                abiertos.extend(mas);
+            }
+        }
+        self.abrir(abiertos);
+    }
+
+    /// Los cuadros macizos que hay desde un tramo hacia un lado, y si detrás queda libre.
+    fn excavar(
+        &self,
+        cols: RangeInclusive<usize>,
+        fils: RangeInclusive<usize>,
+        eje: usize,
+        crece: bool,
+    ) -> (Vec<(usize, usize)>, bool) {
+        let (total, tramo, ancho) = if eje == 0 {
+            (self.ancho(), cols, fils)
+        } else {
+            (self.largo(), fils, cols)
+        };
+        let mut hechos = Vec::new();
+        let mut en = if crece { *tramo.end() } else { *tramo.start() };
+        loop {
+            let sigue = if crece { en + 1 } else { en.wrapping_sub(1) };
+            if sigue >= total {
+                return (hechos, false);
+            }
+            en = sigue;
+            let fila = ancho
+                .clone()
+                .map(|a| if eje == 0 { (en, a) } else { (a, en) });
+            let macizos: Vec<_> = fila
+                .filter(|(c, f)| matches!(self.cuadro(*c, *f), Cuadro::Muro | Cuadro::Bloque))
+                .collect();
+            if macizos.is_empty() {
+                return (hechos, true);
+            }
+            hechos.extend(macizos);
+        }
+    }
+
+    fn abrir(&mut self, cuadros: Vec<(usize, usize)>) {
+        let ancho = self.ancho();
+        for (c, f) in cuadros {
+            let cuadro = &mut self.cuadros[f * ancho + c];
+            if let Cuadro::Muro | Cuadro::Bloque = cuadro {
+                *cuadro = Cuadro::Tunel(*cuadro == Cuadro::Bloque);
+            }
+        }
+    }
+
+    fn poner(&mut self, cols: RangeInclusive<usize>, fils: RangeInclusive<usize>, cuadro: Cuadro) {
+        let ancho = self.ancho();
+        for f in fils {
+            self.cuadros[f * ancho + cols.start()..=f * ancho + cols.end()].fill(cuadro);
+        }
+    }
+
+    fn poner_hueco(&mut self, (c, f): (usize, usize), cuadro: Cuadro) {
+        let d = self.divisiones;
+        self.poner(c * d..=(c + 1) * d - 1, f * d..=(f + 1) * d - 1, cuadro);
+    }
+
+    /// Pone muros de un hueco sin cortar el paso a ninguna parte, y vallas en huecos libres.
+    fn sortear(&mut self, muros: usize, obstaculos: usize) {
+        let mut azar = Azar::new();
+        let inicio = (self.columnas / 2, self.filas / 2);
+        let mut huecos: Vec<_> = (0..self.columnas * self.filas)
+            .map(|i| (i % self.columnas, i / self.columnas))
+            .filter(|h| *h != inicio)
+            .collect();
+        azar.barajar(&mut huecos);
+        let mut bloqueados = vec![false; self.columnas * self.filas];
+        let mut puestos = 0;
+        huecos.retain(|&(c, f)| {
+            let i = f * self.columnas + c;
+            if puestos < muros {
+                bloqueados[i] = true;
+                puestos += 1;
+                if comunicados(&bloqueados, self.columnas, inicio) {
+                    self.poner_hueco((c, f), Cuadro::Muro);
+                    return false;
+                }
+                bloqueados[i] = false;
+                puestos -= 1;
+            }
+            true
+        });
+        if puestos < muros {
+            eprintln!("aviso: solo caben {puestos} muros de {muros}");
+        }
+        let d = self.divisiones;
+        for &(c, f) in huecos.iter().take(obstaculos) {
+            let (cols, fils) = (c * d..=(c + 1) * d - 1, f * d..=(f + 1) * d - 1);
+            if azar.menor(2) == 0 {
+                self.poner(cols, f * d + d / 2..=f * d + d / 2, Cuadro::Obstaculo);
+            } else {
+                self.poner(c * d + d / 2..=c * d + d / 2, fils, Cuadro::Obstaculo);
+            }
+        }
+    }
+
+    /// Por cada cuadro, si la nave puede llegar a tener el centro ahí.
+    pub fn alcanzables(&self) -> Vec<bool> {
+        let (ancho, largo) = (self.ancho(), self.largo());
+        let [x, z] = self.inicio().map(|c| (c * self.divisiones as f32) as usize);
+        let mut vistos = vec![false; ancho * largo];
+        vistos[z * ancho + x] = true;
+        let mut pendientes = vec![(x, z)];
+        while let Some((x, z)) = pendientes.pop() {
+            for (c, f) in [
+                (x.wrapping_sub(1), z),
+                (x + 1, z),
+                (x, z.wrapping_sub(1)),
+                (x, z + 1),
+            ] {
+                if c < ancho && f < largo && !vistos[f * ancho + c] && self.sube((x, z), (c, f)) {
+                    vistos[f * ancho + c] = true;
+                    pendientes.push((c, f));
+                }
+            }
+        }
+        vistos
+    }
+
+    pub fn centro_de(&self, x: usize, z: usize) -> [f32; 2] {
+        [x, z].map(|c| (c as f32 + 0.5) / self.divisiones as f32)
+    }
+
+    /// Altura a la que se está en un cuadro; infinita si un muro lo impide.
+    fn apoyo_en(&self, x: usize, z: usize) -> f32 {
+        self.apoyos[z * self.ancho() + x]
+    }
+
+    fn cabe(&self, x: usize, z: usize) -> bool {
+        self.apoyo_en(x, z).is_finite()
+    }
+
+    /// Si se puede pasar de un cuadro al de al lado: los obstáculos se saltan.
+    fn sube(&self, desde: (usize, usize), hasta: (usize, usize)) -> bool {
+        let sube = self.apoyo_en(hasta.0, hasta.1) - self.apoyo_en(desde.0, desde.1);
+        sube <= self.altura_obstaculo + 1e-4
+    }
+
+    /// Si un enemigo puede estar en un sitio.
+    pub fn cabe_en(&self, sitio: [f32; 2]) -> bool {
+        self.apoyo(sitio).is_finite()
+    }
+
+    /// Si un enemigo puede ir de un sitio a otro en línea recta.
+    pub fn recto(&self, a: [f32; 2], b: [f32; 2]) -> bool {
+        let pasos = ((a[0] - b[0]).hypot(a[1] - b[1]) / 0.1).ceil().max(1.0);
+        let mut altura = self.tope(a, CUERPO);
+        (1..=pasos as usize).all(|i| {
+            let parte = i as f32 / pasos;
+            let sitio = [0, 1].map(|e| a[e] + (b[e] - a[e]) * parte);
+            let ahora = self.apoyo(sitio);
+            let antes = std::mem::replace(&mut altura, ahora);
+            altura - antes <= self.altura_obstaculo + 1e-4
+        })
+    }
+
+    /// El cuadro más cercano a un sitio en el que puede estar un enemigo, a ser posible a la
+    /// misma altura.
+    fn cuadro_cerca(&self, sitio: [f32; 2]) -> Option<(usize, usize)> {
+        // Al que vuela por encima de un edificio se le acercan lo que pueden.
+        let ancho = self.ancho().max(self.largo()) as isize;
+        (self.cuadro_a(sitio, 2))
+            .or_else(|| self.cuadro_a(sitio, 6))
+            .or_else(|| self.cuadro_a(sitio, ancho))
+    }
+
+    fn cuadro_a(&self, sitio: [f32; 2], radio: isize) -> Option<(usize, usize)> {
+        let [x, z] = sitio.map(|c| (c * self.divisiones as f32) as isize);
+        let mut mejor: Option<(f32, (usize, usize))> = None;
+        let altura = self.tope(sitio, CUERPO).min(self.altura_bloque);
+        for f in (z - radio).max(0)..=(z + radio).min(self.largo() as isize - 1) {
+            for c in (x - radio).max(0)..=(x + radio).min(self.ancho() as isize - 1) {
+                let (c, f) = (c as usize, f as usize);
+                let [a, b] = self.centro_de(c, f);
+                let lejos =
+                    (a - sitio[0]).hypot(b - sitio[1]) + (self.apoyo_en(c, f) - altura).abs();
+                if self.cabe(c, f) && mejor.is_none_or(|(d, _)| lejos < d) {
+                    mejor = Some((lejos, (c, f)));
+                }
+            }
+        }
+        mejor.map(|(_, cuadro)| cuadro)
+    }
+
+    /// El camino más corto de un enemigo de un sitio a otro, de cuadro en cuadro y sin salir de
+    /// donde se permita. Vacío si no lo hay.
+    pub fn camino(
+        &self,
+        desde: [f32; 2],
+        hasta: [f32; 2],
+        permitido: impl Fn([f32; 2]) -> bool,
+    ) -> Vec<[f32; 2]> {
+        let cerca = |sitio| self.cuadro_cerca(sitio);
+        let (Some(desde), Some(hasta)) = (cerca(desde), cerca(hasta)) else {
+            return Vec::new();
+        };
+        // Se busca desde el final, y así cada cuadro sabe cuál es el siguiente.
+        let (ancho, largo) = (self.ancho(), self.largo());
+        let indice = |(x, z): (usize, usize)| z * ancho + x;
+        let mut siguiente = vec![usize::MAX; ancho * largo];
+        siguiente[indice(hasta)] = indice(hasta);
+        let mut pendientes = std::collections::VecDeque::from([hasta]);
+        while let Some((x, z)) = pendientes.pop_front() {
+            if (x, z) == desde {
+                break;
+            }
+            for vecino in [
+                (x.wrapping_sub(1), z),
+                (x + 1, z),
+                (x, z.wrapping_sub(1)),
+                (x, z + 1),
+            ] {
+                let (c, f) = vecino;
+                if c < ancho
+                    && f < largo
+                    && siguiente[indice(vecino)] == usize::MAX
+                    && self.cabe(c, f)
+                    && self.sube(vecino, (x, z))
+                    && permitido(self.centro_de(c, f))
+                {
+                    siguiente[indice(vecino)] = indice((x, z));
+                    pendientes.push_back(vecino);
+                }
+            }
+        }
+        let mut camino = Vec::new();
+        let mut i = indice(desde);
+        while siguiente[i] != usize::MAX {
+            camino.push(self.centro_de(i % ancho, i / ancho));
+            if i == indice(hasta) {
+                return camino;
+            }
+            i = siguiente[i];
+        }
+        Vec::new()
+    }
+
+    /// El camino de un enemigo al sitio más cercano que lo oculte de un peligro, sin acercarse
+    /// mucho a él si puede evitarlo. Si no hay ninguno, al más alejado del peligro.
+    pub fn refugio(
+        &self,
+        desde: [f32; 2],
+        peligro: [f32; 2],
+        alcance: f32,
+        oculto: impl Fn([f32; 2]) -> bool,
+    ) -> Vec<[f32; 2]> {
+        let apoyos = &self.apoyos;
+        let Some(desde) = self.cuadro_cerca(desde) else {
+            return Vec::new();
+        };
+        let (ancho, largo) = (self.ancho(), self.largo());
+        let indice = |(x, z): (usize, usize)| z * ancho + x;
+        let lejos = |(x, z): (usize, usize)| {
+            let [a, b] = self.centro_de(x, z);
+            (a - peligro[0]).hypot(b - peligro[1])
+        };
+        let alcance = (alcance * self.divisiones as f32) as usize;
+        let prudente = lejos(desde) * 0.6;
+        let mut anterior = vec![usize::MAX; ancho * largo];
+        anterior[indice(desde)] = indice(desde);
+        let mut pendientes = std::collections::VecDeque::from([(desde, 0)]);
+        let (mut elegido, mut expuesto, mut ultimo) = (None, None, desde);
+        while let Some(((x, z), pasos)) = pendientes.pop_front() {
+            // Mirar si se ve es lento: basta con uno de cada cuatro cuadros.
+            if x % 2 == 0 && z % 2 == 0 {
+                let cerca = lejos((x, z)) < prudente;
+                if !(cerca && expuesto.is_some()) && oculto(self.centro_de(x, z)) {
+                    if !cerca {
+                        elegido = Some((x, z));
+                        break;
+                    }
+                    expuesto = Some((x, z));
+                }
+            }
+            if lejos((x, z)) > lejos(ultimo) {
+                ultimo = (x, z);
+            }
+            if pasos == alcance {
+                continue;
+            }
+            for vecino in [
+                (x.wrapping_sub(1), z),
+                (x + 1, z),
+                (x, z.wrapping_sub(1)),
+                (x, z + 1),
+            ] {
+                let (c, f) = vecino;
+                if c < ancho
+                    && f < largo
+                    && anterior[indice(vecino)] == usize::MAX
+                    && self.cabe(c, f)
+                    && apoyos[indice(vecino)] - apoyos[indice((x, z))]
+                        <= self.altura_obstaculo + 1e-4
+                    && (lejos(vecino) > PEGADO || lejos(vecino) > lejos((x, z)))
+                {
+                    anterior[indice(vecino)] = indice((x, z));
+                    pendientes.push_back((vecino, pasos + 1));
+                }
+            }
+        }
+        let mut i = indice(elegido.or(expuesto).unwrap_or(ultimo));
+        let mut camino = Vec::new();
+        while i != indice(desde) {
+            camino.push(self.centro_de(i % ancho, i / ancho));
+            i = anterior[i];
+        }
+        // Primero al centro de donde está: pegado a una esquina quizá no pueda ir recto al siguiente.
+        camino.push(self.centro_de(desde.0, desde.1));
+        camino.reverse();
+        camino
+    }
+
+    /// Un paseo de un enemigo a un sitio al azar de los que alcanza sin salir de donde se permita, de
+    /// los más alejados. Vacío si no puede ir a ninguno.
+    pub fn paseo(
+        &self,
+        desde: [f32; 2],
+        azar: &mut Azar,
+        permitido: impl Fn([f32; 2]) -> bool,
+    ) -> Vec<[f32; 2]> {
+        let Some(desde) = self.cuadro_cerca(desde) else {
+            return Vec::new();
+        };
+        let (ancho, largo) = (self.ancho(), self.largo());
+        let mut anterior = std::collections::HashMap::from([(desde, desde)]);
+        // Por orden de lo que se tarda en llegar.
+        let mut vistos = vec![desde];
+        let mut i = 0;
+        while let Some(&(x, z)) = vistos.get(i) {
+            i += 1;
+            for vecino in [
+                (x.wrapping_sub(1), z),
+                (x + 1, z),
+                (x, z.wrapping_sub(1)),
+                (x, z + 1),
+            ] {
+                let (c, f) = vecino;
+                if c < ancho
+                    && f < largo
+                    && !anterior.contains_key(&vecino)
+                    && self.cabe(c, f)
+                    && self.sube((x, z), vecino)
+                    && permitido(self.centro_de(c, f))
+                {
+                    anterior.insert(vecino, (x, z));
+                    vistos.push(vecino);
+                }
+            }
+        }
+        // Uno de la mitad más lejana.
+        let mitad = vistos.len() / 2;
+        let elegido = mitad + (azar.parte() * (vistos.len() - mitad) as f32) as usize;
+        let mut cuadro = vistos[elegido.min(vistos.len() - 1)];
+        let mut camino = Vec::new();
+        while cuadro != desde {
+            camino.push(self.centro_de(cuadro.0, cuadro.1));
+            cuadro = anterior[&cuadro];
+        }
+        let centro = self.centro_de(desde.0, desde.1);
+        if !camino.is_empty() && permitido(centro) {
+            camino.push(centro);
+        }
+        camino.reverse();
+        camino
+    }
+
+    /// Si hay sitios donde cabría la nave pero a los que no puede llegar.
+    pub fn aislados(&self) -> bool {
+        let vistos = self.alcanzables();
+        (0..vistos.len()).any(|i| !vistos[i] && self.cabe(i % self.ancho(), i / self.ancho()))
+    }
+}
+
+/// Lee "5", "3-8", "5.2" o "5.2-6.1" como un tramo de cuadros. "5" es el hueco 5 entero y
+/// "5.2", el segundo cuadro del hueco 5.
+fn leer_tramo(texto: &str, divisiones: usize) -> Option<RangeInclusive<usize>> {
+    let leer = |texto: &str| {
+        let (hueco, cuadro) = match texto.split_once('.') {
+            Some((hueco, cuadro)) => (hueco, Some(cuadro.parse::<usize>().ok()?)),
+            None => (texto, None),
+        };
+        let base = hueco
+            .parse::<usize>()
+            .ok()?
+            .checked_sub(1)?
+            .checked_mul(divisiones)?;
+        match cuadro {
+            None => Some((base, base + divisiones - 1)),
+            Some(n) => (1..=divisiones)
+                .contains(&n)
+                .then(|| (base + n - 1, base + n - 1)),
+        }
+    };
+    let (desde, hasta) = texto.split_once('-').unwrap_or((texto, texto));
+    let (desde, hasta) = (leer(desde)?.0, leer(hasta)?.1);
+    (desde <= hasta).then_some(desde..=hasta)
+}
+
+/// Si se puede ir de un hueco libre a todos los demás.
+fn comunicados(bloqueados: &[bool], columnas: usize, inicio: (usize, usize)) -> bool {
+    let filas = bloqueados.len() / columnas;
+    let mut vistos = bloqueados.to_vec();
+    vistos[inicio.1 * columnas + inicio.0] = true;
+    let mut pendientes = vec![inicio];
+    while let Some((x, z)) = pendientes.pop() {
+        for (c, f) in [
+            (x.wrapping_sub(1), z),
+            (x + 1, z),
+            (x, z.wrapping_sub(1)),
+            (x, z + 1),
+        ] {
+            if c < columnas && f < filas && !vistos[f * columnas + c] {
+                vistos[f * columnas + c] = true;
+                pendientes.push((c, f));
+            }
+        }
+    }
+    vistos.iter().all(|v| *v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn con(mapa: &str) -> Result<Tablero, String> {
+        let config = Config {
+            columnas: 9,
+            filas: 7,
+            con_obstaculos: true,
+            ..Config::default()
+        };
+        Tablero::new(&config, Some(mapa))
+    }
+
+    #[test]
+    fn lee_huecos_y_cuadros() {
+        let t = con("# nota\nvelocidad = 3\n1-2,1 o9.2-9.4,7.3\n").unwrap();
+        let cuenta = |que| {
+            (0..45 * 35)
+                .filter(|i| t.cuadro(i % 45, i / 45) == que)
+                .count()
+        };
+        assert_eq!((cuenta(Cuadro::Muro), cuenta(Cuadro::Obstaculo)), (50, 3));
+        assert_eq!(t.cuadro(9, 4), Cuadro::Muro);
+        assert_eq!(t.cuadro(41, 32), Cuadro::Obstaculo);
+    }
+
+    #[test]
+    fn rechaza_mapas_no_validos() {
+        for mapa in [
+            "10,1", "1,8", "0,1", "1", "3-2,1", "1.6,1", "1.0,1", "x1,1", "5,4", "o5.3,4.3",
+        ] {
+            assert!(con(mapa).is_err(), "{mapa}");
+        }
+        assert!(con("\n10,1").unwrap_err().contains("línea 2"));
+    }
+
+    #[test]
+    fn sin_activarlos_no_hay_obstaculos_ni_en_el_mapa_ni_al_azar() {
+        for mapa in [Some(include_str!("../levels/default/mapa1.txt")), None] {
+            let cuantos = |con_obstaculos| {
+                let config = Config {
+                    columnas: 60,
+                    filas: 60,
+                    con_obstaculos,
+                    ..Config::default()
+                };
+                let t = Tablero::new(&config, mapa).unwrap();
+                assert!(!t.aislados());
+                let hay = |que| t.cuadros.iter().filter(|c| **c == que).count();
+                (hay(Cuadro::Obstaculo), hay(Cuadro::Muro))
+            };
+            let ((ninguno, muros), (varios, iguales)) = (cuantos(false), cuantos(true));
+            assert!(ninguno == 0 && varios > 0 && muros == iguales && muros > 0);
+        }
+        assert!(!Config::default().con_obstaculos);
+    }
+
+    #[test]
+    fn se_llega_a_todas_partes_en_todos_los_niveles_y_cada_edificio_tiene_su_tunel() {
+        // Las pruebas se ejecutan en la carpeta del proyecto, donde están los mapas.
+        for (serie, total) in [("levels/default", 11), ("levels/theHunt", 6)] {
+            let args = ["--plantilla".to_owned(), serie.to_owned()];
+            let niveles = Config::leer("", &args, |mapa| {
+                std::fs::read_to_string(mapa).map_err(|e| format!("{mapa}: {e}"))
+            });
+            let niveles = niveles.unwrap();
+            let ficha = std::fs::read_to_string(format!("{serie}/README.md")).unwrap();
+            assert_eq!(niveles.len(), total);
+            let mut antes = 0;
+            for (i, (config, texto)) in niveles.into_iter().enumerate() {
+                let (mapa, texto) = (&config.mapa, texto.unwrap());
+                let t = Tablero::new(&config, Some(&texto)).unwrap();
+                comprobar(mapa, &texto, &t);
+                let clases = config.clases.each_ref().map(|c| c.cuantos);
+                let cuantos = clases.iter().sum();
+                // La ficha de los niveles dice los mismos.
+                let [a, b, c, f] = clases;
+                let fila = format!("| {} | {a} | {b} | {c} | {f} | {cuantos} |", i + 1);
+                assert!(ficha.contains(&fila), "{fila}");
+                // Cada nivel tiene más enemigos que el anterior, y caben todos. El 6 de la
+                // primera serie tiene menos, pero más duros. Las torres salen en todos.
+                assert_eq!(f, 4);
+                assert!(
+                    cuantos > antes || mapa == "levels/default/mapa6.txt",
+                    "{mapa}"
+                );
+                antes = cuantos;
+                assert_eq!(crate::mundo::Mundo::new(&config, t).total_enemigos, cuantos);
+            }
+        }
+    }
+
+    fn comprobar(mapa: &str, texto: &str, t: &Tablero) {
+        assert!(!t.aislados(), "{mapa}");
+        // De todas partes se puede volver a la salida: nadie se queda encerrado al caer.
+        let inicio = t.inicio().map(|c| (c * t.divisiones as f32) as usize);
+        let (ancho, largo) = (t.ancho(), t.largo());
+        let mut vuelve = vec![false; ancho * largo];
+        vuelve[inicio[1] * ancho + inicio[0]] = true;
+        let mut pendientes = vec![(inicio[0], inicio[1])];
+        while let Some((x, z)) = pendientes.pop() {
+            for (c, f) in [(x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)] {
+                if !vuelve[f * ancho + c] && t.cabe(c, f) && t.sube((c, f), (x, z)) {
+                    vuelve[f * ancho + c] = true;
+                    pendientes.push((c, f));
+                }
+            }
+        }
+        let encerrado = (0..vuelve.len()).any(|i| !vuelve[i] && t.cabe(i % ancho, i / ancho));
+        assert!(!encerrado, "{mapa}");
+        // Cada edificio tiene su túnel, que se recorre volando de una punta a la otra.
+        let trozo = |p: &str| {
+            let (c, f) = p.split_once(',')?;
+            Some((leer_tramo(c, 1)?, leer_tramo(f, 1)?))
+        };
+        let trozos = || texto.split_whitespace();
+        let edificios: Vec<_> = (trozos())
+            .filter_map(|p| trozo(p.strip_prefix('b')?))
+            .collect();
+        let accesos: Vec<_> = (trozos())
+            .filter_map(|p| Some((&p[..1], trozo(p.strip_prefix(['<', '>', '^', 'v'])?)?)))
+            .collect();
+        assert!(
+            edificios.len() >= 3 && accesos.len() == edificios.len(),
+            "{mapa}"
+        );
+        for (flecha, (cols, fils)) in accesos {
+            let medio = |r: &RangeInclusive<usize>| (r.start() + r.end() + 1) as f32 / 2.0;
+            // Justo pasada la boca.
+            let desde = match flecha {
+                "<" => [*cols.start() as f32 - 0.5, medio(&fils)],
+                ">" => [*cols.end() as f32 + 1.5, medio(&fils)],
+                "^" => [medio(&cols), *fils.start() as f32 - 0.5],
+                _ => [medio(&cols), *fils.end() as f32 + 1.5],
+            };
+            let salidas = salidas(t, desde);
+            assert!(salidas >= 2, "{mapa} {flecha}{cols:?},{fils:?}: {salidas}");
+        }
+    }
+
+    /// Las bocas de un túnel a las que se llega volando desde un punto de dentro.
+    fn salidas(t: &Tablero, desde: [f32; 2]) -> usize {
+        // De medio en medio hueco, a media altura del túnel.
+        let alto = t.altura_tunel / 2.0;
+        let sitio =
+            |(a, b): (i32, i32)| [desde[0] + a as f32 / 2.0, alto, desde[1] + b as f32 / 2.0];
+        let en = |p: (i32, i32)| {
+            let [x, _, z] = sitio(p);
+            let d = t.divisiones as f32;
+            let dentro = x > 0.0 && z > 0.0 && x < t.columnas as f32 && z < t.filas as f32;
+            dentro.then(|| t.cuadro((x * d) as usize, (z * d) as usize))
+        };
+        let vuela = |p: (i32, i32)| !t.choca_bola(sitio(p), crate::nave::CASCO);
+        let lados = |(a, b): (i32, i32)| [(a - 1, b), (a + 1, b), (a, b - 1), (a, b + 1)];
+        let dentro = |p| matches!(en(p), Some(Cuadro::Tunel(_)));
+        assert!(dentro((0, 0)) && vuela((0, 0)), "{desde:?}");
+        let (mut vistos, mut fuera) = (vec![(0, 0)], Vec::new());
+        let mut i = 0;
+        while i < vistos.len() {
+            for otro in lados(vistos[i]) {
+                if vuela(otro) && !vistos.contains(&otro) {
+                    if dentro(otro) {
+                        vistos.push(otro);
+                    } else {
+                        fuera.push(otro);
+                    }
+                }
+            }
+            i += 1;
+        }
+        // Las bocas, juntando los puntos seguidos.
+        let mut bocas = 0;
+        while let Some(una) = fuera.pop() {
+            bocas += 1;
+            let mut juntos = vec![una];
+            while let Some((a, b)) = juntos.pop() {
+                fuera.retain(|(c, d)| {
+                    let cerca = (a - c).abs() <= 1 && (b - d).abs() <= 1;
+                    if cerca {
+                        juntos.push((*c, *d));
+                    }
+                    !cerca
+                });
+            }
+        }
+        bocas
+    }
+
+    #[test]
+    fn el_azar_no_encierra_a_nadie() {
+        for _ in 0..20 {
+            let config = Config {
+                columnas: 12,
+                filas: 12,
+                bloqueados: 50,
+                obstaculos: 10,
+                con_obstaculos: true,
+                ..Config::default()
+            };
+            let t = Tablero::new(&config, None).unwrap();
+            assert!(!t.aislados());
+            assert_eq!(
+                t.cuadros.iter().filter(|c| **c == Cuadro::Muro).count(),
+                50 * 25
+            );
+            assert_eq!(
+                t.cuadros
+                    .iter()
+                    .filter(|c| **c == Cuadro::Obstaculo)
+                    .count(),
+                50
+            );
+        }
+    }
+
+    #[test]
+    fn encuentra_el_camino_rodeando_los_muros() {
+        let t = con("4,2-7").unwrap();
+        let (a, b) = ([1.5, 5.5], [7.5, 5.5]);
+        assert!(!t.recto(a, b) && t.recto(a, [1.5, 0.5]));
+        let camino = t.camino(a, b, |_| true);
+        assert!(camino.iter().any(|[x, z]| *x > 3.0 && *x < 4.0 && *z < 1.0));
+        assert!(camino.iter().all(|p| t.cabe_en(*p)));
+        assert_eq!(camino.last(), Some(&b));
+        assert!(t.camino(a, b, |[x, _]| x < 5.0).is_empty());
+        assert!(con("4,1-7").unwrap().camino(a, b, |_| true).is_empty());
+    }
+
+    #[test]
+    fn avisa_de_zonas_cerradas() {
+        assert!(con("2,1-7").unwrap().aislados());
+        // Por un paso de dos cuadros no cabe; por uno de tres, sí.
+        assert!(con("2,1-6 2,7.1-7.3").unwrap().aislados());
+        assert!(!con("2,1-6 2,7.1-7.2").unwrap().aislados());
+    }
+}

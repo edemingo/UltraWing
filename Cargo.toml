@@ -1,0 +1,19 @@
+[package]
+name = "ultrawing"
+version = "0.1.0"
+description = "UltraWing"
+edition = "2024"
+license-file = "LICENSE"
+publish = false
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+# Para buscar la salida de audio al arrancar; eframe ya la usaba.
+libloading = "0.8"
+
+[profile.release]
+strip = true
+
+[profile.dev]
+opt-level = 2

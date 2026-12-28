@@ -1,0 +1,11 @@
+horizontales = 41
+verticales = 41
+tetraedros = 0
+hexaedros = 0
+ortoedros = 0
+dodecaedros = 0
+
+b2-8,16-26 <9-13,20-22
+b34-40,18-24 >30-33,20-22
+41,1-41
+12,2-14 30,2-12

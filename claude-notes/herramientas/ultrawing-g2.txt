@@ -1,0 +1,9 @@
+0.4 boton 0
+0.5 boton 1
+0.6 boton 0
+0.9 foto b1
+1.6 foto b2
+2.2 foto b3
+2.8 foto b4
+3.6 foto b5
+4.6 fin
