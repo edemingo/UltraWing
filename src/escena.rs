@@ -1,6 +1,6 @@
 //! Cámara y dibujo en 3D con OpenGL.
 
-use crate::armas::{Arma, Premio};
+use crate::armas::{Arma, COLOR_BOMBAS, Premio};
 use crate::atencion::{Atencion, Senal};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
@@ -8,13 +8,14 @@ use crate::enemigos::{Enemigo, se_ven};
 use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
-use crate::mundo::{self, ALTURA_DIANA, Mira, Mundo, RADIO, RADIO_DIANA};
+use crate::mundo::{self, ALTURA_DIANA, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
 use crate::nave::TAMANO;
 use crate::tablero::{Cuadro, Tablero};
 use crate::torre::{CABEZA, CANON, Torre};
 use eframe::egui::{self, Pos2, Rect, vec2};
 use eframe::egui_glow::{CallbackFn, ShaderVersion};
 use eframe::glow::{self, HasContext};
+use std::f32::consts::TAU;
 use std::sync::{Arc, Mutex};
 
 /// Grados que se ven en vertical, como poco y como mucho. Con menos, la mira se saldría de la
@@ -36,6 +37,10 @@ const ALCANZAR: f32 = 7.0;
 const SEPARACION: f32 = 0.35;
 /// Radianes sobre el horizonte hasta los que baja y sube la mira.
 const ALZA_MAX: f32 = 1.25;
+/// Con las bombas, lo más que se inclina de más la cámara, y lo abajo que deja el sitio en el que se
+/// verán estallar, de 0, en el centro de la ventana, a 1, en el borde.
+const INCLINAR: f32 = 0.8;
+const ABAJO: f32 = 0.61;
 const LEJOS: f32 = 200.0;
 
 /// La mira y la cámara que la sigue por detrás de la nave.
@@ -51,6 +56,8 @@ pub struct Camara {
     /// Grados que se ven en vertical, y los que se han pedido con la rueda.
     apertura: f32,
     pedida: f32,
+    /// Radianes que se inclina de más para ver estallar las bombas.
+    de_mas: f32,
 }
 
 impl Camara {
@@ -58,6 +65,7 @@ impl Camara {
         Self {
             apertura,
             pedida: apertura,
+            de_mas: 0.0,
             frente: 0.0,
             alza: 0.0,
             giro: 0.0,
@@ -88,6 +96,17 @@ impl Camara {
         (self.apertura.to_radians() / 2.0).tan()
     }
 
+    /// Se inclina lo justo para que se vea un sitio, o deja de hacerlo. Va antes de `seguir`.
+    pub fn asomarse(&mut self, a: Option<V3>, segundos: f32) {
+        let falta = a.map_or(0.0, |[x, y, z]| {
+            let lejos = (x - self.ojo[0]).hypot(z - self.ojo[2]);
+            let baja = (self.ojo[1] - y).atan2(lejos);
+            baja - (ABAJO * self.tangente()).atan() - (INCLINACION - self.alza)
+        });
+        let falta = falta.clamp(0.0, INCLINAR);
+        self.de_mas = falta + (self.de_mas - falta) * (-ALCANZAR * segundos).exp();
+    }
+
     /// Se coloca detrás de la nave sin meterse en los muros.
     pub fn seguir(&mut self, centro: V3, tablero: &Tablero, segundos: f32) {
         self.apertura = self.pedida + (self.apertura - self.pedida) * (-ABRIR * segundos).exp();
@@ -114,7 +133,7 @@ impl Camara {
 
     /// Radianes que mira hacia abajo la cámara, que acompaña a la mira.
     fn inclinacion(&self) -> f32 {
-        INCLINACION - self.alza
+        INCLINACION - self.alza + self.de_mas
     }
 
     /// Hacia donde mira la cámara, con otro ángulo sobre el horizonte.
@@ -162,6 +181,11 @@ impl Camara {
         let [x, y, z] = self.ejes().map(|eje| escalar(eje, v));
         let escala = zona.height() / 2.0 / self.tangente() / z;
         zona.center() + vec2(x, -y) * escala
+    }
+
+    /// Si un punto está por delante de la cámara.
+    pub fn delante(&self, punto: V3) -> bool {
+        escalar(self.ejes()[2], resta(punto, self.ojo)) > 0.1
     }
 
     pub fn mira(&self, zona: Rect) -> Pos2 {
@@ -217,6 +241,9 @@ const PERDIDA: f32 = 2.0;
 /// En las torres, en vez del daño: lo que es macizo, y los filos, que no tienen sombra.
 const MACIZO: f32 = 2.0;
 const FILOS: f32 = 3.0;
+
+/// Los rayos que echan las bombas al estallar.
+const COLOR_RAYOS: V3 = [0.35, 0.75, 1.0];
 
 fn rgb(color: u32) -> V3 {
     let [_, r, g, b] = color.to_be_bytes().map(|c| c as f32 / 255.0);
@@ -385,6 +412,14 @@ fn piezas(premio: Premio) -> &'static [([f32; 3], [f32; 3], bool)] {
             ([0.0, 0.0, -0.3], [0.2, 0.2, 0.08], true),
             ([0.0, 0.0, 0.36], [0.17, 0.17, 0.04], true),
             ([0.0, -0.21, 0.1], [0.05, 0.08, 0.07], false),
+        ],
+        // Un cuerpo con la punta más fina, una franja y las aletas de la cola.
+        Premio::Arma(Arma::Bombas) => &[
+            ([0.0, 0.0, 0.0], [0.09, 0.09, 0.16], false),
+            ([0.0, 0.0, -0.2], [0.05, 0.05, 0.05], true),
+            ([0.0, 0.0, 0.04], [0.1, 0.1, 0.03], true),
+            ([0.0, 0.0, 0.23], [0.13, 0.015, 0.07], true),
+            ([0.0, 0.0, 0.23], [0.015, 0.13, 0.07], true),
         ],
     }
 }
@@ -581,53 +616,192 @@ fn costado(tramo: &Tramo, camara: &Camara, medio: f32) -> V3 {
     por(lado, medio * tramo.resto / largo(lado).max(1e-6))
 }
 
+/// Un trozo de rayo de color sólido. `blanco` es lo que se aclara donde es más claro.
+fn poner_tramo(
+    malla: &mut Malla,
+    tramo: &Tramo,
+    camara: &Camara,
+    medio: f32,
+    color: V3,
+    blanco: f32,
+) {
+    let lado = costado(tramo, camara, medio);
+    for ((sitio, claro), signo) in esquinas(tramo) {
+        let claro = blanco * claro;
+        let color = suma(por(color, 1.0 - claro), por([1.0; 3], claro));
+        let sitio = suma(sitio, por(lado, signo));
+        malla.vertice(sitio, [0.0, 1.0, 0.0], color, 1.0, PROPIA);
+    }
+}
+
+/// El resplandor de un trozo de rayo.
+fn alumbrar_tramo(
+    malla: &mut Malla,
+    tramo: &Tramo,
+    camara: &Camara,
+    medio: f32,
+    color: V3,
+    brillo: f32,
+) {
+    let (lado, adelante) = (costado(tramo, camara, medio), camara.ejes()[2]);
+    for ((sitio, _), signo) in esquinas(tramo) {
+        let sitio = suma(sitio, por(lado, signo));
+        let brillo = brillo * tramo.resto;
+        malla.vertice(sitio, adelante, color, brillo, [signo, 0.0, 0.02]);
+    }
+}
+
+/// Los dos triángulos de un tramo: la punta de cada vértice y hacia qué lado va.
+fn esquinas(tramo: &Tramo) -> [((V3, f32), f32); 6] {
+    let [a, b] = tramo.puntas;
+    [
+        (a, -1.0),
+        (a, 1.0),
+        (b, 1.0),
+        (a, -1.0),
+        (b, 1.0),
+        (b, -1.0),
+    ]
+}
+
 /// Los rayos en sí, de color sólido: solo con luz no se distinguirían sobre un suelo claro.
 fn malla_descarga(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
-    let blanco = [1.0; 3];
     let mut malla = Malla::default();
+    malla_rayos_de_bombas(&mut malla, mundo, camara);
     let Some(tiempos) = mundo.frenado() else {
         return malla;
     };
     // Más gruesos cuanto más lo frenan.
     let medio = (0.007 + 0.013 * mundo.lentitud()) * fuerza_descarga(tiempos);
     for tramo in tramos(mundo.centro(), camara.ojo, mundo.reloj) {
-        let lado = costado(&tramo, camara, medio);
-        let [a, b] = tramo.puntas;
-        for ((sitio, claro), signo) in [
-            (a, -1.0),
-            (a, 1.0),
-            (b, 1.0),
-            (a, -1.0),
-            (b, 1.0),
-            (b, -1.0),
-        ] {
-            let color = suma(por(color, 1.0 - 0.45 * claro), por(blanco, 0.45 * claro));
-            let sitio = suma(sitio, por(lado, signo));
-            malla.vertice(sitio, [0.0, 1.0, 0.0], color, 1.0, PROPIA);
-        }
+        poner_tramo(&mut malla, &tramo, camara, medio, color, 0.45);
     }
     malla
+}
+
+/// Los rayos de una bomba: salen de donde estalla hacia los lados y hacia arriba, y llegan hasta donde
+/// hace daño.
+fn rayos_de_bomba(e: &Explosion) -> Vec<Rayo> {
+    const CHISPAZOS: f32 = 18.0;
+    const CUANTOS: u32 = 13;
+    const TRAMOS: u32 = 9;
+    let paso = (e.edad * CHISPAZOS) as u32;
+    let sale = (e.edad / 0.1).min(1.0);
+    let rayo = |i: u32| {
+        let semilla = (paso.wrapping_mul(977))
+            .wrapping_add(i * 131)
+            .wrapping_add((e.sitio[0] * 91.0) as u32);
+        // Unos corren por el suelo y otros suben.
+        let (alza, varia) = if i.is_multiple_of(3) {
+            (0.9, 0.4)
+        } else {
+            (0.12, 0.12)
+        };
+        let (sube, llano) = (alza + varia * suerte(semilla, 0)).sin_cos();
+        let (s, c) = (i as f32 * 2.4 + 0.5 * suerte(semilla, 1) + paso as f32).sin_cos();
+        let rumbo = [llano * c, sube, llano * s];
+        let [u, v] = alrededor(rumbo);
+        let largo = e.radio * sale * (0.9 + 0.1 * suerte(semilla, 2));
+        let puntos = (0..=TRAMOS).map(|k| {
+            let parte = k as f32 / TRAMOS as f32;
+            let tuerce = e.radio * 0.11 * (parte * 4.0).min(1.0);
+            let lado = suma(
+                por(u, tuerce * suerte(semilla, 10 + 2 * k)),
+                por(v, tuerce * suerte(semilla, 11 + 2 * k)),
+            );
+            let [x, y, z] = suma(e.sitio, suma(por(rumbo, largo * parte), lado));
+            [x, y.max(e.sitio[1] + 0.02), z]
+        });
+        Rayo {
+            puntos: puntos.collect(),
+            claro: (0..=TRAMOS)
+                .map(|k| 1.0 - 0.8 * k as f32 / TRAMOS as f32)
+                .collect(),
+        }
+    };
+    (0..CUANTOS).map(rayo).collect()
+}
+
+/// Lo que se ve de una explosión, que se va apagando.
+fn fuerza_de(e: &Explosion) -> f32 {
+    let parte = e.parte();
+    (1.0 - parte) * (1.0 - parte * parte)
+}
+
+/// Los trozos de los rayos de una bomba.
+fn tramos_de_bomba(e: &Explosion) -> Vec<Tramo> {
+    let mut tramos = Vec::new();
+    for rayo in rayos_de_bomba(e) {
+        let cuantos = rayo.puntos.len() as f32;
+        let puntos: Vec<_> = rayo.puntos.into_iter().zip(rayo.claro).collect();
+        tramos.extend(puntos.windows(2).enumerate().map(|(k, par)| Tramo {
+            puntas: [par[0], par[1]],
+            resto: 1.0 - 0.6 * k as f32 / cuantos,
+        }));
+    }
+    tramos
+}
+
+/// Las bombas que caen, de punta hacia donde van.
+fn malla_bombas(malla: &mut Malla, mundo: &Mundo) {
+    let premio = Premio::Arma(Arma::Bombas);
+    for b in &mundo.bombas {
+        let [x, y, z] = b.velocidad;
+        let giro = Giro::new([1.0, 0.0, 0.0], y.atan2(x.hypot(z)))
+            .luego(Giro::new([0.0, 1.0, 0.0], (-x).atan2(-z)));
+        poner_premio(malla, premio, rgb(COLOR_BOMBAS), b.sitio, giro);
+    }
+}
+
+/// Los rayos de las bombas, de color sólido como los de la descarga.
+fn malla_rayos_de_bombas(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
+    for e in &mundo.explosiones {
+        let medio = 0.034 * fuerza_de(e).sqrt();
+        for tramo in tramos_de_bomba(e) {
+            poner_tramo(malla, &tramo, camara, medio, COLOR_RAYOS, 0.8);
+        }
+    }
+}
+
+/// La luz de una explosión: la de sus rayos, el fogonazo y la onda, que corre hasta donde llega el daño.
+fn alumbrar_explosion(malla: &mut Malla, camara: &Camara, e: &Explosion) {
+    const LADOS_ONDA: usize = 48;
+    let fuerza = fuerza_de(e);
+    for tramo in tramos_de_bomba(e) {
+        alumbrar_tramo(malla, &tramo, camara, 0.13, COLOR_RAYOS, 0.5 * fuerza);
+    }
+    let radio = e.radio * (1.0 - (1.0 - (e.edad / 0.35).min(1.0)).powi(3));
+    let en = |i: usize| {
+        let (s, c) = (i as f32 * TAU / LADOS_ONDA as f32).sin_cos();
+        suma(e.sitio, [radio * c, 0.02, radio * s])
+    };
+    for i in 0..LADOS_ONDA {
+        malla.estela(
+            camara,
+            en(i),
+            en(i + 1),
+            0.09,
+            [1.0, 0.6, 0.2],
+            1.3 * fuerza,
+        );
+    }
+    let centro = suma(e.sitio, [0.0, 0.3, 0.0]);
+    malla.halo(
+        camara,
+        centro,
+        e.radio * 1.5,
+        [1.0, 0.5, 0.15],
+        0.8 * fuerza,
+    );
+    let nucleo = (1.0 - 3.0 * e.parte()).max(0.0);
+    malla.halo(camara, centro, e.radio * 0.55, [1.0, 0.95, 0.8], nucleo);
 }
 
 /// El resplandor de la descarga.
 fn alumbrar_descarga(malla: &mut Malla, camara: &Camara, mundo: &Mundo, color: V3, fuerza: f32) {
     malla.halo(camara, mundo.centro(), RADIO * 2.4, color, 0.45 * fuerza);
-    let adelante = camara.ejes()[2];
     for tramo in tramos(mundo.centro(), camara.ojo, mundo.reloj) {
-        let lado = costado(&tramo, camara, 0.05);
-        let [(a, _), (b, _)] = tramo.puntas;
-        for (sitio, signo) in [
-            (a, -1.0),
-            (a, 1.0),
-            (b, 1.0),
-            (a, -1.0),
-            (b, 1.0),
-            (b, -1.0),
-        ] {
-            let sitio = suma(sitio, por(lado, signo));
-            let brillo = 0.35 * fuerza * tramo.resto;
-            malla.vertice(sitio, adelante, color, brillo, [signo, 0.0, 0.02]);
-        }
+        alumbrar_tramo(malla, &tramo, camara, 0.05, color, 0.35 * fuerza);
     }
 }
 
@@ -660,7 +834,7 @@ fn poner_senal(malla: &mut Malla, atencion: &Atencion, base: V3, ojo: V3, tamano
 fn poner_exclamacion(malla: &mut Malla, base: V3, giro: f32, escala: f32, color: V3) {
     const LADOS: usize = 6;
     let punto = |alto: f32, radio: f32, i: usize| {
-        let angulo = i as f32 * std::f32::consts::TAU / LADOS as f32 + giro;
+        let angulo = i as f32 * TAU / LADOS as f32 + giro;
         let (s, c) = angulo.sin_cos();
         suma(base, por([c * radio, alto, s * radio], escala))
     };
@@ -733,6 +907,7 @@ fn malla_dianas(mundo: &Mundo, ojo: V3, color: V3) -> Malla {
             giro,
         );
     }
+    malla_bombas(&mut malla, mundo);
     for e in &mundo.enemigos {
         let [x, y, z] = e.cuerpo.cabeza();
         // La de las torres, grande y por encima, que está lejos.
@@ -834,7 +1009,7 @@ fn poner_canon(malla: &mut Malla, centro: V3, hacia: V3) {
     let lado = unitario(vectorial([0.0, 1.0, 0.0], hacia));
     let alto = vectorial(hacia, lado);
     let aro = |lejos: f32, i: usize| {
-        let (s, c) = (i as f32 * std::f32::consts::TAU / LADOS as f32).sin_cos();
+        let (s, c) = (i as f32 * TAU / LADOS as f32).sin_cos();
         let fuera = suma(por(lado, c * GRUESO), por(alto, s * GRUESO));
         suma(centro, suma(por(hacia, lejos), fuera))
     };
@@ -1007,6 +1182,12 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
             malla.halo(camara, cola, 0.24 * t * resto, color, resto);
         }
         malla.halo(camara, d.sitio, 0.12 * t, blanco, 1.0);
+    }
+    for b in &mundo.bombas {
+        malla.halo(camara, b.sitio, 0.4, rgb(COLOR_BOMBAS), 0.35);
+    }
+    for e in &mundo.explosiones {
+        alumbrar_explosion(&mut malla, camara, e);
     }
     for d in &mundo.destellos {
         let parte = d.parte();
@@ -1608,6 +1789,55 @@ mod tests {
                 assert!(!se_ve || volumen(&malla) > 1e-3, "{segundos} {ve}");
                 assert!(malla.0.iter().all(|n| n.is_finite()));
             }
+        }
+    }
+
+    #[test]
+    fn con_las_bombas_la_camara_se_asoma_y_siempre_se_ve_donde_caen() {
+        let config = Config {
+            columnas: 60,
+            filas: 60,
+            ..Config::default()
+        }
+        .sin_enemigos();
+        let mut m = Mundo::new(&config, Tablero::new(&config, Some("")).unwrap());
+        for alto in [0.6, 2.0, 5.0, 9.0, 14.0] {
+            m.cuerpo.poner([30.0, alto, 40.0]);
+            m.nave.velocidad = [0.0, 0.0, -5.0];
+            for apertura in [APERTURA_MIN, 75.0, APERTURA_MAX] {
+                let mut c = Camara::new(apertura);
+                let ((cae, _), estalla) = (m.donde_caeria(), m.donde_se_vera_estallar());
+                for _ in 0..200 {
+                    c.asomarse(Some(estalla), 0.02);
+                    c.seguir(m.centro(), &m.tablero, 0.02);
+                }
+                // Por debajo del centro de la nave y por encima de los marcadores.
+                assert!(c.delante(cae) && c.delante(estalla));
+                let [nave, cae, estalla] =
+                    [m.centro(), cae, estalla].map(|p| c.proyectar(ZONA, p).y);
+                assert!(nave < cae && cae <= estalla, "{alto} {apertura}");
+                assert!(estalla < ZONA.max.y - 115.0, "{alto} {apertura} {estalla}");
+                let inclinada = c.inclinacion();
+                for _ in 0..200 {
+                    c.asomarse(None, 0.02);
+                }
+                assert!(c.de_mas < 1e-3 && c.inclinacion() <= inclinada);
+            }
+        }
+    }
+
+    #[test]
+    fn los_rayos_de_una_bomba_no_pasan_de_su_alcance() {
+        for edad in [0.01, 0.1, 0.4, 0.7] {
+            let e = Explosion {
+                sitio: [5.0, 0.05, 5.0],
+                radio: 1.86,
+                edad,
+            };
+            let rayos = rayos_de_bomba(&e);
+            let puntos = || rayos.iter().flat_map(|r| &r.puntos);
+            assert!(puntos().all(|p| largo(resta(*p, e.sitio)) < 1.25 * e.radio && p[1] > 0.0));
+            assert!((0.0..=1.0).contains(&fuerza_de(&e)));
         }
     }
 

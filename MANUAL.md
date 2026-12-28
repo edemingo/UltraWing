@@ -30,7 +30,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 | ↓ o S | Frena, sin llegar a pararse |
 | ← → o A D | Se desliza a los lados |
 | Tabulador | Pasa a la siguiente arma que se tenga |
-| 1 a 4 | Elige un arma, si se tiene |
+| 1 a 5 | Elige un arma, si se tiene. Las bombas, la 5, se tienen siempre |
 | Esc | Pausa y suelta el ratón; con sus botones se sigue, se empieza de nuevo, se guarda, se carga, se vuelve a la portada (MENU) o se cierra |
 
 ![El menú de pausa](capturas/pausa.jpg)
@@ -216,8 +216,9 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 | 2 | Rapid fire | Turquesa | 100 | 10 | Dispara muy rápido mientras se aprieta |
 | 3 | triGun | Lima | 50 | 3 | Tres proyectiles juntos, en triángulo alrededor de la mira |
 | 4 | Cannon | Blanco | 10 | 1 | Cada disparo vale por 10 normales |
+| 5 | Bombs | Amarillo | 5, y vuelven solas | 1 | Caen al suelo y dañan a todos los enemigos que tienen cerca |
 
-- Los cuatro huecos de abajo enseñan las que se tienen y lo que les queda; el del borde grueso es
+- Los cinco huecos de abajo enseñan las que se tienen y lo que les queda; el del borde grueso es
   el arma que se lleva. Recoger un arma no cambia a ella, y repetida suma sus disparos.
 - Un disparo de triGun gasta uno de los 50, aunque salgan tres. Cada proyectil hace el mismo daño que
   uno normal, y bien apuntados aciertan los tres.
@@ -226,7 +227,24 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 - Cada arma tiene su punto de mira, de su color. El del Blaster es blanco, y se pone rojo cuando no queda
   energía para disparar.
 
-![Los puntos de mira de Blaster, Rapid fire, triGun y Cannon](capturas/miras.jpg)
+![Los puntos de mira de Blaster, Rapid fire, triGun, Cannon y Bombs](capturas/miras.jpg)
+
+### Bombas
+
+![El visor sobre los tanques, y la explosión](capturas/bombas.jpg)
+
+- Se tienen desde el principio y no hay que recogerlas. Caben cinco (`bombas`) y se tira una por segundo
+  (`cadencia-bombas`).
+- Vuelven solas, una por cada segundo y medio sin tirar (`recarga-bombas`), aunque se lleve otra arma. La raya
+  de su hueco enseña lo que lleva la siguiente. Al empezar otra vida están las cinco.
+- Su visor no está en el centro: marca el sitio del suelo, o del tejado, en el que caería la bomba si se
+  soltara en ese momento. La cámara se inclina hacia abajo para que se vea. Se pone rojo cuando no quedan.
+- La bomba sale hacia delante y con la velocidad de la nave: cuanto más alto y más deprisa se va, más lejos
+  cae. También estalla si le da a un enemigo por el camino.
+- La explosión llega a 1,5 veces lo que mide un tanque (`alcance-bombas`): 1,86 huecos en todas las
+  direcciones con el modelo Cuña. Le quita 5 placas (`dano-bombas`) a cada enemigo que alcance, y rompe las
+  dianas. Los muros protegen de ella, y a tu nave no le hace nada.
+- Una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos.
 
 ## Energía
 
@@ -471,8 +489,8 @@ más próximos de cada tipo:
 
 También suenan las ayudas al recogerlas, cada segundo de la cuenta atrás, el nivel superado y la victoria.
 
-Cada arma tiene su disparo, de más agudo y corto a más grave y largo: Rapid fire, Blaster, triGun y Cannon. Los
-de los enemigos son más graves cuanto mayor es el que dispara.
+Cada arma tiene su disparo, de más agudo y corto a más grave y largo: Rapid fire, Blaster, triGun y Cannon. Las
+bombas silban al caer, y sus rayos chisporrotean tras el estallido. Los de los enemigos son más graves cuanto mayor es el que dispara.
 
 El volumen se cambia con `volumen` en `ultrawing.conf`, de 0 (mudo) a 100. Si el equipo no tiene salida de audio,
 el juego avisa en la terminal y se juega en silencio.
@@ -484,7 +502,7 @@ Se activan en CHEATS, dentro de [SETUP](#la-pantalla-setup), o en `ultrawing.con
 | Truco | Qué hace |
 |---|---|
 | `godMode` | Nada te quita placas ni vidas. Los helicópteros sí te frenan y los choques te apartan |
-| `AllWeapons` | Empiezas la partida con las cuatro armas y su munición, que se gasta como siempre |
+| `AllWeapons` | Empiezas la partida con todas las armas y su munición, que se gasta como siempre |
 | `noReload` | No se gastan ni la munición ni la barra de energía. No da armas: hay que tenerlas |
 
 También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 1`.
@@ -501,7 +519,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 |---|---|
 | GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: radar, ayudas y dianas. **Controls**: ratón, volumen, cámara y ventana. **Colours**: los del laberinto |
 | CHEATS | Los tres [trucos](#trucos) |
-| SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas |
+| SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
 
 - Los números se cambian con la barra, con − y +, o con la rueda del ratón encima de la fila. A la derecha se

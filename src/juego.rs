@@ -105,7 +105,7 @@ const OBJETIVO: &str = "Objective: destroy all the enemies in the maze";
 const AYUDA: &str = "\
 Mouse: steer and aim      Left button: shoot      Wheel: zoom
 Arrows or W A S D: speed up, slow down or slide sideways
-Tab or 1 - 4: change weapon      Esc: pause";
+Tab or 1 - 5: change weapon      Esc: pause";
 
 impl Juego {
     fn new(
@@ -412,7 +412,7 @@ impl Juego {
                     matches!(e, Event::Key { key, pressed: true, repeat: false, .. } if *key == tecla)
                 })
             };
-            let numeros = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
+            let numeros = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5];
             let arma = ARMAS.into_iter().zip(numeros).find(|(_, n)| pulsada(*n));
             (pulsada(Key::Tab), arma.map(|(arma, _)| arma))
         });
@@ -460,6 +460,9 @@ impl Juego {
             self.gatillo &= !self.mundo.agotado();
             self.contar(segundos);
         }
+        let bombardea = self.mundo.vivo() && self.mundo.arsenal.actual == Arma::Bombas;
+        let estalla = bombardea.then(|| self.mundo.donde_se_vera_estallar());
+        self.camara.asomarse(estalla, segundos);
         self.camara
             .seguir(self.mundo.centro(), &self.mundo.tablero, segundos);
         if self.configurando {
@@ -550,7 +553,14 @@ impl Juego {
         } else {
             egui::pos2(-100.0, -100.0)
         };
-        reticula(pintor, mira, arma, color);
+        if arma != Arma::Bombas {
+            reticula(pintor, mira, arma, color);
+        } else if self.jugando && self.mundo.vivo() {
+            let (cae, _) = self.mundo.donde_caeria();
+            if self.camara.delante(cae) {
+                visor(pintor, self.camara.proyectar(zona, cae), color);
+            }
+        }
 
         // La barra, partida en los disparos que caben.
         let barra =
@@ -621,7 +631,7 @@ impl Juego {
         }
     }
 
-    /// Los cuatro huecos de las armas, y lo último que se ha recogido.
+    /// Los huecos de las armas, y lo último que se ha recogido.
     fn armas(&self, pintor: &egui::Painter, zona: Rect) {
         let arsenal = &self.mundo.arsenal;
         for (i, arma) in ARMAS.into_iter().enumerate() {
@@ -651,7 +661,17 @@ impl Juego {
             let letra = FontId::proportional(13.0);
             pintor.text(numero, Align2::LEFT_TOP, i + 1, letra.clone(), letras);
             let esquina = sitio.right_bottom() - vec2(6.0, 3.0);
-            if arma != Arma::Normal && tiene {
+            if arma == Arma::Bombas {
+                let quedan = self.mundo.quedan_bombas;
+                pintor.text(esquina, Align2::RIGHT_BOTTOM, quedan, letra, letras);
+                // Lo que le falta a la siguiente para volver.
+                let lleva = self.mundo.recarga_de_bombas();
+                if lleva < 1.0 {
+                    let desde = sitio.left_bottom() + vec2(7.0, -8.0);
+                    let hasta = desde + vec2(34.0 * lleva, 0.0);
+                    pintor.line_segment([desde, hasta], Stroke::new(3.0, color));
+                }
+            } else if arma != Arma::Normal && tiene {
                 let quedan = arsenal.quedan(arma);
                 pintor.text(esquina, Align2::RIGHT_BOTTOM, quedan, letra, letras);
             } else if tiene {
@@ -1106,7 +1126,8 @@ fn hueco_partida(zona: Rect, i: usize) -> Rect {
 
 /// El hueco de un arma, abajo en el centro.
 fn hueco_arma(zona: Rect, i: usize) -> Rect {
-    let centro = zona.center_bottom() + vec2((i as f32 - 1.5) * 76.0, -36.0);
+    let centro =
+        zona.center_bottom() + vec2((i as f32 - (ARMAS.len() - 1) as f32 / 2.0) * 76.0, -36.0);
     Rect::from_center_size(centro, vec2(70.0, 46.0))
 }
 
@@ -1157,14 +1178,46 @@ fn reticula(pintor: &egui::Painter, mira: egui::Pos2, arma: Arma, color: Color32
                 anillo(8.0, 1.5);
                 marcas(&CRUZ, 12.0 - punta, 23.0 + punta, 3.5);
             }
+            // Tienen su visor, donde van a caer.
+            Arma::Bombas => {}
         }
     }
     let centro = match arma {
         Arma::Normal | Arma::Rapida => 1.8,
         Arma::Tridente => 1.2,
         Arma::Canon => 2.4,
+        Arma::Bombas => return,
     };
     pintor.circle_filled(mira, centro, color);
+}
+
+/// El visor de las bombas, en el sitio del suelo en el que van a caer: un anillo con su cruz, un rombo en
+/// el centro y una escala hacia arriba, como los de los bombarderos.
+fn visor(pintor: &egui::Painter, sitio: egui::Pos2, color: Color32) {
+    const RADIO: f32 = 38.0;
+    const ROMBO: f32 = 6.0;
+    for (borde, color) in [(2.0, Color32::from_black_alpha(140)), (0.0, color)] {
+        let linea = |a: [f32; 2], b: [f32; 2]| {
+            let puntos = [a, b].map(|p| sitio + egui::Vec2::from(p));
+            pintor.line_segment(puntos, Stroke::new(2.0 + borde, color));
+        };
+        // El borde también se ve en las puntas.
+        let punta = borde / 2.0;
+        pintor.circle_stroke(sitio, RADIO, Stroke::new(2.0 + borde, color));
+        let (desde, hasta) = (12.0 - punta, 48.0 + punta);
+        linea([-hasta, 0.0], [-desde, 0.0]);
+        linea([desde, 0.0], [hasta, 0.0]);
+        linea([0.0, desde], [0.0, hasta]);
+        linea([0.0, -desde], [0.0, -106.0 - punta]);
+        for i in 1..=5 {
+            let (y, medio) = (-12.0 - 19.0 * i as f32, [7.0, 12.0][i % 2]);
+            linea([-medio - punta, y], [medio + punta, y]);
+        }
+        let puntas = [[0.0, -ROMBO], [ROMBO, 0.0], [0.0, ROMBO], [-ROMBO, 0.0]];
+        for i in 0..4 {
+            linea(puntas[i], puntas[(i + 1) % 4]);
+        }
+    }
 }
 
 /// El icono de un arma o de la salud, de unos 34 puntos de ancho.
@@ -1207,6 +1260,19 @@ fn icono(pintor: &egui::Painter, centro: egui::Pos2, premio: Premio, color: Colo
         Premio::Arma(Arma::Canon) => {
             bola(-1.0, 0.0, 9.0);
             pintor.circle_stroke(centro - vec2(1.0, 0.0), 13.0, Stroke::new(2.0, color));
+        }
+        // Una bomba que cae, con las aletas arriba.
+        Premio::Arma(Arma::Bombas) => {
+            let cuerpo = egui::Rect::from_center_size(centro + vec2(0.0, 3.0), vec2(12.0, 19.0));
+            pintor.add(egui::epaint::EllipseShape::filled(
+                cuerpo.center(),
+                cuerpo.size() / 2.0,
+                color,
+            ));
+            linea((0.0, -4.0), (0.0, -12.0), 3.0);
+            linea((-6.5, -13.0), (0.0, -7.0), 2.5);
+            linea((6.5, -13.0), (0.0, -7.0), 2.5);
+            linea((-6.5, -13.0), (6.5, -13.0), 2.0);
         }
     }
 }
@@ -1792,11 +1858,14 @@ mod tests {
         };
         // Las que no se tienen no se pueden elegir.
         assert_eq!(pulsa(&mut j, Key::Num3), Arma::Normal);
+        // Las bombas se tienen siempre.
+        assert_eq!(pulsa(&mut j, Key::Num5), Arma::Bombas);
         j.mundo.arsenal.recoger(Arma::Tridente, 50);
         j.mundo.arsenal.recoger(Arma::Canon, 10);
         assert_eq!(pulsa(&mut j, Key::Num3), Arma::Tridente);
         assert_eq!(pulsa(&mut j, Key::Num2), Arma::Tridente);
         assert_eq!(pulsa(&mut j, Key::Tab), Arma::Canon);
+        assert_eq!(pulsa(&mut j, Key::Tab), Arma::Bombas);
         assert_eq!(pulsa(&mut j, Key::Tab), Arma::Normal);
         assert_eq!(pulsa(&mut j, Key::Num4), Arma::Canon);
         assert_eq!(pulsa(&mut j, Key::Num1), Arma::Normal);
@@ -1813,7 +1882,7 @@ mod tests {
     fn los_huecos_de_las_armas_no_se_pisan_con_nada() {
         let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
         let mira = Camara::new(75.0).mira(zona);
-        for i in 0..4 {
+        for i in 0..ARMAS.len() {
             let hueco = hueco_arma(zona, i);
             assert!(zona.contains_rect(hueco) && !hueco.contains(mira));
             assert!((0..i).all(|k| !hueco.intersects(hueco_arma(zona, k))));

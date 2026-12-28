@@ -715,6 +715,57 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                 ],
             },
+            Pagina {
+                nombre: "Bombs",
+                foto: Some("modelo-tanques"),
+                ajustes: &[
+                    barra(
+                        ("bombas", "Capacity", "bombs", "How many you carry."),
+                        [1.0, 99.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cadencia-bombas",
+                            "Drop rate",
+                            "per second",
+                            "How fast you can drop them.",
+                        ),
+                        [0.2, 20.0],
+                        0.2,
+                    ),
+                    barra(
+                        (
+                            "recarga-bombas",
+                            "Reload time",
+                            "seconds",
+                            "Without dropping any, for each bomb to come back.",
+                        ),
+                        [0.1, 60.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            "dano-bombas",
+                            "Damage",
+                            "plates",
+                            "Taken from every enemy the blast reaches.",
+                        ),
+                        [1.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "alcance-bombas",
+                            "Blast reach",
+                            "tank lengths",
+                            "How far the blast goes from where the bomb lands.",
+                        ),
+                        [0.5, 10.0],
+                        0.5,
+                    ),
+                ],
+            },
         ],
     },
     Seccion {

@@ -21,6 +21,7 @@ pub enum Sonido {
     TiroRapido,
     TiroTridente,
     TiroCanon,
+    TiroBomba,
     TiroEnemigo,
     /// Un disparo contra el laberinto.
     Choque,
@@ -31,6 +32,7 @@ pub enum Sonido {
     Rompe,
     EstallaEnemigo,
     EstallaPropio,
+    EstallaBomba,
     /// Un enemigo ha descubierto al jugador.
     Alarma,
     RecogeArma,
@@ -55,11 +57,12 @@ pub enum Sonido {
 use Sonido::*;
 
 /// En el mismo orden que el enumerado.
-pub const SONIDOS: [Sonido; 24] = [
+pub const SONIDOS: [Sonido; 26] = [
     TiroNormal,
     TiroRapido,
     TiroTridente,
     TiroCanon,
+    TiroBomba,
     TiroEnemigo,
     Choque,
     HiereEnemigo,
@@ -67,6 +70,7 @@ pub const SONIDOS: [Sonido; 24] = [
     Rompe,
     EstallaEnemigo,
     EstallaPropio,
+    EstallaBomba,
     Alarma,
     RecogeArma,
     RecogeSalud,
@@ -234,6 +238,12 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
             .soplo(0.0, 3500.0, 120.0, 0.11, 0.30)
             .tono(0.0, 900.0, 110.0, 0.05, 0.4, 0.5)
             .acabada(0.75),
+        // Se suelta el enganche, y silba al caer.
+        TiroBomba => Onda::new(0.8)
+            .tono(0.0, 210.0, 90.0, 0.04, 0.8, 0.4)
+            .tono(0.05, 1500.0, 480.0, 0.32, 0.35, 0.05)
+            .soplo(0.05, 2600.0, 900.0, 0.25, 0.05)
+            .acabada(0.36),
         // Los de los enemigos, más ásperos y apagados.
         TiroEnemigo => Onda::new(0.34)
             .tono(0.0, 520.0, 130.0, 0.11, 0.7, 0.9)
@@ -269,6 +279,16 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
             .timbre(0.05, &CRISTAL, 0.12, 0.12)
             .timbre(0.13, &CRISTAL.map(|t| t * 1.27), 0.1, 0.09)
             .acabada(0.62),
+        // Un golpe hondo, y los rayos, que chisporrotean detrás.
+        EstallaBomba => (0..9)
+            .fold(Onda::new(1.3), |onda, i| {
+                let cuando = 0.04 + 0.05 * i as f32 + 0.012 * (i * i % 5) as f32;
+                let fuerza = 0.30 - 0.025 * i as f32;
+                onda.soplo(cuando, 11000.0, 4000.0, 0.012, fuerza)
+            })
+            .soplo(0.0, 4200.0, 110.0, 0.26, 0.7)
+            .tono(0.0, 140.0, 32.0, 0.28, 1.0, 0.4)
+            .acabada(0.78),
         // Dos pitidos, el segundo más agudo.
         Alarma => Onda::new(0.34)
             .tono(0.0, 830.0, 830.0, 0.035, 0.7, 0.35)

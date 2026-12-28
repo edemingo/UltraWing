@@ -32,6 +32,12 @@ const ENTRAR: f32 = 3.0;
 pub const RADIO_DIANA: f32 = 0.32;
 pub const ALTURA_DIANA: f32 = 1.2;
 const TIEMPO_DESTELLO: f32 = 0.45;
+/// Segundos que se ve lo que hace una bomba, y lo que se acelera al caer.
+const TIEMPO_EXPLOSION: f32 = 0.75;
+const GRAVEDAD: f32 = 20.0;
+/// Huecos por segundo con los que se lanza hacia delante y hacia abajo. Con solo la velocidad de la nave
+/// estallaría debajo de ella, donde no se ve.
+const IMPULSO: [f32; 2] = [5.0, 6.0];
 /// Lo cerca que hay que pasar de una ayuda para recogerla.
 const RECOGER: f32 = 1.4;
 /// Lo cerca y lo lejos del jugador que sale una ayuda, si hay sitio.
@@ -55,6 +61,7 @@ const ZUMBAN: usize = 2;
 const CERCANIA: f32 = 0.35;
 /// Color de la combustión en el centro de una explosión.
 const FUEGO: u32 = 0xFF9A3C;
+const CHISPA: u32 = 0xFFE9A8;
 
 /// Lo más que la frenan los disparos de los helicópteros, de 0 a 1: siempre avanza algo.
 const LENTITUD_MAXIMA: f32 = 0.7;
@@ -180,6 +187,45 @@ impl Disparo {
     }
 }
 
+/// Sale con el impulso de la nave y cae.
+#[derive(Clone, Copy)]
+pub struct Bomba {
+    pub sitio: V3,
+    pub velocidad: V3,
+}
+
+impl Bomba {
+    fn avanzar(&mut self, segundos: f32) {
+        let cae = [0.0, -GRAVEDAD * segundos, 0.0];
+        // Así cae igual con pasos cortos que largos.
+        let media = suma(self.velocidad, por(cae, 0.5));
+        self.sitio = suma(self.sitio, por(media, segundos));
+        self.velocidad = suma(self.velocidad, cae);
+    }
+
+    /// Los pasos en los que hay que partir un tiempo para no saltarse nada, y lo que dura cada uno.
+    fn pasos(&self, segundos: f32) -> (usize, f32) {
+        let recorre = (largo(self.velocidad) + GRAVEDAD * segundos) * segundos;
+        let pasos = (recorre / PASO).ceil().max(1.0);
+        (pasos as usize, segundos / pasos)
+    }
+}
+
+/// Lo que se ve al estallar una bomba: los rayos y la onda.
+pub struct Explosion {
+    pub sitio: V3,
+    /// Hasta dónde llega el daño.
+    pub radio: f32,
+    pub edad: f32,
+}
+
+impl Explosion {
+    /// Parte de su tiempo que lleva, de 0 a 1.
+    pub fn parte(&self) -> f32 {
+        self.edad / TIEMPO_EXPLOSION
+    }
+}
+
 /// Resplandor que crece y se apaga.
 pub struct Destello {
     pub sitio: V3,
@@ -267,6 +313,12 @@ pub struct Mundo {
     /// Caras que quita cada disparo del jugador.
     dano: usize,
     pub disparos: Vec<Disparo>,
+    /// Las bombas que le quedan, y los segundos que lleva sin tirar o sin recuperar una.
+    pub quedan_bombas: usize,
+    sin_tirar: f32,
+    /// Las que están cayendo, y las que han estallado.
+    pub bombas: Vec<Bomba>,
+    pub explosiones: Vec<Explosion>,
     pub dianas: Vec<[f32; 2]>,
     pub total_dianas: usize,
     pub arsenal: Arsenal,
@@ -365,6 +417,10 @@ impl Mundo {
             dano: config.dano,
             enemigos,
             disparos: Vec::new(),
+            quedan_bombas: config.bombas,
+            sin_tirar: 0.0,
+            bombas: Vec::new(),
+            explosiones: Vec::new(),
             total_dianas: dianas.len(),
             arsenal: Arsenal::inicial(config),
             ayudas: Vec::new(),
@@ -388,16 +444,47 @@ impl Mundo {
         self.energia / self.capacidad
     }
 
-    /// Si no le queda energía para un disparo. Las demás armas no la gastan.
+    /// Si no le queda energía para un disparo, o ninguna bomba. Las demás armas se pierden al acabarse.
     pub fn agotado(&self) -> bool {
-        if self.arsenal.actual != Arma::Normal {
-            return false;
+        match self.arsenal.actual {
+            // El margen perdona los errores de redondeo de la recarga.
+            Arma::Normal => self.energia <= 0.999,
+            Arma::Bombas => self.quedan_bombas == 0,
+            _ => false,
         }
-        // El margen perdona los errores de redondeo de la recarga.
-        self.energia <= 0.999
     }
 
-    /// Con energía para un disparo.
+    /// Lo que lleva de recuperarse la siguiente bomba, de 0 a 1.
+    pub fn recarga_de_bombas(&self) -> f32 {
+        if self.quedan_bombas == self.config.bombas {
+            return 1.0;
+        }
+        self.sin_tirar / self.config.recarga_bombas
+    }
+
+    /// Hasta dónde llega una bomba, en huecos.
+    pub fn alcance_de_bombas(&self) -> f32 {
+        self.config.alcance_bombas * self.config.modelo_tanques.largo()
+    }
+
+    /// Dónde caería una bomba que se soltara ahora, si no le da a ningún enemigo, y los segundos que
+    /// tardaría.
+    pub fn donde_caeria(&self) -> (V3, f32) {
+        let (mut bomba, mut tarda) = (self.bomba(), 0.0);
+        loop {
+            let (pasos, paso) = bomba.pasos(1.0 / 60.0);
+            for _ in 0..pasos {
+                let antes = bomba.sitio;
+                bomba.avanzar(paso);
+                if self.para_a_una_bomba(bomba.sitio) {
+                    return (antes, tarda);
+                }
+                tarda += paso;
+            }
+        }
+    }
+
+    /// Con energía o bombas para un disparo.
     pub fn puede_disparar(&self) -> bool {
         !self.agotado()
     }
@@ -408,7 +495,8 @@ impl Mundo {
         if self.vidas == 0 {
             return (self.eliminado == Some(0.0)).then_some(Final::Derrota);
         }
-        let quieto = self.destellos.is_empty() && self.particulas.is_empty();
+        let quieto =
+            self.destellos.is_empty() && self.particulas.is_empty() && self.explosiones.is_empty();
         (self.ganada() && quieto && self.vivo()).then_some(Final::Victoria)
     }
 
@@ -491,6 +579,11 @@ impl Mundo {
         self.mover_enemigos(segundos);
         self.alumbrar(segundos);
         self.mover_disparos(segundos);
+        for explosion in &mut self.explosiones {
+            explosion.edad += segundos;
+        }
+        self.explosiones.retain(|e| e.edad < TIEMPO_EXPLOSION);
+        self.mover_bombas(segundos);
         for destello in &mut self.destellos {
             destello.edad += segundos;
         }
@@ -534,6 +627,7 @@ impl Mundo {
         self.eliminado = None;
         self.tranquilo = 0.0;
         self.energia = self.capacidad;
+        self.quedan_bombas = self.config.bombas;
         (self.espera, self.quiere_disparar) = (0.0, 0.0);
         self.escudo = self.config.escudo;
     }
@@ -587,6 +681,13 @@ impl Mundo {
         };
         self.espera = (self.espera - segundos).max(0.0);
         self.energia = (self.energia + self.recarga * recargando).min(self.capacidad);
+        self.sin_tirar += segundos;
+        if self.quedan_bombas == self.config.bombas {
+            self.sin_tirar = 0.0;
+        } else if self.sin_tirar >= self.config.recarga_bombas {
+            self.sin_tirar -= self.config.recarga_bombas;
+            self.quedan_bombas += 1;
+        }
 
         self.quiere_disparar = if ordenes.disparar {
             RECORDAR
@@ -610,13 +711,140 @@ impl Mundo {
                 Arma::Rapida => Sonido::TiroRapido,
                 Arma::Tridente => Sonido::TiroTridente,
                 Arma::Canon => Sonido::TiroCanon,
+                Arma::Bombas => Sonido::TiroBomba,
             };
             self.suena(tiro, self.centro(), 1.0);
-            self.soltar(arma, &ordenes.mira);
+            if arma == Arma::Bombas {
+                self.bombas.push(self.bomba());
+                // Mientras se tiran no vuelve ninguna.
+                self.sin_tirar = 0.0;
+                self.quedan_bombas -= !self.config.sin_gasto as usize;
+            } else {
+                self.soltar(arma, &ordenes.mira);
+            }
             if !self.config.sin_gasto {
                 self.arsenal.gastar();
             }
         }
+    }
+
+    /// Desde donde está ahora la nave, cómo de lejos se vería estallar una bomba que se soltara: mientras
+    /// cae, la nave sigue adelante.
+    pub fn donde_se_vera_estallar(&self) -> V3 {
+        let (cae, tarda) = self.donde_caeria();
+        resta(cae, por(self.nave.velocidad, tarda))
+    }
+
+    /// Una bomba recién soltada.
+    fn bomba(&self) -> Bomba {
+        let ([x, z], [adelante, abajo]) = (hacia(self.nave.rumbo), IMPULSO);
+        let impulso = [x * adelante, -abajo, z * adelante];
+        Bomba {
+            sitio: self.centro(),
+            velocidad: suma(self.nave.velocidad, impulso),
+        }
+    }
+
+    /// Si en un punto hay algo del laberinto que detenga a una bomba. Fuera también hay un fondo.
+    fn para_a_una_bomba(&self, sitio: V3) -> bool {
+        sitio[1] <= 0.0 || self.tablero.choca(sitio)
+    }
+
+    fn mover_bombas(&mut self, segundos: f32) {
+        let mut bombas = std::mem::take(&mut self.bombas);
+        bombas.retain_mut(|bomba| {
+            let (pasos, paso) = bomba.pasos(segundos);
+            for _ in 0..pasos {
+                let antes = bomba.sitio;
+                bomba.avanzar(paso);
+                let da = self.que_hay(bomba.sitio, 0.1);
+                if da.is_some() || self.para_a_una_bomba(bomba.sitio) {
+                    self.estallar(antes);
+                    return false;
+                }
+            }
+            true
+        });
+        self.bombas = bombas;
+    }
+
+    /// Una bomba estalla: alcanza a todo lo que tiene cerca, si no hay un muro en medio. A la nave no.
+    fn estallar(&mut self, sitio: V3) {
+        let radio = self.alcance_de_bombas();
+        self.explosiones.push(Explosion {
+            sitio,
+            radio,
+            edad: 0.0,
+        });
+        self.suena(Sonido::EstallaBomba, sitio, 1.0);
+        self.destello(suma(sitio, [0.0, 0.4, 0.0]), FUEGO, radio * 1.1);
+        for i in 0..90 {
+            let [x, y, z] = self.azar.flecha();
+            let rumbo = [x, y.abs() * 0.9 + 0.15, z];
+            self.particulas.push(Particula {
+                sitio,
+                velocidad: por(rumbo, radio * (1.6 + 1.9 * self.azar.parte())),
+                color: [CHISPA, FUEGO, 0xFFFFFF][i % 3],
+                edad: 0.0,
+                vida: 0.35 + 0.5 * self.azar.parte(),
+            });
+        }
+
+        // Un poco por encima: lo que apenas sobresale del suelo no protege.
+        let desde = suma(sitio, [0.0, 0.3, 0.0]);
+        let (yo, alerta) = (self.centro(), self.config.alerta_enemigos);
+        // Del último al primero, porque al eliminar a uno los siguientes se corren.
+        for i in (0..self.enemigos.len()).rev() {
+            let e = &mut self.enemigos[i];
+            let centro = e.cuerpo.mas_cerca(sitio);
+            let hasta = resta(centro, sitio);
+            // Lo más cerca de su centro a lo que llega la onda.
+            let llega = suma(sitio, por(hasta, (radio / largo(hasta).max(1e-6)).min(1.0)));
+            let llega_a_el = || e.toca(llega, 0.0) && se_ven(&self.tablero, desde, centro);
+            // Si le ha caído encima, seguro.
+            if !(e.toca(sitio, 0.2) || llega_a_el()) {
+                continue;
+            }
+            e.recibir(yo, alerta);
+            let (tipo, habia) = (e.tipo, self.enemigos.len());
+            for _ in 0..self.config.dano_bombas {
+                self.herir_enemigo(i, por(unitario(hasta), -1.0), llega, 1);
+                if self.enemigos.len() < habia {
+                    self.suena(Sonido::EstallaEnemigo, centro, tipo.tono());
+                    break;
+                }
+            }
+        }
+        let alcanza = |[x, z]: [f32; 2]| {
+            let centro = [x, ALTURA_DIANA, z];
+            largo(resta(centro, sitio)) < radio + RADIO_DIANA
+                && se_ven(&self.tablero, desde, centro)
+        };
+        let ayudas: Vec<_> = (0..self.ayudas.len())
+            .filter(|i| !self.ayudas[*i].abierta && alcanza(self.ayudas[*i].sitio))
+            .collect();
+        let dianas: Vec<_> = (0..self.dianas.len())
+            .filter(|i| alcanza(self.dianas[*i]))
+            .collect();
+        ayudas.into_iter().for_each(|i| self.abrir_ayuda(i));
+        (dianas.into_iter().rev()).for_each(|i| self.romper_diana(i));
+    }
+
+    /// Se rompe y queda lo que tenía dentro.
+    fn abrir_ayuda(&mut self, i: usize) {
+        let ayuda = &mut self.ayudas[i];
+        ayuda.abierta = true;
+        let (color, [x, z]) = (ayuda.color, ayuda.sitio);
+        let sitio = [x, ALTURA_DIANA, z];
+        self.particulas(sitio, [0.0; 3], color, 30);
+        self.destello(sitio, color, 1.0);
+        self.suena(Sonido::Rompe, sitio, 1.0);
+    }
+
+    fn romper_diana(&mut self, i: usize) {
+        let [x, z] = self.dianas.remove(i);
+        self.destello([x, ALTURA_DIANA, z], self.color_dianas, 1.4);
+        self.suena(Sonido::Rompe, [x, ALTURA_DIANA, z], 1.0);
     }
 
     /// Los proyectiles de un disparo.
@@ -902,7 +1130,7 @@ impl Mundo {
                 let origen = suma(d.origen, d.desvio);
                 self.enemigos[i].recibir(origen, self.config.alerta_enemigos);
                 for _ in 0..d.impactos {
-                    self.herir_enemigo(i, por(d.rumbo, -1.0), d.sitio);
+                    self.herir_enemigo(i, por(d.rumbo, -1.0), d.sitio, self.dano);
                     if self.enemigos.len() < habia {
                         break;
                     }
@@ -914,21 +1142,8 @@ impl Mundo {
                 };
                 self.suena(sonido, antes, tipo.tono());
             }
-            Some(Blanco::Ayuda(i)) => {
-                // Se rompe y queda lo que tenía dentro.
-                let ayuda = &mut self.ayudas[i];
-                ayuda.abierta = true;
-                let (color, [x, z]) = (ayuda.color, ayuda.sitio);
-                let sitio = [x, ALTURA_DIANA, z];
-                self.particulas(sitio, [0.0; 3], color, 30);
-                self.destello(sitio, color, 1.0);
-                self.suena(Sonido::Rompe, sitio, 1.0);
-            }
-            Some(Blanco::Diana(i)) => {
-                let [x, z] = self.dianas.remove(i);
-                self.destello([x, ALTURA_DIANA, z], self.color_dianas, 1.4);
-                self.suena(Sonido::Rompe, [x, ALTURA_DIANA, z], 1.0);
-            }
+            Some(Blanco::Ayuda(i)) => self.abrir_ayuda(i),
+            Some(Blanco::Diana(i)) => self.romper_diana(i),
         }
         true
     }
@@ -983,6 +1198,7 @@ impl Mundo {
             self.vidas -= 1;
             self.eliminado = Some(ELIMINADO);
             self.disparos.clear();
+            self.bombas.clear();
             self.freno = 0.0;
             self.enemigos.iter_mut().for_each(Enemigo::olvidar);
             return;
@@ -999,12 +1215,12 @@ impl Mundo {
         }
     }
 
-    /// Un impacto que viene de una dirección y da en un punto.
-    fn herir_enemigo(&mut self, i: usize, desde: V3, punto: V3) {
+    /// Un impacto de los que quitan unas cuantas caras, que viene de una dirección y da en un punto.
+    fn herir_enemigo(&mut self, i: usize, desde: V3, punto: V3, dano: usize) {
         let e = &mut self.enemigos[i];
         let (centro, color) = (e.cuerpo.centro(), e.color);
         // Como al jugador: solo lo elimina un impacto cuando ya no le quedaban caras.
-        let Some(quita) = e.encajar(self.dano) else {
+        let Some(quita) = e.encajar(dano) else {
             self.destello(punto, color, 0.35);
             return;
         };
@@ -1332,11 +1548,11 @@ mod tests {
         for (tipo, caras) in TIPOS.into_iter().zip([4, 6, 12]) {
             let mut m = con_enemigo("", tipo, [5.5, 2.5]);
             for disparos in 1..=caras / 2 {
-                m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3]);
+                m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.dano);
                 assert_eq!(m.enemigos[0].cuerpo.solido.quedan(), caras - 2 * disparos);
             }
             assert!(m.fin().is_none());
-            m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3]);
+            m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.dano);
             pasar(&mut m, 1.0, Ordenes::default());
             assert_eq!(m.fin(), Some(Final::Victoria));
         }
@@ -1355,7 +1571,7 @@ mod tests {
         while !m.enemigos.is_empty() {
             pasar(&mut m, 1.0, Ordenes::default());
             assert!(m.fin().is_none());
-            m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3]);
+            m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.dano);
         }
         pasar(&mut m, 2.0, Ordenes::default());
         assert_eq!((m.fin(), m.dianas.len()), (Some(Final::Victoria), 5));
@@ -1377,9 +1593,9 @@ mod tests {
         for _ in 0..3 {
             m.enemigos[0].cuerpo.solido.perder([0.0, 0.0, 1.0]);
         }
-        m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3]);
+        m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.dano);
         assert_eq!(m.enemigos[0].cuerpo.solido.quedan(), 0);
-        m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3]);
+        m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.dano);
         assert!(m.enemigos.is_empty());
     }
 
@@ -1637,7 +1853,7 @@ mod tests {
         for (tipo, sonido) in [(Tipo::Tanque, Sonido::EstallaEnemigo)] {
             let mut m = con_enemigo("", tipo, [5.5, 1.5]);
             while m.enemigos[0].cuerpo.solido.quedan() > 0 {
-                m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3]);
+                m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.dano);
             }
             let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
             let ordenes = Ordenes {
@@ -1925,7 +2141,7 @@ mod tests {
             ..m.config.clone()
         };
         let mut m = Mundo::new(&config, Tablero::new(&config, Some("")).unwrap());
-        assert_eq!(ARMAS.map(|a| m.arsenal.quedan(a)), [0, 100, 50, 10]);
+        assert_eq!(ARMAS.map(|a| m.arsenal.quedan(a)), [0, 100, 50, 10, 0]);
         let mira = apunta(&m, [5.5, 40.0, 5.4]);
         let tira = |arma| Ordenes {
             arma: Some(arma),
@@ -1940,10 +2156,133 @@ mod tests {
         for arma in ARMAS {
             let antes = m.arsenal.clone();
             m.disparos.clear();
+            if arma == Arma::Bombas {
+                pasar(&mut m, 8.5, tira(arma));
+                let sueltas = |s: &&Suceso| s.sonido == Sonido::TiroBomba;
+                assert_eq!(m.sucesos.iter().filter(sueltas).count(), 9);
+                assert_eq!(m.quedan_bombas, 5);
+                continue;
+            }
             pasar(&mut m, 3.0, tira(arma));
             assert_eq!(m.arsenal.quedan(arma), antes.quedan(arma));
             assert!(m.disparos.len() >= 3 && m.brillo() == 1.0, "{arma:?}");
         }
+    }
+
+    fn tira_bombas() -> Ordenes {
+        Ordenes {
+            arma: Some(Arma::Bombas),
+            disparar: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn salen_cinco_bombas_una_por_segundo_y_vuelven_una_cada_segundo_y_medio() {
+        let mut m = parada(mundo(""));
+        let sueltas = |m: &Mundo| {
+            let suya = |s: &&Suceso| s.sonido == Sonido::TiroBomba;
+            m.sucesos.iter().filter(suya).count()
+        };
+        for i in 1..=5 {
+            pasar(&mut m, if i == 1 { 0.5 } else { 1.0 }, tira_bombas());
+            assert_eq!((sueltas(&m), m.quedan_bombas), (i, 5 - i));
+        }
+        // No quedan: no sale otra, pero siguen siendo el arma que se lleva.
+        assert!(m.agotado() && m.arsenal.actual == Arma::Bombas);
+        // Ha pasado medio segundo desde la última. Se recuperan aunque se lleve otra arma.
+        let otra = Ordenes {
+            arma: Some(Arma::Normal),
+            ..Default::default()
+        };
+        pasar(&mut m, 0.9, otra);
+        assert_eq!(m.quedan_bombas, 0);
+        for quedan in 1..=5 {
+            pasar(&mut m, if quedan == 1 { 0.2 } else { 1.5 }, otra);
+            assert_eq!(m.quedan_bombas, quedan);
+        }
+        pasar(&mut m, 4.0, otra);
+        assert!(m.quedan_bombas == 5 && m.recarga_de_bombas() == 1.0);
+    }
+
+    #[test]
+    fn la_bomba_cae_donde_dice_el_visor() {
+        for (mapa, alto, velocidad) in [
+            ("", 9.0, [3.0, 0.0, -2.0]),
+            ("", 1.0, [0.0; 3]),
+            ("", 5.0, [-2.0, 3.0, 1.0]),
+            ("1-11,3", 6.0, [0.0, -1.0, -3.0]),
+        ] {
+            let mut m = parada(mundo(mapa));
+            m.cuerpo.poner([5.5, alto, 7.5]);
+            m.nave.velocidad = velocidad;
+            let (cae, tarda) = m.donde_caeria();
+            m.bombas.push(m.bomba());
+            let mut pasan = 0.0;
+            while m.explosiones.is_empty() {
+                m.mover_bombas(DT);
+                pasan += DT;
+            }
+            assert!((pasan - tarda).abs() < 2.0 * DT, "{pasan} {tarda}");
+            let [explosion] = &m.explosiones[..] else {
+                panic!("no ha estallado");
+            };
+            assert!(largo(resta(explosion.sitio, cae)) < 0.12, "{mapa} {alto}");
+        }
+    }
+
+    #[test]
+    fn la_bomba_quita_cinco_placas_a_los_que_alcanza() {
+        // Con la medida del tanque, llega a 1,86 huecos.
+        let m = mundo("");
+        assert!((m.alcance_de_bombas() - 1.86).abs() < 1e-3);
+        let quedan = |mapa: &str, tipo, lejos: f32| {
+            let mut m = con_enemigo(mapa, tipo, [5.5, 5.5]);
+            let centro = m.enemigos[0].cuerpo.centro();
+            m.estallar([5.5 - lejos, 0.05, 5.5]);
+            let quedan = (m.enemigos.first()).map(|e| e.cuerpo.solido.quedan());
+            // Al que alcanza y sigue ahí lo pone sobre aviso.
+            assert_eq!(centro[0], 5.5);
+            quedan
+        };
+        for lejos in [0.0, 1.0, 1.8] {
+            assert_eq!(quedan("", Tipo::Tanque, lejos), Some(1), "{lejos}");
+        }
+        assert_eq!(quedan("", Tipo::Tanque, 2.8), Some(6));
+        // Detrás de un muro no llega.
+        assert_eq!(quedan("5,1-11", Tipo::Tanque, 1.7), Some(6));
+
+        // A varios a la vez, y a la nave no.
+        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 5.5]);
+        for x in [4.4, 6.6, 9.5] {
+            (m.enemigos).push(Enemigo::new(Tipo::Tanque, [x, 5.5], &m.config));
+        }
+        colocar(&mut m, [5.5, 6.5]);
+        let placas = m.cuerpo.solido.quedan();
+        m.estallar([5.5, 0.05, 5.5]);
+        let vida = |e: &Enemigo| e.cuerpo.solido.quedan();
+        assert_eq!(
+            m.enemigos.iter().map(vida).collect::<Vec<_>>(),
+            [1, 1, 1, 6]
+        );
+        m.estallar([5.5, 0.05, 5.5]);
+        assert!(m.enemigos.len() == 1 && m.cuerpo.solido.quedan() == placas);
+    }
+
+    #[test]
+    fn una_bomba_vale_por_cinco_impactos_en_una_torre_y_rompe_las_dianas() {
+        let mut m = con_torres("", 31, 1, [15.5, 15.5]);
+        let sitio = m.enemigos[0].cuerpo.mas_cerca([5.5, 3.0, 5.5]);
+        m.estallar(sitio);
+        let total = m.enemigos[0].cuerpo.solido.total() * m.config.clases[3].dureza;
+        assert!((m.enemigos[0].danado() - 5.0 / total as f32).abs() < 1e-3);
+
+        let mut m = mundo("");
+        m.dianas = vec![[5.5, 5.5], [6.0, 5.5], [9.5, 9.5]];
+        let ayuda = ayuda(&m, Premio::Salud, [5.0, 5.5]);
+        m.ayudas.push(ayuda);
+        m.estallar([5.5, 0.05, 5.5]);
+        assert!(m.dianas == [[9.5, 9.5]] && m.ayudas[0].abierta);
     }
 
     #[test]

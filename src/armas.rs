@@ -12,10 +12,20 @@ pub enum Arma {
     Tridente,
     /// Lenta, y cada disparo vale por muchos.
     Canon,
+    /// Caen al suelo y estallan. Se tienen siempre y se recuperan solas: las cuenta el mundo.
+    Bombas,
 }
 
 /// En el orden de sus huecos y de sus teclas.
-pub const ARMAS: [Arma; 4] = [Arma::Normal, Arma::Rapida, Arma::Tridente, Arma::Canon];
+pub const ARMAS: [Arma; 5] = [
+    Arma::Normal,
+    Arma::Rapida,
+    Arma::Tridente,
+    Arma::Canon,
+    Arma::Bombas,
+];
+
+pub const COLOR_BOMBAS: u32 = 0xFFD84A;
 
 impl Arma {
     /// Como sale en la pantalla.
@@ -25,6 +35,7 @@ impl Arma {
             Self::Rapida => "Rapid fire",
             Self::Tridente => "triGun",
             Self::Canon => "Cannon",
+            Self::Bombas => "Bombs",
         }
     }
 
@@ -35,6 +46,7 @@ impl Arma {
             Self::Rapida => 0x2EE6D6,
             Self::Tridente => 0x8CF01E,
             Self::Canon => 0xDCE4F5,
+            Self::Bombas => COLOR_BOMBAS,
         }
     }
 
@@ -45,13 +57,14 @@ impl Arma {
             Self::Rapida => config.cadencia_rapida,
             Self::Tridente => config.cadencia_tridente,
             Self::Canon => config.cadencia_canon,
+            Self::Bombas => config.cadencia_bombas,
         }
     }
 
     /// Disparos que trae al recogerla.
     pub fn municion(self, config: &Config) -> usize {
         match self {
-            Self::Normal => 0,
+            Self::Normal | Self::Bombas => 0,
             Self::Rapida => config.municion_rapida,
             Self::Tridente => config.municion_tridente,
             Self::Canon => config.municion_canon,
@@ -63,14 +76,14 @@ impl Arma {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Arsenal {
     pub actual: Arma,
-    municion: [usize; 4],
+    municion: [usize; ARMAS.len()],
 }
 
 impl Arsenal {
     pub fn new() -> Self {
         Self {
             actual: Arma::Normal,
-            municion: [0; 4],
+            municion: [0; ARMAS.len()],
         }
     }
 
@@ -99,13 +112,13 @@ impl Arsenal {
         }
     }
 
-    /// Los disparos que le quedan a un arma; la normal no los cuenta.
+    /// Los disparos que le quedan a un arma; la normal y las bombas no los cuentan aquí.
     pub fn quedan(&self, arma: Arma) -> usize {
         self.municion[arma as usize]
     }
 
     pub fn tiene(&self, arma: Arma) -> bool {
-        arma == Arma::Normal || self.quedan(arma) > 0
+        matches!(arma, Arma::Normal | Arma::Bombas) || self.quedan(arma) > 0
     }
 
     pub fn recoger(&mut self, arma: Arma, disparos: usize) {
@@ -122,7 +135,7 @@ impl Arsenal {
     /// Pasa a la siguiente de las que tiene.
     pub fn siguiente(&mut self) {
         let desde = self.actual as usize;
-        let mut otras = (1..=4).map(|i| ARMAS[(desde + i) % 4]);
+        let mut otras = (1..=ARMAS.len()).map(|i| ARMAS[(desde + i) % ARMAS.len()]);
         self.actual = otras.find(|a| self.tiene(*a)).unwrap_or(Arma::Normal);
     }
 
@@ -176,16 +189,24 @@ mod tests {
         let mut a = Arsenal::new();
         a.siguiente();
         a.elegir(Arma::Canon);
+        // Las bombas se tienen siempre, y no se pierden al gastarlas.
+        assert_eq!(a.actual, Arma::Bombas);
+        a.gastar();
+        assert_eq!(a.actual, Arma::Bombas);
+        a.siguiente();
         assert_eq!(a.actual, Arma::Normal);
         a.recoger(Arma::Tridente, 2);
         a.recoger(Arma::Canon, 1);
-        let vuelta: Vec<_> = (0..3)
+        let vuelta: Vec<_> = (0..4)
             .map(|_| {
                 a.siguiente();
                 a.actual
             })
             .collect();
-        assert_eq!(vuelta, [Arma::Tridente, Arma::Canon, Arma::Normal]);
+        assert_eq!(
+            vuelta,
+            [Arma::Tridente, Arma::Canon, Arma::Bombas, Arma::Normal]
+        );
         // Al gastarla se pierde y vuelve la normal, que no se acaba.
         a.elegir(Arma::Canon);
         a.gastar();

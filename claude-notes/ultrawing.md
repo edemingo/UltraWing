@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-`lab/UltraWing` (crate `ultrawing`, v1.0.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0 y la v1.0.0** (con SETUP) el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
+`lab/UltraWing` (crate `ultrawing`, v1.1.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP) y la v1.1.0 (bombas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
 
 **Lo que pidió:** una nave libre en todas direcciones que avanza siempre y no sube más que las Torres; los laberintos de siempre con paredes ×3, edificios ×4 y túneles; se gana al acabar con todos los enemigos. Las figuras geométricas pasan a ser vehículos.
 
@@ -34,3 +34,10 @@ metadata:
 
 **Hecho y subido a GitHub (2026-12-28), en la v1.0.0: pantalla SETUP** (botón en la portada; eligió el diseño B, textos en inglés). `src/ajustes.rs` es la tabla de parámetros y la escritura del fichero conservando comentarios; `src/configurador.rs`, la pantalla. OPEN solo carga en memoria, SAVE escribe el fichero abierto, SAVE AS pide confirmar al pisar; BACK juega con lo que haya aunque no se guarde. Decisiones suyas: multiplicador de enemigos por tipo para todos los niveles, y edificios con túnel solo en laberintos al azar («Random maze», también en LEVELS). Parámetros nuevos: `edificios`, `blindaje`, `multiplicador-*`, `dureza-*`, `vision-*`, `espera-*` por enemigo. Falta que lo pruebe (ojo al hacer commit: los trucos de `ultrawing.conf` están a 1).
 START está ahora en centro−308 en la portada; LEVELS en 486,576, SETUP en 794,576. El parche `ultrawing-escenas.patch` es anterior a esto y puede no entrar limpio.
+
+**Quinta arma, bombas (2026-12-28): publicada en la v1.1.0.** Pidió daño 5, 5 bombas, una por segundo, recarga sola de 1 cada 1,5 s, chispas y rayos, y efecto de 1,5 veces un tanque. Eligió en la lámina (`herramientas/ultrawing-bombas.png`): B, visor de bombardero; rayos azules; alcance medido desde el centro (1,86 huecos).
+- Decisiones mías, sin confirmar: se tienen desde el principio; la recarga cuenta desde la última que se tira (si no, tirando sin parar saldrían más de cinco); no dañan a la nave; los muros protegen; salen con impulso hacia delante, porque si no estallaban debajo de la nave, fuera de la vista.
+- «Daño 5» son 5 impactos de una placa: helicóptero 1 bomba, tanque 2, caza 3; en una Torre, 5 golpes.
+- Las cuenta `Mundo` (`quedan_bombas`), no el `Arsenal`: las partidas guardadas no cambian.
+- Fotos: `herramientas/ultrawing-bombas-fotos.sh`. En los guiones de captura la tecla es `5`, no `Num5`.
+- **Ojo:** `empaquetar.sh` pisa `dist/UltraWing/ultrawing.conf`, y quien juega guarda ahí cosas con SETUP. Al publicar la v1.1.0 se perdió uno así. Copiarlo y compararlo ANTES, en una orden aparte.

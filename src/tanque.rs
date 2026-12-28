@@ -52,6 +52,11 @@ impl Modelo {
         }
     }
 
+    /// Lo que mide de largo, en huecos.
+    pub fn largo(self) -> f32 {
+        2.0 * self.medidas().medios[2]
+    }
+
     fn medidas(self) -> Medidas {
         match self {
             Self::Clasico => Medidas {

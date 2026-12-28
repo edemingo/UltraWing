@@ -1,6 +1,6 @@
 //! Las partidas guardadas: diez huecos en un fichero de texto, una línea cada uno.
 
-use crate::armas::{ARMAS, Arma, Arsenal};
+use crate::armas::{ARMAS, Arsenal};
 use crate::series::Serie;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -114,7 +114,7 @@ impl Partida {
         };
         let arsenal = self.arsenal();
         let armas = (ARMAS.iter())
-            .filter(|a| **a != Arma::Normal && arsenal.tiene(**a))
+            .filter(|a| arsenal.quedan(**a) > 0)
             .map(|a| format!("{} {}", a.nombre(), arsenal.quedan(*a)));
         let serie = donde.map(|(serie, _)| recortado(&series[serie].nombre, 20));
         let detalles: Vec<_> = serie.into_iter().chain(armas).collect();
@@ -226,6 +226,7 @@ impl Partidas {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::armas::Arma;
     use crate::series::tests::inventadas;
 
     /// Un fichero que no existe todavía, distinto cada vez.
