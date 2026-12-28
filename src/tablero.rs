@@ -147,6 +147,87 @@ impl Tablero {
         }
     }
 
+    /// Las aristas de los muros y de los edificios, también donde tocan el suelo: de un punto a otro. Entre
+    /// dos cuadros iguales no hay ninguna.
+    pub fn aristas(&self) -> Vec<[V3; 2]> {
+        let (w, h, d) = (self.ancho(), self.largo(), self.divisiones as f32);
+        let macizo = |c: usize, f: usize| {
+            let cuadro = (c < w && f < h).then(|| self.cuadro(c, f))?;
+            let alto = matches!(cuadro, Cuadro::Muro | Cuadro::Bloque | Cuadro::Tunel(_));
+            alto.then(|| self.macizo(cuadro))
+        };
+        // Antes del primero hay un hueco, como después del último.
+        let lleno = |c: usize, f: usize, y: f32| {
+            let (c, f) = (c.wrapping_sub(1), f.wrapping_sub(1));
+            if y < 0.0 {
+                return c < w && f < h;
+            }
+            macizo(c, f).is_some_and(|[desde, hasta]| y > desde && y < hasta)
+        };
+        // Lo que hay en los cuatro lados de una línea. Si es liso, no es una arista.
+        let hay = |[a, b, c, d]: [bool; 4]| match [a, b, c, d].iter().filter(|l| **l).count() {
+            1 | 3 => true,
+            2 => a == d,
+            _ => false,
+        };
+        let mut alturas: Vec<f32> = [Cuadro::Muro, Cuadro::Bloque]
+            .into_iter()
+            .chain([Cuadro::Tunel(false), Cuadro::Tunel(true)])
+            .flat_map(|cuadro| self.macizo(cuadro))
+            .chain([0.0])
+            .collect();
+        alturas.sort_by(f32::total_cmp);
+        alturas.dedup();
+        let poco = 1e-3;
+
+        let mut aristas = Vec::new();
+        // Junta los trozos seguidos de una línea.
+        let mut linea = |trozos: &mut dyn Iterator<Item = (V3, bool)>| {
+            let mut desde = None;
+            for (punto, hay) in trozos {
+                match (desde, hay) {
+                    (None, true) => desde = Some(punto),
+                    (Some(inicio), false) => {
+                        aristas.push([inicio, punto]);
+                        desde = None;
+                    }
+                    _ => {}
+                }
+            }
+        };
+        for &y in &alturas {
+            // Al lado de algo: el borde del suelo no es una arista.
+            let borde = |uno: (usize, usize), otro: (usize, usize)| {
+                let [a, b] = [uno, otro].map(|(c, f)| lleno(c, f, y + poco));
+                let [c, d] = [uno, otro].map(|(c, f)| lleno(c, f, y - poco));
+                hay([a, b, c, d]) && (y > 0.0 || a || b)
+            };
+            for f in 0..=h {
+                let punto = |c: usize| [c as f32 / d, y, f as f32 / d];
+                let trozo = |c| (punto(c), borde((c + 1, f), (c + 1, f + 1)));
+                linea(&mut (0..=w).map(trozo));
+            }
+            for c in 0..=w {
+                let punto = |f: usize| [c as f32 / d, y, f as f32 / d];
+                let trozo = |f| (punto(f), borde((c, f + 1), (c + 1, f + 1)));
+                linea(&mut (0..=h).map(trozo));
+            }
+        }
+        for f in 0..=h {
+            for c in 0..=w {
+                let trozo = |i: usize| {
+                    let y = alturas[i];
+                    let medio = alturas.get(i + 1).map(|otra| (y + otra) / 2.0);
+                    let lados = [(c, f), (c + 1, f), (c, f + 1), (c + 1, f + 1)];
+                    let es = |medio| hay(lados.map(|(c, f)| lleno(c, f, medio)));
+                    ([c as f32 / d, y, f as f32 / d], medio.is_some_and(es))
+                };
+                linea(&mut (0..alturas.len()).map(trozo));
+            }
+        }
+        aristas
+    }
+
     /// Si un punto está dentro de algo, o bajo el suelo. Fuera del tablero no hay nada.
     pub fn choca(&self, [x, y, z]: V3) -> bool {
         let d = self.divisiones as f32;
@@ -837,6 +918,7 @@ fn comunicados(bloqueados: &[bool], columnas: usize, inicio: (usize, usize)) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mates::{largo, por, resta, suma};
 
     fn con(mapa: &str) -> Result<Tablero, String> {
         let config = Config {
@@ -846,6 +928,49 @@ mod tests {
             ..Config::default()
         };
         Tablero::new(&config, Some(mapa))
+    }
+
+    #[test]
+    fn las_aristas_perfilan_los_muros_y_los_edificios_sin_juntas() {
+        let config = Config {
+            columnas: 9,
+            filas: 9,
+            con_obstaculos: true,
+            ..Config::default()
+        };
+        let aristas = |mapa: &str| Tablero::new(&config, Some(mapa)).unwrap().aristas();
+        assert!(aristas("").is_empty());
+        // Un bloque, sea como sea de grande, tiene las doce de una caja.
+        for (mapa, [x, y, z]) in [
+            ("3,3", [1.0, config.altura_muros, 1.0]),
+            ("2-4,2-3", [3.0, config.altura_muros, 2.0]),
+        ] {
+            let todas = aristas(mapa);
+            assert_eq!(todas.len(), 12, "{mapa}");
+            let total: f32 = todas.iter().map(|[a, b]| largo(resta(*b, *a))).sum();
+            assert!((total - 4.0 * (x + y + z)).abs() < 1e-2, "{mapa} {total}");
+        }
+        // Dos bloques que solo se tocan por una esquina: ahí comparten una de las de pie, y
+        // las cuatro parejas que quedan en línea son una sola.
+        assert_eq!(aristas("2,2\n3,3").len(), 19);
+    }
+
+    #[test]
+    fn todas_las_aristas_de_los_niveles_estan_en_el_borde_de_algo() {
+        let config = Config::default();
+        for _ in 0..5 {
+            let t = Tablero::new(&config, None).unwrap();
+            for [a, b] in t.aristas() {
+                let medio = por(suma(a, b), 0.5);
+                // Alrededor hay algo macizo y algo que no lo es.
+                let cerca = |i: usize| {
+                    let lado = |n: usize| if i >> n & 1 == 1 { 0.01 } else { -0.01 };
+                    t.choca(suma(medio, [lado(0), lado(1), lado(2)]))
+                };
+                let macizos = (0..8).filter(|i| cerca(*i)).count();
+                assert!((1..8).contains(&macizos), "{a:?} {b:?}");
+            }
+        }
     }
 
     #[test]

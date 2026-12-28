@@ -89,7 +89,9 @@ ni los disparos ni los choques le hacen daño. Desde dentro se puede disparar.
 
 ![La ciudad del nivel 6, vista desde arriba](capturas/ciudad.jpg)
 
-Muros y edificios paran los disparos, también los de los enemigos.
+Muros y edificios paran los disparos, también los de los enemigos. Sus aristas van en rojo, para que se
+distingan unos de otros. El color, la intensidad y el ancho se cambian en [SETUP](#la-pantalla-setup), en
+GENERAL › Colours, o con `color-aristas`, `intensidad-aristas` y `ancho-aristas`.
 
 | | Alto, en huecos | Se cambia con |
 |---|---|---|
@@ -562,6 +564,9 @@ guiones delante. Los que más se suelen cambiar:
 | `dano-choque` | Las placas que se pierden al chocar. Con 0, chocar no hace daño | 1 |
 | `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar placas, y los que tarda cada una | 5 y 2 |
 | `color` | El color de la nave y de su luz | verde |
+| `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
+| `intensidad-aristas` | Lo que se ven, de 0 (nada) a 100 | 100 |
+| `ancho-aristas` | Su ancho, en centésimas de hueco, de 1 a 30 | 4 |
 
 Los colores se escriben por su nombre, como `verde` o `morado`, o con un código `RRGGBB`.
 

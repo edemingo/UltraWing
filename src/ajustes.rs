@@ -433,6 +433,27 @@ pub const SECCIONES: &[Seccion] = &[
                     color("color-cielo", "Sky"),
                     color("color-muros", "Walls"),
                     color("color-bloques", "Buildings"),
+                    color("color-aristas", "Wall and building edges"),
+                    barra(
+                        (
+                            "intensidad-aristas",
+                            "Edge intensity",
+                            "%",
+                            "How strong the colour of the edges is. At 0 they are not drawn.",
+                        ),
+                        [0.0, 100.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "ancho-aristas",
+                            "Edge width",
+                            "% of a cell",
+                            "How wide the edges are. From far away they never get too thin to see.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
                     color("color-obstaculos", "Low obstacles"),
                     color("color-dianas", "Targets"),
                 ],

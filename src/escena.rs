@@ -379,6 +379,40 @@ fn malla_tablero(config: &Config, tablero: &Tablero) -> Malla {
     malla
 }
 
+/// Las aristas de los muros y de los edificios: cintas que el shader pone de cara a la cámara. La normal es
+/// hacia dónde van y, en el extra, a qué lado y a qué punta está cada vértice y la mitad del ancho.
+fn malla_aristas(config: &Config, tablero: &Tablero) -> Malla {
+    let (mut malla, color) = (Malla::default(), rgb(config.color_aristas));
+    let (intensidad, medio) = (
+        config.intensidad_aristas / 100.0,
+        config.ancho_aristas / 200.0,
+    );
+    if intensidad == 0.0 {
+        return malla;
+    }
+    for [a, b] in tablero.aristas() {
+        let hasta = resta(b, a);
+        let rumbo = unitario(hasta);
+        // En trozos cortos: así cada uno mira bien a la cámara.
+        let trozos = largo(hasta).ceil().max(1.0) as usize;
+        for i in 0..trozos {
+            let en = |i: usize| suma(a, por(hasta, i as f32 / trozos as f32));
+            let punta = |i: usize| (i == trozos) as i32 as f32 - (i == 0) as i32 as f32;
+            for (i, signo) in [
+                (i, -1.0),
+                (i, 1.0),
+                (i + 1, 1.0),
+                (i, -1.0),
+                (i + 1, 1.0),
+                (i + 1, -1.0),
+            ] {
+                malla.vertice(en(i), rumbo, color, intensidad, [signo, punta(i), medio]);
+            }
+        }
+    }
+    malla
+}
+
 /// Las piezas de lo que da una ayuda: el centro y los medios lados de cada caja, y si es del
 /// color del premio o de metal. Los cañones apuntan hacia -z.
 fn piezas(premio: Premio) -> &'static [([f32; 3], [f32; 3], bool)] {
@@ -1215,6 +1249,9 @@ layout(location = 2) in vec4 a_color;
 layout(location = 3) in vec3 a_extra;
 uniform mat4 u_matriz;
 uniform highp int u_modo;
+uniform vec3 u_ojo;
+// Lo que hay del centro de una arista a su borde, como poco, por hueco de distancia.
+const float ARISTA_LEJOS = 0.0009;
 out vec3 v_sitio;
 out vec3 v_normal;
 out vec4 v_color;
@@ -1228,6 +1265,20 @@ void main() {
     if (u_modo == 2) {
         // La luz se ve por delante de lo que tiene cerca: si no, el suelo la cortaria.
         vec4 cerca = u_matriz * vec4(a_sitio - a_normal * a_extra.z, 1.0);
+        gl_Position.z = cerca.z / cerca.w * gl_Position.w;
+    }
+    if (u_modo == 4) {
+        vec3 hasta = u_ojo - a_sitio;
+        float lejos = max(length(hasta), 1e-3);
+        vec3 lado = cross(a_normal, hasta / lejos);
+        lado /= max(length(lado), 1e-3);
+        // De lejos no baja de un punto: si no, parpadearia.
+        float medio = max(a_extra.z, ARISTA_LEJOS * lejos);
+        // Las puntas se alargan para que las esquinas queden cerradas.
+        vec3 sitio = a_sitio + (lado * a_extra.x + a_normal * a_extra.y) * medio;
+        gl_Position = u_matriz * vec4(sitio, 1.0);
+        // Un poco por delante de las paredes que se juntan en ella.
+        vec4 cerca = u_matriz * vec4(sitio + hasta / lejos * min(1.5 * medio, 0.5 * lejos), 1.0);
         gl_Position.z = cerca.z / cerca.w * gl_Position.w;
     }
 }
@@ -1310,6 +1361,10 @@ void main() {
     if (u_modo == 2) {
         float r = 1.0 - clamp(length(v_extra.xy), 0.0, 1.0);
         f_color = vec4(v_color.rgb * v_color.a * r * r, 0.0);
+        return;
+    }
+    if (u_modo == 4) {
+        f_color = v_color;
         return;
     }
     vec3 normal = normalize(v_normal);
@@ -1522,11 +1577,20 @@ fn cargar_textura(
     }
 }
 
+/// Lo que solo cambia de un nivel a otro: el tablero y sus aristas.
+fn mallas_fijas(config: &Config, tablero: &Tablero) -> [Malla; 2] {
+    [
+        malla_tablero(config, tablero),
+        malla_aristas(config, tablero),
+    ]
+}
+
 struct Pintor {
     programa: glow::Program,
     tablero: Buffer,
     /// El tablero de otro nivel, que todavía no está en la tarjeta gráfica.
-    nuevo: Option<Malla>,
+    nuevo: Option<[Malla; 2]>,
+    aristas: Buffer,
     huellas: [glow::Texture; 2],
     movil: Buffer,
     luz: Buffer,
@@ -1536,8 +1600,9 @@ struct Pintor {
 
 impl Pintor {
     fn pintar(&mut self, gl: &glow::Context, imagen: &Imagen) {
-        if let Some(malla) = self.nuevo.take() {
-            self.tablero.cargar(gl, &malla);
+        if let Some([tablero, aristas]) = self.nuevo.take() {
+            self.tablero.cargar(gl, &tablero);
+            self.aristas.cargar(gl, &aristas);
         }
         for (textura, ventana) in self.huellas.iter().zip(&imagen.huellas) {
             cargar_textura(gl, glow::TEXTURE2, *textura, ventana.lados, &ventana.datos);
@@ -1578,6 +1643,20 @@ impl Pintor {
 
             modo(0);
             self.tablero.dibujar(gl);
+            gl.disable(glow::CULL_FACE);
+            modo(4);
+            gl.enable(glow::BLEND);
+            gl.blend_equation(glow::FUNC_ADD);
+            gl.blend_func_separate(
+                glow::SRC_ALPHA,
+                glow::ONE_MINUS_SRC_ALPHA,
+                glow::ZERO,
+                glow::ONE,
+            );
+            self.aristas.dibujar(gl);
+            gl.disable(glow::BLEND);
+            gl.enable(glow::CULL_FACE);
+            modo(0);
             self.movil.cargar(gl, &imagen.dianas);
             self.movil.dibujar(gl);
 
@@ -1640,7 +1719,8 @@ impl Escena {
         let pintor = Pintor {
             programa: compilar(gl)?,
             tablero: Buffer::new(gl)?,
-            nuevo: Some(malla_tablero(config, tablero)),
+            nuevo: Some(mallas_fijas(config, tablero)),
+            aristas: Buffer::new(gl)?,
             // SAFETY: el contexto está activo.
             huellas: unsafe { [gl.create_texture()?, gl.create_texture()?] },
             movil: Buffer::new(gl)?,
@@ -1658,7 +1738,7 @@ impl Escena {
     /// Pone el tablero y los colores de otro nivel.
     pub fn cambiar(&mut self, config: &Config, tablero: &Tablero) {
         let mut pintor = self.pintor.lock().unwrap_or_else(|e| e.into_inner());
-        pintor.nuevo = Some(malla_tablero(config, tablero));
+        pintor.nuevo = Some(mallas_fijas(config, tablero));
         pintor.cielo = rgb(config.color_cielo);
         pintor.cuadritos = config.cuadritos as f32;
         self.color = rgb(config.color);
@@ -1839,6 +1919,25 @@ mod tests {
             assert!(puntos().all(|p| largo(resta(*p, e.sitio)) < 1.25 * e.radio && p[1] > 0.0));
             assert!((0.0..=1.0).contains(&fuerza_de(&e)));
         }
+    }
+
+    #[test]
+    fn las_aristas_llevan_su_color_su_intensidad_y_su_ancho() {
+        let mut config = Config {
+            color_aristas: 0x0000FF,
+            intensidad_aristas: 40.0,
+            ancho_aristas: 10.0,
+            ..Config::default()
+        };
+        let tablero = Tablero::new(&config, Some("3,3")).unwrap();
+        let malla = malla_aristas(&config, &tablero);
+        assert!(!malla.0.is_empty());
+        for v in malla.0.chunks_exact(POR_VERTICE) {
+            assert_eq!(v[6..OPACIDAD + 1], [0.0, 0.0, 1.0, 0.4]);
+            assert_eq!(v[POR_VERTICE - 1], 0.05);
+        }
+        config.intensidad_aristas = 0.0;
+        assert!(malla_aristas(&config, &tablero).0.is_empty());
     }
 
     #[test]

@@ -93,6 +93,11 @@ pub struct Config {
     pub color_suelo: u32,
     pub color_cielo: u32,
     pub color_muros: u32,
+    /// Las aristas de los muros y de los edificios.
+    pub color_aristas: u32,
+    /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
+    pub intensidad_aristas: f32,
+    pub ancho_aristas: f32,
     pub color_bloques: u32,
     pub color_obstaculos: u32,
     pub color_dianas: u32,
@@ -198,6 +203,9 @@ impl Default for Config {
             color_suelo: 0x9A9DA6,
             color_cielo: 0x000000,
             color_muros: 0xD9A3AE,
+            color_aristas: 0xE53935,
+            intensidad_aristas: 100.0,
+            ancho_aristas: 4.0,
             color_bloques: 0xD9A3AE,
             color_obstaculos: 0xC79A5B,
             color_dianas: 0xF38B47,
@@ -312,6 +320,11 @@ impl Config {
             "color-cielo" => self.color_cielo = color(valor)?,
             "color-bloques" => self.color_bloques = color(valor)?,
             "color-muros" => self.color_muros = color(valor)?,
+            "color-aristas" => self.color_aristas = color(valor)?,
+            "intensidad-aristas" => {
+                self.intensidad_aristas = numero(nombre, valor, 0.0..=100.0)?;
+            }
+            "ancho-aristas" => self.ancho_aristas = numero(nombre, valor, 1.0..=30.0)?,
             "color-obstaculos" => self.color_obstaculos = color(valor)?,
             "color-dianas" => self.color_dianas = color(valor)?,
             "ayudas" => self.ayudas = numero(nombre, valor, 0..=50)?,
@@ -421,6 +434,9 @@ impl Config {
             "color-cielo" => nombre_de_color(self.color_cielo),
             "color-bloques" => nombre_de_color(self.color_bloques),
             "color-muros" => nombre_de_color(self.color_muros),
+            "color-aristas" => nombre_de_color(self.color_aristas),
+            "intensidad-aristas" => self.intensidad_aristas.to_string(),
+            "ancho-aristas" => self.ancho_aristas.to_string(),
             "color-obstaculos" => nombre_de_color(self.color_obstaculos),
             "color-dianas" => nombre_de_color(self.color_dianas),
             "ayudas" => self.ayudas.to_string(),

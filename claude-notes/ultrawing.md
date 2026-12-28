@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-`lab/UltraWing` (crate `ultrawing`, v1.1.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP) y la v1.1.0 (bombas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
+`lab/UltraWing` (crate `ultrawing`, v1.2.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP), la v1.1.0 (bombas) y la v1.2.0 (aristas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
 
 **Lo que pidió:** una nave libre en todas direcciones que avanza siempre y no sube más que las Torres; los laberintos de siempre con paredes ×3, edificios ×4 y túneles; se gana al acabar con todos los enemigos. Las figuras geométricas pasan a ser vehículos.
 
@@ -41,3 +41,6 @@ START está ahora en centro−308 en la portada; LEVELS en 486,576, SETUP en 794
 - Las cuenta `Mundo` (`quedan_bombas`), no el `Arsenal`: las partidas guardadas no cambian.
 - Fotos: `herramientas/ultrawing-bombas-fotos.sh`. En los guiones de captura la tecla es `5`, no `Num5`.
 - Al publicar la v1.1.0 se perdió un `dist/UltraWing/ultrawing.conf` que se había cambiado desde SETUP. Desde entonces `empaquetar.sh` lo conserva si no es el de ningún paquete, y deja el nuevo en `ultrawing.nueva.conf`. Los mapas de `dist/UltraWing/levels` sí los sigue pisando: comparar antes, en una orden aparte.
+
+**Aristas de muros y edificios (2026-12-28): publicadas en la v1.2.0.** Color (`color-aristas`, rojo «por ahora»), intensidad (`intensidad-aristas`, 0-100) y ancho (`ancho-aristas`, centésimas de hueco) configurables, también en SETUP, GENERAL > Colours, como pidió. Eligió la A, línea fina, en `herramientas/ultrawing-aristas.png`. Los obstáculos bajos no llevan. Salen de `Tablero::aristas()`.
+- Para rehacer todas las capturas del manual con muros: `herramientas/ultrawing-capturas-muros.sh` y luego `ultrawing-capturas-recorta.sh`, con la copia y el parche de escenas.
