@@ -1,26 +1,32 @@
 ---
 name: ultrawing
-description: Tercer juego, UltraWing, una nave que nunca se para; qué pidió el usuario, qué está hecho, decisiones sin confirmar y qué falta
+description: Tercer juego, UltraWing, una nave que nunca se para; cómo quedó (2026-12-28), qué pidió el usuario, decisiones sin confirmar y qué falta. Leer primero al retomarlo
 metadata:
   type: project
 ---
 
-`lab/UltraWing` (crate `ultrawing`, v0.1.0, `ultrawing.conf`), creado el 2026-12-28 a partir de ICO Adventures 1.8.10. Git propio, con commits desde el 2026-12-28; en GitHub, público: github.com/edemingo/UltraWing.
+`lab/UltraWing` (crate `ultrawing`, v0.1.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. Sin versión publicada ni AppImage.
 
-**Lo que pidió:** el jugador es una nave, libre en todas direcciones y avanzando siempre; no sube más de lo alto de las torres. Los laberintos de siempre con paredes ×3, edificios ×4 y túneles por los que quepa. Objetivo: acabar con todos los enemigos de cada nivel. Se conservan Torres, tetraedros, hexaedros (**más adelante, tanques**) y dodecaedros (**más adelante, cazas enemigos**).
+**Lo que pidió:** una nave libre en todas direcciones que avanza siempre y no sube más que las Torres; los laberintos de siempre con paredes ×3, edificios ×4 y túneles; se gana al acabar con todos los enemigos. Las figuras geométricas pasan a ser vehículos.
 
-**Hecho (2026-12-28):** todo eso; 113 pruebas, 15/15 repeticiones, clippy limpio. `src/nave.rs` nuevo; los túneles salen de las antiguas rampas del mapa (`tablero.rs`, `perforar`).
+**Enemigos y modelos,** todos elegibles por nombre en el `.conf`, en un mapa o al arrancar. Quiere poder elegir: ofrecerle siempre los modelos así.
+- `nave = Flecha|Ala|XWing` (`src/nave.rs`).
+- `modelo-helicopteros = Cobra|Libelula`, antes tetraedros, sin hélices (`src/helicoptero.rs`); descartó la Avispa. Van por los caminos del suelo pero por el aire, y se agachan en los túneles.
+- `modelo-tanques = Clasico|Cuña|Antiaereo`, antes hexaedros (`src/tanque.rs`); eligió Cuña.
+- `modelo-cazas = Daga|Tenaza|Aguijon`, antes dodecaedros (`src/caza.rs`): vuelan con `Nave` y un piloto. Tenaza por defecto, sin confirmar.
+- Torres: como en ICO Adventures (en el `.conf`, `ortoedros`).
 
-**Naves:** se queda con las tres, elegidas en el `.conf`: `nave = Flecha` (por defecto), `Ala` o `XWing`. Lámina en `herramientas/ultrawing-naves.png`.
+**Falta:** que lo juegue y ajustar la dificultad (probar `atacantes` y `lentitud-persecucion`); que oiga los sonidos nuevos de tanques y cazas, que no se han podido escuchar; logo definitivo; publicar una versión, si la pide.
 
-**Decidido por mí, sin confirmar:** sin jefe, octaedros ni estrellados (sus sitios los ocupan hexaedros y dodecaedros); escudo de 3 s al aparecer en vez de zona segura; chocar quita 1 placa y rebota; tetraedros frenan un 30 % y como mucho un 70; se cura sin quedarse quieta; los disparos enemigos se adelantan a la nave.
+**Decidido por mí, sin confirmar:** sin jefe, octaedros ni estrellados; escudo de 3 s al aparecer en vez de zona segura; chocar quita 1 placa y rebota; el freno es del 30 % y como mucho del 70; se cura sin quedarse quieta; los enemigos apuntan a donde estará la nave.
 
-**Falta:** jugarlo y ajustar la dificultad. Cazas: quiso los tres, a elegir con `modelo-cazas = Daga|Tenaza|Aguijon` (Tenaza por defecto, sin confirmar); vuelan con `Nave` y un piloto (`src/caza.rs`), y sustituyen a los dodecaedros; `lentitud-embestida` pasa a `lentitud-persecucion`. Los tanques, igual: `modelo-tanques = Clasico|Cuña|Antiaereo` (Cuña por defecto, la que eligió; `src/tanque.rs`; el tipo y los parámetros pasan de hexaedros a tanques, y no salta ni flota); 120 pruebas, 15/15. Un tiro a bocajarro da en el mismo fotograma: las pruebas no pueden contarlo en `disparos`. Después, tanques; cazas (ahora el dodecaedro va por el suelo y solo alcanza a quien vuela bajo); logo definitivo; `LICENSE` apunta al repositorio de ICO Adventures.
+**Trucos:** pidió activar los tres en su `ultrawing.conf` (a 1). No quitárselos. Por eso git lo muestra siempre modificado y falla `lo_que_trae_el_programa_es_valido`, y solo esa, de 123: es lo esperado.
 
-**How to apply:** no tocar `icosaedro` al trabajar aquí; valen [[juego-forma-de-trabajo]] y [[icosaedro-progreso-en-vivo]]. Capturas: `GUION=fichero CAPTURAS=dir …/examples/captura`; guiones y mapas de prueba en `herramientas/ultrawing-*`.
+**Al hacer commit:** no usar `git add -A` ni `commit -a` sin más: el `ultrawing.conf` se sube con los trucos a 0. Si cambia, meter en el índice una copia corregida con `git hash-object -w` y `git update-index --cacheinfo`, y probar lo que entra con `git checkout-index -a --prefix=`. Copiar antes estas notas a `claude-notes/`. El repositorio es SHA-256 (identificadores de 64 letras): se creó así en GitHub y el local se convirtió.
 
-**Trucos:** el 2026-12-28 pidió activar los tres en `UltraWing/ultrawing.conf` (a 1). Por eso falla `lo_que_trae_el_programa_es_valido`, y solo esa: es lo esperado. No quitárselos; para un commit o una publicación, subir el fichero con los tres a 0.
+**Pruebas:** un tiro a bocajarro da en el mismo fotograma y no se ve en `disparos`; para saber quién dispara, `brillo() < 0.251`. Los fallos raros solo salen repitiendo: 15 veces.
 
-**Helicópteros (hecho el 2026-12-28):** sustituyen a los tetraedros, sin hélices (`src/helicoptero.rs`). Descartó la Avispa; `modelo-helicopteros = Cobra|Libelula`, Cobra por defecto. Siguen los caminos del suelo pero por el aire, hasta 6 huecos de alto, y se agachan en los túneles. 123 pruebas, falla solo la de los trucos. Parámetros `*-tetraedros` → `*-helicopteros`. Primer commit el 2026-12-28, con los trucos a 0 (en su copia siguen a 1); en GitHub, público: github.com/edemingo/UltraWing.
+**How to apply:** no tocar `icosaedro` al trabajar aquí; valen [[juego-forma-de-trabajo]] y [[icosaedro-progreso-en-vivo]]. Diseños: lámina antes de tocar el juego, en una copia. Capturas: `GUION=fichero CAPTURAS=dir …/examples/captura`; en `herramientas/ultrawing-*` están los guiones, los mapas de prueba, las láminas y el código de los modelos.
 
-**GitHub:** el repositorio se creó en formato SHA-256 (los identificadores son de 64 letras); el local se convirtió el 2026-12-28 para poder subirlo. Primer commit: `198a1fa`.
+**Capturas del manual:** en una copia temporal, `patch -p1` con `herramientas/ultrawing-escenas.patch` (revisar rutas), compilar `captura` y usar `ultrawing-escenas.sh` y `ultrawing-foto.sh`: variables `ESCENA`, `YO`, `RETRATO`, `QUIETOS`, `PARADA`, `SINNAVE`, `SINMARCA`. Si cambia el aspecto o las reglas de un enemigo, rehacer su foto y su apartado.
+**Pendiente de decirle si lo quiere:** al recoger salud sale «+5 faces», y el resto de la pantalla habla de «Hull».

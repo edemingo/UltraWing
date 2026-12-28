@@ -1,0 +1,5 @@
+horizontales = 41
+verticales = 41
+helicopteros = 10
+tanques = 10
+cazas = 10

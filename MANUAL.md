@@ -1,49 +1,521 @@
-# Manual de UltraWing
+# UltraWing
+
+Pilotas una nave que nunca se para, por laberintos de muros altísimos y edificios con túneles. El
+objetivo de cada nivel es eliminar a todos los enemigos; se pierde al quedarse sin vidas.
+
+![Un combate: un helicóptero, un caza y un tanque atacan a la nave](capturas/combate.jpg)
+
+    cargo run
+
+En la versión para repartir, se abre `UltraWing.AppImage`.
+
+- [Controles](#controles)
+- [La nave](#la-nave): modelos, vuelo, choques, placas y vidas
+- [Muros, edificios y túneles](#muros-edificios-y-túneles)
+- [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
+- [Ayudas y armas](#ayudas-y-armas) y [energía](#energía)
+- [Enemigos](#enemigos): [helicópteros](#helicópteros), [tanques](#tanques), [cazas](#cazas),
+  [Torres](#torres) y [cómo reaccionan](#qué-ven-y-cómo-reaccionan)
+- [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y [configuración](#configuración)
 
 ## Controles
 
-| Qué | Con qué |
+| Control | Qué hace |
 |---|---|
-| Dirigir la nave y apuntar | Ratón |
-| Disparar | Botón izquierdo |
-| Acelerar y frenar | W y S, o flechas arriba y abajo |
-| Deslizarse a los lados | A y D, o flechas a los lados |
-| Cambiar de arma | Tabulador, o 1 a 4 |
-| Abrir o cerrar la vista | Rueda |
-| Pausa | Escape |
+| Ratón | Dirige la nave y mueve la mira; arriba y abajo llega casi a la vertical |
+| Botón izquierdo | Dispara; apretado, dispara sin parar hasta soltarlo o quedarse sin energía |
+| Rueda del ratón | Hacia abajo abre la cámara y se ve más; hacia arriba la cierra |
+| ↑ o W | Acelera |
+| ↓ o S | Frena, sin llegar a pararse |
+| ← → o A D | Se desliza a los lados |
+| Tabulador | Pasa a la siguiente arma que se tenga |
+| 1 a 4 | Elige un arma, si se tiene |
+| Esc | Pausa y suelta el ratón; con sus botones se sigue, se empieza de nuevo, se guarda, se carga, se vuelve a la portada (MENU) o se cierra |
+
+![El menú de pausa](capturas/pausa.jpg)
 
 ## La nave
 
-- Hay tres modelos, que solo cambian de aspecto: `Flecha`, `Ala` y `XWing`. Se elige con `nave` en
-  `ultrawing.conf`, o al arrancar: `cargo run -- --nave XWing`.
-- Avanza siempre hacia donde apuntas. Frenando va a la mitad, pero no se para nunca.
-- No puede subir más que lo alto de las Torres: 16,56 huecos. Los muros miden 7,2 y los edificios, 12,8, así
-  que se puede volar por encima de todo, a la vista de las Torres.
-- Tiene 20 placas. Darse de frente contra una pared, el suelo o un enemigo quita una y la hace rebotar;
-  de refilón, resbala. Sin placas, el siguiente golpe la elimina.
-- Tras 5 segundos sin recibir daño recupera una placa cada 2.
-- Al aparecer lleva un escudo de 3 segundos: ni la ven ni la dañan.
+![De izquierda a derecha: Flecha, Ala y XWing](capturas/naves.jpg)
 
-## Los escenarios
+De izquierda a derecha: Flecha, Ala y XWing. Solo cambian de aspecto. Se elige con `nave` en
+`ultrawing.conf`, o al arrancar:
 
-Cada edificio tiene un túnel de 3 huecos de ancho y 3 de alto que lo atraviesa. Si al otro lado está el borde
-del tablero, el túnel dobla y sale por un lado. Los enemigos de tierra y los disparos también pasan por ellos.
+    cargo run -- --nave XWing
 
-## Los enemigos
+### Volar
 
-Están en la [ficha de los niveles](levels/default/README.md#enemigos). Apuntan a donde estará la nave si sigue
-recta: para esquivarlos hay que cambiar de rumbo o de velocidad.
+Avanza siempre hacia la mira. No hay forma de pararse: solo de ir más o menos deprisa.
 
-Los helicópteros, los tanques y los cazas tienen varios modelos, que se comportan igual. Se eligen en `ultrawing.conf`,
-o en un mapa para que ese nivel lleve los suyos:
-
-| Parámetro | Modelos |
+| | Huecos por segundo |
 |---|---|
-| `modelo-helicopteros` | `Cobra` o `Libelula` |
-| `modelo-tanques` | `Clasico`, `Cuña` o `Antiaereo` |
-| `modelo-cazas` | `Daga`, `Tenaza` o `Aguijon` |
+| Frenando | 2,5 |
+| Sin tocar nada | 5 (`velocidad`) |
+| Acelerando | 8 |
+| Deslizándose a un lado | 3, además de lo que avanza |
 
-## Hacer un mapa
+- Se puede ir en cualquier dirección, también por encima de muros y edificios. El límite está a 16,56
+  huecos, que es lo alto de las Torres.
+- Del borde del tablero no se sale: la nave se queda pegada a él, sin hacerse daño.
+- Arriba se va más deprisa y sin esquinas, pero a la vista de todos. Entre los muros te tapan ellos.
 
-`levels/default/mapa1.txt` explica el formato. `b10-16,10-15` es un edificio, y `v12-14,4-9`, el acceso a su
-túnel: un tramo libre pegado a él, con la flecha de hacia dónde entra (`>`, `<`, `^` o `v`).
+### Choques
+
+- Darse de frente contra una pared, el suelo, un techo o un enemigo quita 1 placa (`dano-choque`) y hace
+  rebotar la nave.
+- De refilón no pasa nada: resbala a lo largo de la pared.
+- Después de un golpe hay 0,8 segundos en los que otro choque no hace daño.
+
+### Placas y vidas
+
+- Las placas son la vida: la nave tiene 20. Cada impacto arranca las del lado que lo recibe, que saltan en
+  pedazos y quedan oscuras. Arriba a la izquierda se lee cuántas quedan, en `Hull`.
+- Sin placas todavía se aguanta: hace falta un impacto más para eliminarla. Un impacto que quite varias
+  nunca elimina si quedaba alguna.
+- Hay tres vidas (`vidas`). Al perder una se vuelve al punto de partida con la nave entera, y los enemigos
+  siguen como estaban.
+- Tras 5 segundos sin recibir daño se empieza a recuperar una placa cada 2 segundos, aunque se siga volando
+  y disparando (`espera-curacion` y `ritmo-curacion`). Los enemigos no se curan.
+
+### El escudo
+
+![El escudo de la salida, con los segundos que le quedan](capturas/escudo.jpg)
+
+Al aparecer, un escudo azul protege la nave 3 segundos (`escudo`). Mientras dura, los enemigos no la ven, y
+ni los disparos ni los choques le hacen daño. Desde dentro se puede disparar.
+
+## Muros, edificios y túneles
+
+![La ciudad del nivel 6, vista desde arriba](capturas/ciudad.jpg)
+
+Muros y edificios paran los disparos, también los de los enemigos.
+
+| | Alto, en huecos | Se cambia con |
+|---|---|---|
+| Túneles | 3, y 3 de ancho | `altura-tuneles` |
+| Muros | 7,2 | `altura-muros` |
+| Edificios | 12,8 | `altura-bloques` |
+| Lo más alto que se vuela | 16,56 | No se cambia |
+
+![La entrada del túnel de un edificio](capturas/tunel.jpg)
+
+En los niveles del juego, cada edificio tiene un túnel que lo atraviesa. Si al otro lado está el borde del
+tablero, dobla y sale por un lado.
+
+- Dentro no te alcanza lo que vuela por encima, y sirve para perder a quien te persigue o para recuperar
+  placas.
+- Los tanques, los helicópteros y los cazas también pueden pasar por ellos.
+
+Hay además obstáculos bajos, desactivados: solo aparecen con `con-obstaculos = 1`.
+
+### La luz del suelo
+
+La nave enciende con su color el suelo que tiene cerca cuando vuela bajo, y deja una estela que se apaga en
+poco más de un segundo. Los enemigos también, cada uno con el suyo: por ella se sabe quién acaba de pasar.
+Es solo un adorno, y no les sirve para encontrarte.
+
+## Niveles
+
+Hay once, con cada vez más enemigos: de 26 en el primero a 48 en el último. Al superar uno empieza una
+cuenta atrás de 5 segundos, en la que ya nada hace daño, y se pasa al siguiente con todas las vidas y las
+placas. Las armas recogidas se conservan. Al perder, o con RESTART en la pausa, se repite el nivel con las
+armas que se tenían al entrar en él. Después del último se gana la partida, y PLAY AGAIN vuelve al primero,
+con las armas del principio.
+
+Están en `levels/default`, y su ficha, con los enemigos y las características de cada uno, en
+[levels/default/README.md](levels/default/README.md).
+
+Hay otra serie, **theHunt**: seis niveles más duros, del estilo de los 6 a 11, en los que se empieza con 2000
+disparos de Rapid fire. Su ficha está en [levels/theHunt/README.md](levels/theHunt/README.md).
+
+### Elegir los niveles
+
+![La portada, con START, LEVELS, LOAD y EXIT](capturas/portada.jpg)
+
+En la portada, LEVELS enseña las series que hay: una por cada carpeta de `levels` que tenga mapas,
+con el título de su fichero `.md` (la primera línea que empieza por `# `). Se pulsa una y luego
+START. Para cambiar a mitad de partida, MENU en la pausa vuelve a la portada; lo que no se haya
+guardado se pierde.
+
+![La pantalla de LEVELS, con las dos series](capturas/series.jpg)
+
+El juego recuerda la última que se eligió, en LEVELS o al cargar una partida, y la deja puesta al
+abrirlo de nuevo. La primera vez, o si después se cambia `plantilla` en `ultrawing.conf`, está la que
+diga `plantilla`. Lo que se pida con `--plantilla` al arrancar va siempre antes.
+
+### Añadir niveles propios
+
+1. Se hace una carpeta dentro de `levels`, por ejemplo `levels/mios`.
+2. Se ponen en ella los mapas, uno por fichero `.txt`. Se juegan por orden de número.
+3. Si se quiere un título, se añade un fichero `.md` que empiece por `# ` y el nombre.
+
+Al abrir el juego, la serie ya sale en LEVELS. Si uno de sus mapas está mal, se avisa al elegirla, y
+en la terminal se dice qué línea falla. Cómo se escribe un mapa está en [Mapas](#mapas).
+
+`plantilla` admite carpetas y mapas sueltos, separados por comas y en el orden en que se juegan:
+
+    cargo run -- --plantilla levels/default,levels/mios
+    cargo run -- --plantilla levels/default/mapa7.txt
+
+### Configuración de cada serie
+
+El fichero `serie.conf` de la carpeta de una serie manda sobre `ultrawing.conf`, pero solo en sus
+niveles. Se escribe igual, y basta con poner lo que cambia:
+
+    # Se empieza con el arma automática y 2000 disparos
+    inicio-rapida = 2000
+
+- Vale cualquier parámetro menos `plantilla`, `bloqueados`, `obstaculos`, `ancho`, `alto` y `volumen`,
+  que solo van en `ultrawing.conf`.
+- `inicio-rapida`, `inicio-tridente` e `inicio-canon` son los disparos con los que se empieza. Se dan
+  una vez, en el primer nivel, y tienen que durar toda la serie, con los que se recojan.
+
+## Guardar la partida
+
+Hay diez huecos. En la pausa, o al perder, SAVE los enseña: se pulsa uno y ahí queda. Si ya tenía
+una partida, hay que pulsar otra vez para pisarla. LOAD, que también está en la portada, sigue la
+que se elija.
+
+- Se guarda el nivel y las armas con las que se entró en él. Al cargarla, el nivel empieza desde el
+  principio, con todas las vidas: no se guarda por dónde iba.
+- Durante la cuenta atrás se guarda ya el nivel siguiente, con las armas que se tengan.
+- Las partidas están en `partidas.txt`, en la carpeta del juego. No se suben al repositorio.
+- Se puede cargar una partida de cualquier serie, aunque no sea la elegida. Si se ha borrado su
+  mapa, no.
+
+## Ayudas y armas
+
+Durante cada nivel van apareciendo dianas en sitios al azar, cerca del suelo y del color de lo que llevan
+dentro. Se rompen de un disparo, y lo que daban queda flotando: se recoge al pasar a menos de 1,4 huecos.
+También vale volar hasta la diana sin romperla. En el radar son rombos.
+
+![De izquierda a derecha: salud, Rapid fire, triGun y una diana con el Cannon sin romper](capturas/ayudas.jpg)
+
+De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del Cannon.
+
+- Salen cuatro por nivel (`ayudas`), una de cada clase y en orden al azar, y nunca hay más de dos
+  a la vez (`ayudas-a-la-vez`), contando las que están sin recoger. Entre una y otra pasan unos
+  15 segundos (`espera-ayudas`).
+- La salud, rosa, devuelve 5 placas (`caras-salud`). Con las 20 no se recoge: se queda ahí para
+  cuando haga falta.
+
+| Tecla | Arma | Color | Disparos | Por segundo | Qué hace |
+|---|---|---|---|---|---|
+| 1 | Blaster | Verde | Sin límite | 3 | La de siempre, con la barra de energía |
+| 2 | Rapid fire | Turquesa | 100 | 10 | Dispara muy rápido mientras se aprieta |
+| 3 | triGun | Lima | 50 | 3 | Tres proyectiles juntos, en triángulo alrededor de la mira |
+| 4 | Cannon | Blanco | 10 | 1 | Cada disparo vale por 10 normales |
+
+- Los cuatro huecos de abajo enseñan las que se tienen y lo que les queda; el del borde grueso es
+  el arma que se lleva. Recoger un arma no cambia a ella, y repetida suma sus disparos.
+- Un disparo de triGun gasta uno de los 50, aunque salgan tres. Cada proyectil hace el mismo daño que
+  uno normal, y bien apuntados aciertan los tres.
+- El cañón elimina de un disparo a cualquier enemigo menos a la Torre, a la que le quita 3 caras.
+- Al acabarse un arma se vuelve a la primera. Al perder una vida no se pierden las armas.
+- Cada arma tiene su punto de mira, de su color. El del Blaster es blanco, y se pone rojo cuando no queda
+  energía para disparar.
+
+![Los puntos de mira de Blaster, Rapid fire, triGun y Cannon](capturas/miras.jpg)
+
+## Energía
+
+- La barra da para cinco disparos seguidos del Blaster (`disparos`). Si se vacía con el botón apretado, hay
+  que soltarlo y volver a apretar.
+- La recarga es automática y un 20 % más lenta que los disparos: se dispara a 3 por segundo
+  y se recuperan 2,4 por segundo.
+- Solo el Blaster gasta energía: con las demás armas, la barra se va llenando.
+- La nave brilla en proporción a la barra: con la mitad de energía, la mitad de luz.
+
+## Enemigos
+
+![Un helicóptero, un tanque y un caza](capturas/enemigos.jpg)
+
+De izquierda a derecha: helicóptero, tanque y caza. El cuarto, la Torre, no cabe: es enorme, está fuera del
+laberinto y se ve [más abajo](#torres).
+
+| Enemigo | Color | Por dónde va | Placas | Disparos para eliminarlo | Velocidad | Daño |
+|---|---|---|---|---|---|---|
+| Helicóptero | Azul | Por el aire, a media altura | 4 | 3 | −55 %; al huir, −25 % | 0: frena |
+| Tanque | Naranja | Por el suelo, en su zona | 6 | 4 | −52 % | 1 |
+| Caza | Rojo | Por el aire, por todo el mapa | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
+| Torre | Gris azulado | Fuera del tablero, una por lado | 14 | 43 | −30 % | 2 |
+
+- La velocidad es respecto a la tuya sin acelerar ni frenar, y el daño, las placas que quita cada disparo.
+- Los disparos para eliminarlos son del Blaster: cada uno quita 2 placas (`dano`) y, como con tu nave, hace
+  falta uno más cuando ya no les quedan. La Torre va aparte.
+- Un disparo del cañón elimina a los tres primeros.
+- Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
+  mapa: los de `ultrawing.conf` solo valen para los mapas que no los digan. Las Torres, en cambio, se cambian
+  en `ultrawing.conf`, para todos a la vez.
+
+### Elegir los modelos
+
+Helicópteros, tanques y cazas tienen varios modelos, que se comportan igual. Se eligen en `ultrawing.conf`, o
+en un mapa para que ese nivel lleve los suyos:
+
+| Parámetro | Modelos | De serie |
+|---|---|---|
+| `modelo-helicopteros` | `Cobra` o `Libelula` | `Cobra` |
+| `modelo-tanques` | `Clasico`, `Cuña` o `Antiaereo` | `Cuña` |
+| `modelo-cazas` | `Daga`, `Tenaza` o `Aguijon` | `Tenaza` |
+
+También valen al arrancar: `cargo run -- --modelo-cazas Daga --modelo-tanques Clasico`.
+
+### Helicópteros
+
+![De izquierda a derecha: Cobra y Libélula](capturas/helicopteros.jpg)
+
+De izquierda a derecha: Cobra, de ataque, con alas cortas y cohetes; y Libélula, con dos turbinas en aro. No
+llevan hélices: los sostiene una luz azul.
+
+- **Cómo se mueve:** patrulla todo el mapa a media altura, entre 1,8 y 5 huecos, siempre por debajo de lo alto
+  de los muros. Para pasar por un túnel, baja.
+- **Cómo ataca:** si te ve, te sigue por el laberinto e iguala tu altura, hasta 6 huecos. Se queda parado en
+  el aire a unos 2,5 huecos y gira para apuntarte.
+- **Qué hace su disparo:** no quita placas. Te deja un 30 % más lento durante 3,5 segundos (`freno-helicopteros`
+  y `tiempo-freno`). Si te dan más antes de que se te pase, se suman, hasta un 70 %: nunca llegas a pararte. Se
+  te va pasando de uno en uno, y mientras tanto te rodea una descarga eléctrica.
+- **Si le disparas:** huye, aunque te esté viendo y aunque el disparo solo le pase cerca. Baja y se esconde
+  detrás de lo que haya, y no sale hasta 20 segundos después del último disparo. Si lo encuentras antes, busca
+  otro escondite. Mientras huye no ataca, salvo que le sigas disparando: entonces responde una vez y sigue
+  huyendo.
+
+![La nave, frenada por un helicóptero, rodeada de rayos](capturas/freno.jpg)
+
+![Un helicóptero huye, con la señal amarilla](capturas/huida.jpg)
+
+**Cómo vencerlo:** no quita vida, pero te deja a merced de los demás. Elimínalo primero, y si puedes de una
+ráfaga: caen con tres disparos, y al que escapa hay que ir a buscarlo.
+
+### Tanques
+
+![De izquierda a derecha: Clásico, Cuña y Antiaéreo](capturas/tanques.jpg)
+
+De izquierda a derecha: Clásico, con torreta y un cañón largo; Cuña, un casco en cuña con dos cañones a los
+lados; y Antiaéreo, con cuatro orugas y dos cañones en alto.
+
+- **Cómo se mueve:** va por el suelo y recorre sin descanso una zona de 6 huecos a la redonda
+  (`zona-tanques`), de la que no sale.
+- **Cómo ataca:** si te ve, se acerca sin salir de su zona y gira la torreta hacia ti mientras sigue
+  moviéndose. Cada disparo quita 1 placa (`dano-tanques`).
+- **Su punto débil:** el cañón no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
+- **Si le disparas:** no se esconde ni te persigue, pero queda en alerta y te ve desde más lejos.
+
+![Un tanque dispara a la nave](capturas/tanque.jpg)
+
+**Cómo vencerlo:** ataca en picado, desde arriba. Si se pone difícil, aléjate: no te va a seguir. Es el más
+numeroso en casi todos los niveles.
+
+### Cazas
+
+![De izquierda a derecha: Daga, Tenaza y Aguijón](capturas/cazas.jpg)
+
+De izquierda a derecha: Daga, estrecho y con las alas hacia delante; Tenaza, con dos pinzas curvas; y Aguijón,
+una punta con tres aletas.
+
+- **Cómo se mueve:** vuela como tu nave, por todo el mapa y sin pararse nunca, entre 1,5 y 11 huecos de alto
+  cuando patrulla. Esquiva los muros, y si te sigue puede entrar en un túnel.
+- **Cómo ataca:** si te ve te persigue, casi tan rápido como tú (`lentitud-persecucion`), y te dispara cuando te
+  tiene delante del morro. Cada disparo quita 2 placas (`dano-cazas`).
+- **Al llegar cerca,** a menos de 2,6 huecos, se aparta, se aleja 1,6 segundos y vuelve a la carga. Mientras se
+  aleja no dispara.
+- **Si te pierde,** vuela hacia donde te vio por última vez.
+- **Si le disparas sin que te vea,** no se esconde: va a buscarte al sitio desde el que has disparado.
+
+![Un caza dispara a la nave en un pasillo](capturas/persecucion.jpg)
+
+**Cómo vencerlo:** gira más despacio que tú, y acelerando lo dejas atrás. Dobla una esquina o da media vuelta, y
+dispárale cuando se aparte para alejarse.
+
+### Torres
+
+![Una Torre dispara a la nave desde fuera del laberinto](capturas/torre.jpg)
+
+Son bloques de más de 11 huecos de alto que flotan de pie, por fuera del laberinto. Salen siempre, en todos los
+niveles y mapas: cuatro, una por lado (`ortoedros`, de 0 a 4). En la configuración se llaman `ortoedros`.
+
+- **Cómo se mueve:** va y viene por su lado, y nunca entra en el tablero.
+- **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
+  1,2 segundos (`espera-ortoedros`), y cada proyectil quita 2 placas (`dano-ortoedros`). No espera turno.
+- **Hasta dónde ve:** 25 huecos (`vision-ortoedros`). En el centro de los mapas grandes no te alcanza, pero
+  cerca de una esquina te pueden disparar dos a la vez.
+- **Si le das sin que te vea,** se pone en alerta y ve mucho más lejos.
+- **Cuánto aguanta:** hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`), y no le
+  afecta `dano`. Con sus 14 caras aguanta 42, y cae con uno más. Un disparo del cañón vale por 10. Se le
+  puede dar en cualquier parte, también en su cañón.
+- **Cómo se ve su daño:** se agrieta entera. Cuantas más grietas naranjas tiene, y más anchas y brillantes,
+  menos le queda.
+
+![Una Torre entera, con un cuarto del daño, a la mitad y a punto de caer](capturas/grietas.jpg)
+
+**Cómo vencerla:** vuela bajo mientras limpias el nivel, porque los muros te tapan, y déjalas para el final.
+Entonces, de una en una, sin dejar de moverte a los lados. Para superar el nivel hay que destruirlas todas.
+
+### Qué ven y cómo reaccionan
+
+- Ven a 14 huecos si no hay un muro en medio (`vision-enemigos`), y las Torres, a 25. Cuenta la distancia
+  sobre el mapa: subir no te aleja de ellos.
+- Disparan una vez cada 3 segundos (`espera-enemigos`), y las Torres, cada 1,2. Cuanto más brillan, menos les
+  falta para el siguiente disparo.
+- **Apuntan a donde estarás** si sigues recto y a la misma velocidad. Para esquivarlos hay que cambiar de rumbo,
+  acelerar o frenar.
+- Solo dos entre tanques y cazas pueden dispararte a la vez (`atacantes`). Los demás esperan su turno casi
+  apagados. Los helicópteros van aparte: otros dos (`atacantes-helicopteros`). Las Torres no esperan.
+- Quien acaba de recibir un disparo tiene preferencia para responder, y otro le cede el turno.
+- Un disparo que le pasa cerca, a menos de 1,3 huecos y sin un muro en medio, cuenta como si le diera.
+- En alerta, durante 20 segundos (`alerta-enemigos`), ven dos veces y media más lejos.
+
+Llevan encima una señal que dice lo que saben de ti:
+
+![Las cuatro señales: te descubre, te ataca, te busca y está en alerta](capturas/senales.jpg)
+
+| Señal | Qué significa |
+|---|---|
+| Exclamación blanca | Te acaba de descubrir: suena una alarma corta, más grave cuanto mayor es |
+| Exclamación roja | Te ve y te ataca |
+| Dos interrogaciones azules, ¿? | Te ha perdido de vista. Durante 5 segundos va adonde te vio por última vez; el tanque sigue en su zona |
+| Exclamación amarilla | Está en alerta porque le has disparado y no te ve. El helicóptero la lleva también si te ve, mientras huye |
+| Ninguna | No sabe nada de ti |
+
+Tarda 0,6 segundos en dispararte desde que te descubre. Si te encuentra mientras te busca, vuelve a la roja sin
+dar la alarma.
+
+### Más fácil o más difícil
+
+En `ultrawing.conf`. Por ejemplo, para empezar con calma:
+
+    # Dispara uno cada vez, los cazas son más lentos y solo hay dos Torres, más blandas
+    atacantes = 1
+    atacantes-helicopteros = 1
+    lentitud-persecucion = 30
+    ortoedros = 2
+    dureza-ortoedros = 1
+
+## Radar
+
+Arriba a la derecha se ven los enemigos alrededor de la nave, cada uno de su color. Lo que queda arriba en el
+radar es lo que hay delante, hacia la mira. Alcanza 20 huecos (`radar`): los que están más lejos salen más
+pequeños en el borde, en la dirección en la que están. No enseña los muros ni la altura. Las Torres son
+cuadrados, y las ayudas, rombos.
+
+## Mapas
+
+Un mapa es un fichero de texto que se añade a una serie, o a la lista de `plantilla` en `ultrawing.conf`:
+
+```text
+# Un comentario
+horizontales = 40
+verticales = 40
+helicopteros = 4
+tanques = 6
+cazas = 2
+modelo-tanques = Antiaereo
+3-8,2 5,3-6
+b10-16,10-15 v12-14,4-9
+```
+
+Se pueden poner dentro los parámetros de `ultrawing.conf`, menos `plantilla`, `bloqueados` y `obstaculos`. Las
+coordenadas son `columna,fila`, empezando en 1,1 arriba a la izquierda, separadas por espacios o en líneas
+distintas:
+
+| Se escribe | Qué pone |
+|---|---|
+| `5,2` | Un muro en el hueco entero |
+| `3-8,2` o `5,1-4` | Un tramo de muro |
+| `5.3,2` | Muro solo en el tercer cuadro, a lo ancho, del hueco 5 |
+| `5.2-6.1,2.4` | Muro del segundo cuadro del hueco 5 al primero del 6 |
+| `b10-16,10-15` | Con una `b`, un edificio |
+| `v12-14,4-9` | El acceso a un túnel que entra hacia abajo en el mapa. También `<`, `>` y `^` |
+| `o5,2.3` | Con una `o`, un obstáculo bajo, si están activados |
+
+El acceso es un tramo libre pegado a un edificio. El túnel lo cruza entero, tan ancho como el acceso.
+
+La nave sale del hueco central, que tiene que quedar libre: en un mapa de 60 x 60, el 31,31. Ocupa algo menos de
+un hueco. Si a algún sitio no se puede llegar por el suelo, el juego avisa al empezar.
+
+Sin mapa, con `plantilla = ninguna`, el laberinto sale al azar:
+
+    cargo run -- --plantilla ninguna --bloqueados 60 --dianas 12
+
+## Sonido
+
+Suenan los disparos, los impactos, las explosiones y la alarma de los enemigos al descubrirte. El motor de la
+nave se oye más agudo cuanto más corre, y el disparo de un helicóptero, al acertarte, como algo que se queda sin
+fuerza.
+
+Los enemigos también se oyen a menos de 9 huecos, por el lado en el que están. Con varios cerca suenan los dos
+más próximos de cada tipo:
+
+| Enemigo | Cómo suena |
+|---|---|
+| Helicóptero | Un zumbido suave |
+| Tanque | Un motor diésel y el traqueteo de las orugas |
+| Caza | Un silbido de reactor |
+| Torre | Un zumbido grave, como las máquinas de un barco |
+
+También suenan las ayudas al recogerlas, cada segundo de la cuenta atrás, el nivel superado y la victoria.
+
+Cada arma tiene su disparo, de más agudo y corto a más grave y largo: Rapid fire, Blaster, triGun y Cannon. Los
+de los enemigos son más graves cuanto mayor es el que dispara.
+
+El volumen se cambia con `volumen` en `ultrawing.conf`, de 0 (mudo) a 100. Si el equipo no tiene salida de audio,
+el juego avisa en la terminal y se juega en silencio.
+
+## Trucos
+
+Se activan en `ultrawing.conf` con un 1. Los que estén activos se ven arriba a la izquierda.
+
+| Truco | Qué hace |
+|---|---|
+| `godMode` | Nada te quita placas ni vidas. Los helicópteros sí te frenan y los choques te apartan |
+| `AllWeapons` | Empiezas la partida con las cuatro armas y su munición, que se gasta como siempre |
+| `noReload` | No se gastan ni la munición ni la barra de energía. No da armas: hay que tenerlas |
+
+También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 1`.
+
+## Configuración
+
+Todos los parámetros están explicados en `ultrawing.conf`, y valen también en la línea de comandos, con dos
+guiones delante. Los que más se suelen cambiar:
+
+| Parámetro | Qué cambia | De serie |
+|---|---|---|
+| `nave` | El modelo de tu nave | `Flecha` |
+| `velocidad` | Los huecos por segundo que avanza la nave. Los enemigos van en proporción | 5 |
+| `sensibilidad` | Lo rápido que va la mira con el ratón | 1 |
+| `apertura` | Lo abierta que empieza la cámara, en grados. Luego se cambia con la rueda | 75 |
+| `volumen` | El volumen, de 0 a 100 | 70 |
+| `ancho` y `alto` | El tamaño de la ventana | 1280 y 720 |
+| `vidas` | Las vidas de cada nivel | 3 |
+| `escudo` | Los segundos de escudo al aparecer | 3 |
+| `dano-choque` | Las placas que se pierden al chocar. Con 0, chocar no hace daño | 1 |
+| `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar placas, y los que tarda cada una | 5 y 2 |
+| `color` | El color de la nave y de su luz | verde |
+
+Los colores se escriben por su nombre, como `verde` o `morado`, o con un código `RRGGBB`.
+
+De menos a más prioridad: `ultrawing.conf`, el `serie.conf` de los niveles, el mapa y la línea de comandos. Los
+niveles del juego dicen cuántos enemigos tienen: para cambiarlos hay que hacerlo en su mapa.
+
+Hay también unas dianas de práctica, desactivadas: con `dianas = 8` aparecen ocho. No hay que romperlas para
+ganar, salvo que se juegue sin enemigos.
+
+## Versión para repartir
+
+    ./empaquetar.sh
+
+Deja en `dist/` la carpeta `UltraWing` y la misma carpeta comprimida, que es lo que se reparte:
+
+    UltraWing.AppImage        el juego
+    ultrawing.conf            la configuración, con los trucos apagados
+    levels/                   las series de niveles
+    MANUAL.md
+    capturas/                 las imágenes del manual
+    LICENSE                   la licencia del juego
+    LICENCIAS-DE-TERCEROS.txt las de las bibliotecas y tipos de letra que lleva dentro
+
+- El juego busca `ultrawing.conf` y `levels` junto al `.AppImage`, se abra desde donde se abra, y deja
+  ahí `partidas.txt`. Hay que mover la carpeta entera.
+- Para pasar a una versión nueva, se descomprime en otra carpeta y se copian a ella `partidas.txt` y las carpetas
+  de niveles propios.
+- La primera vez descarga las herramientas oficiales de AppImage en `target/`.
