@@ -49,7 +49,25 @@ sed -E 's/^(godMode|AllWeapons|noReload) *=.*/\1 = 0/' ultrawing.conf > $JUEGO/u
 
 # En dist/ no se borra nada: ahí pueden estar las partidas de quien lo pruebe.
 mkdir -p dist
-cp -r --remove-destination $JUEGO dist/
+# La configuración de dist/ se puede haber cambiado desde SETUP. Si no es la de ningún paquete, es de
+# quien juega: se queda como está, y la nueva va a su lado.
+SUYA=dist/UltraWing/ultrawing.conf
+es_de_un_paquete() {
+    cmp -s $JUEGO/ultrawing.conf $SUYA && return
+    local paquete
+    for paquete in dist/*.tar.gz; do
+        cmp -s <(tar xzOf "$paquete" UltraWing/ultrawing.conf 2>/dev/null) $SUYA && return
+    done
+    return 1
+}
+if [ -f $SUYA ] && ! es_de_un_paquete; then
+    cp $JUEGO/ultrawing.conf dist/UltraWing/ultrawing.nueva.conf
+    (cd $JUEGO && find . -type f ! -path ./ultrawing.conf -print0 |
+        xargs -0 cp --parents --remove-destination -t "$OLDPWD/dist/UltraWing")
+    echo "Se conserva $SUYA, que tiene cambios: la nueva es ultrawing.nueva.conf"
+else
+    cp -r --remove-destination $JUEGO dist/
+fi
 tar czf "dist/UltraWing-$VERSION-x86_64.tar.gz" -C $MONTAJE UltraWing
 echo
 echo "Hecho:"

@@ -40,4 +40,4 @@ START está ahora en centro−308 en la portada; LEVELS en 486,576, SETUP en 794
 - «Daño 5» son 5 impactos de una placa: helicóptero 1 bomba, tanque 2, caza 3; en una Torre, 5 golpes.
 - Las cuenta `Mundo` (`quedan_bombas`), no el `Arsenal`: las partidas guardadas no cambian.
 - Fotos: `herramientas/ultrawing-bombas-fotos.sh`. En los guiones de captura la tecla es `5`, no `Num5`.
-- **Ojo:** `empaquetar.sh` pisa `dist/UltraWing/ultrawing.conf`, y quien juega guarda ahí cosas con SETUP. Al publicar la v1.1.0 se perdió uno así. Copiarlo y compararlo ANTES, en una orden aparte.
+- Al publicar la v1.1.0 se perdió un `dist/UltraWing/ultrawing.conf` que se había cambiado desde SETUP. Desde entonces `empaquetar.sh` lo conserva si no es el de ningún paquete, y deja el nuevo en `ultrawing.nueva.conf`. Los mapas de `dist/UltraWing/levels` sí los sigue pisando: comparar antes, en una orden aparte.
