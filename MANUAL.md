@@ -121,7 +121,7 @@ El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), e
 | Nave | Niveles | Cómo es |
 |---|---|---|
 | **Daga** | 1, 6 y 11 | Ancha a popa, con la proa cortada y una turbina en ella |
-| **Martillo** | 2 y 7 | Cabeza ancha con una ranura roja, cuello estrecho, hangares a los lados y ocho motores |
+| **Martillo** | 2 y 7 | Cabeza ancha con una ranura roja, pegada al cuerpo, hangares a los lados y ocho motores |
 | **Tridente** | 3 y 8 | Dos cascos largos y afilados a los lados, con aletas |
 | **Manta** | 4 y 9 | Un ala alienígena con venas de luz, y una turbina de admisión en cada lado |
 | **Lanza** | 5 y 10 | Un cañón gigante a lo largo, con anillos de blindaje y baterías a los costados |

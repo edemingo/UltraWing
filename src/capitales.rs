@@ -100,12 +100,12 @@ impl Capital {
                     [150.0, 36.0, 60.0],
                     [166.0, 36.0, 55.0],
                 ],
-                &[[-62.0, 0.0, 18.0], [-4.0, 0.0, 23.0]],
                 &[
-                    [-118.0, 0.0, 38.0],
-                    [-104.0, 0.0, 56.0],
-                    [-72.0, 0.0, 60.0],
-                    [-58.0, 0.0, 48.0],
+                    [-64.0, 0.0, 38.0],
+                    [-50.0, 0.0, 60.0],
+                    [-26.0, 0.0, 60.0],
+                    [-14.0, 0.0, 58.0],
+                    [4.0, 0.0, 48.0],
                 ],
             ],
             Self::Tridente => &[
@@ -288,7 +288,7 @@ impl Obra {
         }
     }
 
-    /// Un cuello estrecho con una cabeza ancha, que tiene una ranura de luz, y un bloque de motores detrás.
+    /// Una cabeza ancha pegada al cuerpo, que tiene una ranura de luz, y un bloque de motores detrás.
     pub fn martillo(&mut self) {
         let (c, n) = (Tono::Casco, Tono::Oscuro);
         let cuerpo = |w: f32, a: f32, b: f32| {
@@ -301,24 +301,21 @@ impl Obra {
             (232.0, cuerpo(33.0, D, -24.0)),
         ];
         self.cuerpo(0.0, &tronco, &[c, c, n]);
-        let cuello = [
-            (-62.0, cuerpo(15.0, -2.0, -20.0)),
-            (-4.0, cuerpo(20.0, -1.0, -22.0)),
-        ];
-        self.cuerpo(0.0, &cuello, &[c, c, n]);
+        // Por detrás baja hasta la cubierta: ahí llega la cámara.
         let cabeza = [
-            (-118.0, bloque(38.0, 0.0, -20.0)),
-            (-104.0, bloque(56.0, 5.0, -27.0)),
-            (-72.0, bloque(60.0, 6.0, -28.0)),
-            (-58.0, bloque(48.0, 2.0, -22.0)),
+            (-64.0, bloque(38.0, 0.0, -20.0)),
+            (-50.0, bloque(60.0, 5.0, -27.0)),
+            (-26.0, bloque(60.0, 6.0, -28.0)),
+            (-14.0, bloque(58.0, -0.6, -28.0)),
+            (4.0, bloque(48.0, -0.6, -26.0)),
         ];
         self.cuerpo(0.0, &cabeza, &[c, c, n]);
         let ranura = [[-33.0, -8.0], [33.0, -8.0], [33.0, -11.5], [-33.0, -11.5]];
-        let ranura = ranura.map(|[x, y]| [x, y, -118.4]);
+        let ranura = ranura.map(|[x, y]| [x, y, -64.4]);
         self.cara(&ranura, Tono::Luz(ROJO), [0.0, -9.0, 0.0]);
         for i in 0..5 {
             let i = i as f32;
-            self.luz([60.4, -5.0 - 3.6 * i, -88.0], [0.7, 11.0 - i], AMBAR);
+            self.luz([60.4, -5.0 - 3.6 * i, -38.0], [0.7, 11.0 - i], AMBAR);
         }
         // Las cuadernas, con luces entre ellas.
         for i in 0..7 {
@@ -352,7 +349,7 @@ impl Obra {
         ];
         self.cuerpo(0.0, &popa, &[c, NARANJA, n]);
         self.bultos([40.0, 52.0], -1.0, [232.0, 270.0], [9, 11], 5.0);
-        self.bultos([8.0, 44.0], 6.0, [-100.0, -76.0], [10, 12], 3.0);
+        self.bultos([8.0, 44.0], 6.0, [-46.0, -30.0], [10, 12], 3.0);
     }
 
     /// Dos cascos largos y afilados a los lados del que lleva el tablero, unidos a él por brazos.
