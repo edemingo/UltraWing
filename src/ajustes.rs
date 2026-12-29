@@ -659,7 +659,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "giro-turbinas",
                             "Ship turbine speed",
                             "turns per minute",
-                            "How fast the intake at the bow of the big ships spins. At 0 it stands still.",
+                            "How fast the intakes of the Daga and the Manta spin. At 0 they stand still.",
                         ),
                         [0.0, 120.0],
                         1.0,

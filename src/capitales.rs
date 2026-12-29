@@ -1,7 +1,7 @@
 //! Las naves capitales que se atacan, una distinta en cada nivel: cuáles hay y cómo es cada una. La Daga, que es
 //! la primera que se hizo, está en `casco`.
 
-use crate::casco::{MOTOR, Obra, Seccion, Tono};
+use crate::casco::{MOTOR, Obra, PROA, Seccion, Tono};
 use crate::flota::azar;
 use crate::mates::*;
 use std::f32::consts::TAU;
@@ -59,15 +59,6 @@ const ALA: [[f32; 4]; 12] = [
     [246.0, 50.0, -7.0, 17.0],
     [272.0, 30.0, -8.0, 14.0],
 ];
-/// Sus cuernos, desde el ala hasta la punta: dónde están y su grueso.
-const CUERNOS: [[f32; 3]; 5] = [
-    [-40.0, 26.0, 6.0],
-    [-75.0, 31.0, 5.0],
-    [-108.0, 27.0, 3.6],
-    [-138.0, 15.0, 2.0],
-    [-156.0, 4.0, 0.3],
-];
-
 impl Capital {
     pub fn nombre(self) -> &'static str {
         match self {
@@ -154,12 +145,8 @@ impl Capital {
                     [246.0, 0.0, 50.0],
                     [272.0, 0.0, 30.0],
                 ],
-                &[
-                    [-156.0, 3.0, 5.0],
-                    [-138.0, 12.0, 18.0],
-                    [-108.0, 22.0, 32.0],
-                    [-75.0, 25.0, 37.0],
-                ],
+                // Las góndolas de las turbinas.
+                &[[-11.0, 44.0, 80.0], [78.0, 46.0, 78.0]],
                 &[[168.0, 137.0, 139.0], [212.0, 137.0, 139.0]],
             ],
             Self::Lanza => &[
@@ -183,6 +170,15 @@ impl Capital {
             Self::Tridente => &[[76.0, 283.0]],
             Self::Manta => &[],
             Self::Lanza => &[[16.0, 288.0]],
+        }
+    }
+
+    /// Las turbinas de admisión: su centro, mirando a proa, y su radio.
+    pub fn turbinas(self) -> &'static [(V3, f32)] {
+        match self {
+            Self::Daga => &[([0.0, -21.0, PROA], 17.0)],
+            Self::Manta => &[([-62.0, -15.0, 0.0], 14.0), ([62.0, -15.0, 0.0], 14.0)],
+            _ => &[],
         }
     }
 
@@ -432,32 +428,29 @@ impl Obra {
             }
         }
         for signo in [1.0, -1.0] {
-            // Cada tramo se tuerce hacia el siguiente.
-            for par in CUERNOS.windows(2) {
-                let [a, b] = [par[0], par[1]].map(|[z, x, w]| {
-                    let medio = [[w, -3.0], [w * 1.2, -3.0 - w], [w * 0.4, -3.0 - 2.2 * w]];
-                    let lado = |l: f32| medio.map(|[ancho, y]| [signo * x + l * ancho, y, z]);
-                    let ([p, q, r], [s, t, u]) = (lado(1.0), lado(-1.0));
-                    [p, q, r, u, t, s]
-                });
-                let medio = por(suma(par[0].map(|n| n), par[1]), 0.5);
-                let dentro = [signo * medio[1], -3.0 - par[0][2], medio[0]];
-                for i in 0..6 {
-                    let j = (i + 1) % 6;
-                    self.cara(
-                        &[a[i], b[i], b[j], a[j]],
-                        if i == 5 { c } else { PIEL },
-                        dentro,
-                    );
-                    self.filo(a[i], b[i]);
-                }
-            }
             let punta = [
                 (168.0, vec![[0.6, 0.0], [1.0, -6.0]]),
                 (190.0, vec![[0.5, 14.0], [1.0, -5.0]]),
                 (212.0, vec![[0.3, 26.0], [0.6, 18.0]]),
             ];
             self.cuerpo(signo * 138.0, &punta, &[PIEL]);
+        }
+        // Una góndola en cada ala: la turbina delante y, detrás, un fuselaje que se mete en ella.
+        for (centro, radio) in Capital::Manta.turbinas() {
+            self.boca(*centro, *radio);
+            let [x, y, z] = *centro;
+            let tramos = [
+                (1.22, 0.0),
+                (1.26, 1.2),
+                (1.12, 4.2),
+                (0.62, 8.0),
+                (0.08, 9.6),
+            ];
+            for (i, par) in tramos.windows(2).enumerate() {
+                let bordes = [par[0], par[1]].map(|(r, d)| [r * radio, z + d * radio]);
+                self.aro(x, y, bordes, if i == 1 { PIEL } else { c }, true);
+                self.ruedo([x, y, bordes[1][1]], bordes[1][0]);
+            }
         }
         let rendija = [[-27.0, -9.5], [27.0, -9.5], [20.0, -13.5], [-20.0, -13.5]];
         let rendija = rendija.map(|[x, y]| [x, y, 272.4]);

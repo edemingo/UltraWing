@@ -2506,10 +2506,10 @@ impl Escena {
         for rotor in &self.rotores {
             girar(1, rotor, if rotor.roto { 0.0 } else { gira });
         }
-        if !viaje.is_some_and(Viaje::ha_reventado)
-            && let Some(rotor) = Rotor::new(&mundo.plano)
-        {
-            girar(0, &rotor, gira);
+        if !viaje.is_some_and(Viaje::ha_reventado) {
+            for rotor in Rotor::de(&mundo.plano) {
+                girar(0, &rotor, gira);
+            }
         }
         if let Some(viaje) = viaje {
             poner_final(&mut luz, viaje, camara);

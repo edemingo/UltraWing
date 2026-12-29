@@ -45,15 +45,14 @@ pub struct Rotor {
 }
 
 impl Rotor {
-    /// El de una nave, en su sitio, si tiene.
-    pub fn new(plano: &Plano) -> Option<Self> {
-        let (centro, radio) = plano.turbina()?;
-        let ejes = [[radio, 0.0, 0.0], [0.0, radio, 0.0], [0.0, 0.0, radio]];
-        Some(Self {
+    /// Los de una nave, en su sitio.
+    pub fn de(plano: &Plano) -> Vec<Self> {
+        let suyos = plano.turbinas().into_iter().map(|(centro, radio)| Self {
             centro,
-            ejes,
+            ejes: [[radio, 0.0, 0.0], [0.0, radio, 0.0], [0.0, 0.0, radio]],
             roto: false,
-        })
+        });
+        suyos.collect()
     }
 
     pub fn mover(&mut self, postura: &Postura) {
@@ -627,7 +626,7 @@ fn maqueta(config: &Config, tablero: &Tablero) -> Flota {
             propia: true,
         });
     }
-    nave.rotores.extend(Rotor::new(&plano));
+    nave.rotores.extend(Rotor::de(&plano));
     for (sitio, radio, color) in plano.motores() {
         nave.luces.push(Luz {
             sitio,
@@ -690,11 +689,17 @@ mod tests {
                 .iter()
                 .map(|(c, _)| c.capital.motores().len());
             assert_eq!((fuegos, motores), (nivel * 19, enteras.sum()));
-            // Una turbina en cada Daga: la primera nave y la sexta.
-            let dagas = |rango: std::ops::Range<usize>| rango.filter(|i| i % 5 == 0).count();
+            // La Daga tiene una turbina, y la Manta, dos.
+            let turbinas = |rango: std::ops::Range<usize>| -> usize {
+                (niveles[rango]
+                    .iter()
+                    .map(|(c, _)| c.capital.turbinas().len()))
+                .sum()
+            };
+            assert_eq!(turbinas(0..6), 4);
             let rotas = flota.rotores.iter().filter(|r| r.roto).count();
-            assert_eq!(rotas, dagas(0..nivel));
-            assert_eq!(flota.rotores.len() - rotas, dagas(nivel + 1..6));
+            assert_eq!(rotas, turbinas(0..nivel));
+            assert_eq!(flota.rotores.len() - rotas, turbinas(nivel + 1..6));
             let planta = plano(&niveles[nivel]).planta();
             let lejos = |[x, _, z]: &V3| separacion(&planta, &[[*x, *z], [*x, *z + 0.01]]) * METROS;
             let puntas = || flota.caras.iter().flat_map(|c| &c.puntas);

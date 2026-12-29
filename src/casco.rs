@@ -42,7 +42,7 @@ const LARGO: f32 = 240.0;
 /// La altura de su cubierta: justo por debajo del tablero, que mide eso de grueso.
 const CUBIERTA: f32 = -0.3;
 /// Dónde está el corte de proa y dónde acaba la popa.
-const PROA: f32 = -9.0;
+pub const PROA: f32 = -9.0;
 const POPA: f32 = 262.0;
 /// Lo que se separa del centro la cubierta, de proa a popa.
 const COSTADO: [[f32; 2]; 3] = [[PROA, 42.0], [150.0, 64.0], [POPA, 84.0]];
@@ -54,8 +54,7 @@ const NUCLEO: V3 = [0.92, 0.98, 1.0];
 /// Las luces de los costados y de la admisión.
 const AZUL: V3 = [0.35, 0.85, 1.0];
 const AMBAR: V3 = [1.0, 0.72, 0.3];
-/// La turbina: su altura, su radio, sus palas y los lados de sus círculos.
-const TURBINA: [f32; 2] = [-21.0, 17.0];
+/// Las palas de una turbina y los lados de sus círculos.
 const PALAS: usize = 18;
 const LADOS: usize = 32;
 
@@ -235,10 +234,12 @@ impl Plano {
             .collect()
     }
 
-    /// El centro y el radio de la turbina, que mira hacia -z. Solo la tiene la Daga.
-    pub fn turbina(&self) -> Option<(V3, f32)> {
-        let sitio = self.punto([0.0, TURBINA[0], PROA]);
-        (self.capital == Capital::Daga).then(|| (sitio, TURBINA[1] * self.escala()))
+    /// El centro y el radio de cada turbina. Miran hacia -z.
+    pub fn turbinas(&self) -> Vec<(V3, f32)> {
+        let suyas = self.capital.turbinas().iter();
+        suyas
+            .map(|(centro, radio)| (self.punto(*centro), radio * self.escala()))
+            .collect()
     }
 
     /// Si debajo de un punto está la cubierta, y no el espacio.
@@ -463,7 +464,7 @@ impl Obra {
     }
 
     /// Una superficie redonda alrededor de una línea a lo largo: el radio y el sitio de cada borde.
-    fn aro(&mut self, x: f32, y: f32, bordes: [[f32; 2]; 2], tono: Tono, por_fuera: bool) {
+    pub fn aro(&mut self, x: f32, y: f32, bordes: [[f32; 2]; 2], tono: Tono, por_fuera: bool) {
         let [a, b] = bordes.map(|[radio, z]| corona([x, y, z], radio));
         let medio = (bordes[0][1] + bordes[1][1]) / 2.0;
         for i in 0..LADOS {
@@ -479,11 +480,9 @@ impl Obra {
         }
     }
 
-    /// La admisión de proa: el labio de la turbina, su conducto con la luz al fondo, y una toma a cada lado. Lo que
-    /// gira va aparte.
-    fn admision(&mut self) {
-        let [y, radio] = TURBINA;
-        let borde = |r: f32, z: f32| [r * radio, PROA + z * radio];
+    /// La boca de una turbina: el labio y el conducto, con la luz al fondo. Lo que gira va aparte.
+    pub fn boca(&mut self, [x, y, proa]: V3, radio: f32) {
+        let borde = |r: f32, z: f32| [r * radio, proa + z * radio];
         for (bordes, tono, por_fuera) in [
             ([borde(1.22, 0.0), borde(1.25, -0.35)], Tono::Oscuro, true),
             ([borde(1.25, -0.35), borde(1.2, -0.62)], Tono::Casco, true),
@@ -491,29 +490,41 @@ impl Obra {
             ([borde(1.1, -0.72), borde(1.0, -0.62)], Tono::Casco, false),
             ([borde(1.0, -0.62), borde(0.94, -0.05)], Tono::Oscuro, false),
         ] {
-            self.aro(0.0, y, bordes, tono, por_fuera);
+            self.aro(x, y, bordes, tono, por_fuera);
         }
         for [radio, z] in [borde(1.2, -0.62), borde(1.0, -0.62), borde(0.94, -0.05)] {
-            let aro = corona([0.0, y, z], radio);
-            for i in 0..LADOS {
-                self.filo(aro[i], aro[(i + 1) % LADOS]);
-            }
+            self.ruedo([x, y, z], radio);
         }
         // El fondo, y un aro encendido delante.
-        let detras = [0.0, y, 50.0];
+        let detras = [x, y, proa + 59.0];
         for (r, z, luz) in [(0.96, -0.04, 0.3), (0.94, -0.05, 1.0)] {
             let [radio, z] = borde(r, z);
-            let fuera = corona([0.0, y, z], radio);
+            let fuera = corona([x, y, z], radio);
             if r > 0.95 {
                 self.cara(&fuera, Tono::Brasa(luz), detras);
                 continue;
             }
-            let dentro = corona([0.0, y, z - 0.2], radio * 0.92);
+            let dentro = corona([x, y, z - 0.2], radio * 0.92);
             for i in 0..LADOS {
                 let j = (i + 1) % LADOS;
                 let cara = [fuera[i], fuera[j], dentro[j], dentro[i]];
                 self.cara(&cara, Tono::Brasa(luz), detras);
             }
+        }
+    }
+
+    /// El filo de un círculo que mira a lo largo.
+    pub fn ruedo(&mut self, centro: V3, radio: f32) {
+        let aro = corona(centro, radio);
+        for i in 0..LADOS {
+            self.filo(aro[i], aro[(i + 1) % LADOS]);
+        }
+    }
+
+    /// La admisión de proa de la Daga: la turbina, y una toma a cada lado.
+    fn admision(&mut self) {
+        for (centro, radio) in Capital::Daga.turbinas() {
+            self.boca(*centro, *radio);
         }
         for signo in [1.0, -1.0] {
             let x = signo * 31.5;
@@ -720,7 +731,7 @@ mod tests {
         for (x, donde) in [(30.0, 30.0), (-20.0, -23.0), (77.0, 83.0), (200.0, 109.0)] {
             assert!((plano.arrimar(x, 100.0) - donde).abs() < 1.0, "{x}");
         }
-        assert!(plano.turbina().is_none());
+        assert!(plano.turbinas().is_empty());
     }
 
     #[test]
