@@ -802,7 +802,6 @@ impl Juego {
         }
         let trucos = [
             (self.config.sin_dano, t("god mode")),
-            (self.config.todas_las_armas, t("all weapons")),
             (self.config.sin_gasto, t("no reload")),
         ];
         let trucos: Vec<_> = (trucos.iter()).filter(|t| t.0).map(|t| t.1).collect();

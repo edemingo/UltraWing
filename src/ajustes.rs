@@ -1104,15 +1104,6 @@ pub const SECCIONES: &[Seccion] = &[
                 ),
                 con(
                     (
-                        "AllWeapons",
-                        "All weapons",
-                        "",
-                        "Not needed any more: every ship starts with all its weapons, and their bars full.",
-                    ),
-                    Control::Interruptor,
-                ),
-                con(
-                    (
                         "noReload",
                         "No reload",
                         "",

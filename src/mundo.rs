@@ -3169,7 +3169,7 @@ mod tests {
     }
 
     #[test]
-    fn los_trucos_quitan_el_dano_y_el_gasto_y_dan_las_armas() {
+    fn los_trucos_quitan_el_dano_y_el_gasto() {
         let mut m = mundo("");
         // Sin truco pierde caras; con él, ni una.
         m.herir(3, [0.0, 1.0, 0.0]);
@@ -3180,11 +3180,7 @@ mod tests {
         }
         assert!(m.cuerpo.solido.quedan() == 17 && m.vidas == 3);
 
-        let config = Config {
-            todas_las_armas: true,
-            ..m.config.clone()
-        };
-        let mut m = Mundo::new(&config, Tablero::new(&config, Some("")).unwrap());
+        let mut m = mundo("");
         // Solo las que lleva la nave, que ya empiezan llenas.
         assert!(!m.arsenal.tiene(Arma::Tridente));
         assert_eq!(

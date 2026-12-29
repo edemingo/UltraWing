@@ -916,10 +916,9 @@ Se activan en CHEATS, dentro de [SETUP](#la-pantalla-setup). Los que estén acti
 | Truco | Qué hace |
 |---|---|
 | `godMode` | Nada te quita escudo, placas ni vidas. Los helicópteros sí te frenan y los choques te apartan |
-| `AllWeapons` | Ya no hace falta: todas las naves empiezan con sus armas y con las barras llenas |
 | `noReload` | Disparar no gasta la barra de ningún arma, tampoco la de las auxiliares |
 
-También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 1`.
+También valen al arrancar: `cargo run -- --godMode 1 --noReload 1`.
 
 ## Configuración
 
@@ -932,7 +931,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | Sección | Qué se cambia |
 |---|---|
 | GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: el de los menús y los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
-| CHEATS | Los tres [trucos](#trucos) |
+| CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, y la cadencia de cada una. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: lo que gasta en un escudo cada golpe, y el color del rompescudos |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |

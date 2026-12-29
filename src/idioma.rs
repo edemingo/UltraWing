@@ -128,7 +128,6 @@ const TEXTOS: &[(&str, &str)] = &[
     ("Targets: {}", "Dianas: {}"),
     ("Cheats: {}", "Trucos: {}"),
     ("god mode", "modo dios"),
-    ("all weapons", "todas las armas"),
     ("no reload", "sin recarga"),
     ("Bridge shield down", "El puente se ha quedado sin escudo"),
     ("Destroy the lights of the bridge", "Destruye las luces del puente"),
@@ -314,8 +313,6 @@ const TEXTOS: &[(&str, &str)] = &[
     // CHEATS.
     ("God mode", "Modo dios"),
     ("Nothing takes plates or lives away. Helicopters still slow you down.", "Nada te quita placas ni vidas. Los helicópteros te siguen frenando."),
-    ("All weapons", "Todas las armas"),
-    ("Not needed any more: every ship starts with all its weapons, and their bars full.", "Ya no hace falta: todas las naves empiezan con sus armas y con las barras llenas."),
     ("No reload", "Sin recarga"),
     ("Shooting doesn't use up the bar of any weapon.", "Disparar no gasta la barra de ningún arma."),
     // SHIP.

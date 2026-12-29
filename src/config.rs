@@ -258,9 +258,8 @@ pub struct Config {
     pub alcance_bombas: f32,
     /// Por tipo de enemigo, en el orden de `TIPOS`.
     pub clases: [Clase; 4],
-    /// Trucos: no recibir daño, empezar con todas las armas y no gastar munición ni energía.
+    /// Trucos: no recibir daño, y no gastar la barra de ningún arma.
     pub sin_dano: bool,
-    pub todas_las_armas: bool,
     pub sin_gasto: bool,
     /// Segundos que siguen en alerta después de recibir un disparo sin ver quién ha sido.
     pub alerta_enemigos: f32,
@@ -401,7 +400,6 @@ impl Default for Config {
                 }
             }),
             sin_dano: false,
-            todas_las_armas: false,
             sin_gasto: false,
             alerta_enemigos: 20.0,
             atacantes: 2,
@@ -599,9 +597,6 @@ impl Config {
             n if n.eq_ignore_ascii_case("godMode") => {
                 self.sin_dano = numero(nombre, valor, 0..=1)? == 1;
             }
-            n if n.eq_ignore_ascii_case("AllWeapons") => {
-                self.todas_las_armas = numero(nombre, valor, 0..=1)? == 1;
-            }
             n if n.eq_ignore_ascii_case("noReload") => {
                 self.sin_gasto = numero(nombre, valor, 0..=1)? == 1;
             }
@@ -731,7 +726,6 @@ impl Config {
             "modelo-tanques" => self.modelo_tanques.nombre().to_owned(),
             "modelo-cazas" => self.modelo_cazas.nombre().to_owned(),
             "godMode" => (self.sin_dano as u8).to_string(),
-            "AllWeapons" => (self.todas_las_armas as u8).to_string(),
             "noReload" => (self.sin_gasto as u8).to_string(),
             _ => {
                 return self
@@ -1061,7 +1055,7 @@ pub fn sortear<'a>(niveles: impl Iterator<Item = &'a mut Config>, azar: &mut Aza
 
 /// La configuración con la que viene el juego. Los trucos, siempre apagados.
 pub fn de_fabrica() -> String {
-    let trucos = ["godMode", "AllWeapons", "noReload"];
+    let trucos = ["godMode", "noReload"];
     (trucos.iter()).fold(DE_FABRICA.to_owned(), |texto, truco| {
         escribir_en_mapa(&texto, truco, Some("0"))
     })
@@ -1083,7 +1077,8 @@ pub fn al_dia(texto: &str) -> Option<String> {
     })
 }
 
-/// Los de cuando las armas tenían munición, o tardaban unos segundos en recuperar cada disparo.
+/// Los de cuando las armas tenían munición, o tardaban unos segundos en recuperar cada disparo, y el truco que las
+/// daba todas.
 fn retirado(nombre: &str) -> bool {
     let sin_nave = (MODELOS.iter())
         .find_map(|m| nombre.strip_suffix(m.clave()))
@@ -1091,7 +1086,8 @@ fn retirado(nombre: &str) -> bool {
     let de_un_arma = |prefijo: &str| {
         (sin_nave.strip_prefix(prefijo)).is_some_and(|clave| CLAVES.contains(&clave))
     };
-    de_un_arma("inicio-")
+    nombre.eq_ignore_ascii_case("AllWeapons")
+        || de_un_arma("inicio-")
         || de_un_arma("municion-")
         || [
             "recarga-bombas",
@@ -1785,12 +1781,13 @@ mod tests {
 
     #[test]
     fn los_trucos_se_activan_por_su_nombre() {
-        let trucos = |c: Config| [c.sin_dano, c.todas_las_armas, c.sin_gasto];
-        assert_eq!(trucos(leer("", "", &[]).unwrap()), [false; 3]);
-        let fichero = "godMode = 1\nAllWeapons = 1\nnoReload = 1";
-        assert_eq!(trucos(leer(fichero, "", &[]).unwrap()), [true; 3]);
-        let fichero = "godmode = 1\nallWeapons = 0\nnoreload = 1";
-        assert_eq!(trucos(leer(fichero, "", &[]).unwrap()), [true, false, true]);
+        let trucos = |c: Config| [c.sin_dano, c.sin_gasto];
+        assert_eq!(trucos(leer("", "", &[]).unwrap()), [false; 2]);
+        let fichero = "godMode = 1\nnoReload = 1";
+        assert_eq!(trucos(leer(fichero, "", &[]).unwrap()), [true; 2]);
+        // El de las armas ya no existe, pero los ficheros de antes lo llevan.
+        let fichero = "godmode = 1\nallWeapons = 1\nnoreload = 0";
+        assert_eq!(trucos(leer(fichero, "", &[]).unwrap()), [true, false]);
         assert!(leer("godMode = 2", "", &[]).is_err());
     }
 
@@ -2091,6 +2088,7 @@ mod tests {
             .map(|l| match l {
                 "cadencia-rapida = 10" => "municion-rapida = 100\ncadencia-rapida = 12\n".into(),
                 "color = verde" => "color = rojo\n".into(),
+                "godMode = 0" => "godMode = 0\nAllWeapons = 1\n".into(),
                 "cadencia-bombas = 1" => format!("{l}\nrecarga-bombas = 1.5\n"),
                 "maximo-rapida-garra = 300" => {
                     "maximo-rapida-garra = 250\ninicio-rapida-garra = 100\n\
