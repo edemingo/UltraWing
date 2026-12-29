@@ -255,6 +255,11 @@ impl Configurador {
         ajustes::valor(&self.config, "plantilla")
     }
 
+    /// Si se ha elegido jugar a pantalla completa.
+    pub fn pantalla_completa(&self) -> bool {
+        self.config.pantalla_completa
+    }
+
     pub fn avisar(&mut self, mensaje: &str) {
         self.mensaje = mensaje.into();
     }

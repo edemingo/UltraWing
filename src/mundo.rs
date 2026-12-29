@@ -1778,12 +1778,12 @@ mod tests {
 
     #[test]
     fn quien_no_esta_de_frente_no_quita_el_turno_a_los_demas() {
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 9.5]);
+        let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 9.5]);
         let config = Config::default();
-        // Uno detrás, más cerca, y otro delante.
-        (m.enemigos).push(Enemigo::new(Tipo::Tanque, [5.5, 2.5], &config));
+        // Helicópteros, que se quedan donde están: uno detrás, más cerca, y otro delante.
+        (m.enemigos).push(Enemigo::new(Tipo::Helicoptero, [5.5, 2.5], &config));
         colocar(&mut m, [5.5, 7.5]);
-        (m.config.frente_nave, m.config.atacantes) = (100.0, 1);
+        (m.config.frente_nave, m.config.atacantes_helicopteros) = (100.0, 1);
         m.config.sin_dano = true;
         let mut tiros = Vec::new();
         for _ in 0..600 {
@@ -1800,7 +1800,8 @@ mod tests {
 
     #[test]
     fn al_ponerse_de_frente_tarda_en_disparar_lo_mismo_que_al_descubrir() {
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+        // Un helicóptero, que se queda enfrente: un tanque no se está quieto.
+        let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 2.5]);
         colocar(&mut m, [5.5, 8.5]);
         (m.config.frente_nave, m.config.sin_dano) = (100.0, true);
         let espalda = Ordenes {

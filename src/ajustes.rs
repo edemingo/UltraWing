@@ -416,12 +416,21 @@ pub const SECCIONES: &[Seccion] = &[
                         [55.0, 100.0],
                         1.0,
                     ),
+                    con(
+                        (
+                            "pantalla-completa",
+                            "Full Screen",
+                            "",
+                            "The game takes up the whole screen. Off, it plays in a maximized window. It changes right away; save it to start like this.",
+                        ),
+                        Control::Interruptor,
+                    ),
                     barra(
                         (
                             "ancho",
                             "Window width",
                             "pixels",
-                            "Size of the game window.",
+                            "Size of the game window when it is not maximized or in full screen.",
                         ),
                         [480.0, 7680.0],
                         10.0,
@@ -431,7 +440,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "alto",
                             "Window height",
                             "pixels",
-                            "Size of the game window.",
+                            "Size of the game window when it is not maximized or in full screen.",
                         ),
                         [360.0, 4320.0],
                         10.0,

@@ -67,6 +67,8 @@ pub struct Config {
     pub edificios: usize,
     /// Si se ponen los obstáculos bajos, los del mapa y los que salen al azar.
     pub con_obstaculos: bool,
+    /// Si ocupa toda la pantalla. Si no, la ventana sale maximizada.
+    pub pantalla_completa: bool,
     pub altura_muros: f32,
     /// En veces lo que mide la nave.
     pub altura_bloques: f32,
@@ -188,6 +190,7 @@ impl Default for Config {
             obstaculos: 15,
             edificios: 4,
             con_obstaculos: false,
+            pantalla_completa: false,
             altura_muros: 7.2,
             altura_bloques: 16.0,
             altura_obstaculos: 0.25,
@@ -318,6 +321,7 @@ impl Config {
             "volumen" => self.volumen = numero(nombre, valor, 0.0..=100.0)?,
             "ancho" => self.ancho = numero(nombre, valor, 480.0..=7680.0)?,
             "alto" => self.alto = numero(nombre, valor, 360.0..=4320.0)?,
+            "pantalla-completa" => self.pantalla_completa = numero(nombre, valor, 0..=1)? == 1,
             "color" => self.color = color(valor)?,
             "color-suelo" => self.color_suelo = color(valor)?,
             // El suelo ya no tiene líneas, pero los ficheros de antes lo dicen: no es un error.
@@ -436,6 +440,7 @@ impl Config {
             "volumen" => self.volumen.to_string(),
             "ancho" => self.ancho.to_string(),
             "alto" => self.alto.to_string(),
+            "pantalla-completa" => (self.pantalla_completa as u8).to_string(),
             "color" => nombre_de_color(self.color),
             "color-suelo" => nombre_de_color(self.color_suelo),
             "color-cielo" => nombre_de_color(self.color_cielo),
@@ -561,7 +566,9 @@ impl Config {
         self.aplicar_lineas(&texto, &fichero, |config, nombre, valor| match nombre {
             // Unos eligen los mapas o los hacen al azar, y otros solo cuentan al abrir la ventana.
             "plantilla" | "bloqueados" | "obstaculos" | "edificios" | "ancho" | "alto"
-            | "volumen" => Err(format!("'{nombre}' solo se puede usar en {FICHERO}")),
+            | "pantalla-completa" | "volumen" => {
+                Err(format!("'{nombre}' solo se puede usar en {FICHERO}"))
+            }
             _ => config.aplicar(nombre, valor),
         })
     }

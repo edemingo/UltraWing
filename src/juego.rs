@@ -285,7 +285,13 @@ impl Juego {
 
     fn pantalla_configuracion(&mut self, ui: &mut egui::Ui, zona: Rect) {
         let (color, serie) = (self.config.color, self.serie);
+        let antes = self.configurador.pantalla_completa();
         let orden = (self.configurador).mostrar(ui, zona, color, &self.series, serie);
+        // Esto se ve en el momento, sin esperar a volver.
+        let completa = self.configurador.pantalla_completa();
+        if completa != antes {
+            (ui.ctx()).send_viewport_cmd(ViewportCommand::Fullscreen(completa));
+        }
         match orden {
             Orden::Nada => return,
             Orden::Guardada => {
@@ -1394,7 +1400,11 @@ pub fn abrir(
 ) -> Result<(), String> {
     let config = &niveles[0].0;
     let opciones = eframe::NativeOptions {
-        viewport: ViewportBuilder::default().with_inner_size([config.ancho, config.alto]),
+        // Las capturas de un guion son del tamaño que se les pide; jugando sale siempre maximizada.
+        viewport: ViewportBuilder::default()
+            .with_inner_size([config.ancho, config.alto])
+            .with_maximized(guion.is_none())
+            .with_fullscreen(config.pantalla_completa),
         depth_buffer: 24,
         multisampling: 4,
         ..Default::default()
@@ -2008,6 +2018,49 @@ mod tests {
             Juego::new(niveles, series, None, partidas, configurador),
             carpeta,
         )
+    }
+
+    #[test]
+    fn full_screen_cambia_la_ventana_en_el_momento() {
+        let (mut j, carpeta) = con_setup("completa", "vidas = 3\n");
+        let ctx = egui::Context::default();
+        // Lo que se le pide a la ventana al pulsar en un sitio de SETUP.
+        let pide = |j: &mut Juego, x: f32, y: f32| {
+            let pos = pos2(400.0, 300.0) + (vec2(x, y) - vec2(640.0, 360.0)) * 0.625;
+            let mut pedidos = Vec::new();
+            let pasos = [
+                vec![Event::PointerMoved(pos)],
+                vec![],
+                vec![boton_en(pos, true)],
+                vec![boton_en(pos, false)],
+                vec![],
+            ];
+            for events in pasos {
+                let entrada = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Default::default(), vec2(800.0, 600.0))),
+                    events,
+                    ..Default::default()
+                };
+                let mut salida = ctx.run_ui(entrada, |ui| j.mostrar(ui));
+                salida.textures_delta.clear();
+                for c in salida.viewport_output.values().flat_map(|v| &v.commands) {
+                    if let ViewportCommand::Fullscreen(completa) = c {
+                        pedidos.push(*completa);
+                    }
+                }
+            }
+            pedidos
+        };
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        // GENERAL > Controls, y el interruptor: una vez lo pone y otra lo quita.
+        assert_eq!(pide(&mut j, 149.0, 258.0), []);
+        assert_eq!(pide(&mut j, 864.0, 180.0), [true]);
+        assert_eq!(pide(&mut j, 864.0, 180.0), [false]);
+        assert_eq!(pide(&mut j, 864.0, 180.0), [true]);
+        // Al volver se queda así, y la configuración también.
+        assert_eq!(pide(&mut j, 1166.0, 670.0), []);
+        assert!(!j.configurando && j.config.pantalla_completa);
+        std::fs::remove_dir_all(&carpeta).unwrap();
     }
 
     #[test]

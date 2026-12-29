@@ -179,7 +179,7 @@ niveles. Se escribe igual, y basta con poner lo que cambia:
     inicio-rapida = 2000
 
 - Vale cualquier parámetro menos `plantilla`, `bloqueados`, `obstaculos`, `edificios`, `ancho`,
-  `alto` y `volumen`, que solo van en `ultrawing.conf`.
+  `alto`, `pantalla-completa` y `volumen`, que solo van en `ultrawing.conf`.
 - `inicio-rapida`, `inicio-tridente` e `inicio-canon` son los disparos con los que se empieza. Se dan
   una vez, en el primer nivel, y tienen que durar toda la serie, con los que se recojan.
 
@@ -531,11 +531,13 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara y ventana. **Colours**: los del laberinto |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto |
 | CHEATS | Los tres [trucos](#trucos) |
 | SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
 
+- El juego se abre siempre maximizado. Para que ocupe toda la pantalla está **Full Screen**, en GENERAL › Controls:
+  cambia en el momento, y para que se abra así las próximas veces hay que guardarlo con SAVE.
 - Los números se cambian con la barra, con − y +, o con la rueda del ratón encima de la fila. A la derecha se
   explica lo que hace el que se señala, con sus límites y su valor de serie.
 - En amarillo, lo que se ha cambiado y no se ha guardado.
@@ -570,7 +572,8 @@ guiones delante. Los que más se suelen cambiar:
 | `apertura` | Lo abierta que empieza la cámara, en grados. Luego se cambia con la rueda | 75 |
 | `frente-nave` y `frente-enemigos` | Los grados que abarca el frente de tu nave y el de los enemigos: solo disparan cara a cara | 100 |
 | `volumen` | El volumen, de 0 a 100 | 70 |
-| `ancho` y `alto` | El tamaño de la ventana | 1280 y 720 |
+| `pantalla-completa` | Con 1, el juego ocupa toda la pantalla; con 0, una ventana maximizada | 0 |
+| `ancho` y `alto` | El tamaño de la ventana cuando no está maximizada | 1280 y 720 |
 | `vidas` | Las vidas de cada nivel | 3 |
 | `blindaje` | El daño que hace falta para que pierdas cada placa | 1 |
 | `escudo` | Los segundos de escudo al aparecer | 3 |
