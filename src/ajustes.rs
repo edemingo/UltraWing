@@ -3,7 +3,7 @@
 use crate::capitales::CAPITALES;
 use crate::config::Config;
 use crate::enemigos::{TIPOS, Tipo};
-use crate::{caza, helicoptero, nave, tanque};
+use crate::{caza, helicoptero, tanque};
 
 /// Un parámetro del fichero, como se enseña.
 pub struct Ajuste {
@@ -208,7 +208,7 @@ const MULTIPLICADOR: &str = "Multiplies the number of them in every level: at 20
 const CUANTOS: &str = "How many there are when the level doesn't say. To change the game's levels, use the multiplier.";
 const DUREZA: &str =
     "How much each plate resists: at 3, it takes three times as much damage to destroy them.";
-const RAPIDEZ: &str = "How fast they move, compared to your ship.";
+const RAPIDEZ: &str = "How fast they move, compared to the enemy base speed of GENERAL › Game.";
 const VISION: &str = "How far they can see you.";
 const ESPERA: &str = "The time each one needs between two shots.";
 
@@ -281,6 +281,200 @@ macro_rules! capital {
                         VIDA_LUCES,
                     ),
                     [0.0, 500.0],
+                    1.0,
+                ),
+            ],
+        }
+    };
+}
+
+const NAVE: Ajuste = con(
+    (
+        "nave",
+        "Ship already picked",
+        "",
+        "The one picked when you press START. There you can choose another one for each game.",
+    ),
+    Control::Lista(&[
+        ("Flecha", "Flecha"),
+        ("Garra", "Garra"),
+        ("Bastión", "Bastión"),
+        ("Arpón", "Arpón"),
+        ("Halcón", "Halcón"),
+        ("Kross", "Kross"),
+        ("FlatWing", "FlatWing"),
+    ]),
+);
+
+const DANO_ARMA: &str = "Damage of each projectile. A triGun shot fires three.";
+const MAXIMO: &str = "Shots of this weapon that fit in the ship. At 0 it doesn't carry it, and its power-ups don't appear.";
+const INICIO: &str = "Shots you start the game with, if the ship carries this weapon.";
+
+/// La página de una nave del jugador: su nombre, y como acaban los de sus parámetros.
+macro_rules! nave {
+    ($nombre:literal, $clave:literal) => {
+        Pagina {
+            nombre: $nombre,
+            foto: Some(concat!("nave-", $clave)),
+            ajustes: &[
+                barra(
+                    (
+                        concat!("velocidad-", $clave),
+                        "Speed",
+                        "cells per second",
+                        "Without speeding up or slowing down. The speed of the enemies doesn't depend on it.",
+                    ),
+                    [1.0, 15.0],
+                    0.25,
+                ),
+                barra(
+                    (
+                        concat!("vida-", $clave),
+                        "Life",
+                        "points",
+                        "The damage it can take before losing all its plates. The next hit destroys it.",
+                    ),
+                    [1.0, 200.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("blindaje-", $clave),
+                        "Armour",
+                        "% of each hit",
+                        "The part of the damage of each hit that it stops. At 50, your ship lasts twice as long.",
+                    ),
+                    [0.0, 90.0],
+                    5.0,
+                ),
+                barra(
+                    (
+                        concat!("dano-", $clave),
+                        "Blaster: damage",
+                        "per shot",
+                        "Damage of each shot of the normal weapon, the one that uses the energy bar.",
+                    ),
+                    [1.0, 20.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("cadencia-", $clave),
+                        "Blaster: fire rate",
+                        "per second",
+                        "With the normal weapon, while there is energy.",
+                    ),
+                    [0.5, 20.0],
+                    0.5,
+                ),
+                barra(
+                    (
+                        concat!("dano-rapida-", $clave),
+                        "Rapid: damage",
+                        "per shot",
+                        DANO_ARMA,
+                    ),
+                    [1.0, 20.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("maximo-rapida-", $clave),
+                        "Rapid: capacity",
+                        "shots",
+                        MAXIMO,
+                    ),
+                    [0.0, 999.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("inicio-rapida-", $clave),
+                        "Rapid: at the start",
+                        "shots",
+                        INICIO,
+                    ),
+                    [0.0, 999.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("dano-tridente-", $clave),
+                        "triGun: damage",
+                        "each of the three",
+                        DANO_ARMA,
+                    ),
+                    [1.0, 20.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("maximo-tridente-", $clave),
+                        "triGun: capacity",
+                        "shots",
+                        MAXIMO,
+                    ),
+                    [0.0, 999.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("inicio-tridente-", $clave),
+                        "triGun: at the start",
+                        "shots",
+                        INICIO,
+                    ),
+                    [0.0, 999.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("dano-canon-", $clave),
+                        "Cannon: damage",
+                        "per shot",
+                        DANO_ARMA,
+                    ),
+                    [1.0, 200.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("maximo-canon-", $clave),
+                        "Cannon: capacity",
+                        "shots",
+                        MAXIMO,
+                    ),
+                    [0.0, 999.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("inicio-canon-", $clave),
+                        "Cannon: at the start",
+                        "shots",
+                        INICIO,
+                    ),
+                    [0.0, 999.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("bombas-", $clave),
+                        "Bombs: capacity",
+                        "bombs",
+                        "How many it carries. They come back on their own.",
+                    ),
+                    [1.0, 99.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("dano-bombas-", $clave),
+                        "Bombs: damage",
+                        "each bomb",
+                        "Taken from every enemy the blast reaches.",
+                    ),
+                    [1.0, 100.0],
                     1.0,
                 ),
             ],
@@ -485,6 +679,16 @@ pub const SECCIONES: &[Seccion] = &[
                     FRENTE_ENEMIGOS,
                     barra(
                         (
+                            "velocidad-enemigos",
+                            "Enemy base speed",
+                            "cells per second",
+                            "The speed of each enemy is a percentage of this one: it is the Flecha's, whatever ship you fly.",
+                        ),
+                        [1.0, 15.0],
+                        0.25,
+                    ),
+                    barra(
+                        (
                             "radar",
                             "Radar range",
                             "cells",
@@ -527,8 +731,8 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "caras-salud",
                             "Health power-up",
-                            "plates",
-                            "Plates that health gives back to your ship.",
+                            "points",
+                            "Life that health gives back to your ship.",
                         ),
                         [1.0, 20.0],
                         1.0,
@@ -759,32 +963,25 @@ pub const SECCIONES: &[Seccion] = &[
         }],
     },
     Seccion {
-        nombre: "SHIP",
+        nombre: "SHIPS",
+        paginas: &[
+            nave!("Flecha", "flecha"),
+            nave!("Garra", "garra"),
+            nave!("Bastión", "bastion"),
+            nave!("Arpón", "arpon"),
+            nave!("Halcón", "halcon"),
+            nave!("Kross", "kross"),
+            nave!("FlatWing", "flatwing"),
+        ],
+    },
+    Seccion {
+        nombre: "ALL SHIPS",
         paginas: &[
             Pagina {
                 nombre: "Attack",
                 foto: Some("nave"),
                 ajustes: &[
-                    barra(
-                        (
-                            "velocidad",
-                            "Speed",
-                            "cells per second",
-                            "Without speeding up or slowing down. Enemies move in proportion to it.",
-                        ),
-                        [1.0, 15.0],
-                        0.5,
-                    ),
-                    barra(
-                        (
-                            "dano",
-                            "Damage per shot",
-                            "plates",
-                            "Plates each of your shots takes from an enemy. Towers don't care.",
-                        ),
-                        [1.0, 20.0],
-                        1.0,
-                    ),
+                    NAVE,
                     barra(
                         (
                             "disparos",
@@ -794,16 +991,6 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [1.0, 20.0],
                         1.0,
-                    ),
-                    barra(
-                        (
-                            "cadencia",
-                            "Fire rate",
-                            "shots per second",
-                            "With the normal weapon, while there is energy.",
-                        ),
-                        [0.5, 20.0],
-                        0.5,
                     ),
                     rapidez(
                         (
@@ -815,10 +1002,6 @@ pub const SECCIONES: &[Seccion] = &[
                         95.0,
                     ),
                     color("color", "Colour"),
-                    con(
-                        ("nave", "Model", "", "Only changes how your ship looks."),
-                        Control::Modelo(naves),
-                    ),
                 ],
             },
             Pagina {
@@ -828,16 +1011,6 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         ("vidas", "Lives", "", "Lives in each level."),
                         [1.0, 99.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "blindaje",
-                            "Armour",
-                            "damage per plate",
-                            "The damage it takes to lose each of your 20 plates: at 2, your ship lasts twice as long.",
-                        ),
-                        [1.0, 10.0],
                         1.0,
                     ),
                     barra(
@@ -854,8 +1027,8 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "dano-choque",
                             "Crash damage",
-                            "plates",
-                            "What hitting a wall or an enemy costs you.",
+                            "points",
+                            "What hitting a wall or an enemy costs you, before the armour.",
                         ),
                         [0.0, 20.0],
                         1.0,
@@ -875,7 +1048,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "espera-curacion",
                             "Time to start healing",
                             "seconds",
-                            "Without being hurt, before plates come back.",
+                            "Without being hurt, before life comes back.",
                         ),
                         [0.0, 600.0],
                         1.0,
@@ -883,9 +1056,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "ritmo-curacion",
-                            "Time per plate",
+                            "Time per point",
                             "seconds",
-                            "How long each plate takes to come back.",
+                            "How long each point of life takes to come back.",
                         ),
                         [0.1, 600.0],
                         0.1,
@@ -921,7 +1094,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "inicio-rapida",
                             "Rapid: at the start",
                             "shots",
-                            "Shots you start the game with.",
+                            "At least, whatever your ship says, if it carries this weapon.",
                         ),
                         [0.0, 9999.0],
                         1.0,
@@ -929,7 +1102,7 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "municion-tridente",
-                            "Trident: ammo",
+                            "triGun: ammo",
                             "shots",
                             "Shots in each trident power-up.",
                         ),
@@ -939,7 +1112,7 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "cadencia-tridente",
-                            "Trident: fire rate",
+                            "triGun: fire rate",
                             "per second",
                             "How fast it shoots.",
                         ),
@@ -949,9 +1122,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "inicio-tridente",
-                            "Trident: at the start",
+                            "triGun: at the start",
                             "shots",
-                            "Shots you start the game with.",
+                            "At least, whatever your ship says, if it carries this weapon.",
                         ),
                         [0.0, 9999.0],
                         1.0,
@@ -981,19 +1154,9 @@ pub const SECCIONES: &[Seccion] = &[
                             "inicio-canon",
                             "Cannon: at the start",
                             "shots",
-                            "Shots you start the game with.",
+                            "At least, whatever your ship says, if it carries this weapon.",
                         ),
                         [0.0, 9999.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "potencia-canon",
-                            "Cannon: power",
-                            "normal shots",
-                            "Normal shots that one from the cannon is worth.",
-                        ),
-                        [1.0, 100.0],
                         1.0,
                     ),
                 ],
@@ -1002,11 +1165,6 @@ pub const SECCIONES: &[Seccion] = &[
                 nombre: "Bombs",
                 foto: Some("modelo-tanques"),
                 ajustes: &[
-                    barra(
-                        ("bombas", "Capacity", "bombs", "How many you carry."),
-                        [1.0, 99.0],
-                        1.0,
-                    ),
                     barra(
                         (
                             "cadencia-bombas",
@@ -1026,16 +1184,6 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [0.1, 60.0],
                         0.1,
-                    ),
-                    barra(
-                        (
-                            "dano-bombas",
-                            "Damage",
-                            "plates",
-                            "Taken from every enemy the blast reaches.",
-                        ),
-                        [1.0, 100.0],
-                        1.0,
                     ),
                     barra(
                         (
@@ -1130,8 +1278,8 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "dano-helicopteros",
                             "Damage per shot",
-                            "plates",
-                            "Plates each of their shots takes from your ship, besides slowing it down.",
+                            "points",
+                            "Life each of their shots takes from your ship, before its armour, besides slowing it down.",
                         ),
                         [0.0, 20.0],
                         1.0,
@@ -1142,14 +1290,14 @@ pub const SECCIONES: &[Seccion] = &[
                         1.0,
                     ),
                     rapidez(
-                        ("lentitud-helicopteros", "Speed", "% of your ship", RAPIDEZ),
+                        ("lentitud-helicopteros", "Speed", "% of the base", RAPIDEZ),
                         90.0,
                     ),
                     rapidez(
                         (
                             "lentitud-huida",
                             "Escape speed",
-                            "% of your ship",
+                            "% of the base",
                             "How fast they run away to hide when you shoot at them.",
                         ),
                         90.0,
@@ -1221,8 +1369,8 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "dano-tanques",
                             "Damage per shot",
-                            "plates",
-                            "Plates each of their shots takes from your ship.",
+                            "points",
+                            "Life each of their shots takes from your ship, before its armour.",
                         ),
                         [0.0, 20.0],
                         1.0,
@@ -1233,7 +1381,7 @@ pub const SECCIONES: &[Seccion] = &[
                         1.0,
                     ),
                     rapidez(
-                        ("lentitud-tanques", "Speed", "% of your ship", RAPIDEZ),
+                        ("lentitud-tanques", "Speed", "% of the base", RAPIDEZ),
                         90.0,
                     ),
                     barra(
@@ -1279,19 +1427,19 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "dano-cazas",
                             "Damage per shot",
-                            "plates",
-                            "Plates each of their shots takes from your ship.",
+                            "points",
+                            "Life each of their shots takes from your ship, before its armour.",
                         ),
                         [0.0, 20.0],
                         1.0,
                     ),
                     barra(("dureza-cazas", "Toughness", "", DUREZA), [1.0, 50.0], 1.0),
-                    rapidez(("lentitud-cazas", "Speed", "% of your ship", RAPIDEZ), 90.0),
+                    rapidez(("lentitud-cazas", "Speed", "% of the base", RAPIDEZ), 90.0),
                     rapidez(
                         (
                             "lentitud-persecucion",
                             "Chase speed",
-                            "% of your ship",
+                            "% of the base",
                             "How fast they come after you once they have seen you.",
                         ),
                         90.0,
@@ -1329,8 +1477,8 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "dano-ortoedros",
                             "Damage per shot",
-                            "plates",
-                            "Plates each of their shots takes from your ship.",
+                            "points",
+                            "Life each of their shots takes from your ship, before its armour.",
                         ),
                         [0.0, 20.0],
                         1.0,
@@ -1430,10 +1578,6 @@ pub const SECCIONES: &[Seccion] = &[
         }],
     },
 ];
-
-fn naves() -> Vec<&'static str> {
-    nave::MODELOS.map(|m| m.nombre()).to_vec()
-}
 
 fn helicopteros() -> Vec<&'static str> {
     helicoptero::MODELOS.map(|m| m.nombre()).to_vec()

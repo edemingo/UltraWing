@@ -11,7 +11,7 @@ su puente de mando. Se pierde al quedarse sin vidas.
 En la versión para repartir, se abre `UltraWing.AppImage`.
 
 - [Controles](#controles)
-- [La nave](#la-nave): modelos, vuelo, choques, placas y vidas
+- [La nave](#la-nave): las siete que hay, vuelo, choques, vida y placas
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Muros, edificios y túneles](#muros-edificios-y-túneles)
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
@@ -40,12 +40,75 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 
 ## La nave
 
-![De izquierda a derecha: Flecha, Ala y XWing](capturas/naves.jpg)
+![Las siete naves: Flecha, Garra, Bastión y Arpón arriba; Halcón, Kross y FlatWing abajo](capturas/naves.jpg)
 
-De izquierda a derecha: Flecha, Ala y XWing. Solo cambian de aspecto. Se elige con `nave` en
-[SETUP](#la-pantalla-setup), o al arrancar:
+Arriba, de izquierda a derecha: Flecha, Garra, Bastión y Arpón. Abajo: Halcón, Kross y FlatWing. Cada una vuela,
+aguanta y dispara a su manera:
 
-    cargo run -- --nave XWing
+| Nave | Velocidad | Vida | Blindaje | Cómo es |
+|---|---|---|---|---|
+| **Flecha** | 5 | 20 | 0 % | La de siempre: equilibrada y con todas las armas |
+| **Garra** | 5,25 | 24 | 20 % | El Blaster más rápido, y mucha munición de Rapid fire |
+| **Bastión** | 4 | 26 | 25 % | Lenta y dura: misiles en sus cajas y muchas bombas |
+| **Arpón** | 6,25 | 14 | 0 % | La más rápida y la más frágil. Cada disparo pega el doble |
+| **Halcón** | 4,5 | 30 | 40 % | La que más aguanta |
+| **Kross** | 5,25 | 18 | 10 % | Ágil, y con el triGun más potente |
+| **FlatWing** | 5,5 | 16 | 0 % | Bombardero: las bombas más fuertes, y las que más lleva |
+
+Lo que lleva cada una. En las armas, el daño de cada disparo y los que caben; entre paréntesis, con los que empieza:
+
+| Nave | Blaster | Rapid fire | triGun | Cannon | Bombs |
+|---|---|---|---|---|---|
+| **Flecha** | 2, y 3 por segundo | 2 · 200 (0) | 3 × 2 · 100 (0) | 20 · 20 (0) | 5 · 5 |
+| **Garra** | 2, y 5 por segundo | 2 · 300 (100) | 3 × 2 · 60 (0) | No | 5 · 3 |
+| **Bastión** | 2, y 2,5 por segundo | No | 3 × 2 · 120 (30) | 30 · 40 (10) | 6 · 10 |
+| **Arpón** | 4, y 2,5 por segundo | No | No | 25 · 25 (5) | 5 · 2 |
+| **Halcón** | 2, y 3 por segundo | 2 · 150 (0) | 3 × 2 · 80 (20) | No | 5 · 6 |
+| **Kross** | 2, y 3,5 por segundo | 2 · 200 (0) | 3 × 3 · 150 (50) | No | 5 · 4 |
+| **FlatWing** | 2, y 3 por segundo | 2 · 150 (0) | No | 20 · 10 (0) | 7 · 12 |
+
+- Las bombas vuelven solas, y el Blaster tira de la barra de energía.
+- El Arpón dispara el Blaster por las puntas de los brazos, una vez por cada lado. Los brazos no atraviesan las
+  paredes.
+- El Cannon del Bastión son misiles, que salen por turnos de sus dos cajas.
+
+![El Bastión lanza misiles de sus cajas](capturas/misiles.jpg)
+
+### Elegir nave
+
+![La pantalla para elegir nave, con el Bastión](capturas/hangar.jpg)
+
+Al pulsar START se elige con cuál se juega. Un clic, o las flechas, enseña otra; TAKE OFF, Enter o un segundo clic
+en ella despega. BACK o Esc vuelve a la portada.
+
+- Se juega con ella toda la partida, y se guarda con ella. RESTART y PLAY AGAIN no la cambian: para coger otra, MENU
+  en la pausa y START.
+- El juego recuerda la última y la deja señalada. Si después se cambia **Ship already picked** en
+  [SETUP](#la-pantalla-setup), manda esa. En el fichero es `nave`.
+- También vale al arrancar: `cargo run -- --nave Kross`. La Kross era antes XWing, y la FlatWing, Ala: esos nombres
+  siguen valiendo.
+
+### Cambiar una nave
+
+![La página de la Garra, en SETUP › SHIPS](capturas/setup-nave.jpg)
+
+Todo lo de las dos tablas se cambia, nave por nave, en SETUP › SHIPS. En el fichero, cada parámetro lleva detrás el
+nombre de la nave, en minúsculas y sin acentos: `-flecha`, `-garra`, `-bastion`, `-arpon`, `-halcon`, `-kross` o
+`-flatwing`. Los de la Garra:
+
+| Parámetro | Qué es | Límites |
+|---|---|---|
+| `velocidad-garra` | Los huecos por segundo que avanza | 1 a 15 |
+| `vida-garra` | El daño que aguanta antes de quedarse sin placas | 1 a 200 |
+| `blindaje-garra` | Lo que para de cada golpe, en tanto por ciento | 0 a 90 |
+| `dano-garra` y `cadencia-garra` | El daño de cada disparo del Blaster, y los que hace por segundo | 1 a 20, y 0,5 a 20 |
+| `dano-rapida-garra`, `dano-tridente-garra` | El daño de cada proyectil de Rapid fire y del triGun | 1 a 20 |
+| `dano-canon-garra` | El de cada disparo del Cannon | 1 a 200 |
+| `maximo-rapida-garra`... | Los disparos que caben. Con 0, no lleva el arma. Igual con `-tridente` y `-canon` | 0 a 999 |
+| `inicio-rapida-garra`... | Los que tiene al empezar la partida | 0 a 999 |
+| `bombas-garra` y `dano-bombas-garra` | Las bombas que caben, y el daño de cada una | 1 a 99, y 1 a 100 |
+
+Lo común a todas, como la energía, el escudo o la cadencia de cada arma, está en SETUP › ALL SHIPS.
 
 ### Volar
 
@@ -53,10 +116,12 @@ Avanza siempre hacia la mira. No hay forma de pararse: solo de ir más o menos d
 
 | | Huecos por segundo |
 |---|---|
-| Frenando | 2,5 |
-| Sin tocar nada | 5 (`velocidad`) |
-| Acelerando | 8 |
+| Frenando | 2,5: la mitad |
+| Sin tocar nada | 5: la velocidad de la nave |
+| Acelerando | 8: un 60 % más |
 | Deslizándose a un lado | 3, además de lo que avanza |
+
+Son los de la Flecha. Las demás van en proporción a su velocidad.
 
 - Se puede ir en cualquier dirección, también por encima de muros y edificios. El límite está a 16,56
   huecos, que es lo alto de las Torres.
@@ -65,20 +130,23 @@ Avanza siempre hacia la mira. No hay forma de pararse: solo de ir más o menos d
 
 ### Choques
 
-- Darse de frente contra una pared, el suelo, un techo o un enemigo quita 1 placa (`dano-choque`) y hace
+- Darse de frente contra una pared, el suelo, un techo o un enemigo quita 1 punto de vida (`dano-choque`) y hace
   rebotar la nave.
 - De refilón no pasa nada: resbala a lo largo de la pared.
 - Después de un golpe hay 0,8 segundos en los que otro choque no hace daño.
 
-### Placas y vidas
+### Vida, placas y vidas
 
-- Las placas son la vida: la nave tiene 20. Cada impacto arranca las del lado que lo recibe, que saltan en
-  pedazos y quedan oscuras. Arriba a la izquierda se lee cuántas quedan, en `Hull`.
-- Sin placas todavía se aguanta: hace falta un impacto más para eliminarla. Un impacto que quite varias
-  nunca elimina si quedaba alguna.
+- Arriba a la izquierda se lee en `Hull` la vida que queda y la que tiene la nave: `24 of 24` en la Garra.
+- Las placas la enseñan. Todas las naves tienen 20, y se pierden en proporción: con la mitad de la vida quedan diez.
+  Cada impacto arranca las del lado que lo recibe, que saltan en pedazos y quedan oscuras.
+- El blindaje para una parte de cada golpe: con un 25 %, de 4 puntos de daño llegan 3. Lo que no llega a un punto
+  se acumula para el siguiente golpe.
+- Sin vida todavía se aguanta: hace falta un impacto más para eliminarla. Un impacto fuerte nunca elimina si
+  quedaba algo.
 - Hay tres vidas (`vidas`). Al perder una se vuelve al punto de partida con la nave entera, y los enemigos
   siguen como estaban.
-- Tras 5 segundos sin recibir daño se empieza a recuperar una placa cada 2 segundos, aunque se siga volando
+- Tras 5 segundos sin recibir daño se empieza a recuperar un punto cada 2 segundos, aunque se siga volando
   y disparando (`espera-curacion` y `ritmo-curacion`). Los enemigos no se curan.
 
 ### La salida
@@ -187,8 +255,8 @@ Son cuatro condensadores, columnas blindadas con un núcleo dorado a la vista. H
 un lado y a otro. Un haz de luz dorada sube desde cada uno hasta el cielo: se ven desde cualquier sitio.
 
 - **Dónde se les da:** en el núcleo, a media altura, entre 6 y 10 huecos. La columna de debajo no sufre daño.
-- **Cuánto aguantan:** 25 puntos (`vida-puntos`). Un disparo del Blaster quita 2 (`dano`): son 13 disparos. Uno del
-  Cannon quita 20, y una bomba que estalle cerca, 5.
+- **Cuánto aguantan:** 25 puntos (`vida-puntos`). Con la Flecha, un disparo del Blaster quita 2: son 13 disparos. Uno del
+  Cannon quita 20, y una bomba que estalle cerca, 5. Cada nave tiene [su daño](#la-nave).
 - **Cómo se ve su daño:** el núcleo y el haz se van poniendo rojos, y al final parpadean.
 - **Al destruirlo** revienta con una explosión doce veces mayor que la de un tanque (`explosion-puntos`). Se rompe
   el 60 % de la columna, desde arriba (`rotura-puntos`), y salen volando 40 trozos (`trozos-puntos`). Por encima de
@@ -203,8 +271,8 @@ un lado y a otro. Un haz de luz dorada sube desde cada uno hasta el cielo: se ve
 Los puntos estratégicos alimentan el escudo azul del puente: mientras quede uno, los disparos a sus luces no hacen
 nada. Al caer el cuarto, el escudo se apaga y sale **Bridge shield down**.
 
-Entonces hay que romper las once luces de lo alto. Cada una aguanta 20 puntos (`vida-luces`): 10 disparos del Blaster,
-o uno del Cannon. Al romperse se quedan a oscuras. Están por encima de donde se puede volar: apunta hacia arriba.
+Entonces hay que romper las once luces de lo alto. Cada una aguanta 20 puntos (`vida-luces`): 10 disparos del Blaster
+de la Flecha, o uno de su Cannon. Al romperse se quedan a oscuras. Están por encima de donde se puede volar: apunta hacia arriba.
 
 Con **Attack the ship** apagado en [SETUP](#la-pantalla-setup), en GENERAL › Game (`objetivos = 0`), el objetivo es
 eliminar a todos los enemigos. También lo es en un tablero propio que no sea alargado.
@@ -342,7 +410,12 @@ niveles. Se escribe igual, y basta con poner lo que cambia:
 - Vale cualquier parámetro menos `plantilla`, `bloqueados`, `obstaculos`, `edificios`, `ancho`,
   `alto`, `pantalla-completa`, `idioma` y `volumen`, que solo van en la configuración.
 - `inicio-rapida`, `inicio-tridente` e `inicio-canon` son los disparos con los que se empieza. Se dan
-  una vez, en el primer nivel, y tienen que durar toda la serie, con los que se recojan.
+  una vez, en el primer nivel, y tienen que durar toda la serie, con los que se recojan. Solo se dan los de las armas
+  que lleva la nave, aunque sean más de los que le caben. Si la nave ya empieza con más, se quedan los suyos.
+- `velocidad`, `dano`, `cadencia`, `blindaje`, `potencia-canon`, `bombas` y `dano-bombas`, sin el nombre de una nave,
+  valen para todas.
+  `velocidad` cambia además la de los enemigos. Aquí `blindaje` se escribe como antes: el daño que hace falta para
+  quitar cada placa. Con 2 para la mitad, y con 4, el 75 %.
 
 ## Guardar la partida
 
@@ -350,7 +423,7 @@ Hay diez huecos. En la pausa, o al perder, SAVE los enseña: se pulsa uno y ahí
 una partida, hay que pulsar otra vez para pisarla. LOAD, que también está en la portada, sigue la
 que se elija.
 
-- Se guarda el nivel y las armas con las que se entró en él. Al cargarla, el nivel empieza desde el
+- Se guarda la nave, el nivel y las armas con las que se entró en él. Al cargarla, el nivel empieza desde el
   principio, con todas las vidas: no se guarda por dónde iba.
 - Durante la escena del final de un nivel, o la cuenta atrás, se guarda ya el nivel siguiente, con las armas que se tengan.
 - Las partidas están en `partidas.txt`, en la carpeta del juego. No se suben al repositorio.
@@ -367,25 +440,27 @@ También vale volar hasta la diana sin romperla. En el radar son rombos.
 
 De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del Cannon.
 
-- Salen cuatro por nivel (`ayudas`), una de cada clase y en orden al azar, y nunca hay más de dos
+- Salen cuatro por nivel (`ayudas`), repartidas entre las clases y en orden al azar, y nunca hay más de dos
   a la vez (`ayudas-a-la-vez`), contando las que están sin recoger. Entre una y otra pasan unos
   15 segundos (`espera-ayudas`).
-- La salud, rosa, devuelve 5 placas (`caras-salud`). Con las 20 no se recoge: se queda ahí para
+- Solo salen de salud y de las armas que lleva la nave: con el Arpón, salud y Cannon.
+- La salud, rosa, devuelve 5 puntos de vida (`caras-salud`). Con la vida entera no se recoge: se queda ahí para
   cuando haga falta.
 
-| Tecla | Arma | Color | Disparos | Por segundo | Qué hace |
+| Tecla | Arma | Color | Lo que da cada ayuda | Por segundo | Qué hace |
 |---|---|---|---|---|---|
-| 1 | Blaster | Verde | Sin límite | 3 | La de siempre, con la barra de energía |
+| 1 | Blaster | Verde | Sin límite | Según la nave | La de siempre, con la barra de energía |
 | 2 | Rapid fire | Turquesa | 100 | 10 | Dispara muy rápido mientras se aprieta |
 | 3 | triGun | Lima | 50 | 3 | Tres proyectiles juntos, en triángulo alrededor de la mira |
-| 4 | Cannon | Blanco | 10 | 1 | Cada disparo vale por 10 normales |
-| 5 | Bombs | Amarillo | 5, y vuelven solas | 1 | Caen al suelo y dañan a todos los enemigos que tienen cerca |
+| 4 | Cannon | Blanco | 10 | 1 | De uno o dos disparos cae casi cualquiera |
+| 5 | Bombs | Amarillo | Vuelven solas | 1 | Caen al suelo y dañan a todos los enemigos que tienen cerca |
 
-- Los cinco huecos de abajo enseñan las que se tienen y lo que les queda; el del borde grueso es
-  el arma que se lleva. Recoger un arma no cambia a ella, y repetida suma sus disparos.
-- Un disparo de triGun gasta uno de los 50, aunque salgan tres. Cada proyectil hace el mismo daño que
-  uno normal, y bien apuntados aciertan los tres.
-- El cañón elimina de un disparo a cualquier enemigo menos a la Torre, a la que le quita 3 caras. Si le da en el cañón, se lo rompe.
+- El daño y los disparos que caben dependen de [la nave](#la-nave).
+- Los huecos de abajo son las armas que lleva la nave, con lo que les queda. El del borde grueso es
+  la que está en uso. Recoger un arma no cambia a ella, y repetida suma sus disparos, hasta los que quepan. Si no
+  cabe ni uno, la ayuda se queda donde está.
+- Un disparo de triGun gasta uno, aunque salgan tres, y bien apuntados aciertan los tres.
+- El cañón elimina de un disparo a cualquier enemigo menos a la Torre, a la que la Flecha le quita 3 caras. Si le da en el cañón, se lo rompe.
 - Al acabarse un arma se vuelve a la primera. Al perder una vida no se pierden las armas.
 - Cada arma tiene su punto de mira, de su color. El del Blaster es blanco, y se pone rojo cuando no queda
   energía para disparar.
@@ -396,18 +471,18 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 
 ![El visor sobre los tanques, y la explosión](capturas/bombas.jpg)
 
-- Se tienen desde el principio y no hay que recogerlas. Caben cinco (`bombas`) y se tira una por segundo
+- Se tienen desde el principio y no hay que recogerlas. Con la Flecha caben cinco y se tira una por segundo
   (`cadencia-bombas`).
 - Vuelven solas, una por cada segundo y medio sin tirar (`recarga-bombas`), aunque se lleve otra arma. La raya
-  de su hueco enseña lo que lleva la siguiente. Al empezar otra vida están las cinco.
+  de su hueco enseña lo que lleva la siguiente. Al empezar otra vida están todas.
 - Su visor no está en el centro: marca el sitio del suelo, o del tejado, en el que caería la bomba si se
   soltara en ese momento. La cámara se inclina hacia abajo para que se vea. Se pone rojo cuando no quedan.
 - La bomba sale hacia delante y con la velocidad de la nave: cuanto más alto y más deprisa se va, más lejos
   cae. También estalla si le da a un enemigo por el camino.
 - La explosión llega a 1,5 veces lo que mide un tanque (`alcance-bombas`): 1,86 huecos en todas las
-  direcciones con el modelo Cuña. Le quita 5 placas (`dano-bombas`) a cada enemigo que alcance, y rompe las
-  dianas. Los muros protegen de ella, y a tu nave no le hace nada.
-- Una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos,
+  direcciones con el modelo Cuña. La de la Flecha le quita 5 placas a cada enemigo que alcance, y todas rompen
+  las dianas. Los muros protegen de ella, y a tu nave no le hace nada.
+- Con la Flecha, una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
 
 ### Ralentizador
@@ -432,8 +507,8 @@ munición. Hace a los enemigos lo que los helicópteros a tu nave.
 
 - La barra da para cinco disparos seguidos del Blaster (`disparos`). Si se vacía con el botón apretado, hay
   que soltarlo y volver a apretar.
-- La recarga es automática y un 20 % más lenta que los disparos: se dispara a 3 por segundo
-  y se recuperan 2,4 por segundo.
+- La recarga es automática y un 20 % más lenta que los disparos: la Flecha dispara a 3 por segundo
+  y recupera 2,4 por segundo.
 - Solo el Blaster gasta energía: con las demás armas, la barra se va llenando.
 - La nave brilla en proporción a la barra: con la mitad de energía, la mitad de luz.
 
@@ -451,8 +526,9 @@ laberinto y se ve [más abajo](#torres).
 | Caza | Rojo | Por el aire | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
 | Torre | Gris azulado | Fuera del tablero, en los bordes | 14 | 43, y su cañón, 5 | No se mueve | 2 |
 
-- La velocidad es respecto a la tuya sin acelerar ni frenar, y el daño, las placas que quita cada disparo.
-- Los disparos para eliminarlos son del Blaster: cada uno quita 2 placas (`dano`) y, como con tu nave, hace
+- La velocidad es respecto a la de base, 5 huecos por segundo (`velocidad-enemigos`), que es lo que vuela la Flecha:
+  la misma sea cual sea tu nave. El daño es la vida que quita cada disparo, sin contar el blindaje.
+- Los disparos para eliminarlos son del Blaster de la Flecha: cada uno quita 2 placas y, como con tu nave, hace
   falta uno más cuando ya no les quedan. La Torre va aparte.
 - Un disparo del cañón elimina a los tres primeros.
 - Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
@@ -516,7 +592,7 @@ lados; y Antiaéreo, con cuatro orugas y dos cañones en alto.
 - **Cómo se mueve:** va por el suelo y recorre sin descanso una zona de 6 huecos a la redonda
   (`zona-tanques`), de la que no sale.
 - **Cómo ataca:** si te ve, se acerca sin salir de su zona y gira la torreta hacia ti mientras sigue
-  moviéndose. Solo dispara si te tiene delante del casco. Cada disparo quita 1 placa (`dano-tanques`).
+  moviéndose. Solo dispara si te tiene delante del casco. Cada disparo quita 1 punto (`dano-tanques`).
 - **Sus puntos débiles:** por detrás y por los lados no puede dispararte. Y el cañón no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
 - **Si le disparas:** no se esconde ni te persigue, pero queda en alerta y te ve desde más lejos.
 
@@ -534,8 +610,8 @@ una punta con tres aletas.
 
 - **Cómo se mueve:** vuela como tu nave, alrededor de lo que defiende y sin pararse nunca, entre 1,5 y 11 huecos de alto
   cuando patrulla. Esquiva los muros, y si te sigue puede entrar en un túnel.
-- **Cómo ataca:** si te ve te persigue, casi tan rápido como tú (`lentitud-persecucion`), y te dispara cuando te
-  tiene delante del morro. Cada disparo quita 2 placas (`dano-cazas`).
+- **Cómo ataca:** si te ve te persigue, casi tan rápido como la Flecha (`lentitud-persecucion`), y te dispara cuando te
+  tiene delante del morro. Cada disparo quita 2 puntos (`dano-cazas`).
 - **Al llegar cerca,** a menos de 2,6 huecos, se aparta, se aleja 1,6 segundos y vuelve a la carga. Mientras se
   aleja no dispara.
 - **Si te pierde,** vuela hacia donde te vio por última vez.
@@ -543,7 +619,7 @@ una punta con tres aletas.
 
 ![Un caza dispara a la nave en un pasillo](capturas/persecucion.jpg)
 
-**Cómo vencerlo:** gira más despacio que tú, y acelerando lo dejas atrás. Dobla una esquina o da media vuelta, y
+**Cómo vencerlo:** gira más despacio que tú, y acelerando lo dejas atrás. El Bastión no lo deja atrás sin acelerar. Dobla una esquina o da media vuelta, y
 dispárale cuando se aparte para alejarse.
 
 ### Torres
@@ -555,14 +631,15 @@ niveles y mapas: diez, cinco en cada costado, a la misma distancia unas de otras
 
 - **Cómo se mueve:** está quieta, y solo gira el cañón.
 - **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
-  1,2 segundos (`espera-ortoedros`), y cada proyectil quita 2 placas (`dano-ortoedros`). No espera turno.
+  1,2 segundos (`espera-ortoedros`), y cada proyectil quita 2 puntos (`dano-ortoedros`). No espera turno.
 - **Su frente** es el lado que da al tablero: solo te dispara si estás delante de él y tú vas hacia ella.
 - **Hasta dónde ve:** 25 huecos (`vision-ortoedros`). En medio de las cubiertas más anchas no te alcanza, pero
   cerca de un costado te pueden ver dos a la vez.
 - **Si le das sin que te vea,** se pone en alerta y ve mucho más lejos.
-- **Cuánto aguanta:** hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`), y no le
-  afecta `dano`. Con sus 14 caras aguanta 42, y cae con uno más. Un disparo del Cannon vale por 10.
-- **Su cañón** tiene su propia vida: 10 puntos (`vida-canones`), 5 disparos del Blaster o uno del Cannon. Cuenta
+- **Cuánto aguanta:** hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`). Con
+  sus 14 caras aguanta 42, y cae con uno más. Cuenta uno por cada 2 puntos de daño: el Blaster del Arpón vale por dos,
+  y el Cannon de la Flecha, por 10.
+- **Su cañón** tiene su propia vida: 10 puntos (`vida-canones`), 5 disparos del Blaster de la Flecha o uno del Cannon. Cuenta
   también la cabeza en la que gira. Sin él, la Torre sigue en pie pero ya no te ve ni dispara, y en el radar se
   queda gris oscuro.
 - **Al romperse** revientan según lo que miden: el cañón, con una explosión 4 veces mayor que la de un tanque y 12
@@ -713,7 +790,7 @@ Se activan en CHEATS, dentro de [SETUP](#la-pantalla-setup). Los que estén acti
 | Truco | Qué hace |
 |---|---|
 | `godMode` | Nada te quita placas ni vidas. Los helicópteros sí te frenan y los choques te apartan |
-| `AllWeapons` | Empiezas la partida con todas las armas y su munición, que se gasta como siempre |
+| `AllWeapons` | Empiezas la partida con todas las armas que lleva la nave y su munición, que se gasta como siempre |
 | `noReload` | No se gastan ni la munición, ni la barra de energía, ni el ralentizador. No da armas: hay que tenerlas |
 
 También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 1`.
@@ -724,13 +801,14 @@ También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 
 
 ![La pantalla SETUP, con los parámetros de los tanques](capturas/setup.jpg)
 
-Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene seis secciones:
+Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene siete secciones:
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
 | CHEATS | Los tres [trucos](#trucos) |
-| SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance. **Slowdown**: disparos, recarga, cadencia, lo que frenan, cuánto dura y color |
+| SHIPS | Una página para [cada nave](#cambiar-una-nave): velocidad, vida, blindaje, y el daño y la munición de sus armas |
+| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, energía y color. **Defence**: vidas, escudo, choques y curación. **Weapons**: lo que da cada ayuda, cadencia, y disparos con los que empiezan todas. **Bombs**: cadencia, recarga y alcance. **Slowdown**: disparos, recarga, cadencia, lo que frenan, cuánto dura y color |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
@@ -742,7 +820,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 - En amarillo, lo que se ha cambiado y no se ha guardado.
 - **set by the levels**: ese valor lo dicen los niveles que se juegan, y cambiarlo aquí no les afecta. Pasa con el
   tamaño y el número de enemigos; para cambiar estos en todos los niveles está **Multiplier**.
-- Las velocidades de los enemigos se ven como parte de la de tu nave: un 48 % es una lentitud de 52 en el fichero.
+- Las velocidades de los enemigos se ven como parte de la de base: un 48 % es una lentitud de 52 en el fichero.
 
 | Botón | Qué hace |
 |---|---|
@@ -786,6 +864,8 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
 - **Si vienes de una versión anterior**, la primera vez se pasa sola: tu `ultrawing.conf` se queda como
   `ultrawing.original.conf`, con todo lo que tenía, y a partir de ahí cuenta `ultrawing.dat`. Tus otros `.conf` se abren
   con IMPORT, y con SAVE AS se guardan sellados.
+- **Si es anterior a que cada nave tuviera lo suyo**, lo que hubieras cambiado de la velocidad, el blindaje, el daño,
+  la cadencia o las bombas pasa a la nave que tenías elegida. Las demás empiezan con lo suyo, de serie.
 - El sello evita accidentes, no trampas: no es una contraseña. Los mapas y `serie.conf` siguen siendo texto, para que
   cualquiera pueda hacer niveles.
 
@@ -795,8 +875,8 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 
 | Parámetro | Qué cambia | De serie |
 |---|---|---|
-| `nave` | El modelo de tu nave | `Flecha` |
-| `velocidad` | Los huecos por segundo que avanza la nave. Los enemigos van en proporción | 5 |
+| `nave` | La nave que sale ya elegida al pulsar START. Lo de cada una está en [Cambiar una nave](#cambiar-una-nave) | `Flecha` |
+| `velocidad-enemigos` | Los huecos por segundo de los que parte la velocidad de los enemigos | 5 |
 | `sensibilidad` | Lo rápido que va la mira con el ratón | 1 |
 | `apertura` | Lo abierta que empieza la cámara, en grados. Luego se cambia con la rueda | 75 |
 | `frente-nave` y `frente-enemigos` | Los grados que abarca el frente de tu nave y el de los enemigos: solo disparan cara a cara | 100 |
@@ -805,10 +885,9 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `pantalla-completa` | Con 1, el juego ocupa toda la pantalla; con 0, una ventana maximizada | 0 |
 | `ancho` y `alto` | El tamaño de la ventana cuando no está maximizada | 1280 y 720 |
 | `vidas` | Las vidas de cada nivel | 3 |
-| `blindaje` | El daño que hace falta para que pierdas cada placa | 1 |
 | `escudo` | Los segundos de escudo al aparecer | 3 |
-| `dano-choque` | Las placas que se pierden al chocar. Con 0, chocar no hace daño | 1 |
-| `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar placas, y los que tarda cada una | 5 y 2 |
+| `dano-choque` | La vida que se pierde al chocar. Con 0, chocar no hace daño | 1 |
+| `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar vida, y los que tarda cada punto | 5 y 2 |
 | `color` | El color de la nave y de su luz | verde |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |

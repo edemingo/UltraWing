@@ -11,6 +11,8 @@ struct Cara {
     abanico: bool,
     normal: V3,
     centro: V3,
+    /// Los lados que no se marcan, de cada triángulo. El lado i es el de enfrente de la esquina i.
+    lisos: Vec<[bool; 3]>,
 }
 
 /// Un trozo convexo de una nave: sus puntos y, por grupos, sus triángulos.
@@ -47,6 +49,23 @@ pub fn abanico(poligono: &[V3]) -> Vec<[V3; 3]> {
         .collect()
 }
 
+/// Los lados que comparten dos triángulos del mismo plano: no son una arista.
+fn lisos(triangulos: &[[V3; 3]]) -> Vec<[bool; 3]> {
+    let normal = |t: &[V3; 3]| unitario(vectorial(resta(t[1], t[0]), resta(t[2], t[0])));
+    let tiene = |t: &[V3; 3], p: V3| t.iter().any(|v| largo(resta(*v, p)) < 1e-4);
+    (triangulos.iter().enumerate())
+        .map(|(cual, t)| {
+            [0, 1, 2].map(|i| {
+                let (a, b) = (t[(i + 1) % 3], t[(i + 2) % 3]);
+                triangulos.iter().enumerate().any(|(otro, u)| {
+                    let junto = otro != cual && tiene(u, a) && tiene(u, b);
+                    junto && escalar(normal(t), normal(u)) > 0.999
+                })
+            })
+        })
+        .collect()
+}
+
 impl Forma {
     /// Una torre de pie, que ya mide lo suyo: se usa con radio 1. Cada lado tiene tres caras, una encima
     /// de otra.
@@ -62,6 +81,7 @@ impl Forma {
                 abanico: true,
                 normal,
                 centro,
+                lisos: Vec::new(),
             }
         };
         // Alrededor, vistas desde arriba.
@@ -101,6 +121,7 @@ impl Forma {
                     abanico: true,
                     normal,
                     centro: media(&todos),
+                    lisos: Vec::new(),
                 }
             })
             .collect();
@@ -136,6 +157,7 @@ impl Forma {
                 });
                 caras.push(Cara {
                     centro: media(&triangulos.concat()),
+                    lisos: lisos(&triangulos),
                     triangulos,
                     abanico: false,
                     normal: unitario(normal),
@@ -165,6 +187,7 @@ pub struct Solido {
 pub struct Triangulo {
     pub esquinas: [V3; 3],
     pub abanico: bool,
+    pub lisos: [bool; 3],
     /// Cuál es su cara, y si la conserva.
     pub cara: usize,
     pub viva: bool,
@@ -195,12 +218,16 @@ impl Solido {
 
     pub fn triangulos(&self) -> impl Iterator<Item = Triangulo> {
         (self.forma.caras.iter().zip(&self.vivas).enumerate()).flat_map(move |(i, (cara, viva))| {
-            cara.triangulos.iter().map(move |t| Triangulo {
-                esquinas: t.map(|v| por(self.giro.girar(v), self.radio)),
-                abanico: cara.abanico,
-                cara: i,
-                viva: *viva,
-            })
+            cara.triangulos
+                .iter()
+                .enumerate()
+                .map(move |(k, t)| Triangulo {
+                    lisos: cara.lisos.get(k).copied().unwrap_or_default(),
+                    esquinas: t.map(|v| por(self.giro.girar(v), self.radio)),
+                    abanico: cara.abanico,
+                    cara: i,
+                    viva: *viva,
+                })
         })
     }
 

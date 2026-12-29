@@ -138,7 +138,10 @@ pub fn al_empezar(carpeta: &Path, apartar: bool) -> (String, Option<&'static str
             }
         }
     };
-    let (texto, malas) = config::sin_lineas_malas(&texto);
+    // La de una versión de antes, puesta al día.
+    let al_dia = config::al_dia(&texto);
+    let bien = bien && al_dia.is_none();
+    let (texto, malas) = config::sin_lineas_malas(&al_dia.unwrap_or(texto));
     if malas > 0 {
         aviso = Some(CON_ERRORES);
     }

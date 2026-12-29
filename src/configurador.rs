@@ -5,6 +5,7 @@ use crate::capitales::CAPITALES;
 use crate::config::{self, ALEATORIA, COLORES, Config, FICHERO, en_mapa, escribir_en_mapa};
 use crate::idioma::{Idioma, con, t};
 use crate::juego::{opaco, placa, rotulo, titular};
+use crate::nave::Modelo;
 use crate::partidas::recortado;
 use crate::sellado::{self, EXTENSION, Fallo, TEXTO};
 use crate::series::{Retoques, Series};
@@ -18,10 +19,14 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
-const FOTOS: [(&str, &str, &[u8]); 17] = [
-    ("nave", "Flecha", include_bytes!("modelos/flecha.png")),
-    ("nave", "Ala", include_bytes!("modelos/ala.png")),
-    ("nave", "XWing", include_bytes!("modelos/xwing.png")),
+const FOTOS: [(&str, &str, &[u8]); 21] = [
+    ("nave-flecha", "", include_bytes!("modelos/flecha.png")),
+    ("nave-garra", "", include_bytes!("modelos/garra.png")),
+    ("nave-bastion", "", include_bytes!("modelos/bastion.png")),
+    ("nave-arpon", "", include_bytes!("modelos/arpon.png")),
+    ("nave-halcon", "", include_bytes!("modelos/halcon.png")),
+    ("nave-kross", "", include_bytes!("modelos/kross.png")),
+    ("nave-flatwing", "", include_bytes!("modelos/flatwing.png")),
     (
         "modelo-helicopteros",
         "Cobra",
@@ -195,14 +200,14 @@ const NIVELES_POR_HOJA: usize = 14;
 
 /// La pantalla se diseña en 1280 x 720 y se estira a lo que mida la ventana.
 #[derive(Clone, Copy)]
-struct Lienzo {
+pub struct Lienzo {
     origen: egui::Pos2,
-    escala: f32,
-    verde: Color32,
+    pub escala: f32,
+    pub verde: Color32,
 }
 
 impl Lienzo {
-    fn new(zona: Rect, verde: Color32) -> Self {
+    pub fn new(zona: Rect, verde: Color32) -> Self {
         let escala = (zona.width() / 1280.0).min(zona.height() / 720.0);
         Self {
             origen: zona.center() - vec2(640.0, 360.0) * escala,
@@ -211,27 +216,27 @@ impl Lienzo {
         }
     }
 
-    fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+    pub fn rect(&self, x: f32, y: f32, w: f32, h: f32) -> Rect {
         let esquina = self.origen + vec2(x, y) * self.escala;
         Rect::from_min_size(esquina, vec2(w, h) * self.escala)
     }
 
-    fn punto(&self, x: f32, y: f32) -> egui::Pos2 {
+    pub fn punto(&self, x: f32, y: f32) -> egui::Pos2 {
         self.origen + vec2(x, y) * self.escala
     }
 
-    fn letra(&self, tamano: f32) -> FontId {
+    pub fn letra(&self, tamano: f32) -> FontId {
         FontId::proportional(tamano * self.escala)
     }
 
-    fn escribe(&self, ui: &egui::Ui, (x, y): (f32, f32), tamano: f32, color: Color32, t: &str) {
+    pub fn escribe(&self, ui: &egui::Ui, (x, y): (f32, f32), tamano: f32, color: Color32, t: &str) {
         let (sitio, letra) = (self.punto(x, y), self.letra(tamano));
         ui.painter()
             .text(sitio, Align2::LEFT_CENTER, t, letra, color);
     }
 
     /// Un trozo que se puede pulsar o arrastrar.
-    fn toca(
+    pub fn toca(
         &self,
         ui: &egui::Ui,
         sitio: Rect,
@@ -244,7 +249,7 @@ impl Lienzo {
     }
 
     /// Un botón como los de la portada. Devuelve si se ha pulsado.
-    fn boton(&self, ui: &egui::Ui, sitio: Rect, nombre: &str, puesto: bool) -> bool {
+    pub fn boton(&self, ui: &egui::Ui, sitio: Rect, nombre: &str, puesto: bool) -> bool {
         let r = self.toca(ui, sitio, ("boton", nombre), t(nombre));
         let encendido = puesto || r.hovered() || r.has_focus();
         let (fondo, letras) = if encendido {
@@ -403,6 +408,7 @@ impl Configurador {
     /// Lee otro fichero. Lo que hubiera sin guardar se pierde; si está mal, no cambia nada.
     fn leer(&mut self, fichero: &str, series: &Series) {
         let leido = sellado::leer(&self.carpeta.join(fichero)).and_then(|texto| {
+            let texto = config::al_dia(&texto).unwrap_or(texto);
             let (texto, _) = config::sin_lineas_malas(&texto);
             Ok((ajustes::leer(&texto).map_err(Fallo::Otro)?, texto))
         });
@@ -438,6 +444,7 @@ impl Configurador {
             );
             return;
         }
+        let texto = config::al_dia(&texto).unwrap_or(texto);
         match ajustes::leer(&texto) {
             Ok(config) => {
                 self.cambiar_a(config, series);
@@ -639,16 +646,22 @@ impl Configurador {
         let mut y = 88.0;
         for (i, seccion) in SECCIONES.iter().enumerate() {
             let abierta = self.seccion == i;
-            if l.boton(ui, l.rect(44.0, y, 210.0, 42.0), seccion.nombre, abierta) {
+            if l.boton(ui, l.rect(44.0, y, 210.0, 38.0), seccion.nombre, abierta) {
                 (self.seccion, self.mirado) = (i, None);
                 self.mensaje.clear();
             }
-            y += 52.0;
+            y += 46.0;
             if !abierta || seccion.paginas.len() < 2 {
                 continue;
             }
+            // Si son muchas, más juntas.
+            let alto = if seccion.paginas.len() > 5 {
+                37.0
+            } else {
+                44.0
+            };
             for (j, pagina) in seccion.paginas.iter().enumerate() {
-                let sitio = l.rect(70.0, y, 184.0, 44.0);
+                let sitio = l.rect(70.0, y, 184.0, alto);
                 let r = l.toca(ui, sitio, ("pagina", i, j), t(pagina.nombre));
                 let puesta = self.paginas[i] == j;
                 let fondo = match (puesta, r.hovered() || r.has_focus()) {
@@ -659,21 +672,30 @@ impl Configurador {
                 let pintor = ui.painter();
                 pintor.rect_filled(sitio, 0.0, fondo);
                 let raya = if puesta { l.verde } else { APAGADO };
-                pintor.rect_filled(l.rect(70.0, y, 3.0, 44.0), 0.0, raya);
+                pintor.rect_filled(l.rect(70.0, y, 3.0, alto), 0.0, raya);
                 let mut x = 86.0;
-                // En la nave, la foto sería siempre la misma.
-                if ["ENEMIES", "CAPITAL SHIPS"].contains(&SECCIONES[i].nombre)
+                // En lo común a todas las naves, la foto sería siempre la misma.
+                if ["SHIPS", "ENEMIES", "CAPITAL SHIPS"].contains(&SECCIONES[i].nombre)
                     && let Some(foto) = pagina.foto.and_then(|p| self.foto(p))
                 {
-                    pintar(ui, foto, l.rect(82.0, y + 4.0, 48.0, 36.0), Color32::WHITE);
+                    let foto_alto = alto - 8.0;
+                    let ancho = foto_alto * 4.0 / 3.0;
+                    let sitio = l.rect(130.0 - ancho, y + 4.0, ancho, foto_alto);
+                    pintar(ui, foto, sitio, Color32::WHITE);
                     x = 140.0;
                 }
-                l.escribe(ui, (x, y + 22.0), 15.0, Color32::WHITE, t(pagina.nombre));
+                l.escribe(
+                    ui,
+                    (x, y + alto / 2.0),
+                    15.0,
+                    Color32::WHITE,
+                    t(pagina.nombre),
+                );
                 if r.clicked() {
                     (self.paginas[i], self.mirado) = (j, None);
                     self.mensaje.clear();
                 }
-                y += 48.0;
+                y += alto + 4.0;
             }
             y += 6.0;
         }
@@ -870,10 +892,16 @@ impl Configurador {
     /// La del modelo que está elegido.
     fn foto(&self, parametro: &str) -> Option<&TextureHandle> {
         let modelo = match parametro {
-            p if p == "ortoedros" || p.starts_with("capital-") => String::new(),
+            "nave" => return self.foto_de_nave(self.config.nave),
+            "ortoedros" => String::new(),
+            p if p.starts_with("capital-") || p.starts_with("nave-") => String::new(),
             _ => ajustes::valor(&self.config, parametro),
         };
         self.foto_de(parametro, &modelo)
+    }
+
+    pub fn foto_de_nave(&self, nave: Modelo) -> Option<&TextureHandle> {
+        self.foto_de(&format!("nave{}", nave.clave()), "")
     }
 
     /// A la derecha: la foto, y para qué sirve lo que se está mirando.
@@ -1311,7 +1339,7 @@ fn nombre_de_fichero(escrito: &str, extension: &str) -> Option<String> {
 }
 
 /// Una foto que llena su sitio, aunque haya que recortarla.
-fn pintar(ui: &egui::Ui, foto: &TextureHandle, sitio: Rect, tinte: Color32) {
+pub fn pintar(ui: &egui::Ui, foto: &TextureHandle, sitio: Rect, tinte: Color32) {
     let tamano = foto.resolution_vec2();
     let escala = (sitio.width() / tamano.x).max(sitio.height() / tamano.y);
     let parte = sitio.size() / (tamano * escala);

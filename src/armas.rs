@@ -53,7 +53,7 @@ impl Arma {
     /// Disparos por segundo.
     pub fn cadencia(self, config: &Config) -> f32 {
         match self {
-            Self::Normal => config.cadencia,
+            Self::Normal => config.ficha().cadencia,
             Self::Rapida => config.cadencia_rapida,
             Self::Tridente => config.cadencia_tridente,
             Self::Canon => config.cadencia_canon,
@@ -87,8 +87,8 @@ impl Arsenal {
         }
     }
 
-    /// Las del principio de la partida: la normal y las que diga la configuración, o todas con el
-    /// truco.
+    /// Las del principio de la partida: la normal y las que digan la nave y la configuración, o todas las que
+    /// lleva con el truco.
     pub fn inicial(config: &Config) -> Self {
         let mut arsenal = Self::new();
         arsenal.asegurar(config);
@@ -96,20 +96,45 @@ impl Arsenal {
         arsenal
     }
 
-    /// Al empezar una serie de niveles, no se tiene menos de lo que da al principio.
+    /// Al empezar una serie de niveles, no se tiene menos de lo que da al principio. Lo que dé el nivel puede
+    /// ser más de lo que le cabe a la nave.
     pub fn asegurar(&mut self, config: &Config) {
-        for (quedan, inicio) in self.municion[1..].iter_mut().zip(config.inicio) {
-            *quedan = inicio.max(*quedan);
+        for ((quedan, inicio), suya) in (self.municion[1..].iter_mut())
+            .zip(config.inicio)
+            .zip(config.ficha().armas)
+        {
+            if suya.maximo > 0 {
+                *quedan = inicio.max(suya.inicio).max(*quedan);
+            }
         }
     }
 
-    /// Con el truco, añade las armas que falten.
+    /// Quita las armas que la nave no lleva y, con el truco, añade las que falten.
     pub fn completar(&mut self, config: &Config) {
         for arma in ARMAS {
-            if config.todas_las_armas && !self.tiene(arma) {
-                self.recoger(arma, arma.municion(config));
+            if !config.ficha().lleva(arma) {
+                self.municion[arma as usize] = 0;
+            } else if config.todas_las_armas && !self.tiene(arma) {
+                self.coger(arma, config);
             }
         }
+        if !self.tiene(self.actual) {
+            self.actual = Arma::Normal;
+        }
+    }
+
+    /// Los disparos que le caben de los que trae una ayuda.
+    pub fn caben(&self, arma: Arma, config: &Config) -> usize {
+        let maximo = config.ficha().de(arma).map_or(0, |a| a.maximo);
+        let quedan = self.quedan(arma);
+        arma.municion(config).min(maximo.saturating_sub(quedan))
+    }
+
+    /// Recoge una ayuda, sin pasar de lo que le cabe a la nave. Devuelve los que ha cogido.
+    pub fn coger(&mut self, arma: Arma, config: &Config) -> usize {
+        let disparos = self.caben(arma, config);
+        self.recoger(arma, disparos);
+        disparos
     }
 
     /// Los disparos que le quedan a un arma; la normal y las bombas no los cuentan aquí.
@@ -215,5 +240,46 @@ mod tests {
         assert!(a.tiene(Arma::Normal) && a.quedan(Arma::Tridente) == 2);
         a.recoger(Arma::Tridente, 50);
         assert_eq!(a.quedan(Arma::Tridente), 52);
+    }
+
+    #[test]
+    fn cada_nave_lleva_las_suyas_y_no_mas_de_lo_que_le_cabe() {
+        use crate::nave::{MODELOS, Modelo};
+        let con = |nave, todas| Config {
+            nave,
+            todas_las_armas: todas,
+            ..Config::default()
+        };
+        for nave in MODELOS {
+            for todas in [false, true] {
+                let config = con(nave, todas);
+                let a = Arsenal::inicial(&config);
+                for (i, arma) in ARMAS[1..4].iter().enumerate() {
+                    let suya = config.ficha().armas[i];
+                    let tiene = suya.maximo > 0 && (suya.inicio > 0 || todas);
+                    assert_eq!(a.tiene(*arma), tiene, "{nave:?} {arma:?}");
+                    assert!(a.quedan(*arma) <= suya.maximo);
+                }
+            }
+        }
+        // La Garra empieza con 100, le caben 300 y cada ayuda trae 100.
+        let config = con(Modelo::Garra, false);
+        let mut a = Arsenal::inicial(&config);
+        let cogidos = [0; 3].map(|_| a.coger(Arma::Rapida, &config));
+        assert_eq!((cogidos, a.quedan(Arma::Rapida)), ([100, 100, 0], 300));
+        assert_eq!(a.coger(Arma::Canon, &config), 0);
+        // Un nivel puede dar más de lo que cabe, pero no un arma que no se lleva.
+        let config = Config {
+            inicio: [2000, 0, 50],
+            ..config
+        };
+        a.asegurar(&config);
+        assert_eq!((a.quedan(Arma::Rapida), a.quedan(Arma::Canon)), (2000, 0));
+        assert_eq!(a.coger(Arma::Rapida, &config), 0);
+        // Las de una partida guardada con otra nave se quedan en el hangar.
+        a.recoger(Arma::Canon, 9);
+        a.elegir(Arma::Canon);
+        a.completar(&config);
+        assert!(!a.tiene(Arma::Canon) && a.actual == Arma::Normal);
     }
 }

@@ -4,6 +4,7 @@ use crate::capitales::{CAPITALES, Capital};
 use crate::caza;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
+use crate::fichas::{DE_TODAS, Ficha};
 use crate::helicoptero;
 use crate::idioma::{IDIOMAS, Idioma};
 use crate::mates::Azar;
@@ -136,14 +137,10 @@ pub struct Config {
     pub altura_bloques: f32,
     pub altura_obstaculos: f32,
     pub dianas: usize,
-    /// Huecos por segundo.
-    pub velocidad: f32,
+    /// Los huecos por segundo de los que sale lo que corre cada enemigo.
+    pub velocidad_enemigos: f32,
     /// Disparos que caben en la barra de energía.
     pub disparos: usize,
-    /// Caras que quita a un enemigo cada disparo acertado.
-    pub dano: usize,
-    /// Disparos por segundo mientras haya energía.
-    pub cadencia: f32,
     /// Cuánto más lenta que la cadencia es la recarga, en tanto por ciento.
     pub recarga_lenta: f32,
     pub sensibilidad: f32,
@@ -210,9 +207,9 @@ pub struct Config {
     pub escudo: f32,
     /// Caras que se pierden al darse contra una pared.
     pub dano_choque: usize,
-    /// El daño que hace falta para que la nave pierda una cara.
-    pub blindaje: usize,
+    /// La que lleva el jugador, y la ficha de cada una, en el orden de `MODELOS`.
     pub nave: Modelo,
+    pub fichas: [Ficha; 7],
     /// Los modelos de los enemigos.
     pub modelo_helicopteros: helicoptero::Modelo,
     pub modelo_tanques: tanque::Modelo,
@@ -234,15 +231,12 @@ pub struct Config {
     pub municion_rapida: usize,
     pub municion_tridente: usize,
     pub municion_canon: usize,
-    /// Disparos de las armas 2 a 4 con los que se empieza la partida.
+    /// Disparos de las armas 2 a 4 con los que se empieza al menos la partida, si la nave las lleva.
     pub inicio: [usize; 3],
     pub cadencia_rapida: f32,
     pub cadencia_tridente: f32,
     pub cadencia_canon: f32,
-    /// Disparos normales por los que vale uno del cañón.
-    pub potencia_canon: usize,
-    /// Las bombas que caben, las que se tiran por segundo y los segundos que tarda en volver cada una.
-    pub bombas: usize,
+    /// Las bombas que se tiran por segundo y los segundos que tarda en volver cada una.
     pub cadencia_bombas: f32,
     pub recarga_bombas: f32,
     /// El ralentizador: los disparos que caben, los segundos que tarda en volver cada uno, los que hace por
@@ -253,8 +247,7 @@ pub struct Config {
     pub freno_enemigos: f32,
     pub tiempo_freno_enemigos: f32,
     pub color_ralentizador: u32,
-    /// Placas que quita una bomba, y hasta dónde llega, en veces lo que mide un tanque.
-    pub dano_bombas: usize,
+    /// Hasta dónde llega una bomba, en veces lo que mide un tanque.
     pub alcance_bombas: f32,
     /// Por tipo de enemigo, en el orden de `TIPOS`.
     pub clases: [Clase; 4],
@@ -303,10 +296,8 @@ impl Default for Config {
             altura_bloques: 16.0,
             altura_obstaculos: 0.25,
             dianas: 0,
-            velocidad: 5.0,
+            velocidad_enemigos: 5.0,
             disparos: 5,
-            dano: 2,
-            cadencia: 3.0,
             recarga_lenta: 20.0,
             sensibilidad: 1.0,
             volumen: 70.0,
@@ -360,8 +351,6 @@ impl Default for Config {
             cadencia_rapida: 10.0,
             cadencia_tridente: 3.0,
             cadencia_canon: 1.0,
-            potencia_canon: 10,
-            bombas: 5,
             cadencia_bombas: 1.0,
             recarga_bombas: 1.5,
             ralentizadores: 5,
@@ -370,12 +359,11 @@ impl Default for Config {
             freno_enemigos: 30.0,
             tiempo_freno_enemigos: 3.5,
             color_ralentizador: 0xBC9CFF,
-            dano_bombas: 5,
             alcance_bombas: 1.5,
             escudo: 3.0,
             dano_choque: 1,
-            blindaje: 1,
             nave: Modelo::Flecha,
+            fichas: MODELOS.map(Ficha::de_fabrica),
             modelo_helicopteros: helicoptero::Modelo::Cobra,
             modelo_tanques: tanque::Modelo::Cuna,
             modelo_cazas: caza::Modelo::Tenaza,
@@ -424,6 +412,18 @@ impl Config {
         crate::escena::rgb(self.color_turbinas).map(|c| c * self.fuego_turbinas / 100.0)
     }
 
+    /// La de la nave que lleva el jugador.
+    pub fn ficha(&self) -> &Ficha {
+        &self.fichas[self.nave as usize]
+    }
+
+    /// Con la ficha de su nave cambiada.
+    #[cfg(test)]
+    pub fn con_ficha(mut self, cambia: impl Fn(&mut Ficha)) -> Self {
+        cambia(&mut self.fichas[self.nave as usize]);
+        self
+    }
+
     #[cfg(test)]
     pub fn sin_enemigos(mut self) -> Self {
         self.clases.iter_mut().for_each(|c| c.cuantos = 0);
@@ -455,10 +455,10 @@ impl Config {
             "altura-muros" => self.altura_muros = numero(nombre, valor, 0.8..=12.0)?,
             "altura-obstaculos" => self.altura_obstaculos = numero(nombre, valor, 0.05..=0.4)?,
             "dianas" => self.dianas = numero(nombre, valor, 0..=100)?,
-            "velocidad" => self.velocidad = numero(nombre, valor, 1.0..=15.0)?,
-            "dano" => self.dano = numero(nombre, valor, 1..=20)?,
+            "velocidad-enemigos" => {
+                self.velocidad_enemigos = numero(nombre, valor, 1.0..=15.0)?;
+            }
             "disparos" => self.disparos = numero(nombre, valor, 1..=20)?,
-            "cadencia" => self.cadencia = numero(nombre, valor, 0.5..=20.0)?,
             "recarga-lenta" => self.recarga_lenta = numero(nombre, valor, 0.0..=95.0)?,
             "apertura" => self.apertura = numero(nombre, valor, APERTURA_MIN..=APERTURA_MAX)?,
             "sensibilidad" => self.sensibilidad = numero(nombre, valor, 0.1..=10.0)?,
@@ -522,8 +522,6 @@ impl Config {
             "cadencia-rapida" => self.cadencia_rapida = numero(nombre, valor, 0.5..=20.0)?,
             "cadencia-tridente" => self.cadencia_tridente = numero(nombre, valor, 0.5..=20.0)?,
             "cadencia-canon" => self.cadencia_canon = numero(nombre, valor, 0.2..=20.0)?,
-            "potencia-canon" => self.potencia_canon = numero(nombre, valor, 1..=100)?,
-            "bombas" => self.bombas = numero(nombre, valor, 1..=99)?,
             "cadencia-bombas" => self.cadencia_bombas = numero(nombre, valor, 0.2..=20.0)?,
             "recarga-bombas" => self.recarga_bombas = numero(nombre, valor, 0.1..=60.0)?,
             "ralentizadores" => self.ralentizadores = numero(nombre, valor, 1..=99)?,
@@ -538,12 +536,15 @@ impl Config {
                 self.tiempo_freno_enemigos = numero(nombre, valor, 0.1..=60.0)?;
             }
             "color-ralentizador" => self.color_ralentizador = color(valor)?,
-            "dano-bombas" => self.dano_bombas = numero(nombre, valor, 1..=100)?,
             "alcance-bombas" => self.alcance_bombas = numero(nombre, valor, 0.5..=10.0)?,
             "escudo" => self.escudo = numero(nombre, valor, 0.0..=30.0)?,
             "dano-choque" => self.dano_choque = numero(nombre, valor, 0..=20)?,
-            "blindaje" => self.blindaje = numero(nombre, valor, 1..=10)?,
-            "nave" => self.nave = modelo("nave", &MODELOS, Modelo::nombre, valor)?,
+            "nave" => {
+                self.nave = match Modelo::de_antes(valor) {
+                    Some(nave) => nave,
+                    None => modelo("nave", &MODELOS, Modelo::nombre, valor)?,
+                }
+            }
             "modelo-helicopteros" => {
                 let (modelos, nombre) = (&helicoptero::MODELOS, helicoptero::Modelo::nombre);
                 self.modelo_helicopteros = modelo("helicóptero", modelos, nombre, valor)?;
@@ -596,7 +597,7 @@ impl Config {
             }
             "zona-tanques" => self.zona_tanques = numero(nombre, valor, 1.0..=20.0)?,
             _ => {
-                if !self.aplicar_rasgo(nombre, valor)? {
+                if !self.aplicar_ficha(nombre, valor)? && !self.aplicar_rasgo(nombre, valor)? {
                     return self.aplicar_clase(nombre, valor);
                 }
             }
@@ -628,10 +629,8 @@ impl Config {
             "altura-muros" => self.altura_muros.to_string(),
             "altura-obstaculos" => self.altura_obstaculos.to_string(),
             "dianas" => self.dianas.to_string(),
-            "velocidad" => self.velocidad.to_string(),
-            "dano" => self.dano.to_string(),
+            "velocidad-enemigos" => self.velocidad_enemigos.to_string(),
             "disparos" => self.disparos.to_string(),
-            "cadencia" => self.cadencia.to_string(),
             "recarga-lenta" => self.recarga_lenta.to_string(),
             "apertura" => self.apertura.to_string(),
             "sensibilidad" => self.sensibilidad.to_string(),
@@ -684,8 +683,6 @@ impl Config {
             "cadencia-rapida" => self.cadencia_rapida.to_string(),
             "cadencia-tridente" => self.cadencia_tridente.to_string(),
             "cadencia-canon" => self.cadencia_canon.to_string(),
-            "potencia-canon" => self.potencia_canon.to_string(),
-            "bombas" => self.bombas.to_string(),
             "cadencia-bombas" => self.cadencia_bombas.to_string(),
             "recarga-bombas" => self.recarga_bombas.to_string(),
             "ralentizadores" => self.ralentizadores.to_string(),
@@ -694,11 +691,9 @@ impl Config {
             "freno-enemigos" => self.freno_enemigos.to_string(),
             "tiempo-freno-enemigos" => self.tiempo_freno_enemigos.to_string(),
             "color-ralentizador" => nombre_de_color(self.color_ralentizador),
-            "dano-bombas" => self.dano_bombas.to_string(),
             "alcance-bombas" => self.alcance_bombas.to_string(),
             "escudo" => self.escudo.to_string(),
             "dano-choque" => self.dano_choque.to_string(),
-            "blindaje" => self.blindaje.to_string(),
             "altura-tuneles" => self.altura_tuneles.to_string(),
             "espera-curacion" => self.espera_curacion.to_string(),
             "ritmo-curacion" => self.ritmo_curacion.to_string(),
@@ -724,10 +719,35 @@ impl Config {
             "noReload" => (self.sin_gasto as u8).to_string(),
             _ => {
                 return self
-                    .valor_de_rasgo(nombre)
+                    .valor_de_ficha(nombre)
+                    .or_else(|| self.valor_de_rasgo(nombre))
                     .or_else(|| self.valor_de_clase(nombre));
             }
         })
+    }
+
+    /// Los de cada nave del jugador: "velocidad-garra", "dano-canon-arpon"...
+    fn valor_de_ficha(&self, nombre: &str) -> Option<String> {
+        (self.fichas.iter().zip(MODELOS))
+            .find_map(|(ficha, nave)| ficha.valor(nombre.strip_suffix(nave.clave())?))
+    }
+
+    /// Dice si es uno de ellos, o de los que valen para todas.
+    fn aplicar_ficha(&mut self, nombre: &str, valor: &str) -> Result<bool, String> {
+        for (ficha, nave) in self.fichas.iter_mut().zip(MODELOS) {
+            if let Some(que) = nombre.strip_suffix(nave.clave()) {
+                return ficha.aplicar(que, nombre, valor);
+            }
+        }
+        let mut es = false;
+        for ficha in &mut self.fichas {
+            es = ficha.aplicar_de_antes(nombre, valor)?;
+        }
+        if nombre == "velocidad" {
+            // Los enemigos corrían en proporción a la nave.
+            self.velocidad_enemigos = self.ficha().velocidad;
+        }
+        Ok(es)
     }
 
     /// Los de cada nave capital: "cazas-manta", "vida-puntos-lanza"...
@@ -1017,6 +1037,79 @@ pub fn de_fabrica() -> String {
     })
 }
 
+/// Donde empieza lo de las naves en el fichero de fábrica: va al final.
+const DE_LAS_NAVES: &str = "# ===== TU NAVE";
+
+/// Una configuración de antes de que cada nave tuviera su ficha, puesta al día: lo que se había cambiado de la nave
+/// pasa a la que estaba elegida. Nada, si ya lo está.
+pub fn al_dia(texto: &str) -> Option<String> {
+    let parametro = |linea: &str| {
+        let (nombre, _) = linea.split_once('=')?;
+        (!linea.trim_start().starts_with('#')).then(|| nombre.trim().to_owned())
+    };
+    let viejo = |linea: &str| parametro(linea).is_some_and(|n| DE_TODAS.contains(&n.as_str()));
+    if !texto.lines().any(viejo) {
+        return None;
+    }
+    // Lo que valía de fábrica cada uno: si no se había tocado, manda la ficha de ahora.
+    let de_fabrica = ["5", "2", "3", "1", "10", "5", "5"];
+    let tocado = |nombre: &str| {
+        let antes: f32 = de_fabrica[DE_TODAS.iter().position(|n| *n == nombre)?]
+            .parse()
+            .ok()?;
+        en_mapa(texto, nombre).filter(|v| v.parse() != Ok(antes))
+    };
+    let mut config = Config::default();
+    if let Some(nave) = en_mapa(texto, "nave") {
+        let _ = config.aplicar("nave", nave);
+    }
+    // Si ya hablaba de cada nave, eso se queda.
+    let de_una = |nombre: &str| MODELOS.iter().any(|m| nombre.ends_with(m.clave()));
+    let mut puesta = false;
+    for (nombre, valor) in texto
+        .lines()
+        .filter_map(|l| Some((parametro(l)?, l.split_once('=')?.1)))
+    {
+        puesta |= de_una(&nombre) && config.aplicar(&nombre, valor.trim()).is_ok();
+    }
+    let serie = config.clone();
+    for nombre in DE_TODAS {
+        let suya = &mut config.fichas[config.nave as usize];
+        if let Some(valor) = tocado(nombre)
+            && suya.aplicar_de_antes(nombre, valor) == Ok(true)
+            && nombre == "velocidad"
+        {
+            config.velocidad_enemigos = suya.velocidad;
+        }
+    }
+    // Fuera los párrafos que solo hablaban de ellos, y las líneas sueltas.
+    let quita =
+        |linea: &str| viejo(linea) || !puesta && parametro(linea).as_deref() == Some("nave");
+    let parrafos: Vec<_> = (texto.split("\n\n"))
+        .filter(|p| {
+            let mut suyos = p.lines().filter(|l| parametro(l).is_some()).peekable();
+            suyos.peek().is_none() || !suyos.all(quita)
+        })
+        .map(|p| {
+            p.lines()
+                .filter(|l| !quita(l))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .collect();
+    let ellas = match puesta {
+        true => "",
+        false => &DE_FABRICA[DE_FABRICA.find(DE_LAS_NAVES)?..],
+    };
+    let nuevo = format!("{}\n\n{ellas}", parrafos.join("\n\n").trim_end());
+    let mut cambios = crate::ajustes::cambios(&serie, &config);
+    cambios.push(("nave", config.nave.nombre().to_owned()));
+    // Se escriben a mano: el resto del fichero puede tener errores.
+    Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
+        escribir_en_mapa(&texto, nombre, Some(valor))
+    }))
+}
+
 /// La primera línea de una configuración que no vale: su número, desde 1, lo que dice y por qué.
 pub fn linea_mala(texto: &str) -> Option<(usize, &str, String)> {
     let mut config = Config::default();
@@ -1136,7 +1229,7 @@ fn por_numeros(nombre: &str) -> Vec<(String, u64)> {
     trozos
 }
 
-fn numero<T>(nombre: &str, valor: &str, rango: RangeInclusive<T>) -> Result<T, String>
+pub fn numero<T>(nombre: &str, valor: &str, rango: RangeInclusive<T>) -> Result<T, String>
 where
     T: FromStr + PartialOrd + Display,
 {
@@ -1192,7 +1285,7 @@ pub fn los_que_fijan(mapas: &[String]) -> std::collections::HashSet<String> {
         .map(|m| m.with_file_name(FICHERO_SERIE))
         .collect();
     ficheros.extend(series);
-    (ficheros.iter())
+    let suyos: Vec<_> = (ficheros.iter())
         .filter_map(|f| std::fs::read_to_string(f).ok())
         .flat_map(|texto| {
             (texto.lines())
@@ -1200,7 +1293,21 @@ pub fn los_que_fijan(mapas: &[String]) -> std::collections::HashSet<String> {
                 .filter_map(|l| Some(l.split_once('=')?.0.trim().to_owned()))
                 .collect::<Vec<_>>()
         })
-        .collect()
+        .collect();
+    // Los que valen para todas las naves fijan el de cada una.
+    let de_cada_una = suyos.iter().flat_map(|nombre| {
+        let suyos: &[&str] = match nombre.as_str() {
+            "dano" => &["dano", "dano-rapida", "dano-tridente", "dano-canon"],
+            "potencia-canon" => &["dano-canon"],
+            n => match DE_TODAS.iter().position(|d| *d == n) {
+                Some(i) => &DE_TODAS[i..=i],
+                None => &[],
+            },
+        };
+        (MODELOS.iter()).flat_map(move |m| suyos.iter().map(move |s| format!("{s}{}", m.clave())))
+    });
+    let de_cada_una: Vec<_> = de_cada_una.collect();
+    suyos.into_iter().chain(de_cada_una).collect()
 }
 
 fn color(texto: &str) -> Result<u32, String> {
@@ -1232,15 +1339,15 @@ mod tests {
         assert_eq!(leer("", "", &[]).unwrap().nave, Modelo::Flecha);
         for (texto, modelo) in [
             ("Flecha", Modelo::Flecha),
-            ("Ala", Modelo::Ala),
-            ("XWing", Modelo::XWing),
-            ("xwing", Modelo::XWing),
+            ("Ala", Modelo::FlatWing),
+            ("XWing", Modelo::Kross),
+            ("xwing", Modelo::Kross),
         ] {
             let c = leer(&format!("nave = {texto}"), "", &[]).unwrap();
             assert_eq!(c.nave, modelo);
         }
         let error = leer("nave = 2", "", &[]).unwrap_err();
-        assert!(error.contains("Flecha, Ala, XWing"), "{error}");
+        assert!(error.contains("Flecha, Garra, Bastión"), "{error}");
     }
 
     #[test]
@@ -1433,7 +1540,8 @@ mod tests {
             &["--cadencia", "4"],
         )
         .unwrap();
-        assert_eq!((c.velocidad, c.dianas, c.cadencia), (2.0, 3, 4.0));
+        let suya = c.ficha();
+        assert_eq!((suya.velocidad, c.dianas, suya.cadencia), (2.0, 3, 4.0));
         let c = leer(fichero, "dianas = 3", &["--plantilla=ninguna"]).unwrap();
         assert_eq!((c.mapa.as_str(), c.dianas), ("", 2));
     }
@@ -1448,7 +1556,7 @@ mod tests {
                 (
                     c.mapa.as_str(),
                     c.clases[0].cuantos,
-                    c.velocidad,
+                    c.ficha().velocidad,
                     texto.is_some(),
                 )
             })
@@ -1512,12 +1620,17 @@ mod tests {
         // Manda sobre el fichero, pero no sobre el mapa ni la línea de comandos.
         let c = &niveles[0].0;
         assert_eq!(
-            (c.velocidad, c.dano, c.cadencia, c.inicio),
+            (
+                c.ficha().velocidad,
+                c.ficha().dano,
+                c.ficha().cadencia,
+                c.inicio
+            ),
             (3.0, 4, 9.0, [0, 0, 7])
         );
         // Y solo en su carpeta.
         let c = &niveles[1].0;
-        assert_eq!((c.velocidad, c.inicio), (2.0, [0; 3]));
+        assert_eq!((c.ficha().velocidad, c.inicio), (2.0, [0; 3]));
         let errores = ["volumen = 3", "jefes = 1", "velocidad = 99"].map(|s| con(s).unwrap_err());
         std::fs::remove_dir_all(&carpeta).unwrap();
         assert!(errores[0].contains("serie.conf, línea 1") && errores[0].contains("solo se puede"));
@@ -1578,5 +1691,76 @@ mod tests {
             ..Config::default()
         };
         assert_eq!(format!("{solo_fichero:?}"), format!("{programa:?}"));
+    }
+
+    #[test]
+    fn cada_nave_tiene_su_ficha_y_los_nombres_de_antes_valen() {
+        let de = |nave: Modelo| nave as usize;
+        let c = leer(
+            "nave = arpon\nvelocidad-garra = 9\ndano-canon-arpon = 40\nblindaje-flecha = 45",
+            "",
+            &["--maximo-rapida-arpon", "50"],
+        )
+        .unwrap();
+        assert_eq!(c.nave, Modelo::Arpon);
+        assert_eq!(c.fichas[de(Modelo::Garra)].velocidad, 9.0);
+        assert_eq!(
+            (c.ficha().armas[2].dano, c.ficha().armas[0].maximo),
+            (40, 50)
+        );
+        assert_eq!(c.fichas[de(Modelo::Flecha)].blindaje, 45.0);
+        // Lo de una no toca a las demás.
+        let serie = Ficha::de_fabrica(Modelo::Bastion);
+        assert_eq!(c.fichas[de(Modelo::Bastion)], serie);
+        // En un mapa, sin el nombre de la nave, vale para todas.
+        let c = leer("plantilla = m.txt", "velocidad = 8\nblindaje = 4", &[]).unwrap();
+        assert!((c.fichas.iter()).all(|f| (f.velocidad, f.blindaje) == (8.0, 75.0)));
+        assert_eq!(c.velocidad_enemigos, 8.0);
+        for mala in ["vida-garra = 0", "maximo-canon-nadie = 1", "nada-garra = 1"] {
+            assert!(leer(mala, "", &[]).is_err(), "{mala}");
+        }
+        assert_eq!(c.valor("dano-canon-bastion").as_deref(), Some("30"));
+    }
+
+    #[test]
+    fn la_configuracion_de_antes_pasa_a_la_nave_que_estaba_elegida() {
+        assert_eq!(al_dia(&de_fabrica()), None);
+        let antes = "# Mío\nvidas = 7\ngodMode = 1\n\n# La nave\nnave = XWing\n\n# Corre\nvelocidad = 8\n\n\
+                     # Sin tocar\nblindaje = 1\n\n# Dos\ndisparos = 6\ncadencia = 4\n\n\
+                     dano = 3\npotencia-canon = 10\nbombas = 9\ndano-bombas = 5\n";
+        let nuevo = al_dia(antes).unwrap();
+        // Con una vez basta.
+        assert_eq!(al_dia(&nuevo), None);
+        let mut c = Config::default();
+        c.aplicar_fichero(&nuevo).unwrap();
+        assert_eq!((c.vidas, c.disparos, c.sin_dano), (7, 6, true));
+        assert_eq!((c.nave, c.velocidad_enemigos), (Modelo::Kross, 8.0));
+        let serie = Ficha::de_fabrica(Modelo::Kross);
+        let suya = c.ficha();
+        assert_eq!((suya.velocidad, suya.cadencia, suya.dano), (8.0, 4.0, 3));
+        assert_eq!(
+            (suya.armas[0].dano, suya.armas[2].dano, suya.bombas),
+            (3, 30, 9)
+        );
+        // Lo que no se había tocado es lo de su ficha de ahora, y las demás naves siguen igual.
+        assert_eq!((suya.vida, suya.blindaje), (serie.vida, serie.blindaje));
+        assert_eq!(c.fichas[0], Ficha::de_fabrica(Modelo::Flecha));
+        assert!(nuevo.contains("# Mío") && nuevo.contains("# Dos"));
+        assert!(!nuevo.contains("# Corre") && !nuevo.contains("# Sin tocar"));
+        // Si ya hablaba de cada nave, eso no se pierde.
+        let nuevo = al_dia("nave = Garra\nvida-garra = 99\nvelocidad = 6\n").unwrap();
+        let mut c = Config::default();
+        c.aplicar_fichero(&nuevo).unwrap();
+        assert_eq!(
+            (c.nave, c.ficha().vida, c.ficha().velocidad),
+            (Modelo::Garra, 99, 6.0)
+        );
+        assert_eq!(
+            nuevo
+                .lines()
+                .filter(|l| l.starts_with("vida-garra"))
+                .count(),
+            1
+        );
     }
 }

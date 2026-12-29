@@ -4,6 +4,7 @@ use crate::atencion::{Atencion, DUDA};
 use crate::caza::{self, Caza};
 use crate::config::Config;
 use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
+use crate::fichas::repartido;
 use crate::freno::Freno;
 use crate::helicoptero::{self, Helicoptero, Plan};
 use crate::mates::*;
@@ -53,9 +54,17 @@ impl Tipo {
 
     /// Los disparos normales que hacen falta para eliminar a uno: el último, ya sin caras.
     pub fn aguanta(self, config: &Config) -> usize {
-        let total = self.solido(config).total() * config.clases[self as usize].dureza;
-        let dano = if self.vigila() { 1 } else { config.dano };
-        total.div_ceil(dano) + 1
+        let mut queda = self.solido(config).total() * config.clases[self as usize].dureza;
+        for tiros in 1.. {
+            for dano in repartido(config.ficha().dano) {
+                if queda == 0 {
+                    return tiros;
+                }
+                // A una torre le da igual lo fuerte que sea cada golpe.
+                queda = queda.saturating_sub(if self.vigila() { 1 } else { dano });
+            }
+        }
+        unreachable!("siempre se acaba")
     }
 
     /// Lo agudo que suena: los mayores, más graves.
@@ -286,17 +295,17 @@ impl Enemigo {
                 Helicoptero::new(config.modelo_helicopteros, fase)
             }),
             caza: (tipo == Tipo::Caza)
-                .then(|| Caza::new(sitio[0] * 1.7 + sitio[1] * 2.3, config.velocidad)),
+                .then(|| Caza::new(sitio[0] * 1.7 + sitio[1] * 2.3, config.velocidad_enemigos)),
             color: clase.color,
             dano: clase.dano,
-            rapidez: config.velocidad * (1.0 - clase.lentitud / 100.0),
+            rapidez: config.velocidad_enemigos * (1.0 - clase.lentitud / 100.0),
             carrera: {
                 let lentitud = if tipo.huye() {
                     config.lentitud_huida
                 } else {
                     config.lentitud_persecucion
                 };
-                config.velocidad * (1.0 - lentitud / 100.0)
+                config.velocidad_enemigos * (1.0 - lentitud / 100.0)
             },
             vision: clase.vision,
             cadencia: clase.espera,
@@ -460,7 +469,7 @@ impl Enemigo {
     }
 
     /// Lo rápido que va ahora.
-    fn rapidez(&self) -> f32 {
+    pub fn rapidez(&self) -> f32 {
         if self.caza.is_some() && self.ve || self.huyendo() {
             self.carrera
         } else {

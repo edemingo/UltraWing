@@ -3,6 +3,7 @@
 use crate::armas::{ARMAS, Arsenal};
 use crate::capitales::CAPITALES;
 use crate::idioma::{con, t};
+use crate::nave::{MODELOS, Modelo};
 use crate::series::Serie;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -11,8 +12,9 @@ pub const HUECOS: usize = 10;
 pub const FICHERO: &str = "partidas.txt";
 const CABECERA: &str = "\
 # Partidas guardadas de UltraWing. Las escribe el juego.
-# hueco = nivel | disparos de las armas 2 a 4 | cuándo, y las naves capitales si se sortearon | mapa
+# hueco = nivel | disparos de las armas 2 a 4 | cuándo, las naves capitales si se sortearon, y la nave | mapa
 # serie = la última elegida | la plantilla que había entonces en la configuración
+# nave = la última elegida | la que había entonces en la configuración
 ";
 
 /// Un nivel, que se juega desde el principio, y las armas con las que se entra en él.
@@ -26,6 +28,8 @@ pub struct Partida {
     cuando: u64,
     /// Si se sortearon, la nave capital de cada nivel, por su puesto en `CAPITALES`.
     pub naves: Vec<usize>,
+    /// La del jugador. Las partidas de antes no la dicen.
+    pub nave: Option<Modelo>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -41,6 +45,8 @@ pub struct Partidas {
     huecos: Vec<Hueco>,
     /// La última serie de niveles elegida, y la plantilla que había entonces en la configuración.
     serie: Option<(String, String)>,
+    /// Lo mismo con la nave del jugador.
+    nave: Option<(String, String)>,
     /// La plantilla que hay ahora.
     pub plantilla: String,
 }
@@ -57,6 +63,7 @@ impl Partida {
             municion: [1, 2, 3].map(|i| arsenal.quedan(ARMAS[i])),
             cuando: ahora(),
             naves: Vec::new(),
+            nave: None,
         }
     }
 
@@ -66,15 +73,23 @@ impl Partida {
         let municion: Vec<usize> = (partes.next()?.split_whitespace())
             .map(|n| n.parse().ok().filter(|n| *n < 1_000_000))
             .collect::<Option<_>>()?;
-        let mut cuando = partes.next()?.split_whitespace();
+        let mut cuando = partes.next()?.split_whitespace().peekable();
         let suya = |c: char| c.to_digit(10).map(|n| n as usize);
+        let hora = cuando.next()?.parse().ok()?;
+        // Las capitales van en cifras, y la del jugador, por su nombre.
+        let capitales = cuando.next_if(|t| t.starts_with(|c: char| c.is_ascii_digit()));
+        let nave = match cuando.next() {
+            Some(nombre) => Some(MODELOS.into_iter().find(|m| m.nombre() == nombre)?),
+            None => None,
+        };
         Some(Self {
             nivel,
             municion: municion.try_into().ok()?,
-            cuando: cuando.next()?.parse().ok()?,
-            naves: (cuando.next().unwrap_or_default().chars())
+            cuando: hora,
+            naves: (capitales.unwrap_or_default().chars())
                 .map(|c| suya(c).filter(|n| *n < CAPITALES.len()))
                 .collect::<Option<_>>()?,
+            nave,
             mapa: partes.next()?.to_owned(),
         })
     }
@@ -83,8 +98,13 @@ impl Partida {
         let [a, b, c] = self.municion;
         let (nivel, cuando, mapa) = (self.nivel, self.cuando, &self.mapa);
         let naves: String = self.naves.iter().map(usize::to_string).collect();
-        let cuando = format!("{cuando} {naves}");
-        format!("{nivel} | {a} {b} {c} | {} | {mapa}", cuando.trim_end())
+        let nave = self.nave.map_or("", Modelo::nombre);
+        let cuando: Vec<_> = [cuando.to_string().as_str(), &naves, nave]
+            .into_iter()
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+            .collect();
+        format!("{nivel} | {a} {b} {c} | {} | {mapa}", cuando.join(" "))
     }
 
     /// En qué serie está y qué nivel es, los dos desde 0: la lista de mapas puede haber cambiado.
@@ -126,8 +146,9 @@ impl Partida {
             .filter(|a| arsenal.quedan(**a) > 0)
             .map(|a| format!("{} {}", t(a.nombre()), arsenal.quedan(*a)));
         let serie = donde.map(|(serie, _)| recortado(t(&series[serie].nombre), 20));
-        let detalles: Vec<_> = serie.into_iter().chain(armas).collect();
-        [nivel, detalles.join("  ·  ")]
+        let nave = self.nave.map(|m| m.nombre().to_owned());
+        let detalles: Vec<_> = serie.into_iter().chain(nave).chain(armas).collect();
+        [nivel, recortado(&detalles.join("  ·  "), 54)]
     }
 }
 
@@ -154,15 +175,21 @@ impl Partidas {
     /// Sin fichero, están todos vacíos.
     pub fn leer(fichero: PathBuf) -> Self {
         let (mut huecos, mut serie) = (vec![Hueco::Vacio; HUECOS], None);
+        let mut nave = None;
         match std::fs::read_to_string(&fichero) {
             Ok(texto) => {
                 for linea in texto.lines().filter(|l| !l.trim_start().starts_with('#')) {
                     let Some((numero, resto)) = linea.split_once('=') else {
                         continue;
                     };
-                    if numero.trim() == "serie" {
-                        serie = (resto.split_once('|'))
-                            .map(|(a, b)| (a.trim().to_owned(), b.trim().to_owned()));
+                    let dos = || {
+                        let (a, b) = resto.split_once('|')?;
+                        Some((a.trim().to_owned(), b.trim().to_owned()))
+                    };
+                    match numero.trim() {
+                        "serie" => serie = dos(),
+                        "nave" => nave = dos(),
+                        _ => {}
                     }
                     if let Ok(n @ 1..=HUECOS) = numero.trim().parse::<usize>() {
                         let resto = resto.trim();
@@ -178,6 +205,7 @@ impl Partidas {
             fichero,
             huecos,
             serie,
+            nave,
             plantilla: String::new(),
         }
     }
@@ -190,7 +218,7 @@ impl Partidas {
     pub fn guardar(&mut self, hueco: usize, partida: Partida) -> Result<(), String> {
         let mut huecos = self.huecos.clone();
         huecos[hueco] = Hueco::Lleno(partida);
-        self.escribir(&huecos, &self.serie)?;
+        self.escribir(&huecos, &self.serie, &self.nave)?;
         self.huecos = huecos;
         Ok(())
     }
@@ -206,16 +234,41 @@ impl Partidas {
     pub fn recordar(&mut self, serie: &str) -> Result<(), String> {
         let serie = Some((serie.to_owned(), self.plantilla.clone()));
         if serie != self.serie {
-            self.escribir(&self.huecos, &serie)?;
+            self.escribir(&self.huecos, &serie, &self.nave)?;
             self.serie = serie;
         }
         Ok(())
     }
 
-    fn escribir(&self, huecos: &[Hueco], serie: &Option<(String, String)>) -> Result<(), String> {
+    /// La última nave elegida. Si después se ha cambiado la de la configuración, manda la nueva.
+    pub fn ultima_nave(&self, configurada: Modelo) -> Modelo {
+        (self.nave.as_ref())
+            .filter(|(_, antes)| antes == configurada.nombre())
+            .and_then(|(nave, _)| MODELOS.into_iter().find(|m| m.nombre() == nave))
+            .unwrap_or(configurada)
+    }
+
+    /// Apunta la nave que se acaba de elegir, para la próxima vez.
+    pub fn recordar_nave(&mut self, nave: Modelo, configurada: Modelo) -> Result<(), String> {
+        let nave = Some((nave.nombre().to_owned(), configurada.nombre().to_owned()));
+        if nave != self.nave {
+            self.escribir(&self.huecos, &self.serie, &nave)?;
+            self.nave = nave;
+        }
+        Ok(())
+    }
+
+    fn escribir(
+        &self,
+        huecos: &[Hueco],
+        serie: &Option<(String, String)>,
+        nave: &Option<(String, String)>,
+    ) -> Result<(), String> {
         let mut texto = CABECERA.to_owned();
-        if let Some((serie, plantilla)) = serie {
-            texto += &format!("serie = {serie} | {plantilla}\n");
+        for (nombre, dos) in [("serie", serie), ("nave", nave)] {
+            if let Some((elegida, configurada)) = dos {
+                texto += &format!("{nombre} = {elegida} | {configurada}\n");
+            }
         }
         for (i, h) in huecos.iter().enumerate() {
             match h {
@@ -332,5 +385,34 @@ pub mod tests {
             [recortado("ñandú", 5), recortado("ñandúes", 5)],
             ["ñandú", "ñand…"]
         );
+    }
+
+    #[test]
+    fn la_nave_se_guarda_y_las_partidas_de_antes_siguen_valiendo() {
+        for nave in MODELOS {
+            for naves in [vec![], vec![0, 4, 2]] {
+                let partida = Partida {
+                    nave: Some(nave),
+                    naves,
+                    ..Partida::new(3, "levels/a|b.txt", &Arsenal::new())
+                };
+                assert_eq!(Partida::leer(&partida.escribir()), Some(partida));
+            }
+        }
+        let antes = Partida::leer("3 | 1 2 3 | 1700000000 0421 | levels/x.txt").unwrap();
+        assert_eq!((antes.nave, antes.naves.len()), (None, 4));
+        assert_eq!(Partida::leer("3 | 1 2 3 | 1700000000 Nadie | x"), None);
+        // La última elegida, hasta que se cambia la de la configuración.
+        let fichero = fichero_de_prueba();
+        let mut partidas = Partidas::leer(fichero.clone());
+        assert_eq!(partidas.ultima_nave(Modelo::Kross), Modelo::Kross);
+        partidas
+            .recordar_nave(Modelo::Halcon, Modelo::Flecha)
+            .unwrap();
+        partidas.recordar("levels/theHunt").unwrap();
+        let leidas = Partidas::leer(fichero.clone());
+        std::fs::remove_file(&fichero).unwrap();
+        assert_eq!(leidas.ultima_nave(Modelo::Flecha), Modelo::Halcon);
+        assert_eq!(leidas.ultima_nave(Modelo::Garra), Modelo::Garra);
     }
 }

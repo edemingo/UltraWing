@@ -6,9 +6,11 @@ use crate::config::{self, Config, Eleccion};
 use crate::configurador::{Configurador, Orden};
 use crate::escena::{Camara, Escena};
 use crate::flota::Camino;
+use crate::hangar::{Hangar, Salida};
 use crate::idioma::{self, con, t};
 use crate::mates::{Azar, V3, largo, por, resta, suma};
 use crate::mundo::{self, Final, Mundo, Ordenes};
+use crate::nave::Modelo;
 use crate::objetivos::{Meta, Objetivo};
 use crate::partidas::{self, HUECOS, Hueco, Partida, Partidas, recortado};
 use crate::series::Series;
@@ -57,6 +59,9 @@ struct Juego {
     serie: usize,
     /// La pantalla para elegir serie, si está abierta.
     eligiendo: Option<Eligiendo>,
+    /// La pantalla para elegir nave, si está abierta, y la nave que dice la configuración.
+    hangar: Option<Hangar>,
+    configurada: Modelo,
     /// La pantalla de la configuración, y si está abierta.
     configurador: Configurador,
     configurando: bool,
@@ -148,7 +153,6 @@ impl Juego {
             cuenta: None,
             viaje: None,
             llegada: f32::INFINITY,
-            config,
             al_entrar: mundo.arsenal.clone(),
             mundo,
             camara,
@@ -166,7 +170,10 @@ impl Juego {
             serie,
             series,
             eligiendo: None,
+            hangar: None,
+            configurada: config.nave,
             configurador,
+            config,
             configurando: false,
             sorteada: false,
             aviso: None,
@@ -333,7 +340,39 @@ impl Juego {
             let cual = |c: &Config| CAPITALES.iter().position(|n| *n == c.capital);
             partida.naves = self.niveles.iter().filter_map(|(c, _)| cual(c)).collect();
         }
+        partida.nave = Some(self.config.nave);
         partida
+    }
+
+    /// Se lleva otra nave en todos los niveles.
+    fn poner_nave(&mut self, nave: Modelo) {
+        for (config, _) in &mut self.niveles {
+            config.nave = nave;
+        }
+    }
+
+    /// Las siete naves, antes de empezar la partida.
+    fn pantalla_hangar(&mut self, ui: &egui::Ui, zona: Rect) {
+        let Some(hangar) = &mut self.hangar else {
+            return;
+        };
+        let nave = match hangar.mostrar(ui, zona, &self.config, &self.configurador) {
+            None => return,
+            Some(Salida::Volver) => {
+                self.hangar = None;
+                return ui.ctx().request_repaint();
+            }
+            Some(Salida::Despegar(nave)) => nave,
+        };
+        self.hangar = None;
+        if let Err(e) = self.partidas.recordar_nave(nave, self.configurada) {
+            eprintln!("aviso: {e}");
+        }
+        self.poner_nave(nave);
+        self.al_entrar = Arsenal::inicial(&self.niveles[0].0);
+        self.empezar(0);
+        self.jugar(ui.ctx(), true);
+        ui.ctx().request_repaint();
     }
 
     /// Cambia a otra serie de niveles y la deja en el primero. Si no se puede leer, sigue con la
@@ -342,6 +381,7 @@ impl Juego {
         match self.series.leer(serie) {
             Ok(niveles) => {
                 (self.niveles, self.serie) = (niveles, serie);
+                self.configurada = self.niveles[0].0.nave;
                 let plantilla = &self.series.lista()[serie].plantilla;
                 if let Err(e) = self.partidas.recordar(plantilla) {
                     eprintln!("aviso: {e}");
@@ -377,6 +417,7 @@ impl Juego {
         self.configurador.mapas_tocados = false;
         let antes = self.config.clone();
         (self.niveles, self.serie) = (niveles, serie);
+        self.configurada = self.niveles[0].0.nave;
         self.al_principio();
         let ahora = &self.config;
         if let Some(escena) = &mut self.escena {
@@ -480,6 +521,7 @@ impl Juego {
                     }
                 }
             }
+            self.poner_nave(partida.nave.unwrap_or(self.configurada));
             self.al_entrar = partida.arsenal();
             self.al_entrar.completar(&self.niveles[nivel].0);
             self.empezar(nivel);
@@ -587,7 +629,7 @@ impl Juego {
         } else if !self.jugando {
             self.parado += segundos;
             if escape {
-                (self.ranuras, self.eligiendo) = (None, None);
+                (self.ranuras, self.eligiendo, self.hangar) = (None, None, None);
             }
         } else if self.viaje.is_some() {
             let saltar = ui.input(|i| {
@@ -629,6 +671,7 @@ impl Juego {
             self.elegir(&ctx, opcion);
             self.pantalla_ranuras(ui, zona);
             self.pantalla_series(ui, zona);
+            self.pantalla_hangar(ui, zona);
             return;
         }
         if let Some(escena) = &self.escena {
@@ -666,6 +709,10 @@ impl Juego {
             None => return,
             Some(_) if self.aviso.take().is_some() => return self.elegir(ctx, opcion),
             Some(Opcion::Cerrar) => ctx.send_viewport_cmd(ViewportCommand::Close),
+            Some(Opcion::Seguir) if !self.empezada => {
+                let mirada = self.partidas.ultima_nave(self.configurada);
+                self.hangar = Some(Hangar { mirada });
+            }
             Some(Opcion::Seguir) => self.jugar(ctx, true),
             Some(o @ (Opcion::Guardar | Opcion::Cargar)) => {
                 self.ranuras = Some(Ranuras {
@@ -757,8 +804,8 @@ impl Juego {
             lineas.push(con("Level: {} of {}", &[&nivel, &cuantos]));
         }
         lineas.push(con("Lives: {}", &[&mundo.vidas]));
-        let solido = &mundo.cuerpo.solido;
-        lineas.push(con("Hull: {} of {}", &[&solido.quedan(), &solido.total()]));
+        let [queda, entera] = mundo.vida();
+        lineas.push(con("Hull: {} of {}", &[&queda, &entera]));
         if mundo.hay_objetivos() {
             let [quedan, habia] = mundo.quedan(Meta::Punto);
             lineas.push(con("Strategic points: {} of {}", &[&quedan, &habia]));
@@ -883,8 +930,13 @@ impl Juego {
     /// Los huecos de las armas, y lo último que se ha recogido.
     fn armas(&self, pintor: &egui::Painter, zona: Rect) {
         let arsenal = &self.mundo.arsenal;
-        for (i, arma) in ARMAS.into_iter().enumerate() {
-            let sitio = hueco_arma(zona, i);
+        // Las que no lleva la nave no se enseñan, pero cada una sigue con su número.
+        let ficha = self.config.ficha();
+        let suyas: Vec<_> = (ARMAS.into_iter().enumerate())
+            .filter(|(_, arma)| ficha.lleva(*arma))
+            .collect();
+        for (hueco, (i, arma)) in suyas.iter().copied().enumerate() {
+            let sitio = hueco_arma(zona, hueco, suyas.len());
             let (tiene, actual) = (arsenal.tiene(arma), arsenal.actual == arma);
             let color = opaco(arma.color(&self.config));
             pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
@@ -931,12 +983,12 @@ impl Juego {
                 }
             }
         }
-        if let Some((premio, hace)) = self.mundo.recogido
+        if let Some((premio, cuanto, hace)) = self.mundo.recogido
             && hace < 2.0
         {
             let linea = match premio {
-                Premio::Salud => con("+{} plates", &[&self.config.caras_salud]),
-                Premio::Arma(a) => format!("{} +{}", t(a.nombre()), a.municion(&self.config)),
+                Premio::Salud => con("+{} life", &[&cuanto]),
+                Premio::Arma(a) => format!("{} +{cuanto}", t(a.nombre())),
             };
             let centro = zona.center_bottom() - vec2(0.0, 112.0);
             texto(pintor, centro, Align2::CENTER_CENTER, 18.0, &linea);
@@ -951,7 +1003,9 @@ impl Juego {
         const PUNTOS: usize = 7;
         let ralentizador = &self.mundo.ralentizador;
         let (quedan, caben) = (ralentizador.quedan, self.config.ralentizadores);
-        let sitio = hueco_ralentizador(zona);
+        let ficha = self.config.ficha();
+        let llevadas = ARMAS.iter().filter(|a| ficha.lleva(**a)).count();
+        let sitio = hueco_ralentizador(zona, llevadas);
         let apagado = Color32::from_gray(75);
         let color = opaco(self.config.color_ralentizador);
         let tinta = if quedan > 0 { color } else { apagado };
@@ -1091,7 +1145,7 @@ impl Juego {
         self.fondo(ui, zona);
         let esquina = zona.right_bottom() - vec2(16.0, 12.0);
         texto(&pintor, esquina, Align2::RIGHT_BOTTOM, 15.0, VERSION);
-        if self.ranuras.is_some() || self.eligiendo.is_some() {
+        if self.ranuras.is_some() || self.eligiendo.is_some() || self.hangar.is_some() {
             return None;
         }
         let abajo = zona.center_bottom();
@@ -1515,15 +1569,14 @@ fn velo(pintor: &egui::Painter, zona: Rect, color: Color32, fuerza: f32) {
 }
 
 /// El hueco de un arma, abajo en el centro.
-fn hueco_arma(zona: Rect, i: usize) -> Rect {
-    let centro =
-        zona.center_bottom() + vec2((i as f32 - (ARMAS.len() - 1) as f32 / 2.0) * 76.0, -36.0);
+fn hueco_arma(zona: Rect, i: usize, cuantas: usize) -> Rect {
+    let centro = zona.center_bottom() + vec2((i as f32 - (cuantas - 1) as f32 / 2.0) * 76.0, -36.0);
     Rect::from_center_size(centro, vec2(70.0, 46.0))
 }
 
 /// El del ralentizador, algo separado de los demás: no se elige.
-fn hueco_ralentizador(zona: Rect) -> Rect {
-    hueco_arma(zona, ARMAS.len()).translate(vec2(12.0, 0.0))
+fn hueco_ralentizador(zona: Rect, cuantas: usize) -> Rect {
+    hueco_arma(zona, cuantas, cuantas).translate(vec2(12.0, 0.0))
 }
 
 /// Un rayo que se quiebra, como los que rodean al que va más despacio.
@@ -1635,7 +1688,7 @@ fn visor(pintor: &egui::Painter, sitio: egui::Pos2, color: Color32) {
 }
 
 /// El icono de un arma o de la salud, de unos 34 puntos de ancho.
-fn icono(pintor: &egui::Painter, centro: egui::Pos2, premio: Premio, color: Color32) {
+pub fn icono(pintor: &egui::Painter, centro: egui::Pos2, premio: Premio, color: Color32) {
     let linea = |a: (f32, f32), b: (f32, f32), grosor: f32| {
         let puntos = [centro + vec2(a.0, a.1), centro + vec2(b.0, b.1)];
         pintor.line_segment(puntos, Stroke::new(grosor, color));
@@ -1890,6 +1943,17 @@ mod tests {
         pasar(ctx, juego, 1, vec![boton_en(pos, false)])
     }
 
+    /// START y, con la nave que sale elegida, TAKE OFF.
+    fn despegar(ctx: &egui::Context, juego: &mut Juego) -> bool {
+        pulsar(ctx, juego, &PORTADA, 0);
+        assert!(juego.hangar.is_some() && !juego.jugando);
+        let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
+        let pos = zona.center() + (vec2(1149.0, 675.0) - vec2(640.0, 360.0)) * 0.625;
+        pasar(ctx, juego, 2, vec![Event::PointerMoved(pos)]);
+        pasar(ctx, juego, 1, vec![boton_en(pos, true)]);
+        pasar(ctx, juego, 1, vec![boton_en(pos, false)])
+    }
+
     /// Pulsa una casilla de la pantalla de las partidas o de la de las series.
     fn ranura(ctx: &egui::Context, j: &mut Juego, i: usize) {
         let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
@@ -1942,7 +2006,7 @@ mod tests {
         assert!(!pasar(&ctx, &mut j, 2, vec![boton(true), boton(false)]));
         assert!(pulsar(&ctx, &mut j, &PORTADA, 4));
         assert!(!j.jugando && !j.empezada);
-        assert!(!pulsar(&ctx, &mut j, &PORTADA, 0));
+        assert!(!despegar(&ctx, &mut j));
         pasar(&ctx, &mut j, 5, vec![]);
         assert!(j.jugando && j.mundo.disparos.is_empty());
         // Un clic tan corto que cabe entero en un fotograma también cuenta.
@@ -1955,7 +2019,7 @@ mod tests {
     #[test]
     fn apretado_dispara_hasta_soltar_o_quedarse_sin_energia() {
         let (ctx, mut j) = (egui::Context::default(), juego());
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         pasar(&ctx, &mut j, 5, vec![]);
         // Cuenta los disparos que salen en unos fotogramas: cada uno gasta una parte de la barra.
         let salen = |j: &mut Juego, veces: usize| {
@@ -1993,7 +2057,7 @@ mod tests {
             source: egui::MouseWheelSource::Unknown,
             modifiers: Modifiers::NONE,
         };
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         pasar(&ctx, &mut j, 1, vec![rueda(-1.0), rueda(-1.0)]);
         assert_eq!(j.camara.apertura_pedida(), 85.0);
         pasar(&ctx, &mut j, 5, vec![rueda(1.0)]);
@@ -2024,7 +2088,7 @@ mod tests {
             sin_partidas(),
             sin_configurar(),
         );
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         let suena = |j: &Juego, s| j.altavoz.historia.iter().filter(|h| **h == s).count();
         j.mundo.enemigos.clear();
         j.mundo.arsenal.recoger(Arma::Canon, 10);
@@ -2088,7 +2152,7 @@ mod tests {
             sin_partidas(),
             sin_configurar(),
         );
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         for (i, lado) in [11, 13].into_iter().enumerate() {
             pasar(&ctx, &mut j, 60, vec![]);
             assert_eq!((j.nivel, j.mundo.tablero.columnas), (i, lado));
@@ -2163,7 +2227,7 @@ mod tests {
             _ => None,
         };
         let (ctx, mut j) = (egui::Context::default(), nuevo());
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         // En la cuenta atrás se guarda el nivel siguiente, con las armas de ahora.
         j.mundo.enemigos.clear();
         j.mundo.arsenal.recoger(Arma::Canon, 7);
@@ -2249,7 +2313,7 @@ mod tests {
         assert_eq!((j.config.mapa.as_str(), j.niveles.len()), ("c", 2));
         assert_eq!(j.partidas.ultima_serie(), Some("c,d"));
         // Se juega, se guarda en su segundo nivel y se vuelve a la portada.
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         pasar(&ctx, &mut j, 5, vec![]);
         assert!(j.jugando);
         j.empezar(1);
@@ -2290,7 +2354,7 @@ mod tests {
             sin_partidas(),
             sin_configurar(),
         );
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         for (nivel, quedan, gasta) in [(0, 0, 0), (1, 2000, 500), (2, 1500, 0)] {
             assert_eq!(
                 (j.nivel, j.mundo.arsenal.quedan(Arma::Rapida)),
@@ -2336,7 +2400,7 @@ mod tests {
     #[test]
     fn se_cambia_de_arma_con_el_tabulador_y_los_numeros() {
         let (ctx, mut j) = (egui::Context::default(), juego());
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         let pulsa = |j: &mut Juego, key| {
             pasar(&ctx, j, 1, vec![tecla(key, true)]);
             pasar(&ctx, j, 1, vec![tecla(key, false)]);
@@ -2369,18 +2433,18 @@ mod tests {
         let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
         let mira = Camara::new(75.0).mira(zona);
         for i in 0..ARMAS.len() {
-            let hueco = hueco_arma(zona, i);
+            let hueco = hueco_arma(zona, i, ARMAS.len());
             assert!(zona.contains_rect(hueco) && !hueco.contains(mira));
-            assert!((0..i).all(|k| !hueco.intersects(hueco_arma(zona, k))));
-            assert!(!hueco.intersects(hueco_ralentizador(zona)));
+            assert!((0..i).all(|k| !hueco.intersects(hueco_arma(zona, k, ARMAS.len()))));
+            assert!(!hueco.intersects(hueco_ralentizador(zona, ARMAS.len())));
         }
-        assert!(zona.contains_rect(hueco_ralentizador(zona)));
+        assert!(zona.contains_rect(hueco_ralentizador(zona, ARMAS.len())));
     }
 
     #[test]
     fn los_botones_de_la_pausa_y_de_los_finales() {
         let (ctx, mut j) = (egui::Context::default(), juego());
-        pulsar(&ctx, &mut j, &PORTADA, 0);
+        despegar(&ctx, &mut j);
         let pausar = |j: &mut Juego| {
             pasar(&ctx, j, 1, vec![tecla(Key::Escape, true)]);
             pasar(&ctx, j, 1, vec![tecla(Key::Escape, false)]);
@@ -2441,7 +2505,7 @@ mod tests {
         // Lo que avanza y lo que se va a la derecha en un tercio de segundo.
         let vuela = |t: Option<Key>| {
             let (ctx, mut j) = (egui::Context::default(), juego());
-            pulsar(&ctx, &mut j, &PORTADA, 0);
+            despegar(&ctx, &mut j);
             pasar(
                 &ctx,
                 &mut j,
@@ -2537,7 +2601,7 @@ mod tests {
         };
         pulsar(&ctx, &mut j, &PORTADA, 3);
         // GENERAL > Controls, y el interruptor: una vez lo pone y otra lo quita.
-        assert_eq!(pide(&mut j, 149.0, 258.0), []);
+        assert_eq!(pide(&mut j, 149.0, 234.0), []);
         assert_eq!(pide(&mut j, 864.0, 180.0), [true]);
         assert_eq!(pide(&mut j, 864.0, 180.0), [false]);
         assert_eq!(pide(&mut j, 864.0, 180.0), [true]);
@@ -2561,10 +2625,10 @@ mod tests {
         pulsar(&ctx, &mut j, &PORTADA, 3);
         assert!(j.configurando);
         // Un truco, y el multiplicador de los tanques al 200 %.
-        en_setup(&ctx, &mut j, 149.0, 457.0);
+        en_setup(&ctx, &mut j, 149.0, 405.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
-        en_setup(&ctx, &mut j, 149.0, 265.0);
-        en_setup(&ctx, &mut j, 160.0, 366.0);
+        en_setup(&ctx, &mut j, 149.0, 291.0);
+        en_setup(&ctx, &mut j, 160.0, 388.0);
         for _ in 0..10 {
             en_setup(&ctx, &mut j, 819.0, 81.0);
         }
@@ -2646,7 +2710,7 @@ mod tests {
             |j: &mut Juego, algo: &str| letreros(&ctx, j).iter().any(|(t, _)| t.contains(algo));
         // Un truco sin guardar: se exporta también, con los comentarios.
         pulsar(&ctx, &mut j, &PORTADA, 3);
-        en_setup(&ctx, &mut j, 149.0, 457.0);
+        en_setup(&ctx, &mut j, 149.0, 405.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 1029.0, 670.0);
         en_setup(&ctx, &mut j, 525.0, 657.0);
@@ -2758,6 +2822,11 @@ mod tests {
             j.elegir(&ctx, Some(Opcion::Series));
             ver(&mut j, "series");
             j.eligiendo = None;
+            for mirada in crate::nave::MODELOS {
+                j.hangar = Some(Hangar { mirada });
+                ver(&mut j, mirada.nombre());
+            }
+            j.hangar = None;
             j.empezada = true;
             ver(&mut j, "pausa");
             j.empezada = false;
@@ -2792,8 +2861,12 @@ mod tests {
         iguales.dedup();
         let nombres = [
             "Flecha",
-            "Ala",
-            "XWing",
+            "Garra",
+            "Bastión",
+            "Arpón",
+            "Halcón",
+            "Kross",
+            "FlatWing",
             "Cobra",
             "Libelula",
             "Libélula",
@@ -2935,6 +3008,45 @@ mod tests {
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         assert!(!j.configurando && j.config.idioma == idioma::Idioma::Espanol);
         assert!(lee(&mut j, "EMPEZAR"));
+        std::fs::remove_dir_all(carpeta).unwrap();
+    }
+
+    #[test]
+    fn al_empezar_se_elige_nave_y_se_recuerda() {
+        let (mut j, carpeta) = con_setup("hangar", "nave = Kross\n");
+        let ctx = egui::Context::default();
+        pulsar(&ctx, &mut j, &PORTADA, 0);
+        assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(Modelo::Kross));
+        // Una más con la flecha, y dos: después de la última, la primera.
+        for quiero in [Modelo::FlatWing, Modelo::Flecha, Modelo::Garra] {
+            pasar(&ctx, &mut j, 1, vec![tecla(Key::ArrowRight, true)]);
+            pasar(&ctx, &mut j, 1, vec![tecla(Key::ArrowRight, false)]);
+            assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(quiero));
+        }
+        // Escape vuelve sin empezar nada.
+        pasar(&ctx, &mut j, 2, vec![tecla(Key::Escape, true)]);
+        assert!(j.hangar.is_none() && !j.empezada && j.config.nave == Modelo::Kross);
+        pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, false)]);
+        pulsar(&ctx, &mut j, &PORTADA, 0);
+        j.hangar.as_mut().unwrap().mirada = Modelo::Garra;
+        pasar(&ctx, &mut j, 1, vec![tecla(Key::Enter, true)]);
+        assert!(j.jugando && j.hangar.is_none());
+        assert!(j.niveles.iter().all(|(c, _)| c.nave == Modelo::Garra));
+        assert_eq!(j.mundo.modelo(), Modelo::Garra);
+        assert_eq!(j.mundo.arsenal.quedan(Arma::Rapida), 100);
+        // Se guarda con la partida, y al cargarla vuelve aunque se haya elegido otra.
+        let partida = j.por_guardar();
+        assert_eq!(partida.nave, Some(Modelo::Garra));
+        j.partidas.guardar(0, partida).unwrap();
+        j.elegir(&ctx, Some(Opcion::Portada));
+        j.poner_nave(Modelo::Bastion);
+        j.elegir(&ctx, Some(Opcion::Cargar));
+        j.pulsar_ranura(&ctx, 0);
+        assert_eq!(j.mundo.modelo(), Modelo::Garra);
+        // La próxima vez sale ya elegida, salvo que se cambie la de SETUP.
+        let partidas = Partidas::leer(carpeta.join("partidas.txt"));
+        assert_eq!(partidas.ultima_nave(Modelo::Kross), Modelo::Garra);
+        assert_eq!(partidas.ultima_nave(Modelo::Halcon), Modelo::Halcon);
         std::fs::remove_dir_all(carpeta).unwrap();
     }
 }

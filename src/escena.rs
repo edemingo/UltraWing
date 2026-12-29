@@ -11,7 +11,7 @@ use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
 use crate::mundo::{self, ALTURA_DIANA, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
-use crate::nave::TAMANO;
+use crate::nave::{Modelo, TAMANO};
 use crate::objetivos::{self, Meta};
 use crate::tablero::Tablero;
 use crate::torre::{CABEZA, CANON, GRUESO, Torre};
@@ -1073,6 +1073,44 @@ fn malla_bombas(malla: &mut Malla, mundo: &Mundo) {
     }
 }
 
+/// Los misiles, de punta hacia donde van: un tubo con la ojiva delante y cuatro aletas detrás.
+fn malla_misiles(malla: &mut Malla, mundo: &Mundo) {
+    const LADOS: usize = 8;
+    const RADIO: f32 = 0.055;
+    const CLARO: V3 = [0.82, 0.84, 0.88];
+    for d in mundo.disparos.iter().filter(|d| d.misil) {
+        let [x, y, z] = d.rumbo;
+        let giro = Giro::new([1.0, 0.0, 0.0], y.atan2(x.hypot(z)))
+            .luego(Giro::new([0.0, 1.0, 0.0], (-x).atan2(-z)));
+        let en = |v: V3| suma(d.sitio, giro.girar(v));
+        let aro = |i: usize, z: f32, radio: f32| {
+            let (s, c) = (i as f32 * TAU / LADOS as f32).sin_cos();
+            en([radio * c, radio * s, z])
+        };
+        for i in 0..LADOS {
+            let tono = por(CLARO, 0.75 + 0.25 * (i as f32 * TAU / LADOS as f32).sin());
+            let [a, b] = [i, i + 1].map(|i| aro(i, -0.2, RADIO));
+            let [c, e] = [i, i + 1].map(|i| aro(i, 0.26, RADIO));
+            malla.triangulo([a, b, e], tono, 1.0, [LISA; 3]);
+            malla.triangulo([a, e, c], tono, 1.0, [LISA; 3]);
+            malla.triangulo(
+                [a, b, en([0.0, 0.0, -0.4])],
+                [0.9, 0.25, 0.15],
+                1.0,
+                [LISA; 3],
+            );
+            malla.triangulo([c, e, en([0.0, 0.0, 0.26])], [0.2; 3], 1.0, [LISA; 3]);
+        }
+        for i in 0..4 {
+            let (s, c) = (i as f32 * TAU / 4.0 + TAU / 8.0).sin_cos();
+            let [raiz, punta] = [RADIO, 0.17].map(|r| [r * c, r * s]);
+            let aleta = [(raiz, 0.05), (punta, 0.28), (raiz, 0.26)];
+            let aleta = aleta.map(|([x, y], z)| en([x, y, z]));
+            malla.triangulo(aleta, por(CLARO, 0.6), 1.0, [LISA; 3]);
+        }
+    }
+}
+
 /// Los rayos de las bombas, de color sólido como los de la descarga.
 fn malla_rayos_de_bombas(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
     for e in &mundo.explosiones {
@@ -1424,6 +1462,7 @@ fn malla_dianas(mundo: &Mundo, ojo: V3, color: V3, color_objetivos: V3) -> Malla
         );
     }
     malla_bombas(&mut malla, mundo);
+    malla_misiles(&mut malla, mundo);
     malla_objetivos(&mut malla, mundo, color_objetivos);
     for e in &mundo.enemigos {
         let [x, y, z] = e.cuerpo.cabeza();
@@ -1470,7 +1509,10 @@ fn alrededor(rumbo: V3) -> [V3; 2] {
 
 fn poner_cuerpo(malla: &mut Malla, cuerpo: &Cuerpo, color: V3, brillo: f32) {
     for t in cuerpo.triangulos() {
-        let bordes = if t.abanico { BORDE } else { ESQUINAS };
+        let mut bordes = if t.abanico { BORDE } else { ESQUINAS };
+        for i in (0..3).filter(|i| t.lisos[*i]) {
+            bordes.iter_mut().for_each(|b| b[i] = 1.0);
+        }
         let brillo = if t.viva { brillo } else { brillo + PERDIDA };
         malla.triangulo(t.esquinas, color, brillo, bordes);
     }
@@ -1625,11 +1667,24 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     if mundo.vivo() {
         // Las llamas de los motores, más largas cuanto más corre.
         let (giro, empuje) = (mundo.nave.giro(), mundo.empuje());
-        for lado in [-0.13, 0.13] {
-            let en = |z: f32| suma(mundo.centro(), giro.girar(por([lado, 0.02, z], TAMANO)));
-            let cola = en(0.75 + 0.9 * empuje);
-            malla.halo(camara, en(0.62), 0.16, [1.0, 0.75, 0.4], 0.9);
-            malla.estela(camara, cola, en(0.45), 0.06, [1.0, 0.55, 0.2], 1.3);
+        for ([x, y, z], radio) in mundo.modelo().motores() {
+            let en = |atras: f32| {
+                let sitio = [*x, *y, z + atras];
+                suma(mundo.centro(), giro.girar(por(sitio, TAMANO)))
+            };
+            // La Flecha tiene las suyas de siempre, más largas.
+            let ([halo, brillo], [desde, hasta, corre], ancho) = match mundo.modelo() {
+                Modelo::Flecha => ([0.16, 0.9], [-0.05, 0.25, 0.9], 0.06),
+                _ => ([radio * 1.5, 0.8], [-0.05, 0.1, 0.6], radio * 0.62),
+            };
+            let atras = if mundo.modelo() == Modelo::Flecha {
+                0.12
+            } else {
+                0.02
+            };
+            malla.halo(camara, en(atras), halo, [1.0, 0.75, 0.4], brillo);
+            let cola = en(hasta + corre * empuje);
+            malla.estela(camara, cola, en(desde), ancho, [1.0, 0.55, 0.2], 1.3);
         }
         if mundo.a_salvo() {
             let late = 0.22 + 0.06 * (mundo.reloj * 9.0).sin();
@@ -1708,8 +1763,33 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         }
     }
     for d in &mundo.disparos {
-        let color = rgb(d.color);
         let t = d.tamano;
+        if d.misil {
+            // La llama y, detrás, el humo.
+            let atras = |lejos: f32| suma(d.sitio, por(d.rumbo, -lejos));
+            malla.halo(camara, atras(0.3), 0.2, [1.0, 0.75, 0.4], 1.0);
+            malla.estela(
+                camara,
+                atras(0.95),
+                atras(0.26),
+                0.075,
+                [1.0, 0.55, 0.2],
+                1.5,
+            );
+            for i in 0..7 {
+                let resto = 1.0 - i as f32 / 7.0;
+                let sitio = atras(0.7 + 0.24 * i as f32);
+                malla.halo(
+                    camara,
+                    sitio,
+                    0.13 + 0.03 * i as f32,
+                    [0.55, 0.5, 0.48],
+                    0.35 * resto,
+                );
+            }
+            continue;
+        }
+        let color = rgb(d.color);
         for i in 0..6 {
             let cola = suma(d.sitio, por(d.rumbo, i as f32 * -0.09 * t));
             let resto = 1.0 - i as f32 / 6.0;
@@ -2774,10 +2854,10 @@ mod tests {
             columnas: 15,
             filas: 15,
             escudo: 0.0,
-            // Quieta: la mira no se mueve mientras el disparo llega.
-            velocidad: 0.0,
             ..Config::default()
         }
+        // Quieta: la mira no se mueve mientras el disparo llega.
+        .con_ficha(|f| f.velocidad = 0.0)
         .sin_enemigos();
         Mundo::new(&config, Tablero::new(&config, Some(mapa)).unwrap())
     }
