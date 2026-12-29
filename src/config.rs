@@ -1,10 +1,11 @@
 //! Parámetros del juego: del programa, del fichero, del mapa y de la línea de comandos.
 
+use crate::armas::{ARMAS, Arma};
 use crate::capitales::{CAPITALES, Capital};
 use crate::caza;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
-use crate::fichas::{DE_TODAS, Ficha};
+use crate::fichas::{CLAVES, DE_TODAS, Ficha};
 use crate::helicoptero;
 use crate::idioma::{IDIOMAS, Idioma};
 use crate::mates::Azar;
@@ -1039,16 +1040,32 @@ pub fn de_fabrica() -> String {
 
 /// Donde empieza lo de las naves en el fichero de fábrica: va al final.
 const DE_LAS_NAVES: &str = "# ===== TU NAVE";
+/// Y el que explica sus fichas.
+const DE_LAS_FICHAS: &str = "# La ficha de cada una:";
 
-/// Una configuración de antes de que cada nave tuviera su ficha, puesta al día: lo que se había cambiado de la nave
-/// pasa a la que estaba elegida. Nada, si ya lo está.
+/// Una configuración de otra versión, puesta al día. Nada, si ya lo está. Hay dos cosas de antes:
+/// - Cuando las naves no tenían ficha: lo que se había cambiado de la nave pasa a la que estaba elegida.
+/// - Cuando no tenían huecos: llevaban todas las armas a las que les cabía munición.
 pub fn al_dia(texto: &str) -> Option<String> {
     let parametro = |linea: &str| {
         let (nombre, _) = linea.split_once('=')?;
         (!linea.trim_start().starts_with('#')).then(|| nombre.trim().to_owned())
     };
     let viejo = |linea: &str| parametro(linea).is_some_and(|n| DE_TODAS.contains(&n.as_str()));
-    if !texto.lines().any(viejo) {
+    let que_de = |nombre: &str| -> Option<(String, &'static str)> {
+        let clave =
+            (MODELOS.iter()).find_map(|m| nombre.ends_with(m.clave()).then(|| m.clave()))?;
+        Some((nombre.strip_suffix(clave)?.to_owned(), clave))
+    };
+    let de_una = |nombre: &str| {
+        que_de(nombre)
+            .is_some_and(|(que, _)| Ficha::de_fabrica(Modelo::Flecha).valor(&que).is_some())
+    };
+    let suyos: Vec<_> = (texto.lines().filter_map(parametro))
+        .filter(|n| de_una(n))
+        .collect();
+    let sin_huecos = !suyos.is_empty() && !suyos.iter().any(|n| n.starts_with("armas-"));
+    if !texto.lines().any(viejo) && !sin_huecos {
         return None;
     }
     // Lo que valía de fábrica cada uno: si no se había tocado, manda la ficha de ahora.
@@ -1063,16 +1080,30 @@ pub fn al_dia(texto: &str) -> Option<String> {
     if let Some(nave) = en_mapa(texto, "nave") {
         let _ = config.aplicar("nave", nave);
     }
-    // Si ya hablaba de cada nave, eso se queda.
-    let de_una = |nombre: &str| MODELOS.iter().any(|m| nombre.ends_with(m.clave()));
-    let mut puesta = false;
-    for (nombre, valor) in texto
-        .lines()
-        .filter_map(|l| Some((parametro(l)?, l.split_once('=')?.1)))
-    {
-        puesta |= de_una(&nombre) && config.aplicar(&nombre, valor.trim()).is_ok();
+    // Si ya hablaba de cada nave, eso se queda. Lo que no valga sale como de fábrica.
+    for nombre in &suyos {
+        let _ = config.aplicar(nombre, en_mapa(texto, nombre).unwrap_or_default());
     }
-    let serie = config.clone();
+    if sin_huecos {
+        for (ficha, nave) in config.fichas.iter_mut().zip(MODELOS) {
+            let llevaba = |arma: Arma, si_no_lo_dice: bool| {
+                let Some(clave) = (arma as usize).checked_sub(1).and_then(|i| CLAVES.get(i)) else {
+                    return true;
+                };
+                let maximo = en_mapa(texto, &format!("maximo-{clave}{}", nave.clave()));
+                maximo.map_or(si_no_lo_dice, |m| m.parse() != Ok(0))
+            };
+            // Las de serie que siguiera llevando y, en el sitio de las otras, las que le quedaran.
+            let mut huecos = (ficha.principales).map(|h| h.filter(|a| llevaba(*a, true)));
+            let otras: Vec<_> = (ARMAS.into_iter())
+                .filter(|a| !huecos.contains(&Some(*a)) && llevaba(*a, false))
+                .collect();
+            for (hueco, arma) in huecos.iter_mut().filter(|h| h.is_none()).zip(otras) {
+                *hueco = Some(arma);
+            }
+            ficha.principales = huecos;
+        }
+    }
     for nombre in DE_TODAS {
         let suya = &mut config.fichas[config.nave as usize];
         if let Some(valor) = tocado(nombre)
@@ -1084,9 +1115,13 @@ pub fn al_dia(texto: &str) -> Option<String> {
     }
     // Fuera los párrafos que solo hablaban de ellos, y las líneas sueltas.
     let quita =
-        |linea: &str| viejo(linea) || !puesta && parametro(linea).as_deref() == Some("nave");
+        |linea: &str| viejo(linea) || parametro(linea).is_some_and(|n| n == "nave" || de_una(&n));
     let parrafos: Vec<_> = (texto.split("\n\n"))
         .filter(|p| {
+            // Lo que explica las fichas viene con las nuevas.
+            if p.trim_start().starts_with(DE_LAS_FICHAS) {
+                return false;
+            }
             let mut suyos = p.lines().filter(|l| parametro(l).is_some()).peekable();
             suyos.peek().is_none() || !suyos.all(quita)
         })
@@ -1097,12 +1132,9 @@ pub fn al_dia(texto: &str) -> Option<String> {
                 .join("\n")
         })
         .collect();
-    let ellas = match puesta {
-        true => "",
-        false => &DE_FABRICA[DE_FABRICA.find(DE_LAS_NAVES)?..],
-    };
+    let ellas = &DE_FABRICA[DE_FABRICA.find(DE_LAS_NAVES)?..];
     let nuevo = format!("{}\n\n{ellas}", parrafos.join("\n\n").trim_end());
-    let mut cambios = crate::ajustes::cambios(&serie, &config);
+    let mut cambios = crate::ajustes::cambios(&Config::default(), &config);
     cambios.push(("nave", config.nave.nombre().to_owned()));
     // Se escriben a mano: el resto del fichero puede tener errores.
     Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
@@ -1240,7 +1272,7 @@ where
 }
 
 /// Un nombre en minúsculas y sin acentos, para compararlo.
-fn llano(texto: &str) -> String {
+pub fn llano(texto: &str) -> String {
     let letra = |c: char| match c {
         'á' => 'a',
         'é' => 'e',
@@ -1762,5 +1794,89 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn los_huecos_se_leen_y_se_escriben() {
+        let c = leer(
+            "",
+            "",
+            &[
+                "--armas-garra",
+                "cañon, Ninguna, BOMBAS",
+                "--auxiliar-garra",
+                "ninguna",
+            ],
+        )
+        .unwrap();
+        let ficha = &c.fichas[Modelo::Garra as usize];
+        assert_eq!(
+            ficha.principales,
+            [Some(Arma::Canon), None, Some(Arma::Bombas)]
+        );
+        assert!(ficha.auxiliar.is_none() && !ficha.lleva(Arma::Normal));
+        assert_eq!(
+            c.valor("armas-garra").as_deref(),
+            Some("Canon, Ninguna, Bombas")
+        );
+        assert_eq!(c.valor("auxiliar-garra").as_deref(), Some("Ninguna"));
+        for mala in [
+            "armas-garra = Blaster, Blaster",
+            "armas-garra = Rapida, Canon",
+            "armas-garra = Blaster, Rapida, Canon, Bombas",
+            "armas-garra = Blaster, Laser",
+            "auxiliar-garra = Canon",
+        ] {
+            assert!(leer(mala, "", &[]).is_err(), "{mala}");
+        }
+        // Colocar una que ya estaba las cambia de sitio.
+        let ficha = Ficha::de_fabrica(Modelo::Garra);
+        let puestas = [Arma::Bombas, Arma::Rapida, Arma::Normal].map(Some);
+        assert_eq!(ficha.colocar(0, Arma::Bombas), puestas);
+    }
+
+    #[test]
+    fn una_configuracion_sin_huecos_se_pone_al_dia() {
+        // Como la de la 1.16.0: las que no llevaban un arma tenían 0 disparos.
+        let vieja: Vec<_> = (de_fabrica().lines())
+            .filter(|l| !l.starts_with("armas-") && !l.starts_with("auxiliar-"))
+            .map(|l| match l {
+                "maximo-canon-garra = 20" => "maximo-canon-garra = 0".to_owned(),
+                "maximo-canon-bastion = 40" => "maximo-canon-bastion = 0".to_owned(),
+                "vida-garra = 24" => "vida-garra = 77".to_owned(),
+                "nave = Flecha" => "nave = Halcón".to_owned(),
+                "vidas = 3" => "vidas = 8".to_owned(),
+                _ => l.to_owned(),
+            })
+            .collect();
+        let vieja = vieja.join("\n") + "\n";
+        let nueva = al_dia(&vieja).unwrap();
+        assert_eq!(al_dia(&nueva), None);
+        let mut c = Config::default();
+        c.aplicar_fichero(&nueva).unwrap();
+        let ficha = |m: Modelo| c.fichas[m as usize];
+        assert_eq!((c.nave, c.vidas), (Modelo::Halcon, 8));
+        // Lo cambiado sigue, y lo que no llevaba tiene munición por si se le pone.
+        let garra = ficha(Modelo::Garra);
+        assert_eq!((garra.vida, garra.armas[2].maximo), (77, 20));
+        assert_eq!(
+            garra.principales,
+            Ficha::de_fabrica(Modelo::Garra).principales
+        );
+        // A la Bastión le habían quitado los misiles: van otras de las que llevaba.
+        assert_eq!(
+            ficha(Modelo::Bastion).principales,
+            [Arma::Normal, Arma::Tridente, Arma::Rapida].map(Some)
+        );
+        // Todo una sola vez, y con sus explicaciones nuevas.
+        for linea in [
+            "armas-garra",
+            "vida-garra",
+            "nave ",
+            "# La ficha de cada una",
+        ] {
+            let cuantas = nueva.lines().filter(|l| l.starts_with(linea)).count();
+            assert_eq!(cuantas, 1, "{linea}");
+        }
     }
 }

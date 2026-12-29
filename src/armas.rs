@@ -1,6 +1,7 @@
 //! Las armas de la nave y las ayudas que dan las dianas.
 
 use crate::config::Config;
+use crate::fichas::se_recarga;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Arma {
@@ -25,6 +26,35 @@ pub const ARMAS: [Arma; 5] = [
     Arma::Bombas,
 ];
 
+/// Las que van aparte de las principales y se disparan con el botón derecho.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Auxiliar {
+    /// Frena a los enemigos.
+    Ralentizador,
+}
+
+pub const AUXILIARES: [Auxiliar; 1] = [Auxiliar::Ralentizador];
+
+impl Auxiliar {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Ralentizador => "Slowdown",
+        }
+    }
+
+    pub fn en_fichero(self) -> &'static str {
+        match self {
+            Self::Ralentizador => "Ralentizador",
+        }
+    }
+
+    pub fn color(self, config: &Config) -> u32 {
+        match self {
+            Self::Ralentizador => config.color_ralentizador,
+        }
+    }
+}
+
 pub const COLOR_BOMBAS: u32 = 0xFFD84A;
 
 impl Arma {
@@ -36,6 +66,17 @@ impl Arma {
             Self::Tridente => "triGun",
             Self::Canon => "Cannon",
             Self::Bombas => "Bombs",
+        }
+    }
+
+    /// Como se escribe en la configuración.
+    pub fn en_fichero(self) -> &'static str {
+        match self {
+            Self::Normal => "Blaster",
+            Self::Rapida => "Rapida",
+            Self::Tridente => "Tridente",
+            Self::Canon => "Canon",
+            Self::Bombas => "Bombas",
         }
     }
 
@@ -76,13 +117,17 @@ impl Arma {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Arsenal {
     pub actual: Arma,
+    /// Las que lleva la nave, en el orden de sus huecos.
+    llevadas: Vec<Arma>,
     municion: [usize; ARMAS.len()],
 }
 
 impl Arsenal {
+    /// Vacío, y con sitio para todas: las de la nave las pone `completar`.
     pub fn new() -> Self {
         Self {
             actual: Arma::Normal,
+            llevadas: ARMAS.to_vec(),
             municion: [0; ARMAS.len()],
         }
     }
@@ -99,11 +144,11 @@ impl Arsenal {
     /// Al empezar una serie de niveles, no se tiene menos de lo que da al principio. Lo que dé el nivel puede
     /// ser más de lo que le cabe a la nave.
     pub fn asegurar(&mut self, config: &Config) {
-        for ((quedan, inicio), suya) in (self.municion[1..].iter_mut())
-            .zip(config.inicio)
-            .zip(config.ficha().armas)
-        {
-            if suya.maximo > 0 {
+        let ficha = config.ficha();
+        self.llevadas = ficha.llevadas();
+        for (arma, inicio) in ARMAS[1..].iter().zip(config.inicio) {
+            if let Some(suya) = ficha.de(*arma).filter(|_| ficha.lleva(*arma)) {
+                let quedan = &mut self.municion[*arma as usize];
                 *quedan = inicio.max(suya.inicio).max(*quedan);
             }
         }
@@ -111,6 +156,7 @@ impl Arsenal {
 
     /// Quita las armas que la nave no lleva y, con el truco, añade las que falten.
     pub fn completar(&mut self, config: &Config) {
+        self.llevadas = config.ficha().llevadas();
         for arma in ARMAS {
             if !config.ficha().lleva(arma) {
                 self.municion[arma as usize] = 0;
@@ -119,13 +165,23 @@ impl Arsenal {
             }
         }
         if !self.tiene(self.actual) {
-            self.actual = Arma::Normal;
+            self.actual = self.de_siempre();
+        }
+    }
+
+    /// La que no se acaba: el Blaster o, si la nave no lo lleva, las bombas.
+    fn de_siempre(&self) -> Arma {
+        match self.llevadas.contains(&Arma::Normal) {
+            true => Arma::Normal,
+            false => Arma::Bombas,
         }
     }
 
     /// Los disparos que le caben de los que trae una ayuda.
     pub fn caben(&self, arma: Arma, config: &Config) -> usize {
-        let maximo = config.ficha().de(arma).map_or(0, |a| a.maximo);
+        let ficha = config.ficha();
+        let suya = ficha.de(arma).filter(|_| ficha.lleva(arma));
+        let maximo = suya.map_or(0, |a| a.maximo);
         let quedan = self.quedan(arma);
         arma.municion(config).min(maximo.saturating_sub(quedan))
     }
@@ -143,7 +199,7 @@ impl Arsenal {
     }
 
     pub fn tiene(&self, arma: Arma) -> bool {
-        matches!(arma, Arma::Normal | Arma::Bombas) || self.quedan(arma) > 0
+        self.llevadas.contains(&arma) && (se_recarga(arma) || self.quedan(arma) > 0)
     }
 
     pub fn recoger(&mut self, arma: Arma, disparos: usize) {
@@ -159,17 +215,18 @@ impl Arsenal {
 
     /// Pasa a la siguiente de las que tiene.
     pub fn siguiente(&mut self) {
-        let desde = self.actual as usize;
-        let mut otras = (1..=ARMAS.len()).map(|i| ARMAS[(desde + i) % ARMAS.len()]);
-        self.actual = otras.find(|a| self.tiene(*a)).unwrap_or(Arma::Normal);
+        let suyas = &self.llevadas;
+        let desde = suyas.iter().position(|a| *a == self.actual).unwrap_or(0);
+        let mut otras = (1..=suyas.len()).map(|i| suyas[(desde + i) % suyas.len()]);
+        self.actual = (otras.find(|a| self.tiene(*a))).unwrap_or_else(|| self.de_siempre());
     }
 
-    /// Gasta un disparo del arma que lleva. Al acabarse, vuelve a la normal.
+    /// Gasta un disparo del arma que lleva. Al acabarse, vuelve a la que no se acaba.
     pub fn gastar(&mut self) {
         let quedan = &mut self.municion[self.actual as usize];
         *quedan = quedan.saturating_sub(1);
         if !self.tiene(self.actual) {
-            self.actual = Arma::Normal;
+            self.actual = self.de_siempre();
         }
     }
 }
@@ -256,7 +313,8 @@ mod tests {
                 let a = Arsenal::inicial(&config);
                 for (i, arma) in ARMAS[1..4].iter().enumerate() {
                     let suya = config.ficha().armas[i];
-                    let tiene = suya.maximo > 0 && (suya.inicio > 0 || todas);
+                    let lleva = config.ficha().lleva(*arma);
+                    let tiene = lleva && (suya.inicio > 0 || todas);
                     assert_eq!(a.tiene(*arma), tiene, "{nave:?} {arma:?}");
                     assert!(a.quedan(*arma) <= suya.maximo);
                 }

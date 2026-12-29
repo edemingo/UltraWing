@@ -18,6 +18,8 @@ use eframe::egui::{
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+mod armeria;
+
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
 const FOTOS: [(&str, &str, &[u8]); 21] = [
     ("nave-flecha", "", include_bytes!("modelos/flecha.png")),
@@ -166,6 +168,10 @@ pub struct Configurador {
     paginas: [usize; SECCIONES.len()],
     /// El ajuste que se explica.
     mirado: Option<&'static str>,
+    /// En la página de una nave: el hueco elegido, la pieza que se señala y la que se arrastra.
+    hueco: usize,
+    apuntada: Option<armeria::Pieza>,
+    arrastrada: Option<armeria::Pieza>,
     ventana: Option<Ventana>,
     ficheros: Vec<String>,
     hoja: usize,
@@ -288,6 +294,9 @@ impl Configurador {
             seccion: 0,
             paginas: [0; SECCIONES.len()],
             mirado: None,
+            hueco: 0,
+            apuntada: None,
+            arrastrada: None,
             ventana: None,
             ficheros: Vec::new(),
             hoja: 0,
@@ -615,13 +624,10 @@ impl Configurador {
             let ficheros = con("Files: {}", &[&recortado(&carpeta, 40)]);
             return self.pie(ui, l, escape, ficheros);
         }
-        let filas = pagina.ajustes.iter();
-        for (i, ajuste) in filas
-            .filter(|a| !matches!(a.control, Control::Modelo(_)))
-            .enumerate()
-        {
+        self.armeria(ui, l, pagina);
+        for (y, ajuste) in self.filas(pagina) {
             let fijo = fijados.contains(ajuste.nombre);
-            self.fila(ui, l, fila(i), ajuste, fijo, series, serie);
+            self.fila(ui, l, y, ajuste, fijo, series, serie);
         }
         for ajuste in pagina.ajustes {
             if let Control::Modelo(nombres) = ajuste.control {
@@ -692,7 +698,7 @@ impl Configurador {
                     t(pagina.nombre),
                 );
                 if r.clicked() {
-                    (self.paginas[i], self.mirado) = (j, None);
+                    (self.paginas[i], self.mirado, self.hueco) = (j, None, 0);
                     self.mensaje.clear();
                 }
                 y += alto + 4.0;
@@ -817,7 +823,7 @@ impl Configurador {
                 let texto = t(nombres[puesto].1);
                 (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, letra, color);
             }
-            Control::Modelo(_) => {}
+            Control::Modelo(_) | Control::Armas | Control::Auxiliar => {}
         }
     }
 
@@ -923,9 +929,13 @@ impl Configurador {
         let ajustes = pagina.ajustes;
         let mirado = ajustes.iter().find(|a| Some(a.nombre) == self.mirado);
         let ajuste = mirado.unwrap_or(&ajustes[0]);
-        l.escribe(ui, (930.0, y + 8.0), 17.0, Color32::WHITE, t(ajuste.titulo));
+        let (titulo, detalles) = match self.de_la_armeria(pagina) {
+            Some((titulo, lineas)) => (titulo, lineas.into_iter().map(|l| (l, SUAVE)).collect()),
+            None => (t(ajuste.titulo).to_owned(), self.detalles(ajuste, fijados)),
+        };
+        l.escribe(ui, (930.0, y + 8.0), 17.0, Color32::WHITE, &titulo);
         y += 26.0;
-        for (texto, color) in self.detalles(ajuste, fijados) {
+        for (texto, color) in detalles {
             let ancho = 306.0 * l.escala;
             let letra = l.letra(15.0);
             let texto = ui.painter().layout(texto, letra, color, ancho);

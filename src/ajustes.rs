@@ -1,8 +1,11 @@
 //! Lo que se puede cambiar en la pantalla SETUP, y cómo se escribe en un fichero de configuración.
 
+use crate::armas::{ARMAS, Arma};
 use crate::capitales::CAPITALES;
 use crate::config::Config;
 use crate::enemigos::{TIPOS, Tipo};
+use crate::fichas::CLAVES;
+use crate::nave::MODELOS;
 use crate::{caza, helicoptero, tanque};
 
 /// Un parámetro del fichero, como se enseña.
@@ -23,8 +26,26 @@ pub enum Control {
     Niveles,
     /// Uno de unos cuantos nombres: el del fichero y el que se enseña.
     Lista(&'static [(&'static str, &'static str)]),
+    /// Los huecos de una nave, que se rellenan con los iconos de las armas.
+    Armas,
+    Auxiliar,
     /// Los nombres de los modelos.
     Modelo(fn() -> Vec<&'static str>),
+}
+
+/// El arma de la que habla un parámetro de una nave del jugador: "dano-canon-garra", del cañón.
+pub fn arma_de(nombre: &str) -> Option<Arma> {
+    let que = MODELOS
+        .iter()
+        .find_map(|m| nombre.strip_suffix(m.clave()))?;
+    match que {
+        "dano" | "cadencia" => Some(Arma::Normal),
+        "bombas" | "dano-bombas" => Some(Arma::Bombas),
+        _ => {
+            let (_, clave) = que.split_once('-')?;
+            Some(ARMAS[1 + CLAVES.iter().position(|c| *c == clave)?])
+        }
+    }
 }
 
 /// Un número. Los límites son los del fichero.
@@ -307,8 +328,8 @@ const NAVE: Ajuste = con(
 );
 
 const DANO_ARMA: &str = "Damage of each projectile. A triGun shot fires three.";
-const MAXIMO: &str = "Shots of this weapon that fit in the ship. At 0 it doesn't carry it, and its power-ups don't appear.";
-const INICIO: &str = "Shots you start the game with, if the ship carries this weapon.";
+const MAXIMO: &str = "Shots of this weapon that fit in the ship.";
+const INICIO: &str = "Shots you start the game with.";
 
 /// La página de una nave del jugador: su nombre, y como acaban los de sus parámetros.
 macro_rules! nave {
@@ -347,10 +368,28 @@ macro_rules! nave {
                     [0.0, 90.0],
                     5.0,
                 ),
+                con(
+                    (
+                        concat!("armas-", $clave),
+                        "Main weapons",
+                        "",
+                        "Click on it or drag it to a slot. Each weapon, only once.",
+                    ),
+                    Control::Armas,
+                ),
+                con(
+                    (
+                        concat!("auxiliar-", $clave),
+                        "Auxiliary",
+                        "",
+                        "It is fired with the right button, without putting the others away.",
+                    ),
+                    Control::Auxiliar,
+                ),
                 barra(
                     (
                         concat!("dano-", $clave),
-                        "Blaster: damage",
+                        "Damage",
                         "per shot",
                         "Damage of each shot of the normal weapon, the one that uses the energy bar.",
                     ),
@@ -360,7 +399,7 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("cadencia-", $clave),
-                        "Blaster: fire rate",
+                        "Fire rate",
                         "per second",
                         "With the normal weapon, while there is energy.",
                     ),
@@ -370,7 +409,7 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("dano-rapida-", $clave),
-                        "Rapid: damage",
+                        "Damage",
                         "per shot",
                         DANO_ARMA,
                     ),
@@ -380,17 +419,17 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("maximo-rapida-", $clave),
-                        "Rapid: capacity",
+                        "Capacity",
                         "shots",
                         MAXIMO,
                     ),
-                    [0.0, 999.0],
+                    [1.0, 999.0],
                     1.0,
                 ),
                 barra(
                     (
                         concat!("inicio-rapida-", $clave),
-                        "Rapid: at the start",
+                        "At the start",
                         "shots",
                         INICIO,
                     ),
@@ -400,7 +439,7 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("dano-tridente-", $clave),
-                        "triGun: damage",
+                        "Damage",
                         "each of the three",
                         DANO_ARMA,
                     ),
@@ -410,17 +449,17 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("maximo-tridente-", $clave),
-                        "triGun: capacity",
+                        "Capacity",
                         "shots",
                         MAXIMO,
                     ),
-                    [0.0, 999.0],
+                    [1.0, 999.0],
                     1.0,
                 ),
                 barra(
                     (
                         concat!("inicio-tridente-", $clave),
-                        "triGun: at the start",
+                        "At the start",
                         "shots",
                         INICIO,
                     ),
@@ -430,7 +469,7 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("dano-canon-", $clave),
-                        "Cannon: damage",
+                        "Damage",
                         "per shot",
                         DANO_ARMA,
                     ),
@@ -440,17 +479,17 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("maximo-canon-", $clave),
-                        "Cannon: capacity",
+                        "Capacity",
                         "shots",
                         MAXIMO,
                     ),
-                    [0.0, 999.0],
+                    [1.0, 999.0],
                     1.0,
                 ),
                 barra(
                     (
                         concat!("inicio-canon-", $clave),
-                        "Cannon: at the start",
+                        "At the start",
                         "shots",
                         INICIO,
                     ),
@@ -460,7 +499,7 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("bombas-", $clave),
-                        "Bombs: capacity",
+                        "Capacity",
                         "bombs",
                         "How many it carries. They come back on their own.",
                     ),
@@ -470,7 +509,7 @@ macro_rules! nave {
                 barra(
                     (
                         concat!("dano-bombas-", $clave),
-                        "Bombs: damage",
+                        "Damage",
                         "each bomb",
                         "Taken from every enemy the blast reaches.",
                     ),

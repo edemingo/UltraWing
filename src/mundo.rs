@@ -977,7 +977,8 @@ impl Mundo {
 
     /// El ralentizador, que va aparte del arma que se lleve. Se recarga solo, también mientras dispara.
     fn ralentizar(&mut self, segundos: f32, ordenes: &Ordenes) {
-        let sale = (self.ralentizador).avanzar(segundos, ordenes.ralentizar, &self.config);
+        let aprieta = ordenes.ralentizar && self.config.ficha().auxiliar.is_some();
+        let sale = (self.ralentizador).avanzar(segundos, aprieta, &self.config);
         if !sale {
             return;
         }
@@ -2820,6 +2821,14 @@ mod tests {
         }
     }
 
+    /// Le pone a la nave otras armas en los huecos, y la deja como al empezar.
+    fn armar(m: &mut Mundo, armas: [Arma; 3]) {
+        m.config.fichas[m.config.nave as usize].principales = armas.map(Some);
+        m.arsenal = Arsenal::inicial(&m.config);
+    }
+
+    const SIN_BOMBAS: [Arma; 3] = [Arma::Rapida, Arma::Normal, Arma::Tridente];
+
     #[test]
     fn salen_cuatro_ayudas_por_nivel_y_nunca_mas_de_dos_a_la_vez() {
         let con_ayudas = || {
@@ -2848,7 +2857,10 @@ mod tests {
             }));
         }
         assert_eq!(vistas.len(), 4);
-        assert!(PREMIOS.iter().all(|p| vistas.contains(p)));
+        let suya = |p: &Premio| !matches!(p, Premio::Arma(a) if !m.config.ficha().lleva(*a));
+        for premio in PREMIOS {
+            assert_eq!(vistas.contains(&premio), suya(&premio), "{premio:?}");
+        }
     }
 
     fn ayuda(m: &Mundo, premio: Premio, sitio: [f32; 2]) -> Ayuda {
@@ -2901,6 +2913,7 @@ mod tests {
             (Arma::Canon, 2.0, 2),
         ] {
             let mut m = mundo("");
+            armar(&mut m, [Arma::Normal, arma, Arma::Bombas]);
             m.arsenal.recoger(arma, arma.municion(&m.config));
             let antes = m.arsenal.quedan(arma);
             let mira = apunta(&m, [5.5, 40.0, 5.4]);
@@ -2947,6 +2960,7 @@ mod tests {
         // De frente, y también hacia arriba.
         for blanco in [[5.5, 0.3, 0.5], [5.5, 6.0, 0.5]] {
             let mut m = mundo("");
+            armar(&mut m, SIN_BOMBAS);
             m.arsenal.recoger(Arma::Tridente, 1);
             let mira = apunta(&m, blanco);
             let tira = Ordenes {
@@ -2987,6 +3001,7 @@ mod tests {
     fn el_tridente_acierta_con_los_tres_de_cerca_y_de_lejos() {
         for z in [3.5, 0.5] {
             let mut m = con_enemigo("", Tipo::Tanque, [5.5, z]);
+            armar(&mut m, SIN_BOMBAS);
             m.arsenal.recoger(Arma::Tridente, 1);
             let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
             let tira = Ordenes {
@@ -3045,7 +3060,8 @@ mod tests {
             ..m.config.clone()
         };
         let mut m = Mundo::new(&config, Tablero::new(&config, Some("")).unwrap());
-        assert_eq!(ARMAS.map(|a| m.arsenal.quedan(a)), [0, 100, 50, 10, 0]);
+        // Solo las que lleva la nave.
+        assert_eq!(ARMAS.map(|a| m.arsenal.quedan(a)), [0, 100, 0, 10, 0]);
         let mira = apunta(&m, [5.5, 40.0, 5.4]);
         let tira = |arma| Ordenes {
             arma: Some(arma),
@@ -3058,7 +3074,24 @@ mod tests {
         assert_eq!(m.arsenal.quedan(Arma::Canon), 8);
         m.config.sin_gasto = true;
         for arma in ARMAS {
+            armar(
+                &mut m,
+                [
+                    arma,
+                    if arma == Arma::Normal {
+                        Arma::Canon
+                    } else {
+                        Arma::Normal
+                    },
+                    if arma == Arma::Bombas {
+                        Arma::Rapida
+                    } else {
+                        Arma::Bombas
+                    },
+                ],
+            );
             let antes = m.arsenal.clone();
+            assert!(m.arsenal.tiene(arma));
             m.disparos.clear();
             if arma == Arma::Bombas {
                 pasar(&mut m, 8.5, tira(arma));
@@ -3084,6 +3117,7 @@ mod tests {
     #[test]
     fn salen_cinco_bombas_una_por_segundo_y_vuelven_una_cada_segundo_y_medio() {
         let mut m = parada(mundo(""));
+        armar(&mut m, [Arma::Normal, Arma::Canon, Arma::Bombas]);
         let sueltas = |m: &Mundo| {
             let suya = |s: &&Suceso| s.sonido == Sonido::TiroBomba;
             m.sucesos.iter().filter(suya).count()
@@ -3205,6 +3239,9 @@ mod tests {
             (Arma::Canon, Sonido::TiroCanon),
         ] {
             let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+            if arma == Arma::Tridente {
+                armar(&mut m, SIN_BOMBAS);
+            }
             m.arsenal.recoger(arma, 1);
             let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
             m.avanzar(
@@ -4244,5 +4281,47 @@ mod tests {
             TIPOS.map(|t| Enemigo::new(t, [3.5, 3.5], &config).rapidez())
         };
         assert_eq!(rapidez(Modelo::Arpon), rapidez(Modelo::Bastion));
+    }
+
+    #[test]
+    fn sin_auxiliar_el_boton_derecho_no_hace_nada() {
+        let aprieta = Ordenes {
+            ralentizar: true,
+            ..Default::default()
+        };
+        for lleva in [true, false] {
+            let mut m = mundo("");
+            if !lleva {
+                m.config.fichas[0].auxiliar = None;
+            }
+            let mira = apunta(&m, [5.5, 40.0, 5.4]);
+            pasar(&mut m, 0.2, Ordenes { mira, ..aprieta });
+            assert_eq!(m.disparos.is_empty(), !lleva);
+        }
+    }
+
+    #[test]
+    fn sin_blaster_se_vuelve_a_las_bombas_y_nunca_a_un_arma_que_no_se_lleva() {
+        let mut m = parada(mundo(""));
+        armar(&mut m, [Arma::Canon, Arma::Bombas, Arma::Tridente]);
+        assert_eq!(m.arsenal.actual, Arma::Bombas);
+        m.arsenal.recoger(Arma::Canon, 1);
+        let mira = apunta(&m, [5.5, 40.0, 5.4]);
+        let tira = Ordenes {
+            arma: Some(Arma::Canon),
+            disparar: true,
+            mira,
+            ..Default::default()
+        };
+        m.avanzar(DT, &tira);
+        assert_eq!((m.disparos.len(), m.arsenal.actual), (1, Arma::Bombas));
+        // Ni pidiéndolo, ni con el tabulador.
+        let pide = Ordenes {
+            arma: Some(Arma::Normal),
+            otra_arma: true,
+            ..Default::default()
+        };
+        m.avanzar(DT, &pide);
+        assert_eq!(m.arsenal.actual, Arma::Bombas);
     }
 }

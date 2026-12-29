@@ -1,11 +1,11 @@
 //! La pantalla para elegir nave al empezar una partida: las siete, y lo que hace la que se está mirando.
 
-use crate::armas::{ARMAS, Arma, Premio};
+use crate::armas::{Arma, Auxiliar, Premio};
 use crate::config::Config;
 use crate::configurador::{Configurador, Lienzo, pintar};
 use crate::fichas::Ficha;
 use crate::idioma::{con, t};
-use crate::juego::{icono, opaco, titular};
+use crate::juego::{icono, icono_auxiliar, opaco, titular};
 use crate::nave::{MODELOS, Modelo};
 use eframe::egui::{self, Align2, Color32, Key, Rect, Stroke, StrokeKind};
 
@@ -25,9 +25,9 @@ pub enum Salida {
 /// Cómo es cada una, en una línea.
 fn lema(nave: Modelo) -> &'static str {
     match nave {
-        Modelo::Flecha => "The classic: balanced, and with every weapon.",
+        Modelo::Flecha => "The classic: balanced, with rapid fire and a cannon.",
         Modelo::Garra => "The fastest guns, and some armour to get close.",
-        Modelo::Bastion => "Slow and tough: missiles in its pods, and plenty of bombs.",
+        Modelo::Bastion => "Slow and tough: missiles in its pods, and a well loaded triGun.",
         Modelo::Arpon => "The fastest and most fragile. Every shot hits hard.",
         Modelo::Halcon => "Heavy armour: made to take a beating.",
         Modelo::Kross => "Agile, and with the most powerful triGun.",
@@ -38,6 +38,14 @@ fn lema(nave: Modelo) -> &'static str {
 /// Un número sin los decimales que sobran.
 fn corto(n: f32) -> String {
     ((n * 100.0).round() / 100.0).to_string()
+}
+
+/// El daño por segundo del Blaster, si lo lleva.
+fn potencia(ficha: &Ficha) -> f32 {
+    match ficha.lleva(Arma::Normal) {
+        true => ficha.dano as f32 * ficha.cadencia,
+        false => 0.0,
+    }
 }
 
 /// El sitio de cada una en la fila de arriba.
@@ -154,7 +162,7 @@ impl Hangar {
             ("Speed", |f| f.velocidad, "{}"),
             ("Life", |f| f.vida as f32, "{}"),
             ("Armour", |f| f.blindaje, "{} %"),
-            ("Firepower", |f| f.dano as f32 * f.cadencia, "{} per second"),
+            ("Firepower", potencia, "{} per second"),
         ];
         for (i, (nombre, cuanto, unidad)) in rasgos.into_iter().enumerate() {
             let y = 344.0 + i as f32 * 30.0;
@@ -168,28 +176,26 @@ impl Hangar {
         }
 
         // Las armas, con una columna para cada cosa.
-        const COLUMNAS: [f32; 4] = [556.0, 760.0, 900.0, 1076.0];
+        const COLUMNAS: [f32; 4] = [580.0, 760.0, 900.0, 1076.0];
         let titulos = ["Weapon", "Damage", "Shots per second", "Ammo"];
         for (x, titulo) in COLUMNAS.into_iter().zip(titulos) {
             l.escribe(ui, (x, 474.0), 13.0, SUAVE, t(titulo));
         }
         pintor.rect_filled(l.rect(X, 486.0, 714.0, 1.0), 0.0, Color32::from_gray(60));
-        for (i, arma) in ARMAS.into_iter().enumerate() {
-            let y = 502.0 + i as f32 * 30.0;
-            let lleva = ficha.lleva(arma);
-            let (tinta, letras) = if lleva {
-                (opaco(arma.color(config)), Color32::WHITE)
-            } else {
-                (Color32::from_gray(75), Color32::from_gray(110))
-            };
-            // Los iconos se dibujan siempre del mismo tamaño.
-            if l.escala > 0.8 {
-                icono(pintor, l.punto(X + 14.0, y), Premio::Arma(arma), tinta);
-            }
-            l.escribe(ui, (COLUMNAS[0], y), 16.0, letras, t(arma.nombre()));
-            if !lleva {
-                l.escribe(ui, (COLUMNAS[1], y), 14.0, letras, t("Not on this ship"));
+        // Los iconos se dibujan siempre del mismo tamaño.
+        let con_iconos = l.escala > 0.8;
+        // Cada una con la tecla de su hueco.
+        for (i, arma) in ficha.principales.into_iter().enumerate() {
+            let y = 508.0 + i as f32 * 33.0;
+            let tecla = (i + 1).to_string();
+            l.escribe(ui, (X, y), 14.0, SUAVE, &tecla);
+            let Some(arma) = arma else {
+                l.escribe(ui, (COLUMNAS[0], y), 15.0, SUAVE, t("Empty slot"));
                 continue;
+            };
+            if con_iconos {
+                let tinta = opaco(arma.color(config));
+                icono(pintor, l.punto(X + 32.0, y), Premio::Arma(arma), tinta);
             }
             let dano = match arma {
                 Arma::Tridente => format!("3 × {}", ficha.dano_de(arma)),
@@ -204,8 +210,30 @@ impl Hangar {
                 None if arma == Arma::Bombas => con("{}, they reload", &[&ficha.bombas]),
                 None => t("Energy bar").to_owned(),
             };
-            for (x, valor) in COLUMNAS[1..].iter().zip([dano, corto(cadencia), municion]) {
-                l.escribe(ui, (*x, y), 16.0, letras, &valor);
+            let nombre = t(arma.nombre()).to_owned();
+            for (x, valor) in COLUMNAS
+                .iter()
+                .zip([nombre, dano, corto(cadencia), municion])
+            {
+                l.escribe(ui, (*x, y), 16.0, Color32::WHITE, &valor);
+            }
+        }
+        if let Some(auxiliar) = ficha.auxiliar {
+            let y = 508.0 + 3.0 * 33.0;
+            if con_iconos {
+                let tinta = opaco(auxiliar.color(config));
+                icono_auxiliar(pintor, l.punto(X + 32.0, y), auxiliar, tinta, 0.9);
+            }
+            let suyo = match auxiliar {
+                Auxiliar::Ralentizador => [
+                    t(auxiliar.nombre()).to_owned(),
+                    t("Slows down").to_owned(),
+                    corto(config.cadencia_ralentizador),
+                    con("{}, they reload", &[&config.ralentizadores]),
+                ],
+            };
+            for (x, valor) in COLUMNAS.iter().zip(suyo) {
+                l.escribe(ui, (*x, y), 16.0, Color32::WHITE, &valor);
             }
         }
         let ayuda = t("Arrows or a click to look at another one, and Enter to take off");

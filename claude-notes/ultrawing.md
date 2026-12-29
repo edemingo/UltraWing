@@ -5,6 +5,9 @@ metadata:
   type: project
 ---
 
+**v1.17.0, publicada el 2026-12-29:** cada nave lleva 3 armas principales (teclas 1-3) y 1 auxiliar (el ralentizador; «luego las ampliaremos»). Se asignan en SETUP › SHIPS con iconos, por clic o arrastrando (`src/configurador/armeria.rs`); parámetros `armas-<nave>` y `auxiliar-<nave>`. Reparto aprobado, con Blaster en el 1 de todas: Flecha Rapid·Cannon; Garra Rapid·Bombs; Bastión triGun·Cannon; Arpón Cannon·Bombs; Halcón triGun·Bombs; Kross Rapid·triGun; FlatWing Cannon·Bombs. Siempre Blaster o Bombs. Los 2000 disparos de theHunt solo valen a las que llevan Rapid. 212 pruebas ×15, clippy limpio, manual y capturas al día, conversión probada con una copia de su `.dat`. Falta: que diga si el equilibrio le convence jugando.
+El 2026-12-29 a las 16:24 abrió la 1.16.0: su `dist/UltraWing/ultrawing.conf` pasó a `ultrawing.original.conf` y ahora lo suyo es `ultrawing.dat` (no tocar ninguno). Para leer una copia: `herramientas/ultrawing-abrir-dat.py <copia> 8`. Capturas: `ultrawing-copia2.sh` (copia también `src/configurador/`) y `ultrawing-manual-setup.sh` con `ultrawing-huecos.guion`; las naves miran hacia +z al empezar.
+
 **Al retomar: publicada la v1.16.0, con siete naves del jugador** (2026-12-29). Nada a medias. Flecha igual; Garra, Bastión, Arpón y Halcón, nuevas; XWing pasa a Kross y Ala a FlatWing (los nombres viejos valen). Los diseños los aprobó uno a uno, y luego las fichas y tres recomendaciones: ayudas solo de armas que se llevan, misiles en el Bastión y elegir nave al pulsar START.
 - Código: `src/fichas.rs` (ficha de cada nave y claves `velocidad-garra`...), `src/hangar.rs` (pantalla de elegir), `config::al_dia` (pasa las configuraciones viejas a la nave que estaba elegida), `velocidad-enemigos` (ya no dependen de la nave).
 - 205 pruebas, 15 veces; geometría igual a la aprobada; 60 fotogramas a 1920x1080 con Flecha, Bastión y Halcón. Manual con texto y capturas al día.

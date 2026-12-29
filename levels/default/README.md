@@ -12,7 +12,7 @@ su puente de mando. Se pierde al quedarse sin las 3 vidas.
 - La nave capital cambia de un nivel a otro: Daga, Martillo, Tridente, Manta, Lanza, y vuelta a empezar.
   Se cambia, con los enemigos de cada nivel, en SETUP › LEVELS.
 - En todos se sale desde la proa, mirando al puente, a lo más alto que se puede volar, con 3 segundos de escudo.
-- En todos salen cuatro ayudas, de salud y de las armas que lleva la nave. Con la Flecha: salud, Rapid fire, triGun
+- En todos salen cuatro ayudas, de salud y de las armas que lleva la nave. Con la Flecha: salud, Rapid fire
   y Cannon.
 
 ## Características

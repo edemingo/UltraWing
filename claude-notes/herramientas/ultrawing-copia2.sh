@@ -1,5 +1,6 @@
 # copia2.sh: copia.sh, y además LIMPIO, PARADA que orienta la nave, y START que no pasa por el hangar si no está HANGAR
 S=/tmp/claude-1000/s/079682529310/scratchpad
+mkdir -p $S/esc/src/configurador; cp /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/configurador/*.rs $S/esc/src/configurador/
 rm -f $S/esc/src/modelos/{ala,xwing}.png; cp /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/letra.ttf $S/esc/src/
 sed '/^touch src\/lib.rs; sh/,$d' $S/copia.sh > $S/copia_a.sh; sed -i "s/; touch src.lib.rs examples.captura.rs;.*//" $S/copia_a.sh; bash $S/copia_a.sh
 cd $S/esc; python3 - <<'P'
