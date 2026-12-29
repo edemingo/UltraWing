@@ -3,6 +3,7 @@
 mod ajustes;
 mod armas;
 mod atencion;
+mod capitales;
 mod casco;
 mod caza;
 mod config;
@@ -14,6 +15,7 @@ mod flota;
 mod freno;
 mod helicoptero;
 mod huella;
+mod idioma;
 mod juego;
 mod mates;
 mod mundo;

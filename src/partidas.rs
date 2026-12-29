@@ -1,6 +1,7 @@
 //! Las partidas guardadas: diez huecos en un fichero de texto, una línea cada uno.
 
 use crate::armas::{ARMAS, Arsenal};
+use crate::idioma::{con, t};
 use crate::series::Serie;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -101,22 +102,19 @@ impl Partida {
         let nivel = match donde {
             Some((serie, i)) => {
                 let cuando = hace(ahora().saturating_sub(self.cuando));
-                format!(
-                    "Level {} of {}  ·  {cuando}",
-                    i + 1,
-                    series[serie].mapas.len()
-                )
+                let cuantos = series[serie].mapas.len();
+                con("Level {} of {}  ·  {}", &[&(i + 1), &cuantos, &cuando])
             }
             None => {
                 let nombre = self.mapa.rsplit('/').next().unwrap_or_default();
-                format!("{nombre} is not in this game")
+                con("{} is not in this game", &[&nombre])
             }
         };
         let arsenal = self.arsenal();
         let armas = (ARMAS.iter())
             .filter(|a| arsenal.quedan(**a) > 0)
-            .map(|a| format!("{} {}", a.nombre(), arsenal.quedan(*a)));
-        let serie = donde.map(|(serie, _)| recortado(&series[serie].nombre, 20));
+            .map(|a| format!("{} {}", t(a.nombre()), arsenal.quedan(*a)));
+        let serie = donde.map(|(serie, _)| recortado(t(&series[serie].nombre), 20));
         let detalles: Vec<_> = serie.into_iter().chain(armas).collect();
         [nivel, detalles.join("  ·  ")]
     }
@@ -133,11 +131,11 @@ pub fn recortado(texto: &str, letras: usize) -> String {
 
 fn hace(segundos: u64) -> String {
     match segundos {
-        0..60 => "just now".into(),
-        60..3600 => format!("{} min ago", segundos / 60),
-        3600..86_400 => format!("{} h ago", segundos / 3600),
-        86_400..172_800 => "1 day ago".into(),
-        _ => format!("{} days ago", segundos / 86_400),
+        0..60 => t("just now").into(),
+        60..3600 => con("{} min ago", &[&(segundos / 60)]),
+        3600..86_400 => con("{} h ago", &[&(segundos / 3600)]),
+        86_400..172_800 => t("1 day ago").into(),
+        _ => con("{} days ago", &[&(segundos / 86_400)]),
     }
 }
 

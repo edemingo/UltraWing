@@ -97,8 +97,10 @@ ni los disparos ni los choques le hacen daño. Desde dentro se puede disparar.
 
 ![La nave que lleva el tablero, con la turbina a proa y el puente a popa](capturas/cubierta.jpg)
 
-Se juega sobre la cubierta de una nave enorme, la Daga, que se ensancha hacia popa. Detrás tiene el puente de mando,
-entre dos antenas, y cinco motores. La proa está cortada, y en el corte lleva la turbina por la que tragan. Una línea
+Se juega sobre la cubierta de una nave capital enorme, con el puente de mando detrás. Hay cinco, y cada nivel tiene
+la suya: están en [Las naves capitales](#las-naves-capitales).
+
+La primera es la Daga, que se ensancha hacia popa y tiene dos antenas junto al puente y cinco motores. La proa está cortada, y en el corte lleva la turbina por la que tragan. Una línea
 azul marca el borde del tablero, cuatro veces más largo que ancho: por fuera no se puede volar.
 
 ![La turbina de proa, con las tomas de aire a los lados](capturas/turbina.jpg)
@@ -111,6 +113,38 @@ En los niveles del juego la cubierta son cuatro tramos seguidos del mismo estilo
 
 El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con
 `color-casco` y `estrellas`. La velocidad y el fuego de la turbina, también ahí.
+
+### Las naves capitales
+
+![De izquierda a derecha y de arriba abajo: Daga, Martillo, Tridente, Manta y Lanza](capturas/capitales.jpg)
+
+| Nave | Niveles | Cómo es |
+|---|---|---|
+| **Daga** | 1, 6 y 11 | Ancha a popa, con la proa cortada y una turbina en ella |
+| **Martillo** | 2 y 7 | Cabeza ancha con una ranura roja, cuello estrecho, hangares a los lados y ocho motores |
+| **Tridente** | 3 y 8 | Dos cascos largos y afilados a los lados, con aletas |
+| **Manta** | 4 y 9 | Un ala alienígena con venas de luz, y dos cuernos por delante |
+| **Lanza** | 5 y 10 | Un cañón gigante a lo largo, con anillos de blindaje y baterías a los costados |
+
+Salen por ese orden, y después de la quinta se vuelve a empezar. El tablero no cambia con la nave.
+
+En SETUP › CAPITAL SHIPS, cada una tiene su página, con lo que la defiende:
+
+- **Helicopters**, **Tanks**, **Fighters** y **Towers**: cuántos hay en ella, en todos los niveles en los que sale.
+- **Strategic point toughness** y **Bridge toughness**: el daño que aguantan cada punto estratégico y cada luz del
+  puente.
+
+Vienen todos en «Level»: los que diga el nivel, y para la dureza, la de GENERAL › Game. Al poner un número, manda
+sobre el nivel, y los enemigos son justo esos, sin el multiplicador.
+
+«Ships in the levels», en cualquiera de esas páginas, elige una distinta en cada nivel o la misma en todos. En el
+fichero es `nave-capital`, y también se puede poner en un mapa, para ese nivel. Por ejemplo, para que la Manta
+tenga 12 cazas y un puente el doble de duro:
+
+```
+cazas-manta = 12
+vida-luces-manta = 40
+```
 
 ### La flota
 
@@ -275,7 +309,7 @@ niveles. Se escribe igual, y basta con poner lo que cambia:
     inicio-rapida = 2000
 
 - Vale cualquier parámetro menos `plantilla`, `bloqueados`, `obstaculos`, `edificios`, `ancho`,
-  `alto`, `pantalla-completa` y `volumen`, que solo van en `ultrawing.conf`.
+  `alto`, `pantalla-completa`, `idioma` y `volumen`, que solo van en `ultrawing.conf`.
 - `inicio-rapida`, `inicio-tridente` e `inicio-canon` son los disparos con los que se empieza. Se dan
   una vez, en el primer nivel, y tienen que durar toda la serie, con los que se recojan.
 
@@ -658,14 +692,15 @@ También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 
 
 ![La pantalla SETUP, con los parámetros de los tanques](capturas/setup.jpg)
 
-Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene cuatro secciones:
+Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene cinco secciones:
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
 | CHEATS | Los tres [trucos](#trucos) |
 | SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance. **Slowdown**: disparos, recarga, cadencia, lo que frenan, cuánto dura y color |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
+| CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 
 - El juego se abre siempre maximizado. Para que ocupe toda la pantalla está **Full Screen**, en GENERAL › Controls:
   cambia en el momento, y para que se abra así las próximas veces hay que guardarlo con SAVE.
@@ -690,6 +725,20 @@ conservan los comentarios del fichero.
 
 ![La ventana para guardar con otro nombre](capturas/guardar-como.jpg)
 
+### El idioma
+
+![Los ajustes en español, con la página del idioma](capturas/idioma.jpg)
+
+El juego está en inglés y en español. Se cambia en SETUP › GENERAL › **Language · Idioma**, con < y >, y todo pasa al
+otro idioma en el momento: menús, ajustes con sus explicaciones, marcadores y avisos. Para que se abra así las
+próximas veces hay que guardarlo con SAVE. En el fichero es `idioma`.
+
+Este manual usa los nombres en inglés. En español, SETUP es AJUSTES; SAVE, GUARDAR; LOAD, CARGAR; LEVELS, NIVELES;
+BACK, VOLVER; y DEFAULTS, RESTAURAR. De las armas cambian Rapid fire, que es Fuego rápido, y Cannon, que es Cañón.
+
+Lo que no se traduce son los nombres de las naves, los modelos y las series propias, y los avisos de la terminal,
+que siempre salen en español.
+
 ### El fichero
 
 Todos los parámetros están explicados en `ultrawing.conf`, y valen también en la línea de comandos, con dos
@@ -703,6 +752,7 @@ guiones delante. Los que más se suelen cambiar:
 | `apertura` | Lo abierta que empieza la cámara, en grados. Luego se cambia con la rueda | 75 |
 | `frente-nave` y `frente-enemigos` | Los grados que abarca el frente de tu nave y el de los enemigos: solo disparan cara a cara | 100 |
 | `volumen` | El volumen, de 0 a 100 | 70 |
+| `idioma` | El de todo lo que se lee en el juego: `Inglés` o `Español` | `Inglés` |
 | `pantalla-completa` | Con 1, el juego ocupa toda la pantalla; con 0, una ventana maximizada | 0 |
 | `ancho` y `alto` | El tamaño de la ventana cuando no está maximizada | 1280 y 720 |
 | `vidas` | Las vidas de cada nivel | 3 |
@@ -717,6 +767,10 @@ guiones delante. Los que más se suelen cambiar:
 | `color-turbinas` | El color de lo que arde dentro de ellas | `FF2A12` |
 | `fuego-turbinas` | Lo que brilla ese fuego, de 0 (apagado) a 100 | 100 |
 | `estrellas` | Las estrellas que hay en el cielo, de 0 a 5000 | 1500 |
+| `nave-capital` | `Variadas`, una distinta en cada nivel, o la de todos: `Daga`, `Martillo`, `Tridente`, `Manta` o `Lanza` | `Variadas` |
+| `helicopteros-daga`, `tanques-daga`, `cazas-daga` | Los que defienden a esa nave, de 0 a 50. Con -1, los del nivel. Igual con `-martillo`, `-tridente`, `-manta` y `-lanza` | -1 |
+| `ortoedros-daga`... | Sus Torres, de 0 a 10. Con -1, las del nivel | -1 |
+| `vida-puntos-daga`, `vida-luces-daga`... | El daño que aguantan cada punto estratégico y cada luz de su puente, de 1 a 500. Con 0, lo que digan `vida-puntos` y `vida-luces` | 0 |
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |
 | `secuencia` | Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, una cuenta atrás | 1 |

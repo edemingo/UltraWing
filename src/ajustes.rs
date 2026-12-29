@@ -1,5 +1,6 @@
 //! Lo que se puede cambiar en la pantalla SETUP, y cómo se escribe en un fichero de configuración.
 
+use crate::capitales::CAPITALES;
 use crate::config::Config;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::{caza, helicoptero, nave, tanque};
@@ -20,6 +21,8 @@ pub enum Control {
     Color,
     /// La serie de niveles que se juega.
     Niveles,
+    /// Uno de unos cuantos nombres: el del fichero y el que se enseña.
+    Lista(&'static [(&'static str, &'static str)]),
     /// Los nombres de los modelos.
     Modelo(fn() -> Vec<&'static str>),
 }
@@ -35,6 +38,17 @@ pub struct Barra {
     escala: f32,
     /// Si se enseña lo que le falta para 100: en el fichero va la lentitud, y se ve la rapidez.
     al_reves: bool,
+}
+
+/// Lo que se enseña de un parámetro de una nave capital que se deja como diga el nivel: el más bajo de la barra.
+pub fn segun_el_nivel(nombre: &str, valor: f32) -> bool {
+    let suyo = CAPITALES.iter().any(|c| nombre.ends_with(c.clave()));
+    suyo && valor
+        == if nombre.starts_with("vida-") {
+            0.0
+        } else {
+            -1.0
+        }
 }
 
 impl Barra {
@@ -197,6 +211,81 @@ const DUREZA: &str =
 const RAPIDEZ: &str = "How fast they move, compared to your ship.";
 const VISION: &str = "How far they can see you.";
 const ESPERA: &str = "The time each one needs between two shots.";
+
+const NAVE_CAPITAL: Ajuste = con(
+    (
+        "nave-capital",
+        "Ships in the levels",
+        "",
+        "One of each: every level has a different ship, in this order: Daga, Martillo, Tridente, Manta and Lanza. Or the same one in all of them.",
+    ),
+    Control::Lista(&[
+        ("Variadas", "One of each"),
+        ("Daga", "Always Daga"),
+        ("Martillo", "Always Martillo"),
+        ("Tridente", "Always Tridente"),
+        ("Manta", "Always Manta"),
+        ("Lanza", "Always Lanza"),
+    ]),
+);
+
+const DEFENSA: &str = "How many of them defend this ship, in every level where it appears. At \"Level\", as many as the level says.";
+const VIDA_PUNTOS: &str = "The damage each strategic point of this ship can take. At \"Level\", the same as in GENERAL › Game.";
+const VIDA_LUCES: &str =
+    "The damage each light of its bridge can take. At \"Level\", the same as in GENERAL › Game.";
+
+/// La página de una nave capital: su nombre, y como acaban los de sus parámetros.
+macro_rules! capital {
+    ($nombre:literal, $clave:literal) => {
+        Pagina {
+            nombre: $nombre,
+            foto: Some(concat!("capital-", $clave)),
+            ajustes: &[
+                NAVE_CAPITAL,
+                barra(
+                    (concat!("helicopteros-", $clave), "Helicopters", "", DEFENSA),
+                    [-1.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (concat!("tanques-", $clave), "Tanks", "", DEFENSA),
+                    [-1.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (concat!("cazas-", $clave), "Fighters", "", DEFENSA),
+                    [-1.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (concat!("ortoedros-", $clave), "Towers", "", DEFENSA),
+                    [-1.0, 10.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("vida-puntos-", $clave),
+                        "Strategic point toughness",
+                        "",
+                        VIDA_PUNTOS,
+                    ),
+                    [0.0, 500.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("vida-luces-", $clave),
+                        "Bridge toughness",
+                        "each light",
+                        VIDA_LUCES,
+                    ),
+                    [0.0, 500.0],
+                    1.0,
+                ),
+            ],
+        }
+    };
+}
 
 pub const SECCIONES: &[Seccion] = &[
     Seccion {
@@ -615,6 +704,20 @@ pub const SECCIONES: &[Seccion] = &[
                         100.0,
                     ),
                 ],
+            },
+            Pagina {
+                // En los dos idiomas, para encontrarla sin entender el que está puesto.
+                nombre: "Language · Idioma",
+                foto: None,
+                ajustes: &[con(
+                    (
+                        "idioma",
+                        "Language",
+                        "",
+                        "The language of everything you read in the game. It changes right away; save it to start like this.",
+                    ),
+                    Control::Lista(&[("Inglés", "English"), ("Español", "Español")]),
+                )],
             },
         ],
     },
@@ -1304,6 +1407,16 @@ pub const SECCIONES: &[Seccion] = &[
                     color("color-ortoedros", "Colour"),
                 ],
             },
+        ],
+    },
+    Seccion {
+        nombre: "CAPITAL SHIPS",
+        paginas: &[
+            capital!("Daga", "daga"),
+            capital!("Martillo", "martillo"),
+            capital!("Tridente", "tridente"),
+            capital!("Manta", "manta"),
+            capital!("Lanza", "lanza"),
         ],
     },
 ];

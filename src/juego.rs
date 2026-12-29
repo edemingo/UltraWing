@@ -5,6 +5,7 @@ use crate::config::Config;
 use crate::configurador::{Configurador, Orden};
 use crate::escena::{Camara, Escena};
 use crate::flota::Camino;
+use crate::idioma::{self, con, t};
 use crate::mates::{V3, largo, por, resta, suma};
 use crate::mundo::{self, Final, Mundo, Ordenes};
 use crate::objetivos::{Meta, Objetivo};
@@ -130,6 +131,7 @@ impl Juego {
         configurador: Configurador,
     ) -> Self {
         let (config, tablero) = niveles[0].clone();
+        idioma::poner(config.idioma);
         let mundo = Mundo::new(&config, tablero);
         let serie = series.la_de(&niveles);
         let mut camara = Camara::new(config.apertura);
@@ -335,7 +337,7 @@ impl Juego {
             }
             Err(e) => {
                 eprintln!("aviso: {e}");
-                Err("These levels have a mistake: see the terminal".into())
+                Err(t("These levels have a mistake: see the terminal").into())
             }
         }
     }
@@ -376,11 +378,16 @@ impl Juego {
     fn pantalla_configuracion(&mut self, ui: &mut egui::Ui, zona: Rect) {
         let (color, serie) = (self.config.color, self.serie);
         let antes = self.configurador.pantalla_completa();
+        let hablaba = self.configurador.idioma();
         let orden = (self.configurador).mostrar(ui, zona, color, &self.series, serie);
         // Esto se ve en el momento, sin esperar a volver.
         let completa = self.configurador.pantalla_completa();
         if completa != antes {
             (ui.ctx()).send_viewport_cmd(ViewportCommand::Fullscreen(completa));
+        }
+        let habla = self.configurador.idioma();
+        if habla != hablaba {
+            idioma::poner(habla);
         }
         match orden {
             Orden::Nada => return,
@@ -397,7 +404,7 @@ impl Juego {
                 Ok(()) => self.configurando = false,
                 Err(e) => {
                     eprintln!("aviso: {e}");
-                    (self.configurador).avisar("The game can't use this: see the terminal");
+                    (self.configurador).avisar(t("The game can't use this: see the terminal"));
                 }
             },
         }
@@ -422,10 +429,10 @@ impl Juego {
             } else {
                 ranuras.pisar = None;
                 ranuras.mensaje = match self.partidas.guardar(i, self.por_guardar()) {
-                    Ok(()) => format!("Game saved in slot {}", i + 1),
+                    Ok(()) => con("Game saved in slot {}", &[&(i + 1)]),
                     Err(e) => {
                         eprintln!("aviso: {e}");
-                        "The game could not be saved".into()
+                        t("The game could not be saved").into()
                     }
                 };
             }
@@ -606,7 +613,7 @@ impl Juego {
         if self.jugando {
             if self.mundo.a_salvo() && self.mundo.vivo() {
                 let sitio = zona.center_bottom() - vec2(0.0, 116.0);
-                let linea = format!("Shield: {:.0}", self.mundo.escudo().ceil());
+                let linea = con("Shield: {}", &[&self.mundo.escudo().ceil()]);
                 texto(ui.painter(), sitio, Align2::CENTER_CENTER, 18.0, &linea);
             }
             if let Some(falta) = self.cuenta {
@@ -712,43 +719,37 @@ impl Juego {
         let mundo = &self.mundo;
         let mut lineas = Vec::new();
         if self.niveles.len() > 1 {
-            lineas.push(format!(
-                "Level: {} of {}",
-                self.nivel + 1,
-                self.niveles.len()
-            ));
+            let (nivel, cuantos) = (self.nivel + 1, self.niveles.len());
+            lineas.push(con("Level: {} of {}", &[&nivel, &cuantos]));
         }
-        lineas.push(format!("Lives: {}", mundo.vidas));
+        lineas.push(con("Lives: {}", &[&mundo.vidas]));
         let solido = &mundo.cuerpo.solido;
-        lineas.push(format!("Hull: {} of {}", solido.quedan(), solido.total()));
+        lineas.push(con("Hull: {} of {}", &[&solido.quedan(), &solido.total()]));
         if mundo.hay_objetivos() {
             let [quedan, habia] = mundo.quedan(Meta::Punto);
-            lineas.push(format!("Strategic points: {quedan} of {habia}"));
+            lineas.push(con("Strategic points: {} of {}", &[&quedan, &habia]));
             let [quedan, habia] = mundo.quedan(Meta::Luz);
             lineas.push(if mundo.puente_protegido() {
-                "Bridge: shielded".to_owned()
+                t("Bridge: shielded").to_owned()
             } else {
-                format!("Bridge lights: {quedan} of {habia}")
+                con("Bridge lights: {} of {}", &[&quedan, &habia])
             });
         }
         if mundo.total_enemigos > 0 {
-            lineas.push(format!(
-                "Enemies: {} of {}",
-                mundo.enemigos.len(),
-                mundo.total_enemigos
-            ));
+            let (quedan, habia) = (mundo.enemigos.len(), mundo.total_enemigos);
+            lineas.push(con("Enemies: {} of {}", &[&quedan, &habia]));
         }
         if mundo.total_dianas > 0 {
-            lineas.push(format!("Targets: {}", mundo.dianas.len()));
+            lineas.push(con("Targets: {}", &[&mundo.dianas.len()]));
         }
         let trucos = [
-            (self.config.sin_dano, "god mode"),
-            (self.config.todas_las_armas, "all weapons"),
-            (self.config.sin_gasto, "no reload"),
+            (self.config.sin_dano, t("god mode")),
+            (self.config.todas_las_armas, t("all weapons")),
+            (self.config.sin_gasto, t("no reload")),
         ];
         let trucos: Vec<_> = (trucos.iter()).filter(|t| t.0).map(|t| t.1).collect();
         if !trucos.is_empty() {
-            lineas.push(format!("Cheats: {}", trucos.join(", ")));
+            lineas.push(con("Cheats: {}", &[&trucos.join(", ")]));
         }
         let esquina = zona.left_top() + vec2(16.0, 14.0);
         texto(pintor, esquina, Align2::LEFT_TOP, 20.0, &lineas.join("\n"));
@@ -811,8 +812,8 @@ impl Juego {
             && hace < AVISO
         {
             let sitio = zona.center_top() + vec2(0.0, 90.0);
-            titulo_en(pintor, sitio, 30.0, "Bridge shield down");
-            let linea = "Destroy the lights of the bridge";
+            titulo_en(pintor, sitio, 30.0, t("Bridge shield down"));
+            let linea = t("Destroy the lights of the bridge");
             let debajo = sitio + vec2(0.0, 34.0);
             texto(pintor, debajo, Align2::CENTER_CENTER, 18.0, linea);
         }
@@ -900,8 +901,8 @@ impl Juego {
             && hace < 2.0
         {
             let linea = match premio {
-                Premio::Salud => format!("+{} plates", self.config.caras_salud),
-                Premio::Arma(a) => format!("{} +{}", a.nombre(), a.municion(&self.config)),
+                Premio::Salud => con("+{} plates", &[&self.config.caras_salud]),
+                Premio::Arma(a) => format!("{} +{}", t(a.nombre()), a.municion(&self.config)),
             };
             let centro = zona.center_bottom() - vec2(0.0, 112.0);
             texto(pintor, centro, Align2::CENTER_CENTER, 18.0, &linea);
@@ -1063,11 +1064,11 @@ impl Juego {
         if self.mundo.hay_que_eliminar() {
             let sitio = abajo - vec2(0.0, 188.0);
             let serie = &self.series.lista()[self.serie].nombre;
-            let linea = format!("{}  ·  {}", recortado(serie, 24), self.objetivo());
+            let linea = format!("{}  ·  {}", recortado(t(serie), 24), t(self.objetivo()));
             texto(&pintor, sitio, Align2::CENTER_CENTER, 18.0, &linea);
         }
         let ayuda = abajo - vec2(0.0, 104.0);
-        texto(&pintor, ayuda, Align2::CENTER_TOP, 16.0, AYUDA);
+        texto(&pintor, ayuda, Align2::CENTER_TOP, 16.0, t(AYUDA));
         self.botones(ui, zona, &PORTADA, true)
     }
 
@@ -1083,7 +1084,7 @@ impl Juego {
                 Sense::hover()
             };
             let boton = ui.interact(sitio, ui.scope_id().with(nombre), sentido);
-            boton.widget_info(|| WidgetInfo::labeled(Role::Button, activos, *nombre));
+            boton.widget_info(|| WidgetInfo::labeled(Role::Button, activos, t(nombre)));
             // Con el ratón encima se enciende.
             let encima = activos && (boton.hovered() || boton.has_focus());
             let (fondo, letras) = if encima {
@@ -1092,7 +1093,7 @@ impl Juego {
                 (Color32::from_black_alpha(200), Color32::WHITE)
             };
             placa(pintor, sitio, fondo, Stroke::new(2.0, verde));
-            rotulo(pintor, sitio, nombre, letras, 22.0);
+            rotulo(pintor, sitio, t(nombre), letras, 22.0);
             if boton.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                 elegida = Some(*opcion);
             }
@@ -1108,16 +1109,16 @@ impl Juego {
         let pintor = ui.painter();
         pintor.rect_filled(zona, 0.0, Color32::from_black_alpha(190));
         let titulo = if ranuras.guardar {
-            "Save game"
+            t("Save game")
         } else {
-            "Load game"
+            t("Load game")
         };
         let centro = zona.center();
         let sitio = centro - vec2(0.0, 240.0);
         titulo_en(pintor, sitio, 38.0, titulo);
         let sitio = centro - vec2(0.0, 196.0);
         let mensaje = if ranuras.mensaje.is_empty() {
-            "Each game keeps its level, from the start, and your weapons"
+            t("Each game keeps its level, from the start, and your weapons")
         } else {
             &ranuras.mensaje
         };
@@ -1126,10 +1127,10 @@ impl Juego {
         for i in 0..=HUECOS {
             let volver = i == HUECOS;
             let (lineas, lleno, vale) = match self.partidas.huecos().get(i) {
-                None => (["BACK".into(), String::new()], true, true),
-                Some(Hueco::Vacio) => (["Empty".into(), String::new()], false, ranuras.guardar),
+                None => ([t("BACK").into(), String::new()], true, true),
+                Some(Hueco::Vacio) => ([t("Empty").into(), String::new()], false, ranuras.guardar),
                 Some(Hueco::Ilegible(_)) => {
-                    let lineas = ["Unreadable".into(), partidas::FICHERO.into()];
+                    let lineas = [t("Unreadable").into(), partidas::FICHERO.into()];
                     (lineas, false, ranuras.guardar)
                 }
                 Some(Hueco::Lleno(p)) => {
@@ -1138,7 +1139,7 @@ impl Juego {
                 }
             };
             let lineas = if ranuras.pisar == Some(i) {
-                ["Overwrite?".to_owned(), "Click again to confirm".to_owned()]
+                ["Overwrite?", "Click again to confirm"].map(|l| t(l).to_owned())
             } else {
                 lineas
             };
@@ -1164,9 +1165,9 @@ impl Juego {
         pintor.rect_filled(zona, 0.0, Color32::from_black_alpha(190));
         let centro = zona.center();
         let sitio = centro - vec2(0.0, 240.0);
-        titulo_en(pintor, sitio, 38.0, "Choose levels");
+        titulo_en(pintor, sitio, 38.0, t("Choose levels"));
         let mensaje = if eligiendo.mensaje.is_empty() {
-            "The folders inside levels, and a random maze"
+            t("The folders inside levels, and a random maze")
         } else {
             &eligiendo.mensaje
         };
@@ -1177,15 +1178,15 @@ impl Juego {
         let mut elegida = None;
         for (i, serie) in series.iter().enumerate().skip(desde).take(HUECOS) {
             let cuantos = match serie.mapas.len() {
-                1 => "1 level".to_owned(),
-                n => format!("{n} levels"),
+                1 => t("1 level").to_owned(),
+                n => con("{} levels", &[&n]),
             };
             let actual = if i == self.serie {
-                "  ·  selected"
+                format!("  ·  {}", t("selected"))
             } else {
-                ""
+                String::new()
             };
-            let lineas = [recortado(&serie.nombre, 30), cuantos + actual];
+            let lineas = [recortado(t(&serie.nombre), 30), cuantos + &actual];
             if self.casilla(
                 ui,
                 hueco_partida(zona, i - desde),
@@ -1199,10 +1200,10 @@ impl Juego {
         }
         let volver = hueco_partida(zona, HUECOS);
         let lineas = |nombre: &str| [nombre.to_owned(), String::new()];
-        let sale = self.casilla(ui, volver, None, &lineas("BACK"), true, true);
+        let sale = self.casilla(ui, volver, None, &lineas(t("BACK")), true, true);
         let mas = volver.translate(vec2(180.0, 0.0));
         let pasa =
-            series.len() > HUECOS && self.casilla(ui, mas, None, &lineas("MORE"), true, true);
+            series.len() > HUECOS && self.casilla(ui, mas, None, &lineas(t("MORE")), true, true);
         if sale {
             self.eligiendo = None;
         } else if pasa {
@@ -1300,19 +1301,29 @@ impl Juego {
         let abajo = |y: f32| zona.center_bottom() - vec2(0.0, zona.height() * 0.09 + y);
         if viaje.de_camino() {
             // Arriba: abajo está la nave.
-            let linea = format!("Next target: level {}", self.nivel + 2);
+            let siguiente = self.niveles[self.nivel + 1].0.capital.nombre();
+            let linea = con(
+                "Next target: {}, level {}",
+                &[&siguiente, &(self.nivel + 2)],
+            );
             let sitio = zona.center_top() + vec2(0.0, zona.height() * 0.09 + 44.0);
             titulo_en(pintor, sitio, 30.0, &linea);
         } else if (0.6..REVIENTA).contains(&viaje.hace) {
             let linea = if self.niveles.len() > 1 {
-                format!("Level {} complete!", self.nivel + 1)
+                con("Level {} complete!", &[&(self.nivel + 1)])
             } else {
-                "Target destroyed!".to_owned()
+                t("Target destroyed!").to_owned()
             };
             titulo_en(pintor, abajo(44.0), 34.0, &linea);
         }
         let sitio = zona.right_bottom() - vec2(16.0, zona.height() * 0.045);
-        texto(pintor, sitio, Align2::RIGHT_CENTER, 14.0, "Click to skip");
+        texto(
+            pintor,
+            sitio,
+            Align2::RIGHT_CENTER,
+            14.0,
+            t("Click to skip"),
+        );
     }
 
     /// La cuenta atrás para el nivel siguiente. Mientras, se puede seguir rodando.
@@ -1321,9 +1332,9 @@ impl Juego {
         let franja = Rect::from_center_size(centro - vec2(0.0, 130.0), vec2(zona.width(), 210.0));
         pintor.rect_filled(franja, 0.0, Color32::from_black_alpha(150));
         let segundos = falta.ceil().max(1.0);
-        let siguiente = format!("Level {} starts in", self.nivel + 2);
+        let siguiente = con("Level {} starts in", &[&(self.nivel + 2)]);
         let en = |alto| centro - vec2(0.0, alto);
-        let completo = format!("Level {} complete!", self.nivel + 1);
+        let completo = con("Level {} complete!", &[&(self.nivel + 1)]);
         titulo_en(pintor, en(200.0), 40.0, &completo);
         texto(pintor, en(150.0), Align2::CENTER_CENTER, 20.0, &siguiente);
         titulo_en(pintor, en(85.0), 72.0, &format!("{segundos}"));
@@ -1335,26 +1346,29 @@ impl Juego {
         pintor.rect_filled(zona, 0.0, Color32::from_black_alpha(130));
         let fin = self.fin();
         let (titulo, fila) = match fin {
-            Some(Final::Victoria) => ("Victory!", FINAL),
-            Some(Final::Derrota) => ("Game over", DERROTA),
-            None => ("Paused", PAUSA),
+            Some(Final::Victoria) => (t("Victory!"), FINAL),
+            Some(Final::Derrota) => (t("Game over"), DERROTA),
+            None => (t("Paused"), PAUSA),
         };
         let centro = zona.center();
         if self.mundo.hay_que_eliminar() {
             let linea = match fin {
                 Some(Final::Victoria) if self.niveles.len() > 1 => {
-                    format!("You completed all {} levels", self.niveles.len())
+                    con("You completed all {} levels", &[&self.niveles.len()])
                 }
                 Some(Final::Victoria) if self.mundo.hay_objetivos() => {
-                    "You destroyed the command ship".into()
+                    t("You destroyed the command ship").into()
                 }
-                Some(Final::Victoria) => "You destroyed all the enemies on the deck".into(),
+                Some(Final::Victoria) => t("You destroyed all the enemies on the deck").into(),
                 Some(Final::Derrota) if self.mundo.hay_objetivos() => {
                     let [puntos, luces] = [Meta::Punto, Meta::Luz].map(|c| self.mundo.quedan(c)[0]);
-                    format!("Strategic points left: {puntos}      Bridge lights left: {luces}")
+                    con(
+                        "Strategic points left: {}      Bridge lights left: {}",
+                        &[&puntos, &luces],
+                    )
                 }
-                Some(Final::Derrota) => format!("Enemies left: {}", self.mundo.enemigos.len()),
-                None => self.objetivo().to_owned(),
+                Some(Final::Derrota) => con("Enemies left: {}", &[&self.mundo.enemigos.len()]),
+                None => t(self.objetivo()).to_owned(),
             };
             let sitio = centro - vec2(0.0, 20.0);
             texto(pintor, sitio, Align2::CENTER_CENTER, 18.0, &linea);
@@ -1365,7 +1379,7 @@ impl Juego {
             centro + vec2(0.0, 110.0),
             Align2::CENTER_TOP,
             17.0,
-            AYUDA,
+            t(AYUDA),
         );
         let activos = fin.is_none() || self.parado > SIN_QUERER;
         if !activos {
@@ -2501,7 +2515,7 @@ mod tests {
         pulsar(&ctx, &mut j, &PORTADA, 3);
         assert!(j.configurando);
         // Un truco, y el multiplicador de los tanques al 200 %.
-        en_setup(&ctx, &mut j, 149.0, 409.0);
+        en_setup(&ctx, &mut j, 149.0, 457.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 149.0, 265.0);
         en_setup(&ctx, &mut j, 160.0, 366.0);
@@ -2573,5 +2587,153 @@ mod tests {
                 .any(|e| e.file_name().to_string_lossy().ends_with("tmp"))
         );
         std::fs::remove_dir_all(&carpeta).unwrap();
+    }
+
+    /// Lo que se lee en un fotograma de 1280 x 720, y dónde. La sombra de un texto no cuenta.
+    fn letreros(ctx: &egui::Context, j: &mut Juego) -> Vec<(String, Rect)> {
+        fn mirar(forma: &egui::Shape, todos: &mut Vec<(String, Rect)>) {
+            match forma {
+                egui::Shape::Text(t) if !t.galley.text().trim().is_empty() => {
+                    let sitio = t.galley.rect.translate(t.pos.to_vec2());
+                    let igual = |(texto, otro): &(String, Rect)| {
+                        texto == t.galley.text() && otro.min.distance(sitio.min) < 3.0
+                    };
+                    if !todos.iter().any(igual) {
+                        todos.push((t.galley.text().to_owned(), sitio));
+                    }
+                }
+                egui::Shape::Vec(formas) => formas.iter().for_each(|f| mirar(f, todos)),
+                _ => {}
+            }
+        }
+        let mut todos = Vec::new();
+        for vez in 0..2 {
+            let entrada = RawInput {
+                screen_rect: Some(Rect::from_min_size(Default::default(), vec2(1280.0, 720.0))),
+                ..Default::default()
+            };
+            let mut salida = ctx.run_ui(entrada, |ui| j.mostrar(ui));
+            salida.textures_delta.clear();
+            if vez == 1 {
+                (salida.shapes.iter()).for_each(|f| mirar(&f.shape, &mut todos));
+            }
+        }
+        todos
+    }
+
+    /// Que nada se salga ni pise a lo demás.
+    fn sin_pisarse(textos: &[(String, Rect)], donde: &str) {
+        for (i, (texto, sitio)) in textos.iter().enumerate() {
+            assert!(
+                sitio.min.x >= 0.0 && sitio.max.x <= 1280.0 && sitio.max.y <= 720.0,
+                "{donde}: se sale {texto:?} {sitio:?}"
+            );
+            for (otro, suyo) in &textos[..i] {
+                let junto = sitio.intersect(*suyo);
+                assert!(
+                    junto.width() < 1.0 || junto.height() < 5.0,
+                    "{donde}: {texto:?} pisa a {otro:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn todas_las_pantallas_estan_en_los_dos_idiomas_y_caben() {
+        use crate::ajustes::SECCIONES;
+        use crate::idioma::{IDIOMAS, Idioma};
+        let ctx = egui::Context::default();
+        poner_letras(&ctx);
+        let (mut j, carpeta) = con_setup("idiomas", "");
+        j.jugando = false;
+        let mut leido = [Vec::new(), Vec::new()];
+        for (idioma, leido) in IDIOMAS.into_iter().zip(&mut leido) {
+            idioma::poner(idioma);
+            let mut ver = |j: &mut Juego, donde: &str| {
+                let textos = letreros(&ctx, j);
+                assert!(!textos.is_empty(), "{donde}");
+                sin_pisarse(&textos, &format!("{idioma:?}, {donde}"));
+                leido.extend(textos.into_iter().map(|t| t.0));
+            };
+            (j.empezada, j.configurando) = (false, false);
+            ver(&mut j, "portada");
+            for guardar in [true, false] {
+                j.elegir(
+                    &ctx,
+                    Some(if guardar {
+                        Opcion::Guardar
+                    } else {
+                        Opcion::Cargar
+                    }),
+                );
+                ver(&mut j, "partidas");
+                j.ranuras = None;
+            }
+            j.elegir(&ctx, Some(Opcion::Series));
+            ver(&mut j, "series");
+            j.eligiendo = None;
+            j.empezada = true;
+            ver(&mut j, "pausa");
+            j.empezada = false;
+            j.configurando = true;
+            for (s, seccion) in SECCIONES.iter().enumerate() {
+                for (p, pagina) in seccion.paginas.iter().enumerate() {
+                    for ajuste in pagina.ajustes {
+                        j.configurador.ir_a(s, p, Some(ajuste.nombre));
+                        ver(&mut j, &format!("{}, {}", pagina.nombre, ajuste.nombre));
+                    }
+                }
+            }
+        }
+        std::fs::remove_dir_all(carpeta).unwrap();
+        idioma::poner(Idioma::Ingles);
+        // Lo que se lee igual en los dos tiene que ser un nombre, un número o un fichero.
+        let [ingles, espanol] = leido;
+        let mut iguales: Vec<_> = (espanol.into_iter())
+            .filter(|t| t.chars().any(char::is_alphabetic) && ingles.contains(t))
+            .filter(|t| idioma::es_igual(t) != Some(true))
+            .collect();
+        iguales.sort();
+        iguales.dedup();
+        let nombres = [
+            "Flecha",
+            "Ala",
+            "XWing",
+            "Cobra",
+            "Libelula",
+            "Libélula",
+            "Clasico",
+            "Clásico",
+            "Cuña",
+            "Antiaereo",
+            "Antiaéreo",
+            "Tenaza",
+            "Aguijon",
+            "Aguijón",
+            "Español",
+            "English",
+            "theHunt",
+        ];
+        iguales.retain(|t| !nombres.contains(&t.as_str()) && t != VERSION);
+        assert!(iguales.is_empty(), "sin traducir: {iguales:#?}");
+    }
+
+    #[test]
+    fn el_idioma_cambia_en_el_momento() {
+        let (ctx, (mut j, carpeta)) = (egui::Context::default(), con_setup("idioma", ""));
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        let lee = |j: &mut Juego, texto: &str| (letreros(&ctx, j).iter()).any(|(t, _)| t == texto);
+        j.configurador.ir_a(0, 5, None);
+        assert!(lee(&mut j, "SAVE") && !lee(&mut j, "GUARDAR"));
+        en_setup(&ctx, &mut j, 881.0, 80.0);
+        assert!(lee(&mut j, "GUARDAR") && !lee(&mut j, "SAVE"));
+        // VOLVER no lo cambia, y con la flecha se vuelve al inglés.
+        en_setup(&ctx, &mut j, 881.0, 80.0);
+        assert!(lee(&mut j, "SAVE"));
+        en_setup(&ctx, &mut j, 881.0, 80.0);
+        en_setup(&ctx, &mut j, 1166.0, 670.0);
+        assert!(!j.configurando && j.config.idioma == idioma::Idioma::Espanol);
+        assert!(lee(&mut j, "EMPEZAR"));
+        std::fs::remove_dir_all(carpeta).unwrap();
     }
 }

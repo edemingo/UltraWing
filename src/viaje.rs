@@ -400,7 +400,10 @@ impl Viaje {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capitales::CAPITALES;
+    use crate::casco::{Casco, Plano};
     use crate::config::Config;
+    use crate::flota::Flota;
 
     /// Dos naves, y lo que hay de una a otra.
     fn niveles(ancho: usize, metros: f32) -> Vec<(Config, Tablero)> {
@@ -468,6 +471,53 @@ mod tests {
                         assert!(salto < 0.004 * w + 0.12, "{} {salto}", v.hace);
                         (antes, paso_antes) = (sitio, paso);
                     }
+                }
+            }
+        }
+    }
+
+    /// Si un tramo atraviesa un triángulo.
+    fn atraviesa([a, b]: [V3; 2], [p, q, r]: [V3; 3]) -> bool {
+        let (u, v, d) = (resta(q, p), resta(r, p), resta(b, a));
+        let n = vectorial(d, v);
+        let fondo = escalar(u, n);
+        if fondo.abs() < 1e-9 {
+            return false;
+        }
+        let s = resta(a, p);
+        let x = escalar(s, n) / fondo;
+        let m = vectorial(s, u);
+        let (y, t) = (escalar(d, m) / fondo, escalar(v, m) / fondo);
+        x >= 0.0 && y >= 0.0 && x + y <= 1.0 && (0.0..=1.0).contains(&t)
+    }
+
+    #[test]
+    fn ni_la_nave_ni_la_camara_atraviesan_ninguna_nave_capital() {
+        for (i, capital) in CAPITALES.into_iter().enumerate() {
+            let mut niveles = niveles(20, 2000.0);
+            niveles[0].0.capital = capital;
+            niveles[1].0.capital = CAPITALES[(i + 1) % 5];
+            let plano = Plano::new(&niveles[0].0, &niveles[0].1);
+            let suyas = Casco::new(plano).caras.into_iter().map(|(c, _)| c);
+            let otras = Flota::new(&niveles, 0).caras.into_iter().map(|c| c.puntas);
+            let caras: Vec<_> = suyas.chain(otras).collect();
+            for desde in [[2.0, 8.0, 40.0], [18.0, 3.0, 2.0], [10.0, 10.0, 78.0]] {
+                let mut v = nuevo(&niveles, 0, desde);
+                let antes = (suma(desde, [0.0, 1.0, 0.5]), suma(desde, [0.0, 0.0, 5.0]));
+                let en = |v: &Viaje| [v.nave().0, v.camara(antes).0];
+                let mut estaban = en(&v);
+                while !v.acabado() {
+                    v.avanzar(1.0 / 20.0);
+                    let estan = en(&v);
+                    for (a, b) in estaban.into_iter().zip(estan) {
+                        for c in &caras {
+                            for i in 1..c.len() - 1 {
+                                let da = atraviesa([a, b], [c[0], c[i], c[i + 1]]);
+                                assert!(!da, "{capital:?} {}: {a:?} {b:?}", v.hace);
+                            }
+                        }
+                    }
+                    estaban = estan;
                 }
             }
         }

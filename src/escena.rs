@@ -2,7 +2,7 @@
 
 use crate::armas::{Arma, COLOR_BOMBAS, Premio};
 use crate::atencion::{Atencion, Senal};
-use crate::casco::{self, Casco};
+use crate::casco::{self, Casco, Plano};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
@@ -460,7 +460,7 @@ fn malla_aristas(config: &Config, tablero: &Tablero) -> Malla {
 /// La nave que lleva el tablero.
 fn poner_casco(malla: &mut Malla, config: &Config, tablero: &Tablero) {
     let color = rgb(config.color_casco);
-    let casco = Casco::new(tablero.columnas as f32, tablero.filas as f32);
+    let casco = Casco::new(Plano::new(config, tablero));
     for (cara, tono) in &casco.caras {
         let (color, propia) = tono.pintar(color, config.fuego());
         let extra = if propia { PROPIA } else { LISA };
@@ -474,7 +474,7 @@ fn poner_casco(malla: &mut Malla, config: &Config, tablero: &Tablero) {
 fn poner_filos(malla: &mut Malla, config: &Config, tablero: &Tablero) {
     let largo_de = largo;
     let (ancho, largo) = (tablero.columnas as f32, tablero.filas as f32);
-    for filo in Casco::new(ancho, largo).filos {
+    for filo in Casco::new(Plano::new(config, tablero)).filos {
         // No se ven de cerca: valen trozos más largos que los de los muros.
         let trozos = (largo_de(resta(filo[1], filo[0])) / 5.0).ceil().max(1.0) as usize;
         malla.cinta_en(trozos, filo, rgb(config.color_casco), 1.0, 0.06);
@@ -2506,8 +2506,10 @@ impl Escena {
         for rotor in &self.rotores {
             girar(1, rotor, if rotor.roto { 0.0 } else { gira });
         }
-        if !viaje.is_some_and(Viaje::ha_reventado) {
-            girar(0, &Rotor::new(&mundo.tablero), gira);
+        if !viaje.is_some_and(Viaje::ha_reventado)
+            && let Some(rotor) = Rotor::new(&mundo.plano)
+        {
+            girar(0, &rotor, gira);
         }
         if let Some(viaje) = viaje {
             poner_final(&mut luz, viaje, camara);

@@ -1,7 +1,7 @@
 //! Lo que pasa en la partida: el jugador, los disparos, los impactos y las vidas. Sin gráficos.
 
 use crate::armas::{Arma, Arsenal, Ayuda, PREMIOS, Premio};
-use crate::casco;
+use crate::casco::{self, Plano};
 use crate::config::{Clase, Config};
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, repartir_turnos, se_ven};
@@ -457,6 +457,8 @@ pub struct Mundo {
     pub destellos: Vec<Destello>,
     pub particulas: Vec<Particula>,
     pub cascotes: Vec<Cascote>,
+    /// Cómo es la nave que se ataca.
+    pub plano: Plano,
     /// Lo que ha sonado desde la última vez que se escuchó.
     pub sucesos: Vec<Suceso>,
     pub reloj: f32,
@@ -553,6 +555,7 @@ impl Mundo {
         Self {
             cuerpo: entera(config, &tablero),
             nave: en_la_salida(config.velocidad, &tablero),
+            plano: Plano::new(config, &tablero),
             puente: casco::puente(tablero.columnas as f32, tablero.filas as f32).to_vec(),
             objetivos,
             sin_escudo: None,
@@ -1600,7 +1603,6 @@ impl Mundo {
 
     /// Los trozos vuelan, botan un poco en lo que tengan debajo y se paran.
     fn mover_cascotes(&mut self, segundos: f32) {
-        let [ancho, largo] = [self.tablero.columnas, self.tablero.filas].map(|n| n as f32);
         for c in &mut self.cascotes {
             c.queda -= segundos;
             c.angulo += c.gira * segundos;
@@ -1609,7 +1611,7 @@ impl Mundo {
             c.sitio = suma(antes, por(c.velocidad, segundos));
             let suelo = (self.tablero).debajo([c.sitio[0], antes[1], c.sitio[2]]) + c.medios[1];
             // Por fuera de la nave caen al espacio.
-            if c.sitio[1] < suelo && casco::debajo(ancho, largo, c.sitio) {
+            if c.sitio[1] < suelo && self.plano.debajo(c.sitio) {
                 c.sitio[1] = suelo;
                 let [vx, vy, vz] = c.velocidad;
                 c.velocidad = [vx * 0.5, vy.abs() * 0.3, vz * 0.5];

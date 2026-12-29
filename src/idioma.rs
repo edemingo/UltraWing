@@ -1,0 +1,522 @@
+//! El idioma de lo que se lee en el juego. Los textos están en inglés en el código, y aquí, su traducción.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::fmt::Display;
+use std::sync::LazyLock;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Idioma {
+    #[default]
+    Ingles,
+    Espanol,
+}
+
+pub const IDIOMAS: [Idioma; 2] = [Idioma::Ingles, Idioma::Espanol];
+
+impl Idioma {
+    /// Como se escribe en el fichero.
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Ingles => "Inglés",
+            Self::Espanol => "Español",
+        }
+    }
+}
+
+thread_local! {
+    // Todo se pinta en el mismo hilo, y así cada prueba tiene el suyo.
+    static ACTUAL: Cell<Idioma> = const { Cell::new(Idioma::Ingles) };
+}
+
+/// Desde ahora, todo sale en ese idioma.
+pub fn poner(idioma: Idioma) {
+    ACTUAL.set(idioma);
+}
+
+/// Un texto en el idioma elegido. Lo que no esté en la lista se queda como está: nombres propios, ficheros...
+pub fn t(texto: &str) -> &str {
+    static ESPANOL: LazyLock<HashMap<&str, &str>> =
+        LazyLock::new(|| TEXTOS.iter().copied().collect());
+    match ACTUAL.get() {
+        Idioma::Ingles => texto,
+        Idioma::Espanol => ESPANOL.get(texto).copied().unwrap_or(texto),
+    }
+}
+
+/// Un texto con huecos: cada `{}` se cambia por un valor, por orden.
+pub fn con(texto: &str, valores: &[&dyn Display]) -> String {
+    let mut trozos = t(texto).split("{}");
+    let mut todo = trozos.next().unwrap_or_default().to_owned();
+    for (trozo, valor) in trozos.zip(valores) {
+        todo += &valor.to_string();
+        todo += trozo;
+    }
+    todo
+}
+
+/// Si un texto se escribe igual en los dos idiomas. Nada, si no está en la lista.
+#[cfg(test)]
+pub fn es_igual(texto: &str) -> Option<bool> {
+    let suyo = TEXTOS.iter().find(|(ingles, _)| *ingles == texto)?;
+    Some(suyo.0 == suyo.1)
+}
+
+/// Cada texto y su traducción. Una prueba comprueba que no falte ninguno.
+#[rustfmt::skip]
+const TEXTOS: &[(&str, &str)] = &[
+    // La portada y los menús.
+    ("START", "EMPEZAR"),
+    ("LEVELS", "NIVELES"),
+    ("LOAD", "CARGAR"),
+    ("SETUP", "AJUSTES"),
+    ("EXIT", "SALIR"),
+    ("RESUME", "SEGUIR"),
+    ("RESTART", "REPETIR"),
+    ("SAVE", "GUARDAR"),
+    ("MENU", "MENÚ"),
+    ("PLAY AGAIN", "OTRA VEZ"),
+    ("BACK", "VOLVER"),
+    ("MORE", "MÁS"),
+    ("CANCEL", "CANCELAR"),
+    ("Objective: destroy all the enemies on the deck", "Objetivo: destruye a todos los enemigos de la cubierta"),
+    ("Objective: destroy the four strategic points, and then the lights of the bridge", "Objetivo: destruye los cuatro puntos estratégicos y, después, las luces del puente"),
+    ("Mouse: steer and aim      Left button: shoot      Right button: slow enemies down      Wheel: zoom\nArrows or W A S D: speed up, slow down or slide sideways\nTab or 1 - 5: change weapon      Esc: pause", "Ratón: girar y apuntar      Botón izquierdo: disparar      Botón derecho: frenar enemigos      Rueda: zoom\nFlechas o W A S D: acelerar, frenar o ir de lado\nTab o 1 - 5: cambiar de arma      Esc: pausa"),
+    ("Victory!", "¡Victoria!"),
+    ("Game over", "Fin de la partida"),
+    ("Paused", "Pausa"),
+    ("You completed all {} levels", "Has superado los {} niveles"),
+    ("You destroyed the command ship", "Has destruido la nave capital"),
+    ("You destroyed all the enemies on the deck", "Has destruido a todos los enemigos de la cubierta"),
+    ("Strategic points left: {}      Bridge lights left: {}", "Puntos estratégicos que quedaban: {}      Luces del puente que quedaban: {}"),
+    ("Enemies left: {}", "Enemigos que quedaban: {}"),
+    // Las partidas guardadas y los niveles.
+    ("Save game", "Guardar partida"),
+    ("Load game", "Cargar partida"),
+    ("Each game keeps its level, from the start, and your weapons", "De cada partida se guarda el nivel, desde el principio, y tus armas"),
+    ("Empty", "Vacía"),
+    ("Unreadable", "No se puede leer"),
+    ("Overwrite?", "¿Guardar encima?"),
+    ("Click again to confirm", "Pulsa otra vez para confirmarlo"),
+    ("Game saved in slot {}", "Partida guardada en el hueco {}"),
+    ("The game could not be saved", "No se ha podido guardar la partida"),
+    ("Level {} of {}  ·  {}", "Nivel {} de {}  ·  {}"),
+    ("{} is not in this game", "{} no está en este juego"),
+    ("just now", "ahora mismo"),
+    ("{} min ago", "hace {} min"),
+    ("{} h ago", "hace {} h"),
+    ("1 day ago", "hace 1 día"),
+    ("{} days ago", "hace {} días"),
+    ("Choose levels", "Elige los niveles"),
+    ("The folders inside levels, and a random maze", "Las carpetas de levels, y un laberinto al azar"),
+    ("1 level", "1 nivel"),
+    ("{} levels", "{} niveles"),
+    ("selected", "elegida"),
+    ("These levels have a mistake: see the terminal", "Estos niveles tienen un error: mira la terminal"),
+    ("Default levels", "Niveles de serie"),
+    ("Custom levels", "Otros niveles"),
+    ("Random maze", "Laberinto al azar"),
+    // Durante la partida.
+    ("Shield: {}", "Escudo: {}"),
+    ("Level: {} of {}", "Nivel: {} de {}"),
+    ("Lives: {}", "Vidas: {}"),
+    ("Hull: {} of {}", "Casco: {} de {}"),
+    ("Strategic points: {} of {}", "Puntos estratégicos: {} de {}"),
+    ("Bridge: shielded", "Puente: con escudo"),
+    ("Bridge lights: {} of {}", "Luces del puente: {} de {}"),
+    ("Enemies: {} of {}", "Enemigos: {} de {}"),
+    ("Targets: {}", "Dianas: {}"),
+    ("Cheats: {}", "Trucos: {}"),
+    ("god mode", "modo dios"),
+    ("all weapons", "todas las armas"),
+    ("no reload", "sin recarga"),
+    ("Bridge shield down", "El puente se ha quedado sin escudo"),
+    ("Destroy the lights of the bridge", "Destruye las luces del puente"),
+    ("+{} plates", "+{} placas"),
+    ("Blaster", "Blaster"),
+    ("Rapid fire", "Fuego rápido"),
+    ("triGun", "triGun"),
+    ("Cannon", "Cañón"),
+    ("Next target: {}, level {}", "Siguiente objetivo: {}, nivel {}"),
+    ("Level {} complete!", "¡Nivel {} superado!"),
+    ("Target destroyed!", "¡Objetivo destruido!"),
+    ("Click to skip", "Pulsa para saltarla"),
+    ("Level {} starts in", "El nivel {} empieza en"),
+    // La pantalla SETUP.
+    ("The game can't use this: see the terminal", "El juego no puede usar esto: mira la terminal"),
+    ("OPEN", "ABRIR"),
+    ("SAVE AS", "GUARDAR COMO"),
+    ("DEFAULTS", "RESTAURAR"),
+    ("{} is loaded", "Se ha leído {}"),
+    ("This file has a mistake: see the terminal", "Este fichero tiene un error: mira la terminal"),
+    ("Saved in {}", "Guardado en {}"),
+    ("It could not be saved: see the terminal", "No se ha podido guardar: mira la terminal"),
+    ("Write a name first", "Escribe antes un nombre"),
+    ("{} already exists: press SAVE again to replace it", "{} ya existe: pulsa GUARDAR otra vez para sustituirlo"),
+    ("{} is back to its defaults", "{}: puestos los valores de serie"),
+    ("set by the levels", "lo dicen los niveles"),
+    ("Level", "Nivel"),
+    ("On", "Sí"),
+    ("Off", "No"),
+    ("Now: {} normal shots to destroy one.", "Ahora: {} disparos normales para destruir uno."),
+    ("From {} to {}, or Level. Default: Level.", "De {} a {}, o Nivel. De serie: Nivel."),
+    ("From {} to {}. Default: {}.", "De {} a {}. De serie: {}."),
+    ("Only for random mazes: choose one in Levels, on the Board page.", "Solo para los laberintos al azar: elige uno en Niveles, en la página Tablero."),
+    ("The levels you are playing set their own, so this changes nothing in them.", "Los niveles que juegas dicen el suyo: esto no cambia nada en ellos."),
+    ("File: {}", "Fichero: {}"),
+    ("1 change not saved", "1 cambio sin guardar"),
+    ("{} changes not saved", "{} cambios sin guardar"),
+    ("Save as", "Guardar como"),
+    ("Open", "Abrir"),
+    ("Write a name, or choose a file to replace it", "Escribe un nombre, o elige un fichero para sustituirlo"),
+    ("It is only loaded: no file changes until you save", "Solo se lee: ningún fichero cambia hasta que guardes"),
+    ("The changes you haven't saved will be lost", "Se perderán los cambios que no has guardado"),
+    ("open now", "abierto ahora"),
+    ("used at the start", "el que se usa al abrir"),
+    ("Click a colour. The file also takes any RRGGBB code.", "Pulsa un color. En el fichero vale también cualquier código RRGGBB."),
+    // Las secciones y las páginas.
+    ("GENERAL", "GENERAL"),
+    ("CHEATS", "TRUCOS"),
+    ("SHIP", "NAVE"),
+    ("ENEMIES", "ENEMIGOS"),
+    ("CAPITAL SHIPS", "NAVES CAPITALES"),
+    ("Language · Idioma", "Idioma · Language"),
+    ("Board", "Tablero"),
+    ("Game", "Partida"),
+    ("Controls", "Controles"),
+    ("Colours", "Colores"),
+    ("Space", "Espacio"),
+    ("Cheats", "Trucos"),
+    ("Attack", "Ataque"),
+    ("Defence", "Defensa"),
+    ("Weapons", "Armas"),
+    ("Bombs", "Bombas"),
+    ("Slowdown", "Ralentizador"),
+    ("Helicopters", "Helicópteros"),
+    ("Tanks", "Tanques"),
+    ("Fighters", "Cazas"),
+    ("Towers", "Torres"),
+    ("Daga", "Daga"),
+    ("Martillo", "Martillo"),
+    ("Tridente", "Tridente"),
+    ("Manta", "Manta"),
+    ("Lanza", "Lanza"),
+    // GENERAL.
+    ("Language", "Idioma"),
+    ("The language of everything you read in the game. It changes right away; save it to start like this.", "El idioma de todo lo que se lee en el juego. Cambia en el momento; guárdalo para que se abra así."),
+    ("Levels", "Niveles"),
+    ("The levels to play. A random maze is different every time and uses the size, buildings and walls of this page.", "Los niveles que se juegan. Un laberinto al azar es distinto cada vez, y usa el tamaño, los edificios y los muros de esta página."),
+    ("Width", "Ancho"),
+    ("cells", "huecos"),
+    ("Cells of the deck, from side to side.", "Huecos de la cubierta, de lado a lado."),
+    ("Length", "Largo"),
+    ("Cells of the deck, from the bow to the stern. In the game's levels it is four times the width.", "Huecos de la cubierta, de proa a popa. En los niveles del juego es cuatro veces el ancho."),
+    ("Buildings", "Edificios"),
+    ("random maze", "laberinto al azar"),
+    ("Buildings in a random maze, each one with a tunnel. If they don't all fit, there are fewer.", "Edificios de un laberinto al azar, cada uno con un túnel. Si no caben todos, hay menos."),
+    ("Walls", "Muros"),
+    ("Cells with a wall in a random maze. They never close off any area.", "Huecos con muro en un laberinto al azar. Nunca dejan una zona cerrada."),
+    ("Building height", "Altura de edificios"),
+    ("How tall the buildings are, in every level.", "Lo altos que son los edificios, en todos los niveles."),
+    ("Wall height", "Altura de muros"),
+    ("How tall the walls are, in every level.", "Lo altos que son los muros, en todos los niveles."),
+    ("Tunnel height", "Altura de túneles"),
+    ("How tall the tunnels are inside. Low tunnels are harder to fly through.", "Lo altos que son los túneles por dentro. Los bajos son más difíciles de atravesar."),
+    ("Low obstacles", "Obstáculos bajos"),
+    ("Puts the low fences of the levels, and those of the random maze.", "Pone las vallas bajas de los niveles, y las del laberinto al azar."),
+    ("Obstacles", "Obstáculos"),
+    ("Low fences in a random maze. They need low obstacles switched on.", "Vallas bajas de un laberinto al azar. Hacen falta los obstáculos bajos encendidos."),
+    ("Obstacle height", "Altura de obstáculos"),
+    ("How tall the low obstacles are.", "Lo altos que son los obstáculos bajos."),
+    ("Attack the ship", "Atacar la nave"),
+    ("Win by destroying the strategic points and the bridge. Switched off, by destroying all the enemies.", "Se gana al destruir los puntos estratégicos y el puente. Apagado, al destruir a todos los enemigos."),
+    ("Ending sequence", "Escena final"),
+    ("Beating a level shows the ship blow up, and you set course for the next one. Off, a countdown.", "Al superar un nivel se ve reventar la nave y pones rumbo a la siguiente. Apagado, una cuenta atrás."),
+    ("Strategic point life", "Vida de los puntos"),
+    ("points", "puntos"),
+    ("Damage each of the four strategic points takes. They feed the shield of the bridge.", "El daño que aguanta cada uno de los cuatro puntos estratégicos. Dan energía al escudo del puente."),
+    ("Bridge light life", "Vida de las luces"),
+    ("Damage each light of the bridge takes, once its shield is down.", "El daño que aguanta cada luz del puente, cuando ya no tiene escudo."),
+    ("Strategic point blast", "Explosión de puntos"),
+    ("times a tank", "veces un tanque"),
+    ("How much bigger the explosion of a strategic point is than the one of a tank.", "Cuánto mayor es la explosión de un punto estratégico que la de un tanque."),
+    ("Blast damage", "Rotura"),
+    ("% of the point", "% del punto"),
+    ("How much of the strategic point is blown up, from the top. At 0 it stays standing.", "Qué parte del punto estratégico salta por los aires, desde arriba. Con 0 se queda en pie."),
+    ("Blast debris", "Trozos"),
+    ("pieces", "trozos"),
+    ("Pieces of the strategic point that fly off when it explodes. The fewer there are, the bigger they get.", "Los trozos del punto estratégico que salen volando al explotar. Cuantos menos son, más grandes."),
+    ("Radar range", "Alcance del radar"),
+    ("Enemies further away are shown on its edge. With 0 there is no radar.", "Los enemigos que están más lejos se ven en el borde. Con 0 no hay radar."),
+    ("Power-ups", "Ayudas"),
+    ("per level", "por nivel"),
+    ("Targets with health or a weapon inside that appear in each level.", "Las dianas con salud o un arma dentro que salen en cada nivel."),
+    ("Power-ups at once", "Ayudas a la vez"),
+    ("How many can be waiting at the same time.", "Cuántas puede haber esperando al mismo tiempo."),
+    ("Time between power-ups", "Tiempo entre ayudas"),
+    ("seconds", "segundos"),
+    ("More or less, from one to the next.", "Más o menos, de una a la siguiente."),
+    ("Health power-up", "Ayuda de salud"),
+    ("plates", "placas"),
+    ("Plates that health gives back to your ship.", "Las placas que la salud devuelve a tu nave."),
+    ("Practice targets", "Dianas de práctica"),
+    ("Targets spread around the board. They only count to win when there are no enemies.", "Dianas repartidas por el tablero. Solo cuentan para ganar si no hay enemigos."),
+    ("Mouse speed", "Velocidad del ratón"),
+    ("How fast the sight moves with the mouse.", "Lo rápido que se mueve la mira con el ratón."),
+    ("Volume", "Volumen"),
+    ("With 0 there is no sound.", "Con 0 no hay sonido."),
+    ("Camera angle", "Ángulo de la cámara"),
+    ("degrees", "grados"),
+    ("How wide the view starts. The mouse wheel changes it while you play.", "Lo abierta que empieza la vista. Se cambia con la rueda del ratón mientras juegas."),
+    ("Full Screen", "Pantalla completa"),
+    ("The game takes up the whole screen. Off, it plays in a maximized window. It changes right away; save it to start like this.", "El juego ocupa toda la pantalla. Apagado, una ventana maximizada. Cambia en el momento; guárdalo para que se abra así."),
+    ("Window width", "Ancho de la ventana"),
+    ("pixels", "píxeles"),
+    ("Size of the game window when it is not maximized or in full screen.", "El tamaño de la ventana cuando no está maximizada ni a pantalla completa."),
+    ("Window height", "Alto de la ventana"),
+    ("Floor light detail", "Detalle de la luz"),
+    ("The higher, the smoother the light on the floor. Lower it if the game runs slowly.", "Cuanto más alto, más suave es la luz del suelo. Bájalo si el juego va lento."),
+    ("Floor", "Suelo"),
+    ("Sky", "Cielo"),
+    ("Wall and building edges", "Aristas de muros y edificios"),
+    ("Edge intensity", "Intensidad de aristas"),
+    ("How strong the colour of the edges is. At 0 they are not drawn.", "Lo fuerte que es el color de las aristas. Con 0 no se dibujan."),
+    ("Edge width", "Ancho de aristas"),
+    ("% of a cell", "% de un hueco"),
+    ("How wide the edges are. From far away they never get too thin to see.", "Lo anchas que son las aristas. De lejos nunca son tan finas que no se vean."),
+    ("Strategic points and bridge", "Puntos estratégicos y puente"),
+    ("Targets", "Dianas"),
+    ("Ship under the deck", "Nave bajo la cubierta"),
+    ("Ship turbine speed", "Giro de la turbina"),
+    ("turns per minute", "vueltas por minuto"),
+    ("How fast the intake at the bow of the big ships spins. At 0 it stands still.", "Lo rápido que gira la turbina de la proa de la Daga. Con 0 está parada."),
+    ("Ship turbine fire", "Fuego de la turbina"),
+    ("Turbine fire intensity", "Intensidad del fuego"),
+    ("How bright the fire inside the turbine is. At 0 it is out.", "Lo que brilla el fuego dentro de la turbina. Con 0 está apagado."),
+    ("Stars", "Estrellas"),
+    ("How many there are in the sky. At 0 there are none.", "Cuántas hay en el cielo. Con 0 no hay ninguna."),
+    ("Distant fleet", "Flota lejana"),
+    ("The ships of the other levels, far away. Those you have beaten are wrecked. Only for show.", "Las naves de los demás niveles, a lo lejos. Las que has vencido están rotas. Solo son de adorno."),
+    ("Fleet distance", "Distancia de la flota"),
+    ("metres", "metros"),
+    ("From your target to each of them. A cell is 5 metres.", "De tu objetivo a cada una. Un hueco son 5 metros."),
+    // CHEATS.
+    ("God mode", "Modo dios"),
+    ("Nothing takes plates or lives away. Helicopters still slow you down.", "Nada te quita placas ni vidas. Los helicópteros te siguen frenando."),
+    ("All weapons", "Todas las armas"),
+    ("You start with the four weapons loaded. Their ammo runs out as usual.", "Empiezas con las cuatro armas cargadas. La munición se gasta como siempre."),
+    ("No reload", "Sin recarga"),
+    ("Neither the ammo nor the energy bar runs out. It doesn't give you weapons.", "No se gastan la munición ni la barra de energía. No te da armas."),
+    // SHIP.
+    ("Speed", "Velocidad"),
+    ("cells per second", "huecos por segundo"),
+    ("Without speeding up or slowing down. Enemies move in proportion to it.", "Sin acelerar ni frenar. Los enemigos se mueven en proporción a ella."),
+    ("Damage per shot", "Daño por disparo"),
+    ("Plates each of your shots takes from an enemy. Towers don't care.", "Las placas que cada disparo tuyo quita a un enemigo. A las Torres les da igual."),
+    ("Energy bar", "Barra de energía"),
+    ("shots", "disparos"),
+    ("Shots in a full energy bar.", "Los disparos de una barra de energía llena."),
+    ("Fire rate", "Cadencia"),
+    ("shots per second", "disparos por segundo"),
+    ("With the normal weapon, while there is energy.", "Con el arma normal, mientras queda energía."),
+    ("Recharge speed", "Recarga"),
+    ("% of the fire rate", "% de la cadencia"),
+    ("How fast the energy bar fills up again.", "Lo rápido que se vuelve a llenar la barra de energía."),
+    ("Colour", "Color"),
+    ("Model", "Modelo"),
+    ("Only changes how your ship looks.", "Solo cambia el aspecto de tu nave."),
+    ("Lives", "Vidas"),
+    ("Lives in each level.", "Las vidas de cada nivel."),
+    ("Armour", "Blindaje"),
+    ("damage per plate", "daño por placa"),
+    ("The damage it takes to lose each of your 20 plates: at 2, your ship lasts twice as long.", "El daño que cuesta perder cada una de tus 20 placas: con 2, tu nave dura el doble."),
+    ("Shield", "Escudo"),
+    ("When you appear, nobody sees you or hurts you for this long.", "Al aparecer, nadie te ve ni te hace daño durante este tiempo."),
+    ("Crash damage", "Daño por choque"),
+    ("What hitting a wall or an enemy costs you.", "Lo que te cuesta chocar con un muro o con un enemigo."),
+    ("Crash push", "Empuje al chocar"),
+    ("How hard hitting an enemy pushes you away.", "La fuerza con la que sales despedida al chocar con un enemigo."),
+    ("Time to start healing", "Espera para curarse"),
+    ("Without being hurt, before plates come back.", "Sin recibir daño, hasta que empiezan a volver las placas."),
+    ("Time per plate", "Tiempo por placa"),
+    ("How long each plate takes to come back.", "Lo que tarda en volver cada placa."),
+    ("Rapid: ammo", "Rápido: munición"),
+    ("Shots in each rapid fire power-up.", "Los disparos de cada ayuda de fuego rápido."),
+    ("Rapid: fire rate", "Rápido: cadencia"),
+    ("per second", "por segundo"),
+    ("How fast it shoots.", "Lo rápido que dispara."),
+    ("Rapid: at the start", "Rápido: al empezar"),
+    ("Shots you start the game with.", "Los disparos con los que empiezas la partida."),
+    ("Trident: ammo", "triGun: munición"),
+    ("Shots in each trident power-up.", "Los disparos de cada ayuda de triGun."),
+    ("Trident: fire rate", "triGun: cadencia"),
+    ("Trident: at the start", "triGun: al empezar"),
+    ("Cannon: ammo", "Cañón: munición"),
+    ("Shots in each cannon power-up.", "Los disparos de cada ayuda de cañón."),
+    ("Cannon: fire rate", "Cañón: cadencia"),
+    ("Cannon: at the start", "Cañón: al empezar"),
+    ("Cannon: power", "Cañón: potencia"),
+    ("normal shots", "disparos normales"),
+    ("Normal shots that one from the cannon is worth.", "Los disparos normales que vale uno del cañón."),
+    ("Capacity", "Capacidad"),
+    ("bombs", "bombas"),
+    ("How many you carry.", "Cuántas llevas."),
+    ("Drop rate", "Cadencia"),
+    ("How fast you can drop them.", "Lo rápido que puedes soltarlas."),
+    ("Reload time", "Tiempo de recarga"),
+    ("Without dropping any, for each bomb to come back.", "Sin soltar ninguna, lo que tarda en volver cada bomba."),
+    ("Damage", "Daño"),
+    ("Taken from every enemy the blast reaches.", "El que recibe cada enemigo al que alcanza la explosión."),
+    ("Blast reach", "Alcance"),
+    ("tank lengths", "largos de tanque"),
+    ("How far the blast goes from where the bomb lands.", "Hasta dónde llega la explosión desde donde cae la bomba."),
+    ("Right button: shots that do no damage, but slow enemies down.", "Botón derecho: disparos que no hacen daño, pero frenan a los enemigos."),
+    ("For each shot to come back. They always do, on their own.", "Lo que tarda en volver cada disparo. Vuelven siempre, ellos solos."),
+    ("How fast you can fire them.", "Lo rápido que puedes dispararlos."),
+    ("Slowdown per shot", "Freno por disparo"),
+    ("How much slower the enemy moves, turns and shoots. Several add up, to 70 % at most.", "Lo que se frena el enemigo al moverse, girar y disparar. Varios se suman, hasta el 70 %."),
+    ("Slowdown time", "Tiempo de freno"),
+    ("How long each slowdown lasts.", "Lo que dura cada freno."),
+    // ENEMIES.
+    ("Alert time", "Tiempo de alerta"),
+    ("seconds, all enemies", "segundos, todos"),
+    ("How long they stay under cover after being hit by someone they can't see. With 0 they never hide.", "Cuánto siguen a cubierto después de que les dé alguien a quien no ven. Con 0 nunca se esconden."),
+    ("Shooting at once", "Disparan a la vez"),
+    ("tanks and fighters", "tanques y cazas"),
+    ("How many tanks and fighters, together, can shoot at you at the same time. The others wait for their turn.", "Cuántos tanques y cazas, juntos, te pueden disparar al mismo tiempo. Los demás esperan su turno."),
+    ("Your front", "Tu frente"),
+    ("Enemies only shoot at you when they are inside this angle in front of your ship. At 360 they shoot from anywhere.", "Los enemigos solo te disparan si están dentro de este ángulo delante de tu nave. Con 360, desde cualquier sitio."),
+    ("Their front", "Su frente"),
+    ("Enemies only shoot at you when you are inside this angle in front of them. At 360 it doesn't matter where they face.", "Los enemigos solo te disparan si estás dentro de este ángulo delante de ellos. Con 360 da igual hacia dónde miren."),
+    ("Multiplier", "Multiplicador"),
+    ("Multiplies the number of them in every level: at 200 % there are twice as many. The levels keep getting harder.", "Multiplica los que hay en cada nivel: con 200 % hay el doble. Los niveles siguen siendo cada vez más difíciles."),
+    ("How many", "Cuántos"),
+    ("How many there are when the level doesn't say. To change the game's levels, use the multiplier.", "Los que hay cuando el nivel no lo dice. Para cambiar los niveles del juego, usa el multiplicador."),
+    ("Plates each of their shots takes from your ship, besides slowing it down.", "Las placas que quita a tu nave cada disparo suyo, además de frenarla."),
+    ("Plates each of their shots takes from your ship.", "Las placas que quita a tu nave cada disparo suyo."),
+    ("Toughness", "Dureza"),
+    ("How much each plate resists: at 3, it takes three times as much damage to destroy them.", "Lo que resiste cada placa: con 3, hace falta el triple de daño para destruirlos."),
+    ("% of your ship", "% de la de tu nave"),
+    ("How fast they move, compared to your ship.", "Lo rápido que se mueven, comparados con tu nave."),
+    ("Escape speed", "Velocidad de huida"),
+    ("How fast they run away to hide when you shoot at them.", "Lo rápido que huyen a esconderse cuando les disparas."),
+    ("Their shots slow you down. Several add up, to 70 % at most.", "Sus disparos te frenan. Varios se suman, hasta el 70 %."),
+    ("Sight", "Vista"),
+    ("How far they can see you.", "Desde lo lejos que te pueden ver."),
+    ("Time between shots", "Tiempo entre disparos"),
+    ("The time each one needs between two shots.", "Lo que cada uno necesita entre dos disparos."),
+    ("helicopters", "helicópteros"),
+    ("How many helicopters can shoot at you at the same time. The others wait for their turn.", "Cuántos helicópteros te pueden disparar al mismo tiempo. Los demás esperan su turno."),
+    ("Both behave the same.", "Los dos se comportan igual."),
+    ("The three behave the same.", "Los tres se comportan igual."),
+    ("Patrol area", "Zona de patrulla"),
+    ("Each tank patrols this far around the place where it starts.", "Hasta dónde patrulla cada tanque alrededor de donde empieza."),
+    ("Chase speed", "Velocidad al perseguir"),
+    ("How fast they come after you once they have seen you.", "Lo rápido que van a por ti cuando te han visto."),
+    ("in every level", "en cada nivel"),
+    ("They stand still, spread evenly along both sides of the ship.", "Están quietas, repartidas por igual a los dos lados de la nave."),
+    ("hits per plate", "impactos por placa"),
+    ("Hits it takes to break each plate, however strong your shots are.", "Los impactos que cuesta romper cada placa, por fuertes que sean tus disparos."),
+    ("Cannon life", "Vida del cañón"),
+    ("Damage their cannon takes before breaking. Without it, the Tower can't do anything.", "El daño que aguanta su cañón antes de romperse. Sin él, la Torre no puede hacer nada."),
+    ("Tower blast", "Explosión de la Torre"),
+    ("How much bigger the explosion of a Tower is than the one of a tank.", "Cuánto mayor es la explosión de una Torre que la de un tanque."),
+    ("Tower debris", "Trozos de la Torre"),
+    ("Pieces that fly off when a Tower explodes. The fewer there are, the bigger they get.", "Los trozos que salen volando al explotar una Torre. Cuantos menos son, más grandes."),
+    ("Cannon blast", "Explosión del cañón"),
+    ("How much bigger the explosion of the cannon of a Tower is than the one of a tank.", "Cuánto mayor es la explosión del cañón de una Torre que la de un tanque."),
+    ("Cannon debris", "Trozos del cañón"),
+    ("Pieces that fly off when the cannon of a Tower breaks. The fewer there are, the bigger they get.", "Los trozos que salen volando al romperse el cañón de una Torre. Cuantos menos son, más grandes."),
+    // CAPITAL SHIPS.
+    ("Ships in the levels", "Naves de los niveles"),
+    ("One of each: every level has a different ship, in this order: Daga, Martillo, Tridente, Manta and Lanza. Or the same one in all of them.", "Una de cada: cada nivel tiene una nave distinta, por este orden: Daga, Martillo, Tridente, Manta y Lanza. O la misma en todos."),
+    ("One of each", "Una de cada"),
+    ("Always Daga", "Siempre la Daga"),
+    ("Always Martillo", "Siempre el Martillo"),
+    ("Always Tridente", "Siempre el Tridente"),
+    ("Always Manta", "Siempre la Manta"),
+    ("Always Lanza", "Siempre la Lanza"),
+    ("How many of them defend this ship, in every level where it appears. At \"Level\", as many as the level says.", "Los que defienden esta nave, en todos los niveles en los que sale. Con «Nivel», los que diga el nivel."),
+    ("Strategic point toughness", "Dureza de los puntos"),
+    ("The damage each strategic point of this ship can take. At \"Level\", the same as in GENERAL › Game.", "El daño que aguanta cada punto estratégico de esta nave. Con «Nivel», el de GENERAL › Partida."),
+    ("Bridge toughness", "Dureza del puente"),
+    ("each light", "cada luz"),
+    ("The damage each light of its bridge can take. At \"Level\", the same as in GENERAL › Game.", "El daño que aguanta cada luz de su puente. Con «Nivel», el de GENERAL › Partida."),
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ajustes::{Control, SECCIONES};
+    use std::collections::HashSet;
+
+    /// Lo que va entre comillas al llamar a `t` o a `con` en el código.
+    fn usados(codigo: &str) -> Vec<String> {
+        let codigo = codigo.split("\nmod tests {").next().unwrap();
+        let mut textos = Vec::new();
+        for (i, _) in codigo
+            .match_indices("t(")
+            .chain(codigo.match_indices("con("))
+        {
+            let antes = codigo[..i].chars().next_back().unwrap();
+            let resto = codigo[i..].split_once('(').unwrap().1.trim_start();
+            if antes.is_alphanumeric() || "_.".contains(antes) || !resto.starts_with('"') {
+                continue;
+            }
+            textos.push(resto[1..].split('"').next().unwrap().to_owned());
+        }
+        textos
+    }
+
+    #[test]
+    fn todo_lo_que_se_lee_esta_traducido() {
+        let textos: HashMap<_, _> = TEXTOS.iter().copied().collect();
+        assert_eq!(textos.len(), TEXTOS.len(), "hay textos repetidos");
+        for (ingles, espanol) in TEXTOS {
+            let huecos = |t: &str| t.matches("{}").count();
+            assert_eq!(huecos(ingles), huecos(espanol), "{ingles}");
+            assert_eq!(ingles.lines().count(), espanol.lines().count(), "{ingles}");
+        }
+        let mut hacen_falta = HashSet::new();
+        for codigo in [
+            include_str!("juego.rs"),
+            include_str!("configurador.rs"),
+            include_str!("partidas.rs"),
+        ] {
+            let suyos = usados(codigo);
+            assert!(suyos.len() > 4);
+            hacen_falta.extend(suyos);
+        }
+        for seccion in SECCIONES {
+            hacen_falta.insert(seccion.nombre.to_owned());
+            for pagina in seccion.paginas {
+                hacen_falta.insert(pagina.nombre.to_owned());
+                for a in pagina.ajustes {
+                    hacen_falta.extend([a.titulo, a.unidad, a.ayuda].map(str::to_owned));
+                    if let Control::Lista(nombres) = a.control
+                        && a.nombre != "idioma"
+                    {
+                        hacen_falta.extend(nombres.iter().map(|n| n.1.to_owned()));
+                    }
+                }
+            }
+        }
+        let faltan: Vec<_> = (hacen_falta.iter())
+            .filter(|t| !["", "%"].contains(&t.as_str()) && !textos.contains_key(t.as_str()))
+            .collect();
+        assert!(faltan.is_empty(), "{faltan:#?}");
+    }
+
+    #[test]
+    fn cambia_de_idioma_y_rellena_los_huecos() {
+        assert_eq!(con("Level: {} of {}", &[&2, &11]), "Level: 2 of 11");
+        poner(Idioma::Espanol);
+        assert_eq!(con("Level: {} of {}", &[&2, &11]), "Nivel: 2 de 11");
+        assert_eq!(t("Paused"), "Pausa");
+        assert_eq!(t("theHunt"), "theHunt");
+        // Lo que se mete en un hueco no se vuelve a mirar.
+        assert_eq!(con("Saved in {}", &[&"{}.conf"]), "Guardado en {}.conf");
+        poner(Idioma::Ingles);
+        assert_eq!(t("Paused"), "Paused");
+    }
+}

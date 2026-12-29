@@ -2,8 +2,11 @@
 //! corte la turbina por la que tragan los motores, y el puente de mando detrás. No se toca: el borde del tablero
 //! no deja llegar a ella.
 
+use crate::capitales::Capital;
+use crate::config::Config;
 use crate::flota::azar;
 use crate::mates::*;
+use crate::tablero::Tablero;
 use std::f32::consts::TAU;
 
 /// Lo que se le parece al color del casco cada trozo.
@@ -13,6 +16,8 @@ pub enum Tono {
     Oscuro,
     /// Lo que da luz, de su propio color.
     Luz(V3),
+    /// Chapa pintada de otro color.
+    Tinte(V3),
     /// Lo que arde dentro de la turbina, y cuánto.
     Brasa(f32),
 }
@@ -23,6 +28,7 @@ impl Tono {
         match self {
             Self::Casco => (por(casco, 0.75), false),
             Self::Oscuro => (por(casco, 0.45), false),
+            Self::Tinte(suyo) => (suyo, false),
             Self::Luz(suya) => (suya, true),
             Self::Brasa(cuanto) => (por(fuego, cuanto), true),
         }
@@ -44,14 +50,6 @@ const COSTADO: [[f32; 2]; 3] = [[PROA, 42.0], [150.0, 64.0], [POPA, 84.0]];
 const VUELO: f32 = 1.5;
 
 pub const MOTOR: V3 = [0.47, 0.78, 1.0];
-/// Cada motor: lo que se separa del centro, su altura y su radio.
-const MOTORES: [V3; 5] = [
-    [0.0, -20.0, 10.0],
-    [-27.0, -20.0, 10.0],
-    [27.0, -20.0, 10.0],
-    [-50.0, -16.0, 5.0],
-    [50.0, -16.0, 5.0],
-];
 const NUCLEO: V3 = [0.92, 0.98, 1.0];
 /// Las luces de los costados y de la admisión.
 const AZUL: V3 = [0.35, 0.85, 1.0];
@@ -72,7 +70,7 @@ pub struct Casco {
 }
 
 /// Un trozo del costado, de proa a popa: dónde está, y medio perfil de arriba abajo.
-type Seccion = (f32, Vec<[f32; 2]>);
+pub type Seccion = (f32, Vec<[f32; 2]>);
 
 /// Los tres cuerpos del puente de mando, de abajo arriba: dos esquinas opuestas de cada uno.
 pub fn puente(ancho: f32, largo: f32) -> [[V3; 2]; 3] {
@@ -138,44 +136,119 @@ fn encoger(z: f32, ancho: f32, largo: f32) -> f32 {
     }
 }
 
-/// Lo que se separa del centro la nave en un sitio a lo largo.
-pub fn manga(ancho: f32, largo: f32, z: f32) -> f32 {
-    (costado(encoger(z, ancho, largo)) + VUELO) * escala(ancho)
+/// Cómo es la nave de un nivel: cuál, y lo que mide el tablero que lleva.
+#[derive(Clone, Copy, Debug)]
+pub struct Plano {
+    pub capital: Capital,
+    pub ancho: f32,
+    pub largo: f32,
 }
 
-/// Las esquinas de lo que ocupa vista desde arriba.
-pub fn planta(ancho: f32, largo: f32) -> [[f32; 2]; 4] {
-    let (k, medio) = (escala(ancho), ancho / 2.0);
-    // Con la turbina, que asoma por delante, y los motores, por detrás.
-    let (z0, z1) = ((PROA - 13.0) * k, largo + (POPA + 8.0 - LARGO) * k);
-    let [w0, w1] = [COSTADO[0], COSTADO[2]].map(|c| (c[1] + VUELO) * k);
-    [
-        [medio - w0, z0],
-        [medio + w0, z0],
-        [medio + w1, z1],
-        [medio - w1, z1],
-    ]
-}
+impl Plano {
+    pub fn new(config: &Config, tablero: &Tablero) -> Self {
+        Self {
+            capital: config.capital,
+            ancho: tablero.columnas as f32,
+            largo: tablero.filas as f32,
+        }
+    }
 
-/// El centro y el radio de cada motor.
-pub fn motores(ancho: f32, largo: f32) -> [(V3, f32); 5] {
-    let k = escala(ancho);
-    MOTORES.map(|[x, y, radio]| {
-        let z = estirar(POPA + radio * 0.8, ancho, largo);
-        ([ancho / 2.0 + x * k, y * k, z], radio * k)
-    })
-}
+    pub fn escala(&self) -> f32 {
+        escala(self.ancho)
+    }
 
-/// El centro y el radio de la turbina, que mira hacia -z.
-pub fn turbina(ancho: f32) -> (V3, f32) {
-    let k = escala(ancho);
-    ([ancho / 2.0, TURBINA[0] * k, PROA * k], TURBINA[1] * k)
-}
+    /// Un punto del dibujo, en la nave de verdad.
+    fn punto(&self, [x, y, z]: V3) -> V3 {
+        let k = self.escala();
+        [
+            self.ancho / 2.0 + x * k,
+            y * k,
+            estirar(z, self.ancho, self.largo),
+        ]
+    }
 
-/// Si debajo de un punto hay nave, y no espacio.
-pub fn debajo(ancho: f32, largo: f32, [x, _, z]: V3) -> bool {
-    let dentro = PROA * escala(ancho)..estirar(POPA, ancho, largo);
-    dentro.contains(&z) && (x - ancho / 2.0).abs() < manga(ancho, largo, z)
+    /// Lo que ocupa a cada lado del centro, en un sitio a lo largo: el cuerpo del tablero y lo demás.
+    fn trozos(&self, z: f32) -> Vec<[f32; 2]> {
+        let (k, z) = (self.escala(), encoger(z, self.ancho, self.largo));
+        let en = |franja: &&[[f32; 3]]| {
+            let par = franja.windows(2).find(|p| p[0][0] <= z && z <= p[1][0])?;
+            let parte = (z - par[0][0]) / (par[1][0] - par[0][0]);
+            Some([1, 2].map(|i| (par[0][i] + (par[1][i] - par[0][i]) * parte) * k))
+        };
+        self.capital.franjas().iter().filter_map(en).collect()
+    }
+
+    /// Lo que se separa del centro la nave en un sitio a lo largo.
+    pub fn manga(&self, z: f32) -> f32 {
+        self.trozos(z).iter().fold(0.0, |m, t| m.max(t[1]))
+    }
+
+    /// La x de la nave más cercana a una, en un sitio a lo largo: entre dos cascos no hay nada.
+    pub fn arrimar(&self, x: f32, z: f32) -> f32 {
+        let medio = self.ancho / 2.0;
+        let fuera = (x - medio).abs();
+        let cerca = self.trozos(z).into_iter().map(|[a, b]| fuera.clamp(a, b));
+        let cerca = cerca.min_by(|a, b| (a - fuera).abs().total_cmp(&(b - fuera).abs()));
+        medio + cerca.unwrap_or(0.0).copysign(x - medio)
+    }
+
+    /// Lo que ocupa vista desde arriba: una figura convexa que la rodea.
+    pub fn planta(&self) -> Vec<[f32; 2]> {
+        let franjas = self.capital.franjas().iter().copied().flatten();
+        let suyos = franjas.map(|[z, _, x]| [*x, *z]);
+        let mut puntas: Vec<_> = suyos
+            .chain(self.capital.asoma().iter().copied())
+            .flat_map(|[x, z]| [[x, z], [-x, z]])
+            .map(|[x, z]| {
+                let [x, _, z] = self.punto([x, 0.0, z]);
+                [x, z]
+            })
+            .collect();
+        puntas.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+        puntas.dedup();
+        // Se le da la vuelta dos veces, quitando lo que queda hacia dentro.
+        let mut planta: Vec<[f32; 2]> = Vec::new();
+        for _ in 0..2 {
+            let desde = planta.len();
+            for p in &puntas {
+                while let [.., a, b] = planta[desde..]
+                    && (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]) <= 1e-4
+                {
+                    planta.pop();
+                }
+                planta.push(*p);
+            }
+            planta.pop();
+            puntas.reverse();
+        }
+        planta
+    }
+
+    /// El centro, el radio y el color de cada motor.
+    pub fn motores(&self) -> Vec<(V3, f32, V3)> {
+        let suyos = self.capital.motores().into_iter();
+        suyos
+            .map(|([x, y, z], radio, color)| {
+                let sitio = self.punto([x, y, z + radio * 0.8]);
+                (sitio, radio * self.escala(), color)
+            })
+            .collect()
+    }
+
+    /// El centro y el radio de la turbina, que mira hacia -z. Solo la tiene la Daga.
+    pub fn turbina(&self) -> Option<(V3, f32)> {
+        let sitio = self.punto([0.0, TURBINA[0], PROA]);
+        (self.capital == Capital::Daga).then(|| (sitio, TURBINA[1] * self.escala()))
+    }
+
+    /// Si debajo de un punto está la cubierta, y no el espacio.
+    pub fn debajo(&self, [x, _, z]: V3) -> bool {
+        let cuerpo = &self.capital.franjas()[0];
+        let [de, a] = [cuerpo[0][0], cuerpo[cuerpo.len() - 1][0]];
+        let z_suya = encoger(z, self.ancho, self.largo);
+        (de..=a).contains(&z_suya)
+            && (self.trozos(z).first()).is_some_and(|t| (x - self.ancho / 2.0).abs() < t[1])
+    }
 }
 
 /// Un círculo alrededor de un punto, mirando a lo largo.
@@ -240,38 +313,31 @@ fn normal(cara: &[V3]) -> V3 {
 }
 
 /// Dibuja con las medidas del tablero de 60 x 240 y el centro en x = 0, y lo lleva a las de otro.
-struct Obra {
+pub struct Obra {
     casco: Casco,
-    ancho: f32,
-    largo: f32,
+    plano: Plano,
 }
 
 impl Obra {
-    fn punto(&self, [x, y, z]: V3) -> V3 {
-        let k = escala(self.ancho);
-        let z = estirar(z, self.ancho, self.largo);
-        [self.ancho / 2.0 + x * k, y * k, z]
-    }
-
     /// Una cara en triángulos: al estirarla puede dejar de ser plana.
-    fn cara(&mut self, cara: &[V3], tono: Tono, dentro: V3) {
-        let dentro = self.punto(dentro);
+    pub fn cara(&mut self, cara: &[V3], tono: Tono, dentro: V3) {
+        let dentro = self.plano.punto(dentro);
         for i in 1..cara.len() - 1 {
-            let t = [cara[0], cara[i], cara[i + 1]].map(|p| self.punto(p));
+            let t = [cara[0], cara[i], cara[i + 1]].map(|p| self.plano.punto(p));
             if largo_de(normal(&t)) > 1e-4 {
                 self.casco.cara(t.to_vec(), tono, dentro);
             }
         }
     }
 
-    fn filo(&mut self, a: V3, b: V3) {
-        let filo = [self.punto(a), self.punto(b)];
+    pub fn filo(&mut self, a: V3, b: V3) {
+        let filo = [self.plano.punto(a), self.plano.punto(b)];
         self.casco.filos.push(filo);
     }
 
     /// Un cuerpo de secciones simétricas alrededor de una línea a lo largo. Los tonos son el de arriba y el de cada
     /// banda de los costados, y el último vale para las que falten.
-    fn cuerpo(&mut self, x: f32, secciones: &[Seccion], tonos: &[Tono]) {
+    pub fn cuerpo(&mut self, x: f32, secciones: &[Seccion], tonos: &[Tono]) {
         let n = secciones[0].1.len();
         let tono = |banda: usize| tonos[banda.min(tonos.len() - 1)];
         let anillos: Vec<Vec<V3>> = (secciones.iter())
@@ -311,7 +377,7 @@ impl Obra {
     }
 
     /// Una caja, y otra igual al otro lado.
-    fn cajas(&mut self, min: V3, max: V3, tono: Tono) {
+    pub fn cajas(&mut self, min: V3, max: V3, tono: Tono) {
         let (x, w) = ((min[0] + max[0]) / 2.0, (max[0] - min[0]) / 2.0);
         let perfil = vec![[w, max[1]], [w, min[1]]];
         for signo in [1.0, -1.0] {
@@ -472,38 +538,44 @@ impl Obra {
 
     /// Los motores: una tobera que se abre, la llama y su centro.
     fn motores(&mut self) {
-        for [x, y, radio] in MOTORES {
-            let fin = POPA + radio * 0.7;
-            let tobera = [[radio * 0.95, POPA], [radio * 1.15, fin]];
+        for ([x, y, z], radio, color) in self.plano.capital.motores() {
+            let fin = z + radio * 0.7;
+            let tobera = [[radio * 0.95, z], [radio * 1.15, fin]];
             self.aro(x, y, tobera, Tono::Oscuro, true);
             for (parte, sale, tono) in [
                 (1.15, 0.0, Tono::Oscuro),
-                (0.95, 0.15, Tono::Luz(MOTOR)),
+                (0.95, 0.15, Tono::Luz(color)),
                 (0.55, 0.3, Tono::Luz(NUCLEO)),
             ] {
                 let cara = corona([x, y, fin + sale], radio * parte);
-                self.cara(&cara, tono, [x, y, POPA - 5.0]);
+                self.cara(&cara, tono, [x, y, z - 5.0]);
             }
         }
     }
 }
 
 impl Casco {
-    /// La que le corresponde a un tablero de tantos huecos de ancho y de largo.
-    pub fn new(ancho: f32, largo: f32) -> Self {
+    pub fn new(plano: Plano) -> Self {
         let mut obra = Obra {
             casco: Self::default(),
-            ancho,
-            largo,
+            plano,
         };
-        obra.placas();
-        obra.cubierta();
-        obra.admision();
+        match plano.capital {
+            Capital::Daga => {
+                obra.placas();
+                obra.cubierta();
+                obra.admision();
+            }
+            Capital::Martillo => obra.martillo(),
+            Capital::Tridente => obra.tridente(),
+            Capital::Manta => obra.manta(),
+            Capital::Lanza => obra.lanza(),
+        }
         obra.motores();
         let mut casco = obra.casco;
         // El puente de mando. Sus luces van aparte: se pueden romper.
         let tonos = [Tono::Oscuro, Tono::Oscuro, Tono::Casco];
-        for ([min, max], tono) in puente(ancho, largo).into_iter().zip(tonos) {
+        for ([min, max], tono) in puente(plano.ancho, plano.largo).into_iter().zip(tonos) {
             casco.caja(min, max, tono);
         }
         casco
@@ -536,6 +608,7 @@ impl Casco {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::capitales::CAPITALES;
 
     const TABLEROS: [[f32; 2]; 5] = [
         [20.0, 80.0],
@@ -545,10 +618,22 @@ mod tests {
         [30.0, 60.0],
     ];
 
+    fn planos() -> impl Iterator<Item = Plano> {
+        let de = |capital| {
+            TABLEROS.map(|[ancho, largo]| Plano {
+                capital,
+                ancho,
+                largo,
+            })
+        };
+        CAPITALES.into_iter().flat_map(de)
+    }
+
     #[test]
     fn el_casco_rodea_al_tablero_sin_meterse_en_el() {
-        for [ancho, largo] in TABLEROS {
-            let casco = Casco::new(ancho, largo);
+        for plano in planos() {
+            let Plano { ancho, largo, .. } = plano;
+            let casco = Casco::new(plano);
             let puntas = || casco.caras.iter().flat_map(|(c, _)| c);
             assert!(puntas().all(|p| p.iter().all(|n| n.is_finite())));
             for (cara, _) in &casco.caras {
@@ -556,40 +641,86 @@ mod tests {
                 // Ninguna tapa por encima el sitio en el que se juega.
                 for p in cara {
                     let encima = p[0] > 0.0 && p[0] < ancho && p[2] > 0.0 && p[2] < largo;
-                    assert!(!encima || p[1] < 0.0, "{p:?}");
+                    assert!(!encima || p[1] < 0.0, "{plano:?} {p:?}");
                 }
             }
-            // La proa está cortada: apenas asoma, con la turbina.
-            let k = escala(ancho);
-            let proa = puntas().map(|p| p[2]).fold(0.0, f32::min);
-            assert!((-23.0 * k..-9.0 * k).contains(&proa), "{proa}");
-            // Todo cabe en su planta.
-            let planta = planta(ancho, largo);
-            for p in puntas() {
-                for i in 0..4 {
-                    let ([ax, az], [bx, bz]) = (planta[i], planta[(i + 1) % 4]);
-                    let lado = (bx - ax) * (p[2] - az) - (bz - az) * (p[0] - ax);
-                    let borde = (bx - ax).hypot(bz - az);
-                    assert!(lado / borde > -4.0 * k, "{p:?} {}", lado / borde);
+            // Todo cabe en su planta, y no sobra mucha.
+            let planta = plano.planta();
+            let n = planta.len();
+            let mut toca = 0;
+            for i in 0..n {
+                let ([ax, az], [bx, bz]) = (planta[i], planta[(i + 1) % n]);
+                let borde = (bx - ax).hypot(bz - az);
+                let lado = |p: &V3| {
+                    ((bx - ax) * (p[2] - az) - (bz - az) * (p[0] - ax)) / borde / plano.escala()
+                };
+                let menor = puntas().map(lado).fold(f32::INFINITY, f32::min);
+                assert!(menor > -4.0, "{plano:?} {i}: {menor}");
+                toca += (menor < 4.0) as usize;
+            }
+            assert_eq!(toca, n, "{plano:?}");
+        }
+    }
+
+    #[test]
+    fn lo_que_ocupa_cada_nave_es_lo_que_mide_su_casco() {
+        for capital in CAPITALES {
+            let plano = Plano {
+                capital,
+                ancho: 60.0,
+                largo: 240.0,
+            };
+            let casco = Casco::new(plano);
+            for i in 0..27 {
+                // Lo más ancho de todo lo que pasa por ese sitio.
+                let z = 1.0 + 10.0 * i as f32;
+                let mut lejos = 0f32;
+                for (cara, _) in &casco.caras {
+                    for (i, a) in cara.iter().enumerate() {
+                        let b = cara[(i + 1) % cara.len()];
+                        if (a[2] - z) * (b[2] - z) < 0.0 {
+                            let parte = (z - a[2]) / (b[2] - a[2]);
+                            lejos = lejos.max((a[0] + (b[0] - a[0]) * parte - 30.0).abs());
+                        }
+                    }
                 }
+                let manga = plano.manga(z);
+                assert!(
+                    // Las baterías de la Lanza van sueltas, y cuentan como una sola franja.
+                    (-6.0..22.0).contains(&(manga - lejos)),
+                    "{capital:?} {z}: {manga} {lejos}"
+                );
             }
         }
     }
 
     #[test]
     fn debajo_del_tablero_hay_nave_y_fuera_no() {
-        for [ancho, largo] in TABLEROS {
+        for plano in planos() {
+            let Plano { ancho, largo, .. } = plano;
             for x in [0.0, 0.5, 1.0] {
                 for z in [0.0, 0.5, 1.0] {
-                    assert!(debajo(ancho, largo, [x * ancho, 0.0, z * largo]));
+                    assert!(plano.debajo([x * ancho, 0.0, z * largo]));
                 }
             }
             for [x, z] in [[-2.0, 0.5], [3.0, 0.5], [0.5, -1.0], [0.5, 3.0]] {
-                assert!(!debajo(ancho, largo, [x * ancho, 0.0, z * largo]));
+                assert!(!plano.debajo([x * ancho, 0.0, z * largo]));
             }
-            // Más ancha a popa.
-            assert!(manga(ancho, largo, largo) > 1.5 * manga(ancho, largo, 0.0));
         }
+    }
+
+    #[test]
+    fn entre_los_cascos_del_tridente_no_hay_nada() {
+        let plano = Plano {
+            capital: Capital::Tridente,
+            ancho: 60.0,
+            largo: 240.0,
+        };
+        // El centro está en 30: a 45 de él está el hueco, y a 53 empieza el casco de al lado.
+        for (x, donde) in [(30.0, 30.0), (-20.0, -23.0), (77.0, 83.0), (200.0, 109.0)] {
+            assert!((plano.arrimar(x, 100.0) - donde).abs() < 1.0, "{x}");
+        }
+        assert!(plano.turbina().is_none());
     }
 
     #[test]

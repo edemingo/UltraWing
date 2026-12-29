@@ -1,12 +1,15 @@
 //! Parámetros del juego: del programa, del fichero, del mapa y de la línea de comandos.
 
+use crate::capitales::{CAPITALES, Capital};
 use crate::caza;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
 use crate::helicoptero;
+use crate::idioma::{IDIOMAS, Idioma};
 use crate::nave::{MODELOS, Modelo};
 use crate::tablero::Cuadro;
 use crate::tanque;
+use crate::torre::PUESTOS;
 use std::fmt::Display;
 use std::ops::RangeInclusive;
 use std::str::FromStr;
@@ -18,6 +21,9 @@ const FICHERO_SERIE: &str = "serie.conf";
 const USO: &str = "\
 Uso: ultrawing [--nombre valor]...
 Los nombres son los de ultrawing.conf; el manual está en MANUAL.md";
+
+/// Lo que se escribe para que cada nivel tenga una nave capital distinta.
+pub const VARIADAS: &str = "Variadas";
 
 pub const COLORES: [(&str, u32); 10] = [
     ("rojo", 0xE53935),
@@ -51,6 +57,16 @@ pub struct Clase {
     pub espera: f32,
 }
 
+/// Lo que se puede cambiar de cada nave capital. Lo que no se dice es lo que diga el nivel.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Rasgos {
+    /// Los enemigos de cada tipo que la defienden.
+    pub cuantos: [Option<usize>; 4],
+    /// El daño que aguantan cada punto estratégico y cada luz del puente.
+    pub vida_puntos: Option<usize>,
+    pub vida_luces: Option<usize>,
+}
+
 #[derive(Clone, Debug)]
 pub struct Config {
     pub columnas: usize,
@@ -70,6 +86,8 @@ pub struct Config {
     pub con_obstaculos: bool,
     /// Si ocupa toda la pantalla. Si no, la ventana sale maximizada.
     pub pantalla_completa: bool,
+    /// El de todo lo que se lee en el juego.
+    pub idioma: Idioma,
     pub altura_muros: f32,
     /// En veces lo que mide la nave.
     pub altura_bloques: f32,
@@ -104,6 +122,11 @@ pub struct Config {
     pub objetivos: bool,
     pub vida_puntos: usize,
     pub vida_luces: usize,
+    /// La nave capital de todos los niveles; si no se dice, una distinta en cada uno.
+    pub nave_capital: Option<Capital>,
+    /// La del nivel de esta configuración.
+    pub capital: Capital,
+    pub rasgos: [Rasgos; 5],
     /// Al estallar un punto: las veces que es mayor que un tanque, lo que se rompe de su columna, en tanto
     /// por ciento desde arriba, y los trozos que saltan.
     pub explosion_puntos: f32,
@@ -230,6 +253,7 @@ impl Default for Config {
             edificios: 16,
             con_obstaculos: false,
             pantalla_completa: false,
+            idioma: Idioma::Ingles,
             altura_muros: 7.2,
             altura_bloques: 16.0,
             altura_obstaculos: 0.25,
@@ -253,6 +277,9 @@ impl Default for Config {
             objetivos: true,
             vida_puntos: 25,
             vida_luces: 20,
+            nave_capital: None,
+            capital: Capital::Daga,
+            rasgos: [Rasgos::default(); 5],
             explosion_puntos: 12.0,
             rotura_puntos: 60.0,
             trozos_puntos: 40,
@@ -393,6 +420,7 @@ impl Config {
             "ancho" => self.ancho = numero(nombre, valor, 480.0..=7680.0)?,
             "alto" => self.alto = numero(nombre, valor, 360.0..=4320.0)?,
             "pantalla-completa" => self.pantalla_completa = numero(nombre, valor, 0..=1)? == 1,
+            "idioma" => self.idioma = modelo("idioma", &IDIOMAS, Idioma::nombre, valor)?,
             "color" => self.color = color(valor)?,
             "color-suelo" => self.color_suelo = color(valor)?,
             // El suelo ya no tiene líneas, pero los ficheros de antes lo dicen: no es un error.
@@ -405,6 +433,17 @@ impl Config {
             "objetivos" => self.objetivos = numero(nombre, valor, 0..=1)? == 1,
             "vida-puntos" => self.vida_puntos = numero(nombre, valor, 1..=500)?,
             "vida-luces" => self.vida_luces = numero(nombre, valor, 1..=500)?,
+            "nave-capital" => {
+                self.nave_capital = if llano(valor) == llano(VARIADAS) {
+                    None
+                } else {
+                    let error = |e| format!("{e}, o {VARIADAS}");
+                    Some(
+                        modelo("nave capital", &CAPITALES, Capital::nombre, valor)
+                            .map_err(error)?,
+                    )
+                };
+            }
             "explosion-puntos" => self.explosion_puntos = numero(nombre, valor, 1.0..=30.0)?,
             "rotura-puntos" => self.rotura_puntos = numero(nombre, valor, 0.0..=90.0)?,
             "trozos-puntos" => self.trozos_puntos = numero(nombre, valor, 0..=200)?,
@@ -515,7 +554,11 @@ impl Config {
                 self.los_demas().for_each(|c| c.espera = espera);
             }
             "zona-tanques" => self.zona_tanques = numero(nombre, valor, 1.0..=20.0)?,
-            _ => return self.aplicar_clase(nombre, valor),
+            _ => {
+                if !self.aplicar_rasgo(nombre, valor)? {
+                    return self.aplicar_clase(nombre, valor);
+                }
+            }
         }
         Ok(())
     }
@@ -555,6 +598,7 @@ impl Config {
             "ancho" => self.ancho.to_string(),
             "alto" => self.alto.to_string(),
             "pantalla-completa" => (self.pantalla_completa as u8).to_string(),
+            "idioma" => self.idioma.nombre().to_owned(),
             "color" => nombre_de_color(self.color),
             "color-suelo" => nombre_de_color(self.color_suelo),
             "color-cielo" => nombre_de_color(self.color_cielo),
@@ -565,6 +609,10 @@ impl Config {
             "objetivos" => (self.objetivos as u8).to_string(),
             "vida-puntos" => self.vida_puntos.to_string(),
             "vida-luces" => self.vida_luces.to_string(),
+            "nave-capital" => self
+                .nave_capital
+                .map_or(VARIADAS, Capital::nombre)
+                .to_owned(),
             "explosion-puntos" => self.explosion_puntos.to_string(),
             "rotura-puntos" => self.rotura_puntos.to_string(),
             "trozos-puntos" => self.trozos_puntos.to_string(),
@@ -636,8 +684,75 @@ impl Config {
             "godMode" => (self.sin_dano as u8).to_string(),
             "AllWeapons" => (self.todas_las_armas as u8).to_string(),
             "noReload" => (self.sin_gasto as u8).to_string(),
-            _ => return self.valor_de_clase(nombre),
+            _ => {
+                return self
+                    .valor_de_rasgo(nombre)
+                    .or_else(|| self.valor_de_clase(nombre));
+            }
         })
+    }
+
+    /// Los de cada nave capital: "cazas-manta", "vida-puntos-lanza"...
+    fn valor_de_rasgo(&self, nombre: &str) -> Option<String> {
+        self.rasgos
+            .iter()
+            .zip(CAPITALES)
+            .find_map(|(rasgos, capital)| {
+                let que = nombre.strip_suffix(capital.clave())?;
+                let vida = |n: Option<usize>| n.unwrap_or(0).to_string();
+                Some(match que {
+                    "vida-puntos" => vida(rasgos.vida_puntos),
+                    "vida-luces" => vida(rasgos.vida_luces),
+                    _ => {
+                        let cual = TIPOS.iter().position(|t| t.nombre() == que)?;
+                        rasgos.cuantos[cual].map_or("-1".into(), |n| n.to_string())
+                    }
+                })
+            })
+    }
+
+    /// Dice si es uno de ellos.
+    fn aplicar_rasgo(&mut self, nombre: &str, valor: &str) -> Result<bool, String> {
+        for (rasgos, capital) in self.rasgos.iter_mut().zip(CAPITALES) {
+            let Some(que) = nombre.strip_suffix(capital.clave()) else {
+                continue;
+            };
+            let vida = || Ok::<_, String>(Some(numero(nombre, valor, 0..=500)?).filter(|n| *n > 0));
+            match que {
+                "vida-puntos" => rasgos.vida_puntos = vida()?,
+                "vida-luces" => rasgos.vida_luces = vida()?,
+                _ => {
+                    let Some(cual) = TIPOS.iter().position(|t| t.nombre() == que) else {
+                        continue;
+                    };
+                    let caben = if TIPOS[cual].vigila() {
+                        PUESTOS as i32
+                    } else {
+                        50
+                    };
+                    let cuantos = numero(nombre, valor, -1..=caben)?;
+                    rasgos.cuantos[cual] = usize::try_from(cuantos).ok();
+                }
+            }
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Le pone la nave capital que le toca a un nivel, con sus enemigos y su dureza. Los que diga la nave son
+    /// justo esos: el multiplicador es para los del nivel.
+    fn con_su_capital(mut self, nivel: usize) -> Self {
+        self.capital = (self.nave_capital).unwrap_or(CAPITALES[nivel % CAPITALES.len()]);
+        let cual = CAPITALES.iter().position(|c| *c == self.capital);
+        let rasgos = self.rasgos[cual.unwrap_or(0)];
+        for (clase, cuantos) in self.clases.iter_mut().zip(rasgos.cuantos) {
+            if let Some(cuantos) = cuantos {
+                (clase.cuantos, clase.multiplicador) = (cuantos, 100.0);
+            }
+        }
+        self.vida_puntos = rasgos.vida_puntos.unwrap_or(self.vida_puntos);
+        self.vida_luces = rasgos.vida_luces.unwrap_or(self.vida_luces);
+        self
     }
 
     fn valor_de_clase(&self, nombre: &str) -> Option<String> {
@@ -706,7 +821,7 @@ impl Config {
         self.aplicar_lineas(&texto, &fichero, |config, nombre, valor| match nombre {
             // Unos eligen los mapas o los hacen al azar, y otros solo cuentan al abrir la ventana.
             "plantilla" | "bloqueados" | "obstaculos" | "edificios" | "ancho" | "alto"
-            | "pantalla-completa" | "volumen" => {
+            | "pantalla-completa" | "idioma" | "volumen" => {
                 Err(format!("'{nombre}' solo se puede usar en {FICHERO}"))
             }
             _ => config.aplicar(nombre, valor),
@@ -788,9 +903,9 @@ impl Config {
         config.aplicar_fichero(fichero)?;
         let mut con_args = config.clone();
         con_args.aplicar_args(args)?;
-        let nivel = |mapa: &String| {
+        let nivel = |(i, mapa): (usize, &String)| {
             if mapa.is_empty() {
-                return Ok((con_args.clone(), None));
+                return Ok((con_args.clone().con_su_capital(i), None));
             }
             let texto = cargar(mapa)?;
             let mut config = config.clone();
@@ -798,9 +913,11 @@ impl Config {
             config.aplicar_serie()?;
             config.aplicar_mapa(&texto)?;
             config.aplicar_args(args)?;
-            Ok((config, Some(texto)))
+            Ok((config.con_su_capital(i), Some(texto)))
         };
-        expandir(&con_args.mapas)?.iter().map(nivel).collect()
+        (expandir(&con_args.mapas)?.iter().enumerate())
+            .map(nivel)
+            .collect()
     }
 }
 
@@ -963,6 +1080,65 @@ mod tests {
         }
         let error = leer("nave = 2", "", &[]).unwrap_err();
         assert!(error.contains("Flecha, Ala, XWing"), "{error}");
+    }
+
+    #[test]
+    fn cada_nivel_tiene_su_nave_capital_con_lo_suyo() {
+        let mapas = "plantilla = a,b,c,d,e,f\n";
+        let leer = |mas: &str, mapa: &str| {
+            Config::leer(&format!("{mapas}{mas}"), &[], |_| Ok(mapa.into()))
+                .map(|n| n.into_iter().map(|(c, _)| c).collect::<Vec<_>>())
+        };
+        let naves = |n: &[Config]| n.iter().map(|c| c.capital).collect::<Vec<_>>();
+        let serie = leer("", "cazas = 7").unwrap();
+        assert_eq!(naves(&serie)[..5], CAPITALES);
+        assert_eq!(serie[5].capital, Capital::Daga);
+        // Si no se dice nada, manda el nivel.
+        assert!(serie.iter().all(|c| c.clases[2].cuantos == 7));
+        assert!(
+            serie
+                .iter()
+                .all(|c| (c.vida_puntos, c.vida_luces) == (25, 20))
+        );
+        // Lo de una nave manda sobre el nivel, sin multiplicarse, y solo en ella.
+        let mas = "multiplicador-cazas = 200\ncazas-martillo = 9\ntanques-martillo = 0\n\
+                   ortoedros-martillo = 2\nvida-puntos-martillo = 80\nvida-luces-martillo = 3";
+        let serie = leer(mas, "cazas = 7\ntanques = 5").unwrap();
+        let de = |i: usize| {
+            let c = &serie[i];
+            let clases = c.clases.each_ref().map(|c| (c.cuantos, c.multiplicador));
+            (
+                clases[1].0,
+                clases[2],
+                clases[3].0,
+                c.vida_puntos,
+                c.vida_luces,
+            )
+        };
+        assert_eq!(de(1), (0, (9, 100.0), 2, 80, 3));
+        assert_eq!(de(2), (5, (7, 200.0), 10, 25, 20));
+        // Se puede fijar una para todos, o desde el mapa.
+        let todas = leer("nave-capital = manta", "").unwrap();
+        assert!(todas.iter().all(|c| c.capital == Capital::Manta));
+        let todas = leer("nave-capital = manta", "nave-capital = Lanza").unwrap();
+        assert!(todas.iter().all(|c| c.capital == Capital::Lanza));
+        assert_eq!(
+            naves(&leer("nave-capital = VARIADAS", "").unwrap())[4],
+            Capital::Lanza
+        );
+        let error = leer("nave-capital = Pez", "").unwrap_err();
+        assert!(
+            error.contains("Daga, Martillo") && error.contains("Variadas"),
+            "{error}"
+        );
+        for mal in [
+            "cazas-daga = 51",
+            "ortoedros-daga = 11",
+            "vida-luces-daga = -1",
+            "color-daga = rojo",
+        ] {
+            assert!(leer(mal, "").is_err(), "{mal}");
+        }
     }
 
     #[test]
