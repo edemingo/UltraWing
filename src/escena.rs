@@ -2,6 +2,7 @@
 
 use crate::armas::{Arma, COLOR_BOMBAS, Premio};
 use crate::atencion::{Atencion, Senal};
+use crate::casco::{self, Casco};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
@@ -41,7 +42,10 @@ const ALZA_MAX: f32 = 1.25;
 /// verán estallar, de 0, en el centro de la ventana, a 1, en el borde.
 const INCLINAR: f32 = 0.8;
 const ABAJO: f32 = 0.61;
-const LEJOS: f32 = 200.0;
+/// Huecos hasta los que se busca lo que hay en la mira, y hasta los que se ve: de punta a punta de la nave
+/// más larga.
+const APUNTA: f32 = 200.0;
+const LEJOS: f32 = 800.0;
 
 /// La mira y la cámara que la sigue por detrás de la nave.
 pub struct Camara {
@@ -160,18 +164,12 @@ impl Camara {
     pub fn mira_en(&self, mundo: &Mundo) -> Mira {
         let (ojo, rayo) = (self.ojo, self.rayo());
         // Lo que hay entre la cámara y la nave no cuenta: dispararía hacia atrás.
-        let mut hasta = escalar(resta(mundo.centro(), ojo), rayo) + 0.6;
-        while hasta < LEJOS {
-            let punto = suma(ojo, por(rayo, hasta));
-            if mundo.hay_algo(punto) {
-                return Mira { ojo, rayo, hasta };
-            }
-            hasta += 0.04;
-        }
+        let desde = escalar(resta(mundo.centro(), ojo), rayo) + 0.6;
+        let hasta = mundo.en_linea(ojo, rayo, [desde, APUNTA]);
         Mira {
             ojo,
             rayo,
-            hasta: f32::INFINITY,
+            hasta: hasta.unwrap_or(f32::INFINITY),
         }
     }
 
@@ -186,6 +184,27 @@ impl Camara {
     /// Si un punto está por delante de la cámara.
     pub fn delante(&self, punto: V3) -> bool {
         escalar(self.ejes()[2], resta(punto, self.ojo)) > 0.1
+    }
+
+    /// Si puede verse algo de una bola: no queda detrás ni a un lado de la imagen, ni la tapa un muro.
+    fn puede_ver(&self, aspecto: f32, tablero: &Tablero, centro: V3, radio: f32) -> bool {
+        let ejes = self.ejes();
+        let v = resta(centro, self.ojo);
+        let [x, y, z] = ejes.map(|eje| escalar(eje, v));
+        let arriba = self.tangente();
+        let cabe = |lado: f32, tangente: f32| {
+            lado.abs() <= z.max(0.0) * tangente + radio * tangente.hypot(1.0)
+        };
+        if z < -radio || !cabe(y, arriba) || !cabe(x, arriba * aspecto) {
+            return false;
+        }
+        // El centro y los bordes: basta con que asome uno.
+        let [derecha, encima, _] = ejes;
+        let bordes = [derecha, encima].map(|eje| [por(eje, radio), por(eje, -radio)]);
+        [[0.0; 3]]
+            .iter()
+            .chain(bordes.as_flattened())
+            .any(|borde| se_ven(tablero, self.ojo, suma(centro, *borde)))
     }
 
     pub fn mira(&self, zona: Rect) -> Pos2 {
@@ -238,10 +257,14 @@ const BORDE: [V3; 3] = [[1.0; 3], [0.0, 1.0, 1.0], [0.0, 1.0, 1.0]];
 const COLOR_CANON: V3 = [0.95, 0.35, 0.25];
 /// Se suma al brillo de una cara que se ha perdido: se pinta oscura.
 const PERDIDA: f32 = 2.0;
+/// Lo que mide como mucho un enemigo desde su centro, sin contar las torres.
+const ABULTA: f32 = 1.3;
 /// En las torres, en vez del daño: lo que es macizo, y los filos, que no tienen sombra.
 const MACIZO: f32 = 2.0;
 const FILOS: f32 = 3.0;
 
+/// La línea del borde del tablero.
+const BORDE_DE_LUZ: V3 = [0.47, 0.78, 1.0];
 /// Los rayos que echan las bombas al estallar.
 const COLOR_RAYOS: V3 = [0.35, 0.75, 1.0];
 
@@ -293,6 +316,29 @@ impl Malla {
         self.cara(suma(min, z), x, y, color, LISA);
         if let Some(extra) = tapa {
             self.cara(suma(min, suma(y, z)), x, por(z, -1.0), color, extra);
+        }
+    }
+
+    /// Una línea entre dos puntos, que el shader pone de cara a la cámara: la mitad de su ancho va en el
+    /// extra.
+    fn cinta(&mut self, [a, b]: [V3; 2], color: V3, opacidad: f32, medio: f32) {
+        let hasta = resta(b, a);
+        let rumbo = unitario(hasta);
+        // En trozos cortos: así cada uno mira bien a la cámara.
+        let trozos = largo(hasta).ceil().max(1.0) as usize;
+        for i in 0..trozos {
+            let en = |i: usize| suma(a, por(hasta, i as f32 / trozos as f32));
+            let punta = |i: usize| (i == trozos) as i32 as f32 - (i == 0) as i32 as f32;
+            for (i, signo) in [
+                (i, -1.0),
+                (i, 1.0),
+                (i + 1, 1.0),
+                (i, -1.0),
+                (i + 1, 1.0),
+                (i + 1, -1.0),
+            ] {
+                self.vertice(en(i), rumbo, color, opacidad, [signo, punta(i), medio]);
+            }
         }
     }
 
@@ -391,23 +437,65 @@ fn malla_aristas(config: &Config, tablero: &Tablero) -> Malla {
         return malla;
     }
     for [a, b] in tablero.aristas() {
-        let hasta = resta(b, a);
-        let rumbo = unitario(hasta);
-        // En trozos cortos: así cada uno mira bien a la cámara.
-        let trozos = largo(hasta).ceil().max(1.0) as usize;
-        for i in 0..trozos {
-            let en = |i: usize| suma(a, por(hasta, i as f32 / trozos as f32));
-            let punta = |i: usize| (i == trozos) as i32 as f32 - (i == 0) as i32 as f32;
-            for (i, signo) in [
-                (i, -1.0),
-                (i, 1.0),
-                (i + 1, 1.0),
-                (i, -1.0),
-                (i + 1, 1.0),
-                (i + 1, -1.0),
-            ] {
-                malla.vertice(en(i), rumbo, color, intensidad, [signo, punta(i), medio]);
-            }
+        malla.cinta([a, b], color, intensidad, medio);
+    }
+    malla
+}
+
+/// La nave que lleva el tablero.
+fn poner_casco(malla: &mut Malla, config: &Config, tablero: &Tablero) {
+    let color = rgb(config.color_casco);
+    let casco = Casco::new(tablero.columnas as f32, tablero.filas as f32);
+    for (cara, tono) in &casco.caras {
+        let (color, extra) = match *tono {
+            casco::Tono::Casco => (por(color, 0.75), LISA),
+            casco::Tono::Oscuro => (por(color, 0.45), LISA),
+            casco::Tono::Luz(suya) => (suya, PROPIA),
+        };
+        for i in 1..cara.len() - 1 {
+            malla.triangulo([cara[0], cara[i], cara[i + 1]], color, 1.0, [extra; 3]);
+        }
+    }
+}
+
+/// Los filos del casco, y una línea de luz en el borde del tablero: hasta ahí se puede volar.
+fn poner_filos(malla: &mut Malla, config: &Config, tablero: &Tablero) {
+    let (ancho, largo) = (tablero.columnas as f32, tablero.filas as f32);
+    for filo in Casco::new(ancho, largo).filos {
+        malla.cinta(filo, rgb(config.color_casco), 1.0, 0.06);
+    }
+    let esquinas = [[0.0, 0.0], [ancho, 0.0], [ancho, largo], [0.0, largo]];
+    for i in 0..4 {
+        let [a, b] = [esquinas[i], esquinas[(i + 1) % 4]].map(|[x, z]| [x, 0.0, z]);
+        malla.cinta([a, b], BORDE_DE_LUZ, 1.0, 0.05);
+    }
+}
+
+/// Las estrellas, repartidas por igual en una esfera alrededor de la cámara. Las mismas siempre.
+fn malla_estrellas(cuantas: usize) -> Malla {
+    const LADOS: [[f32; 2]; 6] = [
+        [-1.0, -1.0],
+        [1.0, -1.0],
+        [1.0, 1.0],
+        [-1.0, -1.0],
+        [1.0, 1.0],
+        [-1.0, 1.0],
+    ];
+    let mut malla = Malla::default();
+    for i in 0..cuantas {
+        // Un número entre 0 y 1 distinto para cada estrella y cada cosa.
+        let azar = |n: f32| ((i as f32 * 12.9898 + n * 78.233).sin() * 43758.547).rem_euclid(1.0);
+        let (alto, (s, c)) = (azar(1.0) * 2.0 - 1.0, (azar(2.0) * TAU).sin_cos());
+        let llano = (1.0 - alto * alto).sqrt();
+        let hacia = [llano * c, alto, llano * s];
+        let [u, v] = alrededor(hacia);
+        // Pocas grandes y muchas pequeñas.
+        let brilla = azar(3.0).powi(3);
+        let radio = 0.0008 + 0.0014 * brilla;
+        let color = [0.85 + 0.15 * azar(4.0), 0.92, 0.85 + 0.15 * azar(5.0)];
+        for [x, y] in LADOS {
+            let sitio = suma(hacia, suma(por(u, x * radio), por(v, y * radio)));
+            malla.vertice(sitio, hacia, color, 0.35 + 0.65 * brilla, LISA);
         }
     }
     malla
@@ -1076,7 +1164,7 @@ fn malla_torres(mundo: &Mundo, camara: &Camara) -> Malla {
 }
 
 /// Todo lo que es de cristal: la nave y los enemigos. Lo más lejano va primero.
-fn malla_cristal(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
+fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Malla {
     let mut cosas: Vec<(f32, Malla)> = Vec::new();
     let mut poner = |sitio: V3, dibuja: &dyn Fn(&mut Malla)| {
         let mut malla = Malla::default();
@@ -1090,6 +1178,10 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
     }
     for e in mundo.enemigos.iter().filter(|e| !e.tipo.vigila()) {
         let centro = e.cuerpo.centro();
+        // Son muchos, y cada uno tiene cientos de caras.
+        if !camara.puede_ver(aspecto, &mundo.tablero, centro, ABULTA) {
+            continue;
+        }
         poner(centro, &|malla| {
             poner_cuerpo(malla, &e.cuerpo, rgb(e.color), e.brillo());
             if let Some(h) = &e.helicoptero {
@@ -1267,6 +1359,10 @@ void main() {
         vec4 cerca = u_matriz * vec4(a_sitio - a_normal * a_extra.z, 1.0);
         gl_Position.z = cerca.z / cerca.w * gl_Position.w;
     }
+    if (u_modo == 5) {
+        // Las estrellas van con la camara: nunca se acercan.
+        gl_Position = u_matriz * vec4(u_ojo + a_sitio, 1.0);
+    }
     if (u_modo == 4) {
         vec3 hasta = u_ojo - a_sitio;
         float lejos = max(length(hasta), 1e-3);
@@ -1361,6 +1457,14 @@ void main() {
     if (u_modo == 2) {
         float r = 1.0 - clamp(length(v_extra.xy), 0.0, 1.0);
         f_color = vec4(v_color.rgb * v_color.a * r * r, 0.0);
+        return;
+    }
+    if (u_modo == 6) {
+        f_color = vec4(0.0);
+        return;
+    }
+    if (u_modo == 5) {
+        f_color = vec4(v_color.rgb * v_color.a, 1.0);
         return;
     }
     if (u_modo == 4) {
@@ -1577,20 +1681,24 @@ fn cargar_textura(
     }
 }
 
-/// Lo que solo cambia de un nivel a otro: el tablero y sus aristas.
-fn mallas_fijas(config: &Config, tablero: &Tablero) -> [Malla; 2] {
-    [
+/// Lo que solo cambia de un nivel a otro: el tablero, con la nave que lo lleva, sus aristas y las estrellas.
+fn mallas_fijas(config: &Config, tablero: &Tablero) -> [Malla; 3] {
+    let (mut solido, mut lineas) = (
         malla_tablero(config, tablero),
         malla_aristas(config, tablero),
-    ]
+    );
+    poner_casco(&mut solido, config, tablero);
+    poner_filos(&mut lineas, config, tablero);
+    [solido, lineas, malla_estrellas(config.estrellas)]
 }
 
 struct Pintor {
     programa: glow::Program,
     tablero: Buffer,
     /// El tablero de otro nivel, que todavía no está en la tarjeta gráfica.
-    nuevo: Option<[Malla; 2]>,
+    nuevo: Option<[Malla; 3]>,
     aristas: Buffer,
+    estrellas: Buffer,
     huellas: [glow::Texture; 2],
     movil: Buffer,
     luz: Buffer,
@@ -1600,7 +1708,8 @@ struct Pintor {
 
 impl Pintor {
     fn pintar(&mut self, gl: &glow::Context, imagen: &Imagen) {
-        if let Some([tablero, aristas]) = self.nuevo.take() {
+        if let Some([tablero, aristas, estrellas]) = self.nuevo.take() {
+            self.estrellas.cargar(gl, &estrellas);
             self.tablero.cargar(gl, &tablero);
             self.aristas.cargar(gl, &aristas);
         }
@@ -1641,6 +1750,19 @@ impl Pintor {
             gl.clear_depth_f32(1.0);
             gl.clear(glow::COLOR_BUFFER_BIT | glow::DEPTH_BUFFER_BIT);
 
+            // Las estrellas, detrás de todo.
+            gl.depth_mask(false);
+            gl.disable(glow::CULL_FACE);
+            modo(5);
+            self.estrellas.dibujar(gl);
+            gl.depth_mask(true);
+            gl.enable(glow::CULL_FACE);
+            // Primero solo la profundidad: así, las luces se calculan una vez en cada punto, y no también
+            // para lo que después queda tapado.
+            gl.color_mask(false, false, false, false);
+            modo(6);
+            self.tablero.dibujar(gl);
+            gl.color_mask(true, true, true, true);
             modo(0);
             self.tablero.dibujar(gl);
             gl.disable(glow::CULL_FACE);
@@ -1721,6 +1843,7 @@ impl Escena {
             tablero: Buffer::new(gl)?,
             nuevo: Some(mallas_fijas(config, tablero)),
             aristas: Buffer::new(gl)?,
+            estrellas: Buffer::new(gl)?,
             // SAFETY: el contexto está activo.
             huellas: unsafe { [gl.create_texture()?, gl.create_texture()?] },
             movil: Buffer::new(gl)?,
@@ -1789,7 +1912,7 @@ impl Escena {
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas),
             descarga: malla_descarga(mundo, camara, self.color),
             torres: malla_torres(mundo, camara),
-            cristal: malla_cristal(mundo, camara, self.color),
+            cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
             luz: malla_luz(mundo, camara, self.color),
             luces,
             colores,
@@ -1830,6 +1953,29 @@ mod tests {
             escalar(a, vectorial(b, d)) / 6.0
         };
         caras.map(trozo).sum()
+    }
+
+    #[test]
+    fn solo_se_dibujan_los_que_puede_ver_la_camara() {
+        let config = Config {
+            columnas: 21,
+            filas: 21,
+            ..Config::default()
+        };
+        // Un muro de lado a lado en la fila 5. La cámara, en medio, mira hacia él.
+        let tablero = Tablero::new(&config, Some("1-21,5")).unwrap();
+        let mut camara = Camara::new(75.0);
+        camara.seguir([10.5, 2.0, 12.5], &tablero, 0.0);
+        let ve = |sitio| camara.puede_ver(16.0 / 9.0, &tablero, sitio, ABULTA);
+        assert!(ve([10.5, 2.0, 8.0]));
+        // Detrás de la cámara, detrás del muro y muy a un lado, no; asomando por el borde, sí.
+        assert!(!ve([10.5, 2.0, 19.0]) && !ve([10.5, 2.0, 2.0]) && !ve([1.5, 2.0, 12.5]));
+        let borde = (0..200).map(|i| 10.5 + i as f32 * 0.05).find(|x| {
+            let x = camara.proyectar(ZONA, [*x, 2.0, 11.0]).x;
+            x > ZONA.right()
+        });
+        let borde = borde.unwrap();
+        assert!(ve([borde + 0.8, 2.0, 11.0]) && !ve([borde + 3.0, 2.0, 11.0]));
     }
 
     #[test]
@@ -2107,7 +2253,9 @@ mod tests {
     fn la_camara_no_se_mete_en_los_muros() {
         let m = mundo("1-15,9.3");
         let mut c = Camara::new(75.0);
-        c.seguir(m.centro(), &m.tablero, 0.02);
+        // Más baja que el muro: sale por encima de él.
+        let [x, _, z] = m.centro();
+        c.seguir([x, 2.0, z], &m.tablero, 0.02);
         assert!(
             m.tablero
                 .altura(c.ojo[0], c.ojo[2])
@@ -2120,12 +2268,14 @@ mod tests {
     fn un_muro_no_tapa_al_icosaedro() {
         for mapa in ["1-15,9", "1-15,10", "1-15,11"] {
             let m = mundo(mapa);
+            let [x, _, z] = m.centro();
+            let centro = [x, 2.0, z];
             let mut c = Camara::new(75.0);
             for _ in 0..200 {
-                c.seguir(m.centro(), &m.tablero, 0.02);
+                c.seguir(centro, &m.tablero, 0.02);
             }
-            let hasta = resta(c.ojo, m.centro());
-            let libre = mundo::despejado(&m.tablero, m.centro(), unitario(hasta), 9.0);
+            let hasta = resta(c.ojo, centro);
+            let libre = mundo::despejado(&m.tablero, centro, unitario(hasta), 9.0);
             assert!(libre >= largo(hasta) - 0.1, "{mapa}");
         }
     }

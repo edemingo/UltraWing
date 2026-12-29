@@ -220,7 +220,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "horizontales",
                             "Width",
                             "cells",
-                            "Cells of the board, from left to right.",
+                            "Cells of the deck, from side to side.",
                         ),
                         [3.0, 100.0],
                         1.0,
@@ -230,9 +230,9 @@ pub const SECCIONES: &[Seccion] = &[
                             "verticales",
                             "Length",
                             "cells",
-                            "Cells of the board, from top to bottom.",
+                            "Cells of the deck, from the bow to the stern. In the game's levels it is four times the width.",
                         ),
-                        [3.0, 100.0],
+                        [3.0, 400.0],
                         1.0,
                     ),
                     barra(
@@ -252,7 +252,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "random maze",
                             "Cells with a wall in a random maze. They never close off any area.",
                         ),
-                        [0.0, 2499.0],
+                        [0.0, 9999.0],
                         1.0,
                     ),
                     Ajuste {
@@ -304,7 +304,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "random maze",
                             "Low fences in a random maze. They need low obstacles switched on.",
                         ),
-                        [0.0, 2499.0],
+                        [0.0, 9999.0],
                         1.0,
                     ),
                     barra(
@@ -485,6 +485,17 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [1.0, 30.0],
                         1.0,
+                    ),
+                    color("color-casco", "Ship under the deck"),
+                    barra(
+                        (
+                            "estrellas",
+                            "Stars",
+                            "",
+                            "How many there are in the sky. At 0 there are none.",
+                        ),
+                        [0.0, 5000.0],
+                        100.0,
                     ),
                     color("color-obstaculos", "Low obstacles"),
                     color("color-dianas", "Targets"),
@@ -1032,10 +1043,10 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "ortoedros",
                             "How many",
-                            "one per side",
-                            "They patrol around the board, in every level.",
+                            "in every level",
+                            "They patrol around the deck. The first two go to the bow and the stern, and the others to the sides.",
                         ),
-                        [0.0, 4.0],
+                        [0.0, 10.0],
                         1.0,
                     ),
                     barra(
@@ -1183,7 +1194,7 @@ mod tests {
                 assert_eq!(valor(&config, nombre), n.to_string());
                 assert_eq!(barra.valor(barra.visto(n)), n, "{nombre}");
             }
-            // De las Torres el fichero admite más, pero solo cabe una por lado.
+            // De las Torres el fichero admite más, pero solo caben diez.
             let mayor = if nombre == "ortoedros" {
                 50.0
             } else {

@@ -78,12 +78,29 @@ Avanza siempre hacia la mira. No hay forma de pararse: solo de ir más o menos d
 - Tras 5 segundos sin recibir daño se empieza a recuperar una placa cada 2 segundos, aunque se siga volando
   y disparando (`espera-curacion` y `ritmo-curacion`). Los enemigos no se curan.
 
+### La salida
+
+Se sale desde la popa, junto a los motores, y a lo más alto que se puede volar: desde ahí se ve la cubierta
+entera, hasta la proa. En un tablero propio que no sea alargado se sale del centro.
+
 ### El escudo
 
 ![El escudo de la salida, con los segundos que le quedan](capturas/escudo.jpg)
 
 Al aparecer, un escudo azul protege la nave 3 segundos (`escudo`). Mientras dura, los enemigos no la ven, y
 ni los disparos ni los choques le hacen daño. Desde dentro se puede disparar.
+
+## La cubierta
+
+![La nave que lleva el tablero, con la proa delante y el puente a popa](capturas/cubierta.jpg)
+
+Se juega sobre la cubierta de una nave enorme, cuatro veces más larga que ancha. Delante tiene la proa, en
+punta, y detrás el puente de mando y los tres motores. Una línea azul marca el borde: por fuera no se puede volar.
+
+En los niveles del juego la cubierta son cuatro tramos seguidos del mismo estilo, girados o en espejo.
+
+El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Colours, o con
+`color-casco` y `estrellas`.
 
 ## Muros, edificios y túneles
 
@@ -149,8 +166,8 @@ La última, **Random maze**, es un laberinto al azar, distinto cada vez que se e
 edificios y sus enemigos son los de la configuración: `horizontales`, `verticales`, `bloqueados`, `edificios`,
 `helicopteros`, `tanques` y `cazas`.
 
-Cada edificio mide de 4 a 6 huecos por lado y tiene un túnel de 2 o 3 de ancho. En un tablero de 20 por 20 caben
-unos seis: si se piden más, salen los que quepan.
+Cada edificio mide de 4 a 6 huecos por lado y tiene un túnel de 2 o 3 de ancho. En una cubierta de 20 por 80 caben
+unos veinte: si se piden más, salen los que quepan.
 
 El juego recuerda la última que se eligió, en LEVELS o al cargar una partida, y la deja puesta al
 abrirlo de nuevo. La primera vez, o si después se cambia `plantilla` en `ultrawing.conf`, está la que
@@ -269,7 +286,7 @@ laberinto y se ve [más abajo](#torres).
 | Helicóptero | Azul | Por el aire, a cualquier altura | 4 | 3 | −55 %; al huir, −25 % | 0: frena |
 | Tanque | Naranja | Por el suelo, en su zona | 6 | 4 | −52 % | 1 |
 | Caza | Rojo | Por el aire, por todo el mapa | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
-| Torre | Gris azulado | Fuera del tablero, una por lado | 14 | 43 | −30 % | 2 |
+| Torre | Gris azulado | Fuera del tablero, en los bordes | 14 | 43 | −30 % | 2 |
 
 - La velocidad es respecto a la tuya sin acelerar ni frenar, y el daño, las placas que quita cada disparo.
 - Los disparos para eliminarlos son del Blaster: cada uno quita 2 placas (`dano`) y, como con tu nave, hace
@@ -368,14 +385,14 @@ dispárale cuando se aparte para alejarse.
 ![Una Torre dispara a la nave desde fuera del laberinto](capturas/torre.jpg)
 
 Son bloques de más de 11 huecos de alto que flotan de pie, por fuera del laberinto. Salen siempre, en todos los
-niveles y mapas: cuatro, una por lado (`ortoedros`, de 0 a 4). En la configuración se llaman `ortoedros`.
+niveles y mapas: diez, una a proa, otra a popa y cuatro en cada costado (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
 
-- **Cómo se mueve:** va y viene por su lado, y nunca entra en el tablero.
+- **Cómo se mueve:** va y viene por su trozo del borde, y nunca entra en el tablero.
 - **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
   1,2 segundos (`espera-ortoedros`), y cada proyectil quita 2 placas (`dano-ortoedros`). No espera turno.
 - **Su frente** es el lado que da al tablero: solo te dispara si estás delante de él y tú vas hacia ella.
-- **Hasta dónde ve:** 25 huecos (`vision-ortoedros`). En el centro de los mapas grandes no te alcanza, pero
-  cerca de una esquina te pueden ver dos a la vez.
+- **Hasta dónde ve:** 25 huecos (`vision-ortoedros`). En medio de las cubiertas más anchas no te alcanza, pero
+  cerca de un costado te pueden ver dos a la vez.
 - **Si le das sin que te vea,** se pone en alerta y ve mucho más lejos.
 - **Cuánto aguanta:** hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`), y no le
   afecta `dano`. Con sus 14 caras aguanta 42, y cae con uno más. Un disparo del cañón vale por 10. Se le
@@ -453,7 +470,7 @@ Un mapa es un fichero de texto que se añade a una serie, o a la lista de `plant
 ```text
 # Un comentario
 horizontales = 40
-verticales = 40
+verticales = 160
 helicopteros = 4
 tanques = 6
 cazas = 2
@@ -478,8 +495,11 @@ distintas:
 
 El acceso es un tramo libre pegado a un edificio. El túnel lo cruza entero, tan ancho como el acceso.
 
-La nave sale del hueco central, que tiene que quedar libre: en un mapa de 60 x 60, el 31,31. Ocupa algo menos de
-un hueco. Si a algún sitio no se puede llegar por el suelo, el juego avisa al empezar.
+El tablero puede medir de 3 a 100 huecos de ancho y de 3 a 400 de largo. La fila 1 es la proa.
+
+Si es al menos el doble de largo que de ancho, la nave sale junto a la popa, en la cuarta fila desde el final y la
+columna del medio: en un mapa de 60 x 240, el 31,237. Si no, del hueco central: en uno de 60 x 60, el 31,31. Ese hueco
+tiene que quedar libre. La nave ocupa algo menos de un hueco. Si a algún sitio no se puede llegar por el suelo, el juego avisa al empezar.
 
 Sin mapa, con `plantilla = ninguna`, el laberinto sale al azar:
 
@@ -581,6 +601,8 @@ guiones delante. Los que más se suelen cambiar:
 | `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar placas, y los que tarda cada una | 5 y 2 |
 | `color` | El color de la nave y de su luz | verde |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
+| `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
+| `estrellas` | Las estrellas que hay en el cielo, de 0 a 5000 | 1500 |
 | `intensidad-aristas` | Lo que se ven, de 0 (nada) a 100 | 100 |
 | `ancho-aristas` | Su ancho, en centésimas de hueco, de 1 a 30 | 4 |
 

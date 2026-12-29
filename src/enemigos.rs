@@ -102,6 +102,8 @@ const REACCION: f32 = 0.6;
 const ACOSO: f32 = 0.3;
 /// Sitios que prueba de una vez al elegir adónde va en su ronda.
 const INTENTOS: usize = 2;
+/// Lo lejos que puede estar un punto de la ruta para atajar hasta él en línea recta.
+const ATAJO: f32 = 10.0;
 /// Segundos entre dos cálculos del camino en una persecución.
 const RECALCULAR: f32 = 0.5;
 /// En alerta, por cuánto se multiplica la distancia a la que ve, y huecos que recorre como mucho
@@ -185,8 +187,8 @@ pub struct Enemigo {
 
 /// Si dos puntos se ven, sin muros de por medio.
 pub fn se_ven(tablero: &Tablero, a: V3, b: V3) -> bool {
-    let pasos = (largo(resta(b, a)) / 0.08).ceil().max(1.0);
-    (0..=pasos as usize).all(|i| !tablero.choca(suma(a, por(resta(b, a), i as f32 / pasos))))
+    let hasta = resta(b, a);
+    (tablero.alcanza(a, unitario(hasta), largo(hasta))).is_none()
 }
 
 fn separacion(a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -306,9 +308,9 @@ impl Enemigo {
         }
     }
 
-    /// El ortoedro de un lado del tablero. `parte` es por dónde de él empieza, de 0 a 1.
-    pub fn torre(lado: usize, parte: f32, config: &Config, tablero: &Tablero) -> Self {
-        let (torre, sitio) = Torre::new(lado, parte, tablero);
+    /// Un ortoedro: el puesto que ocupa y cuántos hay. `parte` es por dónde de su tramo empieza, de 0 a 1.
+    pub fn torre(puesto: [usize; 2], parte: f32, config: &Config, tablero: &Tablero) -> Self {
+        let (torre, sitio) = Torre::new(puesto, parte, tablero);
         let tipo = Tipo::Ortoedro;
         Self {
             cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio),
@@ -443,9 +445,8 @@ impl Enemigo {
         self.hostigado &= self.huyendo();
         if self.tipo.vigila() {
             self.cuerpo.flotar(segundos);
-            let dispara = self.vigilar(segundos, tablero, jugador)
-                && self.puede_atacar()
-                && self.espera == 0.0;
+            let dispara =
+                self.vigilar(segundos, jugador) && self.puede_atacar() && self.espera == 0.0;
             if dispara {
                 self.espera = self.cadencia;
             }
@@ -575,14 +576,14 @@ impl Enemigo {
 
     /// Lo que hace una torre: va y viene por su lado, y si ve al jugador le apunta el cañón. Devuelve si
     /// dispara.
-    fn vigilar(&mut self, segundos: f32, tablero: &Tablero, jugador: Option<Jugador>) -> bool {
+    fn vigilar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
         let sabe = self.ve || self.atencion.en_alerta();
         let blanco = self.peligro.filter(|_| sabe && jugador.is_some());
         let (desde, paso) = (self.cuerpo.cabeza(), self.rapidez * segundos);
         let Some(torre) = &mut self.cuerpo.torre else {
             return false;
         };
-        torre.patrullar(&mut self.cuerpo.sitio, paso, tablero);
+        torre.patrullar(&mut self.cuerpo.sitio, paso);
         self.se_mueve = true;
         torre.apuntar(desde, blanco, segundos) && self.ve
     }
@@ -796,7 +797,11 @@ impl Enemigo {
     fn ronda(&self, tablero: &Tablero, azar: &mut Azar) -> Vec<[f32; 2]> {
         // Si no encuentra adónde ir, lo intenta otra vez al rato: buscar camino es lento.
         for _ in 0..INTENTOS {
-            let destino = [tablero.columnas, tablero.filas].map(|t| azar.parte() * t as f32);
+            let [ancho, largo] = [tablero.columnas, tablero.filas].map(|t| t as f32);
+            // No va más lejos de lo que mide de ancho el tablero: así no se juntan todos en medio.
+            let z = self.cuerpo.sitio[1];
+            let (desde, hasta) = ((z - ancho).max(0.0), (z + ancho).min(largo));
+            let destino = [azar.parte() * ancho, desde + azar.parte() * (hasta - desde)];
             if tablero.cabe_en(destino) {
                 let ruta = tablero.camino(self.cuerpo.sitio, destino, |_| true);
                 if !ruta.is_empty() {
@@ -812,8 +817,11 @@ impl Enemigo {
     fn siguiente(&mut self, tablero: &Tablero, estorban: &[([f32; 2], f32)]) -> Option<[f32; 2]> {
         let sitio = self.cuerpo.sitio;
         let vista = self.ruta.len().min(12);
+        // Los que están lejos ya se verán al acercarse: recorrer una calle larga a cada instante es lento.
         let directo = (0..vista).rev().find(|i| {
-            !pasa_por(sitio, self.ruta[*i], estorban) && tablero.recto(sitio, self.ruta[*i])
+            separacion(sitio, self.ruta[*i]) < ATAJO
+                && !pasa_por(sitio, self.ruta[*i], estorban)
+                && tablero.recto(sitio, self.ruta[*i])
         });
         self.ruta.drain(..directo.unwrap_or(0));
         // Al último hay que llegar de verdad: un escondite puede no tapar desde un poco antes.

@@ -3,6 +3,7 @@
 mod ajustes;
 mod armas;
 mod atencion;
+mod casco;
 mod caza;
 mod config;
 mod configurador;

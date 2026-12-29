@@ -10,7 +10,7 @@ use crate::nave::{CASCO, Nave, TAMANO, direccion, piezas};
 use crate::solido::{Forma, Solido};
 use crate::sonido::{Sonido, Suceso};
 use crate::tablero::{CUERPO, Tablero};
-use crate::torre::LADOS;
+use crate::torre::PUESTOS;
 
 /// Distancia del centro de la nave a sus vértices, en huecos.
 pub const RADIO: f32 = 0.4;
@@ -368,12 +368,12 @@ impl Mundo {
         let mut enemigos = Vec::new();
         for (clase, tipo) in config.clases.iter().zip(TIPOS) {
             if tipo.vigila() {
-                if clase.cuantos > LADOS {
-                    eprintln!("aviso: solo caben {LADOS} {}, uno por lado", tipo.nombre());
+                if clase.cuantos > PUESTOS {
+                    eprintln!("aviso: solo caben {PUESTOS} {}", tipo.nombre());
                 }
+                let total = clase.cuantos.min(PUESTOS);
                 enemigos.extend(
-                    (0..clase.cuantos.min(LADOS))
-                        .map(|lado| Enemigo::torre(lado, azar.parte(), config, &tablero)),
+                    (0..total).map(|i| Enemigo::torre([i, total], azar.parte(), config, &tablero)),
                 );
                 continue;
             }
@@ -1052,9 +1052,38 @@ impl Mundo {
         }
     }
 
-    /// Si en un punto hay algo a lo que apuntar.
-    pub fn hay_algo(&self, punto: V3) -> bool {
-        self.que_hay(punto, 0.0).is_some()
+    /// Lo lejos que está lo primero que hay en una línea, entre dos distancias: a lo que se apunta.
+    pub fn en_linea(&self, ojo: V3, rayo: V3, [desde, hasta]: [f32; 2]) -> Option<f32> {
+        const PASITO: f32 = 0.04;
+        let punto = |d: f32| suma(ojo, por(rayo, d));
+        // Un poco más allá, para que el punto quede dentro.
+        let muro = (self.tablero).alcanza(punto(desde), rayo, hasta - desde);
+        let mut fin = muro.map_or(hasta, |d| desde + d + PASITO / 2.0);
+        // De los demás, solo se recorre el trozo que pasa cerca de cada uno.
+        let mut mirar = |centro: V3, abulta: f32, toca: &dyn Fn(V3) -> bool| {
+            let medio = escalar(resta(centro, ojo), rayo);
+            if largo(resta(centro, punto(medio))) > abulta {
+                return;
+            }
+            let mut d = (medio - abulta).max(desde);
+            while d < fin.min(medio + abulta) {
+                if toca(punto(d)) {
+                    fin = d;
+                }
+                d += PASITO;
+            }
+        };
+        for e in &self.enemigos {
+            let abulta = if e.tipo.vigila() { 8.0 } else { 2.0 };
+            mirar(e.cuerpo.centro(), abulta, &|p| e.toca(p, 0.0));
+        }
+        let cerradas = self.ayudas.iter().filter(|a| !a.abierta).map(|a| &a.sitio);
+        for [x, z] in self.dianas.iter().chain(cerradas) {
+            let centro = [*x, ALTURA_DIANA, *z];
+            let toca = |p| largo(resta(p, centro)) < RADIO_DIANA;
+            mirar(centro, RADIO_DIANA, &toca);
+        }
+        (fin < hasta).then_some(fin)
     }
 
     fn mover_disparos(&mut self, segundos: f32) {
@@ -1570,7 +1599,7 @@ mod tests {
         };
         let tablero = Tablero::new(&config, Some("")).unwrap();
         let mut m = Mundo::new(&config, tablero);
-        assert_eq!((m.enemigos.len(), m.dianas.len()), (18, 5));
+        assert_eq!((m.enemigos.len(), m.dianas.len()), (38, 5));
         m.config.sin_dano = true;
         while !m.enemigos.is_empty() {
             pasar(&mut m, 1.0, Ordenes::default());
@@ -1698,7 +1727,7 @@ mod tests {
         (m.config.frente_nave, m.config.frente_enemigos) = (frentes[0], frentes[1]);
         m.config.sin_dano = true;
         if tipo.vigila() {
-            m.enemigos = vec![Enemigo::torre(0, 0.5, &Config::default(), &m.tablero)];
+            m.enemigos = vec![Enemigo::torre([0, 1], 0.5, &Config::default(), &m.tablero)];
         }
         m.nave.rumbo = rumbo;
         let quieta = Ordenes {
@@ -1746,7 +1775,7 @@ mod tests {
         for tipo in TIPOS {
             let mut m = con_enemigo("", tipo, [5.5, 5.5]);
             if tipo.vigila() {
-                m.enemigos = vec![Enemigo::torre(0, 0.5, &Config::default(), &m.tablero)];
+                m.enemigos = vec![Enemigo::torre([0, 1], 0.5, &Config::default(), &m.tablero)];
             }
             let e = &m.enemigos[0];
             let centro = e.cuerpo.centro();
@@ -2872,13 +2901,13 @@ mod tests {
     }
 
     #[test]
-    fn hay_como_mucho_una_torre_por_lado_y_nunca_entra_en_el_tablero() {
-        for cuantas in [1, 4, 9] {
+    fn caben_diez_torres_y_ninguna_entra_en_el_tablero() {
+        for cuantas in [1, 4, 10, 13] {
             let mut m = con_torres("", 31, cuantas, [15.5, 15.5]);
             m.config.sin_dano = true;
             assert_eq!(
                 (m.enemigos.len(), m.total_enemigos),
-                (cuantas.min(4), cuantas.min(4))
+                (cuantas.min(10), cuantas.min(10))
             );
             for _ in 0..1800 {
                 m.avanzar(DT, &Ordenes::default());

@@ -97,6 +97,9 @@ pub struct Config {
     pub color_muros: u32,
     /// Las aristas de los muros y de los edificios.
     pub color_aristas: u32,
+    /// La nave que lleva el tablero, y las estrellas que hay alrededor.
+    pub color_casco: u32,
+    pub estrellas: usize,
     /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
     pub intensidad_aristas: f32,
     pub ancho_aristas: f32,
@@ -181,14 +184,14 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             columnas: 20,
-            filas: 20,
+            filas: 80,
             divisiones: 5,
             cuadritos: 15,
             mapas: vec![String::new()],
             mapa: String::new(),
-            bloqueados: 30,
-            obstaculos: 15,
-            edificios: 4,
+            bloqueados: 120,
+            obstaculos: 60,
+            edificios: 16,
             con_obstaculos: false,
             pantalla_completa: false,
             altura_muros: 7.2,
@@ -210,6 +213,8 @@ impl Default for Config {
             color_cielo: 0x000000,
             color_muros: 0xD9A3AE,
             color_aristas: 0xE53935,
+            color_casco: 0x7C8696,
+            estrellas: 1500,
             intensidad_aristas: 100.0,
             ancho_aristas: 4.0,
             color_bloques: 0xD9A3AE,
@@ -246,10 +251,10 @@ impl Default for Config {
             ritmo_curacion: 2.0,
             clases: TIPOS.map(|tipo| {
                 let (cuantos, lentitud, dano, color) = match tipo {
-                    Tipo::Helicoptero => (6, 55.0, 0, 0x3D8BFF),
-                    Tipo::Tanque => (6, 52.0, 1, 0xFF8A2B),
-                    Tipo::Caza => (2, 52.0, 2, 0xFF3B30),
-                    Tipo::Ortoedro => (4, 30.0, 2, 0xA0A0BE),
+                    Tipo::Helicoptero => (12, 55.0, 0, 0x3D8BFF),
+                    Tipo::Tanque => (12, 52.0, 1, 0xFF8A2B),
+                    Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
+                    Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
                 };
                 Clase {
                     cuantos,
@@ -291,7 +296,7 @@ impl Config {
     pub fn aplicar(&mut self, nombre: &str, valor: &str) -> Result<(), String> {
         match nombre {
             "horizontales" => self.columnas = numero(nombre, valor, 3..=100)?,
-            "verticales" => self.filas = numero(nombre, valor, 3..=100)?,
+            "verticales" => self.filas = numero(nombre, valor, 3..=400)?,
             "cuadritos" => self.cuadritos = numero(nombre, valor, 1..=20)?,
             "divisiones" => self.divisiones = numero(nombre, valor, 1..=10)?,
             "plantilla" => {
@@ -302,10 +307,10 @@ impl Config {
                 });
                 self.mapas = mapas.collect::<Result<_, _>>()?;
             }
-            "bloqueados" => self.bloqueados = numero(nombre, valor, 0..=2499)?,
+            "bloqueados" => self.bloqueados = numero(nombre, valor, 0..=9999)?,
             "edificios" => self.edificios = numero(nombre, valor, 0..=40)?,
             "con-obstaculos" => self.con_obstaculos = numero(nombre, valor, 0..=1)? == 1,
-            "obstaculos" => self.obstaculos = numero(nombre, valor, 0..=2499)?,
+            "obstaculos" => self.obstaculos = numero(nombre, valor, 0..=9999)?,
             // Un muro más bajo se podría saltar, y un obstáculo más alto, no.
             "altura-bloques" => self.altura_bloques = numero(nombre, valor, 1.5..=20.0)?,
             "altura-muros" => self.altura_muros = numero(nombre, valor, 0.8..=12.0)?,
@@ -330,6 +335,8 @@ impl Config {
             "color-bloques" => self.color_bloques = color(valor)?,
             "color-muros" => self.color_muros = color(valor)?,
             "color-aristas" => self.color_aristas = color(valor)?,
+            "color-casco" => self.color_casco = color(valor)?,
+            "estrellas" => self.estrellas = numero(nombre, valor, 0..=5000)?,
             "intensidad-aristas" => {
                 self.intensidad_aristas = numero(nombre, valor, 0.0..=100.0)?;
             }
@@ -447,6 +454,8 @@ impl Config {
             "color-bloques" => nombre_de_color(self.color_bloques),
             "color-muros" => nombre_de_color(self.color_muros),
             "color-aristas" => nombre_de_color(self.color_aristas),
+            "color-casco" => nombre_de_color(self.color_casco),
+            "estrellas" => self.estrellas.to_string(),
             "intensidad-aristas" => self.intensidad_aristas.to_string(),
             "ancho-aristas" => self.ancho_aristas.to_string(),
             "color-obstaculos" => nombre_de_color(self.color_obstaculos),

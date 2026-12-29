@@ -48,6 +48,10 @@ pub struct Tablero {
     apoyos: Vec<f32>,
 }
 
+/// Las veces que tiene que ser más larga que ancha una cubierta para salir de la popa, y los huecos que hay
+/// desde ella hasta la salida.
+const ALARGADA: usize = 2;
+const POPA: usize = 4;
 /// Lo que ocupa un enemigo por el suelo alrededor de su centro, en huecos.
 pub const CUERPO: f32 = 0.3;
 /// Lo más que se acerca al peligro quien busca refugio: más cerca, chocaría con él.
@@ -106,12 +110,14 @@ impl Tablero {
         self.filas * self.divisiones
     }
 
-    /// Centro del hueco del que se sale.
+    /// Centro del hueco del que se sale: en una cubierta alargada, junto a la popa; si no, en medio.
     pub fn inicio(&self) -> [f32; 2] {
-        [
-            (self.columnas / 2) as f32 + 0.5,
-            (self.filas / 2) as f32 + 0.5,
-        ]
+        let fila = if self.filas >= ALARGADA * self.columnas.max(8) {
+            self.filas - POPA
+        } else {
+            self.filas / 2
+        };
+        [(self.columnas / 2) as f32 + 0.5, fila as f32 + 0.5]
     }
 
     pub fn cuadro(&self, x: usize, z: usize) -> Cuadro {
@@ -237,6 +243,83 @@ impl Tablero {
             let [desde, hasta] = self.macizo(self.cuadro(c as usize, f as usize));
             y <= hasta && y >= desde || y <= 0.0
         }
+    }
+
+    /// Lo que se avanza desde un punto, en una dirección que mide 1, hasta dar con algo macizo o con el
+    /// suelo, si es antes de tanto. Va de cuadro en cuadro.
+    pub fn alcanza(&self, desde: V3, rumbo: V3, lejos: f32) -> Option<f32> {
+        // El trozo que pasa por encima del tablero, sin subir más que los edificios.
+        let (mut t, mut fin) = (0.0f32, lejos);
+        let alto = self.altura_muro.max(self.altura_bloque);
+        let lados = [
+            (0, self.columnas as f32),
+            (1, alto.max(self.altura_obstaculo)),
+            (2, self.filas as f32),
+        ];
+        for (eje, total) in lados {
+            let (p, v) = (desde[eje], rumbo[eje]);
+            // Por debajo no hay límite: el suelo es lo que para.
+            let bajo = if eje == 1 { -1.0 } else { 0.0 };
+            if v.abs() < 1e-9 {
+                if p < bajo || p > total {
+                    return None;
+                }
+                continue;
+            }
+            let (a, b) = ((bajo - p) / v, (total - p) / v);
+            (t, fin) = (t.max(a.min(b)), fin.min(a.max(b)));
+        }
+        if t > fin {
+            return None;
+        }
+        let d = self.divisiones as f32;
+        // En qué cuadro está, hacia dónde pasa al siguiente y cuánto tarda.
+        let eje = |eje: usize, total: usize| {
+            let (p, v) = (desde[eje], rumbo[eje]);
+            let cuadro = (((p + v * t) * d).floor()).clamp(0.0, total as f32 - 1.0) as isize;
+            let (signo, sale) = (v.signum() as isize, cuadro + (v > 0.0) as isize);
+            if v.abs() < 1e-9 {
+                (cuadro, 0, f32::INFINITY, f32::INFINITY)
+            } else {
+                (
+                    cuadro,
+                    signo,
+                    (sale as f32 / d - p) / v,
+                    1.0 / (d * v.abs()),
+                )
+            }
+        };
+        let (mut c, pasa_c, mut hasta_c, cada_c) = eje(0, self.ancho());
+        let (mut f, pasa_f, mut hasta_f, cada_f) = eje(2, self.largo());
+        let (y, sube) = (desde[1], rumbo[1]);
+        // Cuándo pasa por una altura.
+        let en = |altura: f32| (altura - y) / sube;
+        while t <= fin {
+            let sale = hasta_c.min(hasta_f).min(fin);
+            let [abajo, arriba] = self.macizo(self.cuadro(c as usize, f as usize));
+            let [a, b] = [y + sube * t, y + sube * sale];
+            if a <= 0.0 || a >= abajo && a <= arriba && arriba > 0.0 {
+                return Some(t);
+            }
+            if a > arriba && b <= arriba {
+                return Some(en(arriba));
+            }
+            if a < abajo && b >= abajo {
+                return Some(en(abajo));
+            }
+            if b <= 0.0 {
+                return Some(en(0.0));
+            }
+            if hasta_c < hasta_f {
+                (t, c, hasta_c) = (hasta_c, c + pasa_c, hasta_c + cada_c);
+            } else {
+                (t, f, hasta_f) = (hasta_f, f + pasa_f, hasta_f + cada_f);
+            }
+            if c < 0 || f < 0 || c >= self.ancho() as isize || f >= self.largo() as isize {
+                return None;
+            }
+        }
+        None
     }
 
     /// La altura de lo que hay debajo de un punto: por encima de algo macizo, su tapa.
@@ -478,7 +561,10 @@ impl Tablero {
     /// separados entre sí y del borde: no cortan el paso. Devuelve los huecos que ocupan y los de
     /// las bocas de los túneles, que tienen que quedar libres.
     fn edificar(&mut self, edificios: usize, azar: &mut Azar) -> [Vec<(usize, usize)>; 2] {
-        let inicio = (self.columnas / 2, self.filas / 2);
+        let inicio = {
+            let [x, z] = self.inicio();
+            (x as usize, z as usize)
+        };
         let (mut ocupados, mut bocas) = (Vec::<(usize, usize)>::new(), Vec::new());
         let (mut puestos, mut intentos) = (0, 0);
         while puestos < edificios && intentos < 60 * edificios {
@@ -551,7 +637,10 @@ impl Tablero {
     /// libres.
     fn sortear(&mut self, edificios: usize, muros: usize, obstaculos: usize) {
         let mut azar = Azar::new();
-        let inicio = (self.columnas / 2, self.filas / 2);
+        let inicio = {
+            let [x, z] = self.inicio();
+            (x as usize, z as usize)
+        };
         let [ocupados, bocas] = self.edificar(edificios, &mut azar);
         let mut huecos: Vec<_> = (0..self.columnas * self.filas)
             .map(|i| (i % self.columnas, i / self.columnas))
@@ -974,6 +1063,50 @@ mod tests {
     }
 
     #[test]
+    fn alcanza_lo_mismo_que_yendo_pasito_a_pasito() {
+        let config = Config {
+            con_obstaculos: true,
+            ..Config::default()
+        };
+        let t = Tablero::new(&config, None).unwrap();
+        let mut azar = Azar::new();
+        let mut dan = 0;
+        for _ in 0..3000 {
+            let sitio = |azar: &mut Azar| {
+                [
+                    azar.parte() * 30.0 - 5.0,
+                    azar.parte() * 18.0,
+                    azar.parte() * 90.0 - 5.0,
+                ]
+            };
+            let (a, b) = (sitio(&mut azar), sitio(&mut azar));
+            let (lejos, rumbo) = (largo(resta(b, a)), crate::mates::unitario(resta(b, a)));
+            let da = t.alcanza(a, rumbo, lejos);
+            let hasta = da.unwrap_or(lejos);
+            // Hasta ahí no hay nada, salvo lo que se roce en una esquina.
+            let en = |d: f32| suma(a, por(rumbo, d));
+            let choca = (0..(hasta / 0.01) as usize)
+                .filter(|i| t.choca(en(*i as f32 * 0.01)) && hasta - *i as f32 * 0.01 > 0.02)
+                .count();
+            assert!(choca == 0, "{a:?} {b:?} {da:?}: {choca}");
+            if let Some(d) = da {
+                dan += 1;
+                // Puede rozar una esquina en menos de lo que mide un pasito: se mira también al lado.
+                let al_lado = |p: V3| {
+                    [-0.002, 0.0, 0.002].into_iter().any(|x| {
+                        [-0.002, 0.0, 0.002]
+                            .iter()
+                            .any(|z| t.choca(suma(p, [x, 0.0, *z])))
+                    })
+                };
+                let cerca = (-20..20).any(|i| al_lado(en(d + i as f32 * 0.0005)));
+                assert!(cerca, "{a:?} {b:?} {d}");
+            }
+        }
+        assert!(dan > 1000, "{dan}");
+    }
+
+    #[test]
     fn lee_huecos_y_cuadros() {
         let t = con("# nota\nvelocidad = 3\n1-2,1 o9.2-9.4,7.3\n").unwrap();
         let cuenta = |que| {
@@ -1002,7 +1135,7 @@ mod tests {
             let cuantos = |con_obstaculos| {
                 let config = Config {
                     columnas: 60,
-                    filas: 60,
+                    filas: 240,
                     con_obstaculos,
                     ..Config::default()
                 };
@@ -1041,7 +1174,10 @@ mod tests {
                 assert!(ficha.contains(&fila), "{fila}");
                 // Cada nivel tiene más enemigos que el anterior, y caben todos. El 6 de la
                 // primera serie tiene menos, pero más duros. Las torres salen en todos.
-                assert_eq!(f, 4);
+                assert_eq!(f, 10);
+                // Es una cubierta cuatro veces más larga que ancha, y se sale de la popa.
+                assert_eq!(t.filas, 4 * t.columnas);
+                assert!(t.inicio()[1] > t.filas as f32 - 5.0);
                 assert!(
                     cuantos > antes || mapa == "levels/default/mapa6.txt",
                     "{mapa}"

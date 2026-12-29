@@ -9,8 +9,8 @@ use std::f32::consts::FRAC_PI_2;
 /// Lo que ocupa alrededor de su centro, y lo grande que se ve, en huecos.
 pub const CASCO: f32 = 0.45;
 pub const TAMANO: f32 = 0.62;
-/// La altura a la que aparece.
-const SALIDA: f32 = 2.0;
+/// Lo que le falta para tocar el techo al aparecer: sale lo más alta posible.
+const SALIDA: f32 = 0.1;
 /// Lo que corre al acelerar y al frenar, en veces su velocidad: nunca se para.
 const DEPRISA: f32 = 1.6;
 const DESPACIO: f32 = 0.5;
@@ -96,7 +96,7 @@ impl Nave {
     /// Dónde aparece.
     pub fn salida(tablero: &Tablero) -> V3 {
         let [x, z] = tablero.inicio();
-        [x, SALIDA, z]
+        [x, tablero.techo - CASCO - SALIDA, z]
     }
 
     /// Cómo está puesta. Sin girar mira hacia -z, con las alas en x.

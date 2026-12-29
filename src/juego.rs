@@ -100,7 +100,7 @@ const INCLINA: f32 = 0.2;
 /// Lo que se le corta a la esquina de un botón.
 const ESQUINA: f32 = 11.0;
 
-const OBJETIVO: &str = "Objective: destroy all the enemies in the maze";
+const OBJETIVO: &str = "Objective: destroy all the enemies on the deck";
 
 const AYUDA: &str = "\
 Mouse: steer and aim      Left button: shoot      Wheel: zoom
