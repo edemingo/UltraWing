@@ -10,6 +10,7 @@ su puente de mando. Se pierde al quedarse sin las 3 vidas.
 - Cada uno es la cubierta de una nave, cuatro veces más larga que ancha: cuatro tramos del mismo estilo, girados
   o en espejo.
 - La nave capital cambia de un nivel a otro: Daga, Martillo, Tridente, Manta, Lanza, y vuelta a empezar.
+  Se cambia, con los enemigos de cada nivel, en SETUP › LEVELS.
 - En todos se sale desde la proa, mirando al puente, a lo más alto que se puede volar, con 3 segundos de escudo.
 - En todos salen cuatro ayudas: salud, Rapid fire, triGun y Cannon.
 

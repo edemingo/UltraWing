@@ -217,7 +217,7 @@ const NAVE_CAPITAL: Ajuste = con(
         "nave-capital",
         "Ships in the levels",
         "",
-        "One of each: every level has a different ship, in this order: Daga, Martillo, Tridente, Manta and Lanza. Or the same one in all of them.",
+        "One of each: every level has a different ship, in this order: Daga, Martillo, Tridente, Manta and Lanza. Or the same one in all of them. Random: drawn in each game, without repeating any until all five are out.",
     ),
     Control::Lista(&[
         ("Variadas", "One of each"),
@@ -226,6 +226,7 @@ const NAVE_CAPITAL: Ajuste = con(
         ("Tridente", "Always Tridente"),
         ("Manta", "Always Manta"),
         ("Lanza", "Always Lanza"),
+        ("Aleatoria", "Random"),
     ]),
 );
 
@@ -1418,6 +1419,15 @@ pub const SECCIONES: &[Seccion] = &[
             capital!("Manta", "manta"),
             capital!("Lanza", "lanza"),
         ],
+    },
+    Seccion {
+        nombre: "LEVELS",
+        // Sin ajustes: lo suyo está en los mapas, y se enseña de otra forma.
+        paginas: &[Pagina {
+            nombre: "Levels",
+            foto: None,
+            ajustes: &[],
+        }],
     },
 ];
 

@@ -1,11 +1,12 @@
 //! La pantalla SETUP: cambia la configuración, la guarda en un fichero y lee otros.
 
 use crate::ajustes::{self, Ajuste, Barra, Control, Pagina, SECCIONES};
-use crate::config::{self, COLORES, Config, FICHERO};
+use crate::capitales::CAPITALES;
+use crate::config::{self, ALEATORIA, COLORES, Config, FICHERO, en_mapa, escribir_en_mapa};
 use crate::idioma::{Idioma, con, t};
 use crate::juego::{opaco, placa, rotulo, titular};
 use crate::partidas::recortado;
-use crate::series::Series;
+use crate::series::{Retoques, Series};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::text_edit::TextEditState;
 use eframe::egui::{
@@ -149,7 +150,25 @@ pub struct Configurador {
     /// Lo que dicen los niveles de una serie, para no leerlos en cada fotograma.
     fijados: Option<(usize, HashSet<String>)>,
     fotos: Vec<TextureHandle>,
+    /// Los mapas que se han mirado o cambiado.
+    mapas: Vec<Mapa>,
+    /// Si alguno ha cambiado desde que se juega con ellos, aunque ya se haya guardado.
+    pub mapas_tocados: bool,
+    hoja_de_niveles: usize,
 }
+
+/// Un mapa en la página de los niveles.
+struct Mapa {
+    fichero: String,
+    /// Lo que dice el fichero, y lo que diría al guardarlo.
+    guardado: String,
+    texto: String,
+}
+
+/// Lo que se cambia de cada mapa: la nave y, por su puesto en `Config::clases`, los enemigos.
+const DE_MAPA: [&str; 4] = ["nave-capital", "helicopteros", "tanques", "cazas"];
+/// Los niveles que caben en una hoja.
+const NIVELES_POR_HOJA: usize = 14;
 
 /// La pantalla se diseña en 1280 x 720 y se estira a lo que mida la ventana.
 #[derive(Clone, Copy)]
@@ -217,6 +236,9 @@ impl Lienzo {
     }
 }
 
+/// Los centros de las columnas de la página de los niveles.
+const COLUMNAS: [f32; 4] = [588.0, 818.0, 978.0, 1138.0];
+
 /// Lo que mide una fila.
 const ALTO: f32 = 33.0;
 
@@ -247,6 +269,9 @@ impl Configurador {
             mensaje: String::new(),
             fijados: None,
             fotos: Vec::new(),
+            mapas: Vec::new(),
+            mapas_tocados: false,
+            hoja_de_niveles: 0,
         })
     }
 
@@ -265,6 +290,38 @@ impl Configurador {
     pub fn abrir(&mut self) {
         (self.serie, self.ventana, self.mensaje) = (None, None, String::new());
         self.fijados = None;
+        // Los ficheros pueden haber cambiado: solo se conserva lo que está sin guardar.
+        self.mapas.retain(|m| m.texto != m.guardado);
+        self.hoja_de_niveles = 0;
+    }
+
+    /// Los mapas cambiados y sin guardar.
+    pub fn retoques(&self) -> Retoques {
+        (self.mapas.iter().filter(|m| m.texto != m.guardado))
+            .map(|m| (m.fichero.clone(), m.texto.clone()))
+            .collect()
+    }
+
+    /// Lo que se ha cambiado y no se ha guardado, en la configuración y en los mapas.
+    fn sin_guardar(&self) -> usize {
+        let en_mapas = self.mapas.iter().map(|m| {
+            let cambia = |n: &&&str| en_mapa(&m.texto, n) != en_mapa(&m.guardado, n);
+            DE_MAPA.iter().filter(cambia).count()
+        });
+        self.cambios().len() + en_mapas.sum::<usize>()
+    }
+
+    fn guardar_mapas(&mut self) -> Result<(), String> {
+        for m in self.mapas.iter_mut().filter(|m| m.texto != m.guardado) {
+            // Primero en otro: si algo falla a medias, no se pierde el que había.
+            let nuevo = format!("{}.tmp", m.fichero);
+            std::fs::write(&nuevo, &m.texto)
+                .and_then(|()| std::fs::rename(&nuevo, &m.fichero))
+                .map_err(|e| format!("no se puede guardar {}: {e}", m.fichero))?;
+            m.guardado.clone_from(&m.texto);
+        }
+        self.fijados = None;
+        Ok(())
     }
 
     /// Lo que habría en el fichero si se guardara ahora.
@@ -339,6 +396,11 @@ impl Configurador {
 
     /// Escribe la configuración en un fichero, que pasa a ser el que se está cambiando.
     fn guardar(&mut self, fichero: &str) -> Orden {
+        if let Err(e) = self.guardar_mapas() {
+            eprintln!("aviso: {e}");
+            self.mensaje = t("It could not be saved: see the terminal").into();
+            return Orden::Nada;
+        }
         let sitio = self.carpeta.join(fichero);
         // Si es el mismo, se respeta lo que se le haya cambiado por fuera.
         let texto = match std::fs::read_to_string(&sitio) {
@@ -399,6 +461,15 @@ impl Configurador {
 
     /// Deja la página como viene de serie.
     fn de_serie(&mut self) {
+        if self.en_los_niveles() {
+            // De los mapas no hay otros valores de serie que los de sus ficheros.
+            for m in &mut self.mapas {
+                m.texto.clone_from(&m.guardado);
+            }
+            self.mapas_tocados = true;
+            self.mensaje = t("The levels are back to what their files say").into();
+            return;
+        }
         let serie = Config::default();
         for ajuste in self.pagina().ajustes {
             // Los niveles no se tocan: el programa no trae ninguno.
@@ -451,6 +522,13 @@ impl Configurador {
             titular(22.0 * l.escala),
             Color32::WHITE,
         );
+        if self.en_los_niveles() {
+            let serie = &series.lista()[serie];
+            self.niveles(ui, l, &serie.mapas);
+            let carpeta = Path::new(&serie.plantilla).to_string_lossy();
+            let ficheros = con("Files: {}", &[&recortado(&carpeta, 40)]);
+            return self.pie(ui, l, escape, ficheros);
+        }
         let filas = pagina.ajustes.iter();
         for (i, ajuste) in filas
             .filter(|a| !matches!(a.control, Control::Modelo(_)))
@@ -466,7 +544,8 @@ impl Configurador {
         }
         self.explicacion(ui, l, pagina, &fijados);
         self.fijados = Some((serie, fijados));
-        self.pie(ui, l, escape)
+        let fichero = con("File: {}", &[&self.fichero]);
+        self.pie(ui, l, escape, fichero)
     }
 
     /// Las secciones, y las páginas de la que está abierta.
@@ -787,14 +866,169 @@ impl Configurador {
         lineas
     }
 
+    fn en_los_niveles(&self) -> bool {
+        self.pagina().ajustes.is_empty()
+    }
+
+    /// Todos los niveles de la serie, uno en cada fila: su nave capital y cuántos enemigos la defienden.
+    fn niveles(&mut self, ui: &egui::Ui, l: Lienzo, mapas: &[String]) {
+        let ayuda = if mapas.iter().any(String::is_empty) {
+            t("The random maze has no files: change it in ENEMIES and CAPITAL SHIPS.")
+        } else {
+            t(
+                "The capital ship of each level, and its enemies before the multipliers. SAVE writes them in the file of each map.",
+            )
+        };
+        l.escribe(ui, (298.0, 70.0), 14.0, SUAVE, ayuda);
+        let mapas: Vec<_> = (mapas.iter().enumerate())
+            .filter(|(_, m)| !m.is_empty())
+            .collect();
+        if mapas.is_empty() {
+            return;
+        }
+        let centrado = |ui: &egui::Ui, x: f32, y: f32, color: Color32, texto: &str| {
+            let sitio = l.punto(x, y);
+            (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, l.letra(15.0), color);
+        };
+        l.escribe(ui, (298.0, 100.0), 15.0, SUAVE, t("Level"));
+        let titulos = ["Capital ship", "Helicopters", "Tanks", "Fighters"];
+        for (x, titulo) in COLUMNAS.into_iter().zip(titulos) {
+            centrado(ui, x, 100.0, SUAVE, t(titulo));
+        }
+        let hojas = mapas.len().div_ceil(NIVELES_POR_HOJA);
+        self.hoja_de_niveles %= hojas;
+        let desde = self.hoja_de_niveles * NIVELES_POR_HOJA;
+        let vistos = mapas.iter().skip(desde).take(NIVELES_POR_HOJA);
+        for (fila, (nivel, mapa)) in vistos.enumerate() {
+            let y = 116.0 + fila as f32 * ALTO;
+            let sitio = l.rect(290.0, y, 946.0, ALTO);
+            if ui.rect_contains_pointer(sitio) {
+                (ui.painter()).rect_filled(sitio, 0.0, Color32::from_white_alpha(10));
+            }
+            let raya = l.rect(290.0, y + ALTO - 1.0, 946.0, 1.0);
+            ui.painter().rect_filled(raya, 0.0, Color32::from_gray(38));
+            let medio = y + ALTO / 2.0;
+            let nombre = Path::new(mapa).file_stem().unwrap_or_default();
+            let nombre = recortado(&nombre.to_string_lossy(), 14);
+            let texto = format!("{}  ·  {nombre}", nivel + 1);
+            l.escribe(ui, (298.0, medio), 16.0, Color32::WHITE, &texto);
+            self.nivel(ui, l, medio, *nivel, mapa);
+        }
+        let nota = t(
+            "General: what the other pages say. In grey, without buttons: what that ship sets in CAPITAL SHIPS.",
+        );
+        l.escribe(ui, (298.0, 596.0), 13.0, SUAVE, nota);
+        if hojas > 1 && l.boton(ui, l.rect(930.0, 650.0, 140.0, 40.0), "MORE", false) {
+            self.hoja_de_niveles += 1;
+        }
+    }
+
+    /// Lo que se puede cambiar de un nivel, en su fila.
+    fn nivel(&mut self, ui: &egui::Ui, l: Lienzo, medio: f32, nivel: usize, fichero: &str) {
+        let cual = match self.mapas.iter().position(|m| m.fichero == fichero) {
+            Some(cual) => cual,
+            None => {
+                let guardado = std::fs::read_to_string(fichero).unwrap_or_default();
+                self.mapas.push(Mapa {
+                    fichero: fichero.to_owned(),
+                    texto: guardado.clone(),
+                    guardado,
+                });
+                self.mapas.len() - 1
+            }
+        };
+        // Lo que vale si el mapa no dice nada, y con lo que diga.
+        let mut general = self.config.clone();
+        general.mapa = fichero.to_owned();
+        let _ = general.aplicar_serie();
+        let mut suya = general.nave_capital;
+        let dicha = en_mapa(&self.mapas[cual].texto, DE_MAPA[0]).map(str::to_owned);
+        if let Some(nave) = &dicha
+            && general.aplicar(DE_MAPA[0], nave).is_ok()
+        {
+            suya = general.nave_capital;
+        }
+        let como = suya.fija(nivel).map_or("Random", |c| c.nombre());
+        let mut cambio = None;
+        // La nave: la general, cada una de las cinco, y al azar.
+        let mut opciones = vec![None];
+        opciones.extend(CAPITALES.map(|c| Some(c.nombre())));
+        opciones.push(Some(ALEATORIA));
+        let ahora = dicha.as_ref().map(|_| suya.nombre());
+        let puesto = opciones.iter().position(|o| *o == ahora).unwrap_or(0);
+        let x = COLUMNAS[0];
+        let id = format!("{} {fichero}", DE_MAPA[0]);
+        for (signo, corre, paso) in [("<", -118.0, opciones.len() - 1), (">", 92.0, 1)] {
+            let sitio = l.rect(x + corre, medio - 12.5, 26.0, 25.0);
+            if pulsador(ui, l, sitio, signo, &id).clicked() {
+                cambio = Some((
+                    DE_MAPA[0],
+                    opciones[(puesto + paso) % opciones.len()].map(str::to_owned),
+                ));
+            }
+        }
+        let texto = match dicha {
+            Some(_) => t(como).to_owned(),
+            None => con("General ({})", &[&t(como)]),
+        };
+        let mapa = &self.mapas[cual];
+        let color = |nombre: &str| {
+            if en_mapa(&mapa.texto, nombre) != en_mapa(&mapa.guardado, nombre) {
+                AMARILLO
+            } else {
+                Color32::WHITE
+            }
+        };
+        let escribe = |x: f32, color: Color32, texto: &str| {
+            let sitio = l.punto(x, medio);
+            (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, l.letra(15.0), color);
+        };
+        escribe(x, color(DE_MAPA[0]), &texto);
+        for (clase, nombre) in DE_MAPA[1..].iter().enumerate() {
+            let x = COLUMNAS[clase + 1];
+            if let Some(cuantos) = suya.fija(nivel).and_then(|c| general.los_de(c, clase)) {
+                escribe(x, Color32::from_gray(140), &cuantos.to_string());
+                continue;
+            }
+            let ahora: Option<i32> = en_mapa(&mapa.texto, nombre).and_then(|n| n.parse().ok());
+            let mut pasos = 0;
+            let id = format!("{nombre} {fichero}");
+            for (signo, corre, paso) in [("-", -66.0, -1), ("+", 40.0, 1)] {
+                let sitio = l.rect(x + corre, medio - 12.5, 26.0, 25.0);
+                if pulsador(ui, l, sitio, signo, &id).clicked() {
+                    pasos += paso;
+                }
+            }
+            if ui.rect_contains_pointer(l.rect(x - 66.0, medio - 16.0, 132.0, 32.0)) {
+                pasos += vueltas(ui) as i32;
+            }
+            escribe(
+                x,
+                color(nombre),
+                &ahora.map_or(t("General").to_owned(), |n| n.to_string()),
+            );
+            // Por debajo de 0 está lo general.
+            let nuevo = (ahora.unwrap_or(-1) + pasos).clamp(-1, 50);
+            if pasos != 0 && nuevo != ahora.unwrap_or(-1) {
+                cambio = Some((nombre, (nuevo >= 0).then(|| nuevo.to_string())));
+            }
+        }
+        if let Some((nombre, valor)) = cambio {
+            let mapa = &mut self.mapas[cual];
+            mapa.texto = escribir_en_mapa(&mapa.texto, nombre, valor.as_deref());
+            self.mapas_tocados = true;
+            self.mensaje.clear();
+            ui.ctx().request_repaint();
+        }
+    }
+
     /// El fichero y los botones de abajo.
-    fn pie(&mut self, ui: &egui::Ui, l: Lienzo, escape: bool) -> Orden {
-        let texto = con("File: {}", &[&self.fichero]);
+    fn pie(&mut self, ui: &egui::Ui, l: Lienzo, escape: bool, texto: String) -> Orden {
         l.escribe(ui, (290.0, 624.0), 15.0, Color32::WHITE, &texto);
         let largo = (ui.painter())
             .layout_no_wrap(texto, l.letra(15.0), Color32::WHITE)
             .size();
-        let cuantos = self.cambios().len();
+        let cuantos = self.sin_guardar();
         let (estado, color) = match (self.mensaje.as_str(), cuantos) {
             ("", 0) => (String::new(), SUAVE),
             ("", 1) => (t("1 change not saved").into(), AMARILLO),
@@ -1023,6 +1257,17 @@ fn pulsador(ui: &egui::Ui, l: Lienzo, sitio: Rect, signo: &str, nombre: &str) ->
     r
 }
 
+/// Lo que se ha girado la rueda del ratón.
+fn vueltas(ui: &egui::Ui) -> f32 {
+    ui.input(|i| {
+        let vueltas = i.events.iter().map(|e| match e {
+            Event::MouseWheel { delta, .. } if delta.y != 0.0 => delta.y.signum(),
+            _ => 0.0,
+        });
+        vueltas.sum()
+    })
+}
+
 /// La barra de un número, con un botón a cada lado. Devuelve el valor nuevo del fichero si se
 /// cambia: arrastrando, con los botones, con la rueda o, si se llega a ella con el tabulador, con
 /// las flechas.
@@ -1070,13 +1315,7 @@ fn barra_en(
     ];
     pintor.add(egui::Shape::convex_polygon(puntos, color, Stroke::NONE));
     if encima {
-        pasos += ui.input(|i| {
-            let vueltas = i.events.iter().map(|e| match e {
-                Event::MouseWheel { delta, .. } if delta.y != 0.0 => delta.y.signum(),
-                _ => 0.0,
-            });
-            vueltas.sum::<f32>()
-        });
+        pasos += vueltas(ui);
     }
     if r.has_focus() {
         pasos += ui.input(|i| {

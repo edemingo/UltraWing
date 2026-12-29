@@ -1,6 +1,7 @@
 //! Las partidas guardadas: diez huecos en un fichero de texto, una línea cada uno.
 
 use crate::armas::{ARMAS, Arsenal};
+use crate::capitales::CAPITALES;
 use crate::idioma::{con, t};
 use crate::series::Serie;
 use std::path::PathBuf;
@@ -10,7 +11,7 @@ pub const HUECOS: usize = 10;
 pub const FICHERO: &str = "partidas.txt";
 const CABECERA: &str = "\
 # Partidas guardadas de UltraWing. Las escribe el juego.
-# hueco = nivel | disparos de las armas 2 a 4 | cuándo | mapa
+# hueco = nivel | disparos de las armas 2 a 4 | cuándo, y las naves capitales si se sortearon | mapa
 # serie = la última elegida | la plantilla que había entonces en ultrawing.conf
 ";
 
@@ -23,6 +24,8 @@ pub struct Partida {
     municion: [usize; 3],
     /// Segundos desde 1970.
     cuando: u64,
+    /// Si se sortearon, la nave capital de cada nivel, por su puesto en `CAPITALES`.
+    pub naves: Vec<usize>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -53,6 +56,7 @@ impl Partida {
             mapa: mapa.to_owned(),
             municion: [1, 2, 3].map(|i| arsenal.quedan(ARMAS[i])),
             cuando: ahora(),
+            naves: Vec::new(),
         }
     }
 
@@ -62,10 +66,15 @@ impl Partida {
         let municion: Vec<usize> = (partes.next()?.split_whitespace())
             .map(|n| n.parse().ok().filter(|n| *n < 1_000_000))
             .collect::<Option<_>>()?;
+        let mut cuando = partes.next()?.split_whitespace();
+        let suya = |c: char| c.to_digit(10).map(|n| n as usize);
         Some(Self {
             nivel,
             municion: municion.try_into().ok()?,
-            cuando: partes.next()?.parse().ok()?,
+            cuando: cuando.next()?.parse().ok()?,
+            naves: (cuando.next().unwrap_or_default().chars())
+                .map(|c| suya(c).filter(|n| *n < CAPITALES.len()))
+                .collect::<Option<_>>()?,
             mapa: partes.next()?.to_owned(),
         })
     }
@@ -73,7 +82,9 @@ impl Partida {
     fn escribir(&self) -> String {
         let [a, b, c] = self.municion;
         let (nivel, cuando, mapa) = (self.nivel, self.cuando, &self.mapa);
-        format!("{nivel} | {a} {b} {c} | {cuando} | {mapa}")
+        let naves: String = self.naves.iter().map(usize::to_string).collect();
+        let cuando = format!("{cuando} {naves}");
+        format!("{nivel} | {a} {b} {c} | {} | {mapa}", cuando.trim_end())
     }
 
     /// En qué serie está y qué nivel es, los dos desde 0: la lista de mapas puede haber cambiado.
@@ -245,7 +256,10 @@ pub mod tests {
         arsenal.recoger(Arma::Rapida, 100);
         arsenal.recoger(Arma::Canon, 7);
         let (una, otra) = (
-            Partida::new(2, "mapa3.txt", &arsenal),
+            Partida {
+                naves: vec![3, 0, 4],
+                ..Partida::new(2, "mapa3.txt", &arsenal)
+            },
             Partida::new(0, "", &Arsenal::new()),
         );
         partidas.guardar(9, una.clone()).unwrap();

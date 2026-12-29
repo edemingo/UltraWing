@@ -49,25 +49,33 @@ sed -E 's/^(godMode|AllWeapons|noReload) *=.*/\1 = 0/' ultrawing.conf > $JUEGO/u
 
 # En dist/ no se borra nada: ahí pueden estar las partidas de quien lo pruebe.
 mkdir -p dist
-# La configuración de dist/ se puede haber cambiado desde SETUP. Si no es la de ningún paquete, es de
-# quien juega: se queda como está, y la nueva va a su lado.
-SUYA=dist/UltraWing/ultrawing.conf
-es_de_un_paquete() {
-    cmp -s $JUEGO/ultrawing.conf $SUYA && return
+# La configuración y los mapas de dist/ se pueden haber cambiado desde SETUP. Los que no son los de ningún
+# paquete son de quien juega: se quedan como están, y los nuevos van a su lado.
+es_de_un_paquete() { # ruta dentro de UltraWing
+    cmp -s "$JUEGO/$1" "dist/UltraWing/$1" && return
     local paquete
     for paquete in dist/*.tar.gz; do
-        cmp -s <(tar xzOf "$paquete" UltraWing/ultrawing.conf 2>/dev/null) $SUYA && return
+        cmp -s <(tar xzOf "$paquete" "UltraWing/$1" 2>/dev/null) "dist/UltraWing/$1" && return
     done
     return 1
 }
-if [ -f $SUYA ] && ! es_de_un_paquete; then
-    cp $JUEGO/ultrawing.conf dist/UltraWing/ultrawing.nueva.conf
-    (cd $JUEGO && find . -type f ! -path ./ultrawing.conf -print0 |
-        xargs -0 cp --parents --remove-destination -t "$OLDPWD/dist/UltraWing")
-    echo "Se conserva $SUYA, que tiene cambios: la nueva es ultrawing.nueva.conf"
-else
-    cp -r --remove-destination $JUEGO dist/
-fi
+mkdir -p dist/UltraWing
+while IFS= read -r -d '' ruta; do
+    ruta=${ruta#./}
+    destino=dist/UltraWing/$ruta
+    case $ruta in
+    ultrawing.conf) nuevo=dist/UltraWing/ultrawing.nueva.conf ;;
+    # Que no acabe en .txt: el juego lo tomaría por otro nivel.
+    levels/*) nuevo=$destino.nuevo ;;
+    *) nuevo= ;;
+    esac
+    if [ -n "$nuevo" ] && [ -f "$destino" ] && ! es_de_un_paquete "$ruta"; then
+        echo "Se conserva $destino, que tiene cambios: el nuevo es $nuevo"
+        destino=$nuevo
+    fi
+    mkdir -p "$(dirname "$destino")"
+    cp --remove-destination "$JUEGO/$ruta" "$destino"
+done < <(cd $JUEGO && find . -type f -print0)
 tar czf "dist/UltraWing-$VERSION-x86_64.tar.gz" -C $MONTAJE UltraWing
 echo
 echo "Hecho:"

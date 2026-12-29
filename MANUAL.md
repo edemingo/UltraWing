@@ -137,9 +137,20 @@ En SETUP › CAPITAL SHIPS, cada una tiene su página, con lo que la defiende:
 Vienen todos en «Level»: los que diga el nivel, y para la dureza, la de GENERAL › Game. Al poner un número, manda
 sobre el nivel, y los enemigos son justo esos, sin el multiplicador.
 
-«Ships in the levels», en cualquiera de esas páginas, elige una distinta en cada nivel o la misma en todos. En el
-fichero es `nave-capital`, y también se puede poner en un mapa, para ese nivel. Por ejemplo, para que la Manta
-tenga 12 cazas y un puente el doble de duro:
+«Ships in the levels», en cualquiera de esas páginas, elige qué nave sale. En el fichero es `nave-capital`:
+
+| En SETUP | En el fichero | Qué sale |
+|---|---|---|
+| **One of each** | `Variadas` | Una en cada nivel, por el orden de la tabla |
+| **Always Daga**... | `Daga`, `Martillo`, `Tridente`, `Manta` o `Lanza` | La misma en todos |
+| **Random** | `Aleatoria` | Se sortean en cada partida, sin repetir ninguna hasta que salen las cinco |
+
+El sorteo se hace al abrir el juego, al volver a la portada con MENU y al jugar otra vez después de ganar. Dura toda
+la partida, y al cargar una guardada salen las mismas que tenía.
+
+Para elegir la nave de un nivel concreto está [la página de los niveles](#cambiar-cada-nivel).
+
+Por ejemplo, para que la Manta tenga 12 cazas y un puente el doble de duro:
 
 ```
 cazas-manta = 12
@@ -285,6 +296,24 @@ unos veinte: si se piden más, salen los que quepan.
 El juego recuerda la última que se eligió, en LEVELS o al cargar una partida, y la deja puesta al
 abrirlo de nuevo. La primera vez, o si después se cambia `plantilla` en `ultrawing.conf`, está la que
 diga `plantilla`. Lo que se pida con `--plantilla` al arrancar va siempre antes.
+
+### Cambiar cada nivel
+
+![La página LEVELS de SETUP, con todos los niveles de la serie](capturas/niveles.jpg)
+
+En SETUP › LEVELS están todos los niveles de la serie elegida, uno en cada fila, con su nave capital y cuántos
+helicópteros, tanques y cazas la defienden.
+
+- La nave se cambia con < y >, y los números, con − y + o con la rueda del ratón encima.
+- **General** es lo que digan las otras páginas: el mapa no dice nada de eso. Con la nave se ve cuál sale. Un número
+  llega a General bajando de 0.
+- En gris y sin botones, los enemigos que pone la nave de ese nivel en CAPITAL SHIPS, que mandan sobre el nivel.
+- Los números son los del nivel, antes de aplicar el **Multiplier** de cada enemigo.
+- SAVE los escribe en el fichero de cada mapa, y lo demás del mapa se queda igual. Con BACK se juega con lo que haya,
+  guardado o no.
+- DEFAULTS, en esta página, deshace lo que no se ha guardado.
+
+El laberinto al azar no tiene fichero, y no se puede cambiar aquí.
 
 ### Añadir niveles propios
 
@@ -612,6 +641,7 @@ Un mapa es un fichero de texto que se añade a una serie, o a la lista de `plant
 # Un comentario
 horizontales = 40
 verticales = 160
+nave-capital = Manta
 helicopteros = 4
 tanques = 6
 cazas = 2
@@ -692,7 +722,7 @@ También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 
 
 ![La pantalla SETUP, con los parámetros de los tanques](capturas/setup.jpg)
 
-Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene cinco secciones:
+Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene seis secciones:
 
 | Sección | Qué se cambia |
 |---|---|
@@ -701,6 +731,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance. **Slowdown**: disparos, recarga, cadencia, lo que frenan, cuánto dura y color |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
+| LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 
 - El juego se abre siempre maximizado. Para que ocupe toda la pantalla está **Full Screen**, en GENERAL › Controls:
   cambia en el momento, y para que se abra así las próximas veces hay que guardarlo con SAVE.
@@ -767,7 +798,7 @@ guiones delante. Los que más se suelen cambiar:
 | `color-turbinas` | El color de lo que arde dentro de ellas | `FF2A12` |
 | `fuego-turbinas` | Lo que brilla ese fuego, de 0 (apagado) a 100 | 100 |
 | `estrellas` | Las estrellas que hay en el cielo, de 0 a 5000 | 1500 |
-| `nave-capital` | `Variadas`, una distinta en cada nivel, o la de todos: `Daga`, `Martillo`, `Tridente`, `Manta` o `Lanza` | `Variadas` |
+| `nave-capital` | `Variadas`, una distinta en cada nivel, o la de todos: `Daga`, `Martillo`, `Tridente`, `Manta` o `Lanza`. Con `Aleatoria` se sortean en cada partida | `Variadas` |
 | `helicopteros-daga`, `tanques-daga`, `cazas-daga` | Los que defienden a esa nave, de 0 a 50. Con -1, los del nivel. Igual con `-martillo`, `-tridente`, `-manta` y `-lanza` | -1 |
 | `ortoedros-daga`... | Sus Torres, de 0 a 10. Con -1, las del nivel | -1 |
 | `vida-puntos-daga`, `vida-luces-daga`... | El daño que aguantan cada punto estratégico y cada luz de su puente, de 1 a 500. Con 0, lo que digan `vida-puntos` y `vida-luces` | 0 |
@@ -802,6 +833,8 @@ Deja en `dist/` la carpeta `UltraWing` y la misma carpeta comprimida, que es lo 
 
 - El juego busca `ultrawing.conf` y `levels` junto al `.AppImage`, se abra desde donde se abra, y deja
   ahí `partidas.txt`. Hay que mover la carpeta entera.
-- Para pasar a una versión nueva, se descomprime en otra carpeta y se copian a ella `partidas.txt` y las carpetas
-  de niveles propios.
+- Para pasar a una versión nueva, se descomprime en otra carpeta y se copian a ella `partidas.txt`, las carpetas
+  de niveles propios y los mapas que se hayan cambiado en SETUP › LEVELS.
+- `empaquetar.sh` no pisa en `dist/` la configuración ni los mapas que se hayan cambiado: deja los nuevos al lado, con
+  `nueva` o `.nuevo` en el nombre.
 - La primera vez descarga las herramientas oficiales de AppImage en `target/`.

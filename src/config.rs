@@ -6,6 +6,7 @@ use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
 use crate::helicoptero;
 use crate::idioma::{IDIOMAS, Idioma};
+use crate::mates::Azar;
 use crate::nave::{MODELOS, Modelo};
 use crate::tablero::Cuadro;
 use crate::tanque;
@@ -24,6 +25,45 @@ Los nombres son los de ultrawing.conf; el manual está en MANUAL.md";
 
 /// Lo que se escribe para que cada nivel tenga una nave capital distinta.
 pub const VARIADAS: &str = "Variadas";
+/// Y para que se sorteen en cada partida.
+pub const ALEATORIA: &str = "Aleatoria";
+
+/// Qué nave capital tiene un nivel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Eleccion {
+    /// La que le toca por su puesto.
+    Variadas,
+    Aleatoria,
+    Una(Capital),
+}
+
+impl Eleccion {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Variadas => VARIADAS,
+            Self::Aleatoria => ALEATORIA,
+            Self::Una(capital) => capital.nombre(),
+        }
+    }
+
+    /// La del nivel de ese puesto, si no depende del sorteo.
+    pub fn fija(self, nivel: usize) -> Option<Capital> {
+        match self {
+            Self::Variadas => Some(CAPITALES[nivel % CAPITALES.len()]),
+            Self::Aleatoria => None,
+            Self::Una(capital) => Some(capital),
+        }
+    }
+}
+
+/// Lo que dice un nivel y una nave capital puede cambiar: cuántos enemigos de cada clase y su multiplicador, y la
+/// vida de los puntos y de las luces.
+#[derive(Clone, Copy, Debug)]
+pub struct DelNivel {
+    clases: [(usize, f32); 4],
+    vida_puntos: usize,
+    vida_luces: usize,
+}
 
 pub const COLORES: [(&str, u32); 10] = [
     ("rojo", 0xE53935),
@@ -122,8 +162,10 @@ pub struct Config {
     pub objetivos: bool,
     pub vida_puntos: usize,
     pub vida_luces: usize,
-    /// La nave capital de todos los niveles; si no se dice, una distinta en cada uno.
-    pub nave_capital: Option<Capital>,
+    /// Lo que se ha pedido, y más abajo, la que ha salido.
+    pub nave_capital: Eleccion,
+    /// Lo que decía el nivel antes de ponerle su nave capital.
+    pub del_nivel: Option<DelNivel>,
     /// La del nivel de esta configuración.
     pub capital: Capital,
     pub rasgos: [Rasgos; 5],
@@ -277,7 +319,8 @@ impl Default for Config {
             objetivos: true,
             vida_puntos: 25,
             vida_luces: 20,
-            nave_capital: None,
+            nave_capital: Eleccion::Variadas,
+            del_nivel: None,
             capital: Capital::Daga,
             rasgos: [Rasgos::default(); 5],
             explosion_puntos: 12.0,
@@ -434,15 +477,10 @@ impl Config {
             "vida-puntos" => self.vida_puntos = numero(nombre, valor, 1..=500)?,
             "vida-luces" => self.vida_luces = numero(nombre, valor, 1..=500)?,
             "nave-capital" => {
-                self.nave_capital = if llano(valor) == llano(VARIADAS) {
-                    None
-                } else {
-                    let error = |e| format!("{e}, o {VARIADAS}");
-                    Some(
-                        modelo("nave capital", &CAPITALES, Capital::nombre, valor)
-                            .map_err(error)?,
-                    )
-                };
+                let fijas = [Eleccion::Variadas, Eleccion::Aleatoria];
+                let mut todas = CAPITALES.map(Eleccion::Una).to_vec();
+                todas.extend(fijas);
+                self.nave_capital = modelo("nave capital", &todas, Eleccion::nombre, valor)?;
             }
             "explosion-puntos" => self.explosion_puntos = numero(nombre, valor, 1.0..=30.0)?,
             "rotura-puntos" => self.rotura_puntos = numero(nombre, valor, 0.0..=90.0)?,
@@ -609,10 +647,7 @@ impl Config {
             "objetivos" => (self.objetivos as u8).to_string(),
             "vida-puntos" => self.vida_puntos.to_string(),
             "vida-luces" => self.vida_luces.to_string(),
-            "nave-capital" => self
-                .nave_capital
-                .map_or(VARIADAS, Capital::nombre)
-                .to_owned(),
+            "nave-capital" => self.nave_capital.nombre().to_owned(),
             "explosion-puntos" => self.explosion_puntos.to_string(),
             "rotura-puntos" => self.rotura_puntos.to_string(),
             "trozos-puntos" => self.trozos_puntos.to_string(),
@@ -742,7 +777,23 @@ impl Config {
     /// Le pone la nave capital que le toca a un nivel, con sus enemigos y su dureza. Los que diga la nave son
     /// justo esos: el multiplicador es para los del nivel.
     fn con_su_capital(mut self, nivel: usize) -> Self {
-        self.capital = (self.nave_capital).unwrap_or(CAPITALES[nivel % CAPITALES.len()]);
+        // La que se sortea, de momento la que le tocaría.
+        let suya = self.nave_capital.fija(nivel);
+        self.poner_capital(suya.unwrap_or(CAPITALES[nivel % CAPITALES.len()]));
+        self
+    }
+
+    /// Cambia la nave capital, y con ella lo que la defiende. Lo que había puesto otra se quita.
+    pub fn poner_capital(&mut self, capital: Capital) {
+        let del_nivel = *self.del_nivel.get_or_insert(DelNivel {
+            clases: (self.clases.each_ref()).map(|c| (c.cuantos, c.multiplicador)),
+            vida_puntos: self.vida_puntos,
+            vida_luces: self.vida_luces,
+        });
+        for (clase, suyo) in self.clases.iter_mut().zip(del_nivel.clases) {
+            (clase.cuantos, clase.multiplicador) = suyo;
+        }
+        self.capital = capital;
         let cual = CAPITALES.iter().position(|c| *c == self.capital);
         let rasgos = self.rasgos[cual.unwrap_or(0)];
         for (clase, cuantos) in self.clases.iter_mut().zip(rasgos.cuantos) {
@@ -750,9 +801,14 @@ impl Config {
                 (clase.cuantos, clase.multiplicador) = (cuantos, 100.0);
             }
         }
-        self.vida_puntos = rasgos.vida_puntos.unwrap_or(self.vida_puntos);
-        self.vida_luces = rasgos.vida_luces.unwrap_or(self.vida_luces);
-        self
+        self.vida_puntos = rasgos.vida_puntos.unwrap_or(del_nivel.vida_puntos);
+        self.vida_luces = rasgos.vida_luces.unwrap_or(del_nivel.vida_luces);
+    }
+
+    /// Cuántos de una clase pone una nave capital por su cuenta, sin mirar lo que diga el nivel.
+    pub fn los_de(&self, capital: Capital, clase: usize) -> Option<usize> {
+        let cual = CAPITALES.iter().position(|c| *c == capital)?;
+        self.rasgos[cual].cuantos[clase]
     }
 
     fn valor_de_clase(&self, nombre: &str) -> Option<String> {
@@ -809,7 +865,7 @@ impl Config {
     }
 
     /// Lo que solo vale para los niveles de una carpeta, si tiene su fichero.
-    fn aplicar_serie(&mut self) -> Result<(), String> {
+    pub fn aplicar_serie(&mut self) -> Result<(), String> {
         let Some((carpeta, _)) = self.mapa.rsplit_once('/') else {
             return Ok(());
         };
@@ -919,6 +975,69 @@ impl Config {
             .map(nivel)
             .collect()
     }
+}
+
+/// Reparte las naves capitales que se sortean: no se repite ninguna hasta que han salido las cinco, ni sale dos veces
+/// seguidas. Devuelve si había alguna.
+pub fn sortear<'a>(niveles: impl Iterator<Item = &'a mut Config>, azar: &mut Azar) -> bool {
+    let (mut bolsa, mut anterior) = (Vec::new(), None);
+    let mut alguna = false;
+    for config in niveles {
+        if config.nave_capital == Eleccion::Aleatoria {
+            if bolsa.is_empty() {
+                bolsa = CAPITALES.to_vec();
+                azar.barajar(&mut bolsa);
+            }
+            let otra = bolsa.iter().rposition(|c| Some(*c) != anterior);
+            let capital = bolsa.remove(otra.unwrap_or(0));
+            config.poner_capital(capital);
+            alguna = true;
+        }
+        anterior = Some(config.capital);
+    }
+    alguna
+}
+
+/// Lo que dice un mapa de un parámetro. Si lo dice varias veces, vale la última.
+pub fn en_mapa<'a>(texto: &'a str, nombre: &str) -> Option<&'a str> {
+    (texto.lines().rev())
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .find_map(|l| l.split_once('=').filter(|(n, _)| n.trim() == nombre))
+        .map(|(_, valor)| valor.trim())
+}
+
+/// El texto de un mapa con otro valor en un parámetro, o sin él. Lo demás se queda como está.
+pub fn escribir_en_mapa(texto: &str, nombre: &str, valor: Option<&str>) -> String {
+    let parametro = |l: &str| {
+        let (n, _) = l.split_once('=')?;
+        (!l.trim_start().starts_with('#')).then(|| n.trim().to_owned())
+    };
+    let mut lineas: Vec<String> = texto.lines().map(str::to_owned).collect();
+    let primera = (lineas.iter()).position(|l| parametro(l).as_deref() == Some(nombre));
+    let nueva = valor.map(|v| format!("{nombre} = {v}"));
+    if let (Some(i), Some(nueva)) = (primera, &nueva) {
+        lineas[i].clone_from(nueva);
+    }
+    let mut i = 0;
+    lineas.retain(|l| {
+        i += 1;
+        (nueva.is_some() && Some(i - 1) == primera) || parametro(l).as_deref() != Some(nombre)
+    });
+    if let (None, Some(nueva)) = (primera, nueva) {
+        // Detrás del último parámetro o, si no hay, delante de lo primero que no sea un comentario.
+        let detras = lineas.iter().rposition(|l| parametro(l).is_some());
+        let delante = || {
+            let vale = |l: &String| !l.trim().is_empty() && !l.trim_start().starts_with('#');
+            lineas.iter().position(vale).unwrap_or(lineas.len())
+        };
+        lineas.insert(detras.map_or_else(delante, |i| i + 1), nueva);
+    }
+    let salto = if texto.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut nuevo = lineas.join(salto);
+    if texto.ends_with('\n') || texto.is_empty() {
+        nuevo += salto;
+    }
+    nuevo
 }
 
 /// Cambia cada carpeta de la lista por los mapas que tiene dentro.
@@ -1060,6 +1179,7 @@ fn color(texto: &str) -> Result<u32, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
 
     fn leer(fichero: &str, mapa: &str, args: &[&str]) -> Result<Config, String> {
         let args: Vec<_> = args.iter().map(|a| a.to_string()).collect();
@@ -1139,6 +1259,72 @@ mod tests {
         ] {
             assert!(leer(mal, "").is_err(), "{mal}");
         }
+    }
+
+    #[test]
+    fn las_naves_al_azar_se_reparten_sin_repetir_y_con_lo_suyo() {
+        let conf = "plantilla = a,b,c,d,e,f,g,h,i,j,k,l\nnave-capital = aleatoria\ncazas-manta = 9";
+        let cargar = |m: &str| {
+            let suya = if m == "c" {
+                "nave-capital = Lanza\n"
+            } else {
+                ""
+            };
+            Ok(format!("{suya}cazas = 4"))
+        };
+        let mut niveles: Vec<_> = (Config::leer(conf, &[], cargar).unwrap().into_iter())
+            .map(|n| n.0)
+            .collect();
+        let (mut azar, mut primeras) = (Azar::new(), HashSet::new());
+        for _ in 0..200 {
+            assert!(sortear(niveles.iter_mut(), &mut azar));
+            assert_eq!(niveles[2].capital, Capital::Lanza);
+            let salen: Vec<_> = (niveles.iter().enumerate())
+                .filter(|(i, _)| *i != 2)
+                .map(|(_, c)| c.capital)
+                .collect();
+            for cinco in salen.chunks(5) {
+                for (i, c) in cinco.iter().enumerate() {
+                    assert!(!cinco[..i].contains(c), "{salen:?}");
+                }
+            }
+            assert!(salen[3..].windows(2).all(|p| p[0] != p[1]), "{salen:?}");
+            // Al cambiar de nave se quita lo que había puesto la otra.
+            for c in &niveles {
+                let cazas = if c.capital == Capital::Manta { 9 } else { 4 };
+                assert_eq!(c.clases[2].cuantos, cazas);
+            }
+            primeras.insert(salen[0].nombre());
+        }
+        assert_eq!(primeras.len(), 5);
+        let mut fijos: Vec<_> =
+            Config::leer("plantilla = a,b", &[], |_| Ok(String::new())).unwrap();
+        assert!(!sortear(fijos.iter_mut().map(|n| &mut n.0), &mut azar));
+    }
+
+    #[test]
+    fn en_un_mapa_solo_cambia_el_parametro_que_se_pide() {
+        let mapa = "# cazas = 1\nhorizontales = 40\n\ncazas = 6\n\n# Muros\n3-8,2 5,3-6\n";
+        assert_eq!(en_mapa(mapa, "cazas"), Some("6"));
+        assert_eq!(en_mapa(mapa, "tanques"), None);
+        let otro = escribir_en_mapa(mapa, "cazas", Some("12"));
+        assert_eq!(otro, mapa.replace("cazas = 6", "cazas = 12"));
+        let otro = escribir_en_mapa(mapa, "nave-capital", Some("Manta"));
+        assert_eq!(
+            otro,
+            mapa.replace("cazas = 6\n", "cazas = 6\nnave-capital = Manta\n")
+        );
+        assert_eq!(escribir_en_mapa(&otro, "nave-capital", None), mapa);
+        // Si estaba dos veces, se queda en una; y sin parámetros, va delante de los muros.
+        let doble = "cazas = 1\r\n5,5\r\ncazas = 2\r\n";
+        assert_eq!(
+            escribir_en_mapa(doble, "cazas", Some("3")),
+            "cazas = 3\r\n5,5\r\n"
+        );
+        assert_eq!(
+            escribir_en_mapa("# Nada\n5,5", "cazas", Some("3")),
+            "# Nada\ncazas = 3\n5,5"
+        );
     }
 
     #[test]

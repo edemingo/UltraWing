@@ -33,8 +33,9 @@ mod viaje;
 use config::Config;
 use configurador::Configurador;
 use eframe::egui;
+use mates::Azar;
 use partidas::Partidas;
-use series::Series;
+use series::{Retoques, Series};
 use std::path::{Path, PathBuf};
 use tablero::Tablero;
 
@@ -51,22 +52,25 @@ pub fn jugar(guion: Option<Guion>) -> Result<(), String> {
     let fichero = config::leer_fichero()?;
     let mut partidas = Partidas::leer(partidas::FICHERO.into());
     partidas.plantilla = Config::plantilla_de(&fichero)?;
+    let nada = Retoques::new();
     let niveles = match partidas.ultima_serie() {
         // Lo que se pida en la línea de comandos va antes que lo de la última vez.
         Some(serie) if !args.iter().any(|a| a.starts_with("--plantilla")) => {
-            leer_niveles(&fichero, &con_plantilla(&args, serie)).or_else(|e| {
+            leer_niveles(&fichero, &con_plantilla(&args, serie), &nada).or_else(|e| {
                 eprintln!("aviso: no se puede abrir la última serie elegida: {e}");
-                leer_niveles(&fichero, &args)
+                leer_niveles(&fichero, &args, &nada)
             })?
         }
-        _ => leer_niveles(&fichero, &args)?,
+        _ => leer_niveles(&fichero, &args, &nada)?,
     };
     // Las demás se leen cuando se eligen: si una está mal, no estropea las otras.
     let configurador = Configurador::new(PathBuf::from("."), fichero.clone())?;
     let series = Series::buscar(
         series::CARPETA,
         fichero,
-        Box::new(move |fichero, plantilla| leer_niveles(fichero, &con_plantilla(&args, plantilla))),
+        Box::new(move |fichero, plantilla, retoques| {
+            leer_niveles(fichero, &con_plantilla(&args, plantilla), retoques)
+        }),
     )
     .con_azar();
     // El juego no escribe texto: sin método de entrada (ibus) las teclas no se retrasan.
@@ -112,11 +116,15 @@ fn con_plantilla(args: &[String], plantilla: &str) -> Vec<String> {
 }
 
 /// Se leen todos al empezar: si uno está mal, se sabe antes de jugar.
-fn leer_niveles(fichero: &str, args: &[String]) -> Result<Niveles, String> {
-    let niveles = Config::leer(fichero, args, |nombre| {
+fn leer_niveles(fichero: &str, args: &[String], retoques: &Retoques) -> Result<Niveles, String> {
+    let mut niveles = Config::leer(fichero, args, |nombre| {
+        if let Some(texto) = retoques.get(nombre) {
+            return Ok(texto.clone());
+        }
         std::fs::read_to_string(nombre)
             .map_err(|e| format!("no se puede leer el mapa {nombre}: {e}"))
     })?;
+    config::sortear(niveles.iter_mut().map(|n| &mut n.0), &mut Azar::new());
     (niveles.into_iter())
         .map(|(config, mapa)| {
             let tablero = Tablero::new(&config, mapa.as_deref())?;

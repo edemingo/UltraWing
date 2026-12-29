@@ -1,12 +1,13 @@
 //! La ventana: teclado, ratón, marcadores y pausa.
 
 use crate::armas::{ARMAS, Arma, Arsenal, Premio};
-use crate::config::Config;
+use crate::capitales::CAPITALES;
+use crate::config::{self, Config, Eleccion};
 use crate::configurador::{Configurador, Orden};
 use crate::escena::{Camara, Escena};
 use crate::flota::Camino;
 use crate::idioma::{self, con, t};
-use crate::mates::{V3, largo, por, resta, suma};
+use crate::mates::{Azar, V3, largo, por, resta, suma};
 use crate::mundo::{self, Final, Mundo, Ordenes};
 use crate::objetivos::{Meta, Objetivo};
 use crate::partidas::{self, HUECOS, Hueco, Partida, Partidas, recortado};
@@ -59,6 +60,8 @@ struct Juego {
     /// La pantalla de la configuración, y si está abierta.
     configurador: Configurador,
     configurando: bool,
+    /// Si han cambiado las naves capitales desde que se hizo la escena.
+    sorteada: bool,
 }
 
 #[derive(Clone, Default)]
@@ -163,6 +166,7 @@ impl Juego {
             eligiendo: None,
             configurador,
             configurando: false,
+            sorteada: false,
         }
     }
 
@@ -178,10 +182,11 @@ impl Juego {
     fn empezar(&mut self, nivel: usize) {
         let (config, tablero) = self.niveles[nivel].clone();
         if let Some(escena) = &mut self.escena
-            && (nivel != self.nivel || config.mapa != self.config.mapa)
+            && (nivel != self.nivel || self.sorteada || config.mapa != self.config.mapa)
         {
             escena.cambiar(&self.niveles, nivel);
         }
+        self.sorteada = false;
         (self.nivel, self.cuenta, self.gatillo) = (nivel, None, false);
         (self.viaje, self.llegada) = (None, f32::INFINITY);
         self.gatillo_derecho = false;
@@ -319,7 +324,13 @@ impl Juego {
             } else {
                 (self.nivel, self.al_entrar.clone())
             };
-        Partida::new(nivel, &self.niveles[nivel].0.mapa, &arsenal)
+        let mut partida = Partida::new(nivel, &self.niveles[nivel].0.mapa, &arsenal);
+        let al_azar = |c: &Config| c.nave_capital == Eleccion::Aleatoria;
+        if self.niveles.iter().any(|(c, _)| al_azar(c)) {
+            let cual = |c: &Config| CAPITALES.iter().position(|n| *n == c.capital);
+            partida.naves = self.niveles.iter().filter_map(|(c, _)| cual(c)).collect();
+        }
+        partida
     }
 
     /// Cambia a otra serie de niveles y la deja en el primero. Si no se puede leer, sigue con la
@@ -347,14 +358,20 @@ impl Juego {
     fn aplicar_configuracion(&mut self, ctx: &egui::Context) -> Result<(), String> {
         let texto = self.configurador.texto_nuevo()?;
         let serie = self.configurador.serie().unwrap_or(self.serie);
-        if texto == self.series.conf && serie == self.serie {
+        if texto == self.series.conf && serie == self.serie && !self.configurador.mapas_tocados {
             return Ok(());
         }
+        let retoques = self.configurador.retoques();
+        let antes_retoques = std::mem::replace(&mut self.series.retoques, retoques);
         let antes = std::mem::replace(&mut self.series.conf, texto);
-        let niveles = self
-            .series
-            .leer(serie)
-            .inspect_err(|_| self.series.conf = antes)?;
+        let niveles = match self.series.leer(serie) {
+            Ok(niveles) => niveles,
+            Err(e) => {
+                (self.series.conf, self.series.retoques) = (antes, antes_retoques);
+                return Err(e);
+            }
+        };
+        self.configurador.mapas_tocados = false;
         let antes = self.config.clone();
         (self.niveles, self.serie) = (niveles, serie);
         self.al_principio();
@@ -413,6 +430,9 @@ impl Juego {
 
     /// Prepara el primer nivel, con las armas del principio.
     fn al_principio(&mut self) {
+        // En cada partida, otro reparto.
+        self.sorteada |=
+            config::sortear(self.niveles.iter_mut().map(|n| &mut n.0), &mut Azar::new());
         self.al_entrar = Arsenal::inicial(&self.niveles[0].0);
         self.empezar(0);
     }
@@ -448,6 +468,15 @@ impl Juego {
             }
             // Al abrirla puede haber menos niveles que cuando se vio la lista.
             let nivel = nivel.min(self.niveles.len() - 1);
+            // Las que se sortearon son las de entonces.
+            if partida.naves.len() == self.niveles.len() {
+                for ((config, _), nave) in self.niveles.iter_mut().zip(&partida.naves) {
+                    if config.nave_capital == Eleccion::Aleatoria {
+                        config.poner_capital(CAPITALES[*nave]);
+                        self.sorteada = true;
+                    }
+                }
+            }
             self.al_entrar = partida.arsenal();
             self.al_entrar.completar(&self.niveles[nivel].0);
             self.empezar(nivel);
@@ -653,9 +682,10 @@ impl Juego {
                 // Al perder se repite el nivel; después del último, se vuelve al primero.
                 let ganada = self.fin() == Some(Final::Victoria);
                 if ganada {
-                    self.al_entrar = Arsenal::inicial(&self.niveles[0].0);
+                    self.al_principio();
+                } else {
+                    self.empezar(self.nivel);
                 }
-                self.empezar(if ganada { 0 } else { self.nivel });
                 self.jugar(ctx, true);
             }
         }
@@ -1801,6 +1831,7 @@ pub fn abrir(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::series::Retoques;
     use crate::series::tests::{inventadas, nivel as nivel_de};
     use crate::tablero::Tablero;
     use eframe::egui::{Modifiers, RawInput, pos2};
@@ -2441,14 +2472,18 @@ mod tests {
 
     /// Un juego de verdad, con sus series, y la configuración en una carpeta de prueba.
     fn con_setup(nombre: &str, conf: &str) -> (Juego, std::path::PathBuf) {
+        con_setup_en("levels", nombre, conf)
+    }
+
+    fn con_setup_en(raiz: &str, nombre: &str, conf: &str) -> (Juego, std::path::PathBuf) {
         let carpeta = std::env::temp_dir().join(format!("uw-{nombre}-{}", std::process::id()));
         std::fs::create_dir_all(&carpeta).unwrap();
         std::fs::write(carpeta.join("ultrawing.conf"), conf).unwrap();
-        let leer = |conf: &str, plantilla: &str| {
-            crate::leer_niveles(conf, &crate::con_plantilla(&[], plantilla))
+        let leer = |conf: &str, plantilla: &str, retoques: &Retoques| {
+            crate::leer_niveles(conf, &crate::con_plantilla(&[], plantilla), retoques)
         };
-        let niveles = leer(conf, "levels/default").unwrap();
-        let series = Series::buscar("levels", conf.into(), Box::new(leer)).con_azar();
+        let niveles = leer(conf, &format!("{raiz}/default"), &Retoques::new()).unwrap();
+        let series = Series::buscar(raiz, conf.into(), Box::new(leer)).con_azar();
         let configurador = Configurador::new(carpeta.clone(), conf.into()).unwrap();
         let mut partidas = Partidas::leer(carpeta.join("partidas.txt"));
         partidas.plantilla = configurador.plantilla();
@@ -2678,6 +2713,10 @@ mod tests {
             j.configurando = true;
             for (s, seccion) in SECCIONES.iter().enumerate() {
                 for (p, pagina) in seccion.paginas.iter().enumerate() {
+                    if pagina.ajustes.is_empty() {
+                        j.configurador.ir_a(s, p, None);
+                        ver(&mut j, pagina.nombre);
+                    }
                     for ajuste in pagina.ajustes {
                         j.configurador.ir_a(s, p, Some(ajuste.nombre));
                         ver(&mut j, &format!("{}, {}", pagina.nombre, ajuste.nombre));
@@ -2714,8 +2753,110 @@ mod tests {
             "English",
             "theHunt",
         ];
-        iguales.retain(|t| !nombres.contains(&t.as_str()) && t != VERSION);
+        iguales.retain(|t| {
+            !nombres.contains(&t.as_str())
+                && t != VERSION
+                && !t.contains("·  mapa")
+                && !t.starts_with("General (")
+        });
         assert!(iguales.is_empty(), "sin traducir: {iguales:#?}");
+    }
+
+    #[test]
+    fn cada_nivel_se_cambia_en_setup_y_se_guarda_en_su_mapa() {
+        // Con una copia de los niveles: aquí se escribe en ellos.
+        let raiz = std::env::temp_dir().join(format!("uw-copia-{}", std::process::id()));
+        std::fs::create_dir_all(raiz.join("default")).unwrap();
+        for i in 1..=3 {
+            let mapa = format!("default/mapa{i}.txt");
+            std::fs::copy(format!("levels/{mapa}"), raiz.join(mapa)).unwrap();
+        }
+        let ruta = raiz.join("default/mapa2.txt");
+        let antes = std::fs::read_to_string(&ruta).unwrap();
+        let conf = "tanques-lanza = 3\n";
+        let (mut j, carpeta) = con_setup_en(raiz.to_str().unwrap(), "niveles", conf);
+        let ctx = egui::Context::default();
+        let suyo = |j: &Juego| {
+            let c = &j.niveles[1].0;
+            (c.capital, c.clases.each_ref().map(|c| c.cuantos))
+        };
+        let (_, [helicopteros, tanques, cazas, torres]) = suyo(&j);
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        let seccion = crate::ajustes::SECCIONES.len() - 1;
+        j.configurador.ir_a(seccion, 0, None);
+        // La segunda fila: la nave, una hacia atrás y otra más (al azar y la Lanza); y dos cazas más.
+        let y = 116.0 + 33.0 * 1.5;
+        for _ in 0..2 {
+            en_setup(&ctx, &mut j, 588.0 - 105.0, y);
+            en_setup(&ctx, &mut j, 1138.0 + 53.0, y);
+        }
+        // Los tanques los pone la Lanza: ahí ya no hay botón.
+        en_setup(&ctx, &mut j, 978.0 + 53.0, y);
+        assert_eq!(std::fs::read_to_string(&ruta).unwrap(), antes);
+        // BACK juega con ello sin guardarlo.
+        en_setup(&ctx, &mut j, 1166.0, 670.0);
+        let quiero = (
+            crate::capitales::Capital::Lanza,
+            [helicopteros, 3, cazas + 2, torres],
+        );
+        assert!(!j.configurando && suyo(&j) == quiero);
+        assert_eq!(std::fs::read_to_string(&ruta).unwrap(), antes);
+        // SAVE lo escribe, sin tocar lo demás ni los otros mapas.
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        en_setup(&ctx, &mut j, 512.0, 670.0);
+        let ahora = std::fs::read_to_string(&ruta).unwrap();
+        let sin_esas = |t: &str| {
+            let otra = |l: &&str| !l.starts_with("cazas") && !l.starts_with("nave-capital");
+            t.lines()
+                .filter(otra)
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        assert!(ahora.contains("nave-capital = Lanza\n"));
+        assert!(ahora.contains(&format!("\ntanques = {tanques}\n")));
+        assert_eq!(sin_esas(&ahora), sin_esas(&antes));
+        // Una más y se guarda antes de volver: también se juega con ella.
+        en_setup(&ctx, &mut j, 1138.0 + 53.0, y);
+        en_setup(&ctx, &mut j, 512.0, 670.0);
+        en_setup(&ctx, &mut j, 1166.0, 670.0);
+        assert_eq!(suyo(&j).1[2], cazas + 3);
+        assert!(j.configurador.retoques().is_empty());
+        for i in [1, 3] {
+            let mapa = format!("default/mapa{i}.txt");
+            let igual = std::fs::read_to_string(raiz.join(&mapa)).unwrap();
+            assert_eq!(
+                igual,
+                std::fs::read_to_string(format!("levels/{mapa}")).unwrap()
+            );
+        }
+        std::fs::remove_dir_all(raiz).unwrap();
+        std::fs::remove_dir_all(carpeta).unwrap();
+    }
+
+    #[test]
+    fn las_naves_al_azar_se_guardan_con_la_partida_y_cambian_en_otra() {
+        let (mut j, carpeta) = con_setup("azar", "nave-capital = Aleatoria\n");
+        let ctx = egui::Context::default();
+        let naves = |j: &Juego| j.niveles.iter().map(|(c, _)| c.capital).collect::<Vec<_>>();
+        let primeras = naves(&j);
+        // Repetir el nivel no las cambia.
+        j.jugar(&ctx, true);
+        j.empezar(j.nivel);
+        assert_eq!(naves(&j), primeras);
+        let guardada = j.por_guardar();
+        j.partidas.guardar(0, guardada).unwrap();
+        // Volver a la portada, sí: con once niveles, que salga siempre el mismo reparto es imposible.
+        let otra = (0..20).any(|_| {
+            j.elegir(&ctx, Some(Opcion::Portada));
+            naves(&j) != primeras
+        });
+        assert!(otra);
+        j.partidas = Partidas::leer(carpeta.join("partidas.txt"));
+        j.elegir(&ctx, Some(Opcion::Cargar));
+        j.pulsar_ranura(&ctx, 0);
+        assert_eq!(naves(&j), primeras);
+        assert_eq!(j.config.capital, primeras[0]);
+        std::fs::remove_dir_all(carpeta).unwrap();
     }
 
     #[test]
