@@ -78,6 +78,16 @@ impl Tipo {
         }
     }
 
+    /// Lo que se oye cuando dispara con su arma principal.
+    pub fn tiro(self) -> Sonido {
+        match self {
+            Self::Helicoptero => Sonido::TiroHelicoptero,
+            Self::Tanque => Sonido::TiroTanque,
+            Self::Caza => Sonido::TiroCaza,
+            Self::Ortoedro => Sonido::TiroTorre,
+        }
+    }
+
     /// Lo que se oye cuando pasa cerca.
     pub fn zumbido(self) -> Sonido {
         match self {

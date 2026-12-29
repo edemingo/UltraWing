@@ -208,6 +208,9 @@ pub struct Config {
     /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
     pub intensidad_aristas: f32,
     pub ancho_aristas: f32,
+    /// Lo que miden los disparos, en huecos, y su ancho, en centésimas.
+    pub largo_disparos: f32,
+    pub ancho_disparos: f32,
     pub color_bloques: u32,
     pub color_obstaculos: u32,
     pub color_dianas: u32,
@@ -343,6 +346,8 @@ impl Default for Config {
             secuencia: true,
             intensidad_aristas: 100.0,
             ancho_aristas: 4.0,
+            largo_disparos: 2.6,
+            ancho_disparos: 5.0,
             color_bloques: 0xD9A3AE,
             color_obstaculos: 0xC79A5B,
             color_dianas: 0xF38B47,
@@ -533,6 +538,8 @@ impl Config {
                 self.intensidad_aristas = numero(nombre, valor, 0.0..=100.0)?;
             }
             "ancho-aristas" => self.ancho_aristas = numero(nombre, valor, 1.0..=30.0)?,
+            "largo-disparos" => self.largo_disparos = numero(nombre, valor, 0.3..=6.0)?,
+            "ancho-disparos" => self.ancho_disparos = numero(nombre, valor, 1.0..=20.0)?,
             "color-obstaculos" => self.color_obstaculos = color(valor)?,
             "color-dianas" => self.color_dianas = color(valor)?,
             "ayudas" => self.ayudas = numero(nombre, valor, 0..=50)?,
@@ -685,6 +692,8 @@ impl Config {
             "distancia-flota" => self.distancia_flota.to_string(),
             "intensidad-aristas" => self.intensidad_aristas.to_string(),
             "ancho-aristas" => self.ancho_aristas.to_string(),
+            "largo-disparos" => self.largo_disparos.to_string(),
+            "ancho-disparos" => self.ancho_disparos.to_string(),
             "color-obstaculos" => nombre_de_color(self.color_obstaculos),
             "color-dianas" => nombre_de_color(self.color_dianas),
             "ayudas" => self.ayudas.to_string(),

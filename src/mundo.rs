@@ -121,7 +121,7 @@ pub struct Disparo {
     /// Lo que se separa de la línea al salir, y huecos en los que se junta con ella.
     desvio: V3,
     entrada: f32,
-    recorrido: f32,
+    pub recorrido: f32,
     vida: f32,
     pub color: u32,
     /// Lo grande que se ve.
@@ -717,6 +717,14 @@ impl Mundo {
     }
 
     /// Lo que le queda a un arma auxiliar.
+    /// Lo largos y lo anchos que se ven los disparos, en huecos.
+    pub fn aspecto_disparos(&self) -> [f32; 2] {
+        [
+            self.config.largo_disparos,
+            self.config.ancho_disparos / 100.0,
+        ]
+    }
+
     /// El hueco de la auxiliar elegida, que es la que se dispara.
     pub fn auxiliar(&self) -> usize {
         self.auxiliar
@@ -985,19 +993,18 @@ impl Mundo {
             }
             let (centro, color) = (self.centro(), cual.color(&self.config));
             let mut disparo = Disparo::new(centro, &ordenes.mira, &self.tablero, color);
-            let tono = match cual {
+            let sonido = match cual {
                 Auxiliar::Rompescudos => {
                     disparo.rompe = self.config.ficha().rompescudos.dano;
-                    1.5
+                    Sonido::TiroRompescudos
                 }
-                // Suena como los de los helicópteros.
                 Auxiliar::Ralentizador => {
                     disparo.frena = true;
-                    Tipo::Helicoptero.tono()
+                    Sonido::TiroRalentizador
                 }
             };
             self.disparos.push(disparo);
-            self.suena(Sonido::TiroEnemigo, centro, tono);
+            self.suena(sonido, centro, 1.0);
         }
     }
 
@@ -1378,7 +1385,12 @@ impl Mundo {
                         self.disparos.push(disparo);
                     }
                 }
-                self.suena(Sonido::TiroEnemigo, boca, e.tipo.tono());
+                let sonido = match tiro {
+                    Tiro::Dano(..) => e.tipo.tiro(),
+                    Tiro::Rompe(_) => Sonido::TiroRompescudos,
+                    Tiro::Frena => Sonido::TiroRalentizador,
+                };
+                self.suena(sonido, boca, 1.0);
             }
         }
         self.enemigos = enemigos;
@@ -2389,7 +2401,7 @@ mod tests {
             let sitio = m.cuerpo.sitio;
             m.avanzar(DT, &Ordenes::default());
             m.cuerpo.poner([sitio[0], desde[1], sitio[1]]);
-            assert!(m.sucesos.iter().all(|s| s.sonido != Sonido::TiroEnemigo));
+            assert!(m.sucesos.iter().all(|s| !s.sonido.de_enemigo()));
         }
     }
 
@@ -2608,7 +2620,7 @@ mod tests {
         (0..600).any(|_| {
             m.sucesos.clear();
             m.avanzar(DT, &quieta);
-            m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo)
+            m.sucesos.iter().any(|s| s.sonido.de_enemigo())
         })
     }
 
@@ -2622,7 +2634,7 @@ mod tests {
         for _ in 0..60 * 30 {
             m.sucesos.clear();
             m.avanzar(DT, &Ordenes::default());
-            tira |= m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo);
+            tira |= m.sucesos.iter().any(|s| s.sonido.de_enemigo());
         }
         let [_, y, z] = m.enemigos[0].cuerpo.centro();
         assert!(tira && y > 14.0 && z > 6.0, "{tira} {y} {z}");
@@ -2693,7 +2705,7 @@ mod tests {
         for _ in 0..600 {
             m.sucesos.clear();
             m.avanzar(DT, &Ordenes::default());
-            let suyos = m.sucesos.iter().filter(|s| s.sonido == Sonido::TiroEnemigo);
+            let suyos = m.sucesos.iter().filter(|s| s.sonido.de_enemigo());
             tiros.extend(suyos.map(|s| s.sitio[2]));
         }
         assert!(
@@ -2716,7 +2728,7 @@ mod tests {
         pasar(&mut m, 5.0, espalda);
         m.sucesos.clear();
         m.nave.rumbo = 0.0;
-        let tira = |m: &Mundo| m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo);
+        let tira = |m: &Mundo| m.sucesos.iter().any(|s| s.sonido.de_enemigo());
         pasar(&mut m, 0.5, Ordenes::default());
         assert!(!tira(&m));
         pasar(&mut m, 1.5, Ordenes::default());
@@ -2737,7 +2749,7 @@ mod tests {
             m.sucesos.clear();
             pasar(&mut m, 1.2, Ordenes::default());
             assert_eq!(senal(&m), Some(Senal::Ataca));
-            let dispara = m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo);
+            let dispara = m.sucesos.iter().any(|s| s.sonido.de_enemigo());
             assert!(dispara);
         }
     }
@@ -3442,7 +3454,7 @@ mod tests {
         let mut suenan = oido(&mut m);
         // Da vueltas por ahí, y puede rozar la nave.
         suenan.retain(|s| ![Sonido::RuedaTanque, Sonido::Choque].contains(s));
-        assert_eq!(suenan, [Sonido::TiroEnemigo, Sonido::HierePropio]);
+        assert_eq!(suenan, [Sonido::TiroTanque, Sonido::HierePropio]);
     }
 
     #[test]
@@ -3532,7 +3544,7 @@ mod tests {
         assert_eq!(senal(&m), Some(Senal::Alerta));
         pasar(&mut m, 5.0, Ordenes::default());
         let sitio = m.enemigos[0].cuerpo.sitio;
-        assert!(!m.enemigos[0].ve && !m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo));
+        assert!(!m.enemigos[0].ve && !m.sucesos.iter().any(|s| s.sonido.de_enemigo()));
         // De ahí no sale hasta que se le pasa.
         pasar(&mut m, 14.0, Ordenes::default());
         assert_eq!(m.enemigos[0].cuerpo.sitio, sitio);
@@ -3546,7 +3558,7 @@ mod tests {
         let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 2.5]);
         m.config.sin_dano = true;
         let tiros = |m: &Mundo| {
-            let suyos = m.sucesos.iter().filter(|s| s.sonido == Sonido::TiroEnemigo);
+            let suyos = m.sucesos.iter().filter(|s| s.sonido.de_enemigo());
             suyos.count()
         };
         pasar(&mut m, 0.2, Ordenes::default());
@@ -3636,7 +3648,7 @@ mod tests {
                 cerca = cerca.min(separacion(m.enemigos[0].cuerpo.sitio, m.cuerpo.sitio));
             }
             assert!(cerca < 2.6, "{sitio:?} {cerca}");
-            assert!(m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo));
+            assert!(m.sucesos.iter().any(|s| s.sonido.de_enemigo()));
         }
     }
 
@@ -4112,7 +4124,7 @@ mod tests {
             ..Default::default()
         };
         let tiros = |m: &Mundo| {
-            let suyos = m.sucesos.iter().filter(|s| s.sonido == Sonido::TiroEnemigo);
+            let suyos = m.sucesos.iter().filter(|s| s.sonido.de_enemigo());
             suyos.count()
         };
         let queda = |m: &Mundo| m.cargador(Auxiliar::Ralentizador).queda;

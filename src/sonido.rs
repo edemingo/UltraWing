@@ -22,7 +22,12 @@ pub enum Sonido {
     TiroTridente,
     TiroCanon,
     TiroBomba,
-    TiroEnemigo,
+    TiroRompescudos,
+    TiroRalentizador,
+    TiroHelicoptero,
+    TiroTanque,
+    TiroCaza,
+    TiroTorre,
     /// Un disparo contra el laberinto.
     Choque,
     /// Una cara que salta, de un enemigo, del motor o propia.
@@ -60,13 +65,18 @@ pub enum Sonido {
 use Sonido::*;
 
 /// En el mismo orden que el enumerado.
-pub const SONIDOS: [Sonido; 28] = [
+pub const SONIDOS: [Sonido; 33] = [
     TiroNormal,
     TiroRapido,
     TiroTridente,
     TiroCanon,
     TiroBomba,
-    TiroEnemigo,
+    TiroRompescudos,
+    TiroRalentizador,
+    TiroHelicoptero,
+    TiroTanque,
+    TiroCaza,
+    TiroTorre,
     Choque,
     HiereEnemigo,
     HierePropio,
@@ -90,6 +100,19 @@ pub const SONIDOS: [Sonido; 28] = [
     RuedaTanque,
     LevitaOrtoedro,
 ];
+
+impl Sonido {
+    /// Los disparos, que nunca suenan dos veces exactamente igual.
+    fn es_disparo(self) -> bool {
+        (self as usize) <= TiroTorre as usize
+    }
+
+    /// Los de las armas de los enemigos, incluidas las que también lleva el jugador de auxiliares.
+    #[cfg(test)]
+    pub fn de_enemigo(self) -> bool {
+        (TiroRompescudos as usize..=TiroTorre as usize).contains(&(self as usize))
+    }
+}
 
 /// Algo que ha sonado en el mundo.
 #[derive(Clone, Copy, Debug)]
@@ -186,6 +209,153 @@ impl Onda {
         self
     }
 
+    /// Ruido por una banda que baja de una frecuencia a otra: el cuerpo de un disparo. `baja` y `cae` son
+    /// los segundos en los que la frecuencia y la fuerza quedan en un tercio, y `sube`, lo que tarda en
+    /// entrar. Con más `finura`, más estrecha.
+    fn banda(
+        mut self,
+        cuando: f32,
+        [de, a, baja]: [f32; 3],
+        finura: f32,
+        [sube, cae]: [f32; 2],
+        fuerza: f32,
+    ) -> Self {
+        let (mut uno, mut dos) = (0.0, 0.0);
+        let k = 1.0 / finura;
+        for (i, m) in self.muestras.iter_mut().skip(desde(cuando)).enumerate() {
+            let t = i as f32 / RITMO as f32;
+            let frecuencia = a + (de - a) * (-t / baja).exp();
+            let g = (TAU / 2.0 * frecuencia / RITMO as f32).tan();
+            let ruido = self.ruido.parte() * 2.0 - 1.0;
+            let medio = (uno + g * (ruido - dos)) / (1.0 + g * (g + k));
+            let bajo = dos + g * medio;
+            (uno, dos) = (2.0 * medio - uno, 2.0 * bajo - dos);
+            // Cuanto más estrecha, menos se oye: se compensa.
+            let pasa = (4.0 * frecuencia * k / RITMO as f32).sqrt();
+            let forma = (t / sube).min(1.0) * (-t / cae).exp();
+            *m += medio * k * 0.7 * fuerza * forma / pasa;
+        }
+        self
+    }
+
+    /// El golpe grave: una onda pura que baja muy deprisa.
+    fn golpe(mut self, cuando: f32, [de, a, baja]: [f32; 3], cae: f32, fuerza: f32) -> Self {
+        let mut fase = 0.0;
+        for (i, m) in self.muestras.iter_mut().skip(desde(cuando)).enumerate() {
+            let t = i as f32 / RITMO as f32;
+            fase = (fase + (a + (de - a) * (-t / baja).exp()) / RITMO as f32).fract();
+            *m += (fase * TAU).sin() * fuerza * (t / 0.0015).min(1.0) * (-t / cae).exp();
+        }
+        self
+    }
+
+    /// Una pieza de metal: el enganche de una bomba.
+    fn metal(mut self, cuando: f32, grave: f32, cae: f32, fuerza: f32) -> Self {
+        for (j, tono) in [2310.0, 3470.0, 5190.0, 7030.0].into_iter().enumerate() {
+            let j = j as f32;
+            let (cae, fuerza) = (cae / (1.0 + 0.3 * j), fuerza / (1.0 + 0.4 * j));
+            for (i, m) in self.muestras.iter_mut().skip(desde(cuando)).enumerate() {
+                let t = i as f32 / RITMO as f32;
+                *m += (t * tono * grave * TAU + j).sin() * fuerza * (-t / cae).exp();
+            }
+        }
+        self
+    }
+
+    /// Chasquidos sueltos, cada vez más separados y más flojos.
+    fn chispas(mut self, cuando: f32, dura: f32, cuantas: usize, tono: f32, fuerza: f32) -> Self {
+        for i in 0..cuantas {
+            let [sitio, agudo, fuerte] = [0; 3].map(|_| self.ruido.parte());
+            let x = (i as f32 + sitio) / cuantas as f32;
+            let tono = tono * (0.5 + agudo);
+            let fuerza = fuerza * (0.3 + 0.7 * fuerte) * (1.0 - 0.7 * x);
+            let banda = [tono, tono, 1.0];
+            self = self.banda(cuando + dura * x * x, banda, 1.5, [0.0002, 0.0022], fuerza);
+        }
+        self
+    }
+
+    /// La energía de un disparo: un tono que baja, y que otro, `razon` veces más agudo, hace temblar. Con algo
+    /// de ruido, `sucio`, para que no quede en un pitido.
+    fn plasma(
+        mut self,
+        cuando: f32,
+        [de, a, baja]: [f32; 3],
+        [razon, tiembla, sucio]: [f32; 3],
+        cae: f32,
+        fuerza: f32,
+    ) -> Self {
+        let (mut fase, mut ruido) = (0.0, 0.0);
+        for (i, m) in self.muestras.iter_mut().skip(desde(cuando)).enumerate() {
+            let t = i as f32 / RITMO as f32;
+            fase += (a + (de - a) * (-t / baja).exp()) / RITMO as f32;
+            ruido += (self.ruido.parte() * 2.0 - 1.0 - ruido) * 0.25;
+            let otro = tiembla * (-t / (cae * 0.7)).exp() * (fase * razon * TAU).sin();
+            let forma = (t / 0.001).min(1.0) * (-t / cae).exp();
+            *m += (fase * TAU + otro + sucio * ruido).sin() * fuerza * forma;
+        }
+        self
+    }
+
+    /// Sube y baja unas veces por segundo.
+    fn tiembla(mut self, veces: f32, hondo: f32) -> Self {
+        for (i, m) in self.muestras.iter_mut().enumerate() {
+            let onda = 0.5 + 0.5 * (i as f32 / RITMO as f32 * veces * TAU).cos();
+            *m *= 1.0 - hondo * onda;
+        }
+        self
+    }
+
+    /// La aprieta, como si sonara muy fuerte, después de realzar lo que no es grave: en unos altavoces
+    /// pequeños lo demás no se oye.
+    fn apretada(mut self, cuanto: f32) -> Self {
+        let mut bajo = 0.0;
+        let k = 1.0 - (-TAU * 450.0 / RITMO as f32).exp();
+        for m in &mut self.muestras {
+            bajo += (*m - bajo) * k;
+            *m += (*m - bajo) * 1.3;
+        }
+        let mayor = self.mayor();
+        (self.muestras.iter_mut()).for_each(|m| *m = (*m / mayor * cuanto).tanh());
+        self
+    }
+
+    /// El eco del sitio, durante unos segundos: cuatro retardos que se mezclan y van perdiendo agudos.
+    fn eco(mut self, dura: f32, brillo: f32, fuerza: f32) -> Self {
+        const LARGOS: [usize; 4] = [1327, 1787, 2203, 2741];
+        let mut colas = LARGOS.map(|n| vec![0.0; n]);
+        let quedan = LARGOS.map(|n| (-6.9 * n as f32 / RITMO as f32 / dura).exp());
+        let mut suaves = [0.0; 4];
+        for (i, m) in self.muestras.iter_mut().enumerate() {
+            let vuelve: [f32; 4] = std::array::from_fn(|j| {
+                suaves[j] += (colas[j][i % LARGOS[j]] - suaves[j]) * brillo;
+                suaves[j] * quedan[j]
+            });
+            let medio = vuelve.iter().sum::<f32>() / 2.0;
+            for (j, cola) in colas.iter_mut().enumerate() {
+                cola[i % LARGOS[j]] = *m * 0.5 + vuelve[j] - medio;
+            }
+            *m += (vuelve[0] - vuelve[1] + vuelve[2] - vuelve[3]) * fuerza;
+        }
+        self
+    }
+
+    fn mayor(&self) -> f32 {
+        self.muestras.iter().fold(1e-6, |a: f32, b| a.max(b.abs()))
+    }
+
+    /// Un disparo acabado: sin lo que es tan grave que no se oye, y apagándose en el último cuarto.
+    fn tiro(mut self, maximo: f32) -> Vec<f32> {
+        let mut bajo = 0.0;
+        let k = 1.0 - (-TAU * 25.0 / RITMO as f32).exp();
+        let total = self.muestras.len() as f32;
+        for (i, m) in self.muestras.iter_mut().enumerate() {
+            bajo += (*m - bajo) * k;
+            *m = (*m - bajo) * ((total - i as f32) / (total * 0.25)).min(1.0);
+        }
+        self.acabada(maximo)
+    }
+
     /// La deja con un máximo, sin chasquidos al empezar ni al acabar.
     fn acabada(mut self, maximo: f32) -> Vec<f32> {
         let total = self.muestras.len();
@@ -194,7 +364,7 @@ impl Onda {
             *m *= (i as f32 / entra as f32).min(1.0);
             *m *= ((total - 1 - i) as f32 / sale as f32).min(1.0);
         }
-        let mayor = self.muestras.iter().fold(1e-6, |a: f32, b| a.max(b.abs()));
+        let mayor = self.mayor();
         self.muestras.iter_mut().for_each(|m| *m *= maximo / mayor);
         self.muestras
     }
@@ -223,37 +393,111 @@ fn notas(segundos: f32, entre: f32, caida: f32, aspereza: f32, tonos: &[f32]) ->
 
 fn fabricar(sonido: Sonido) -> Vec<f32> {
     match sonido {
-        // Los del jugador: de agudo y corto a grave y largo, según el arma.
-        TiroNormal => Onda::new(0.24)
-            .tono(0.0, 1150.0, 210.0, 0.065, 0.8, 0.25)
-            .soplo(0.0, 6000.0, 900.0, 0.02, 0.10)
-            .acabada(0.34),
-        TiroRapido => Onda::new(0.11)
-            .tono(0.0, 1900.0, 620.0, 0.028, 0.8, 0.35)
-            .soplo(0.0, 9000.0, 3000.0, 0.01, 0.12)
-            .acabada(0.25),
-        TiroTridente => Onda::new(0.36)
-            .tono(0.0, 560.0, 125.0, 0.09, 0.6, 0.3)
-            .tono(0.018, 700.0, 158.0, 0.09, 0.5, 0.3)
-            .tono(0.036, 880.0, 198.0, 0.09, 0.5, 0.3)
-            .soplo(0.0, 3000.0, 400.0, 0.05, 0.05)
-            .acabada(0.40),
-        TiroCanon => Onda::new(1.0)
-            .tono(0.0, 230.0, 40.0, 0.24, 1.0, 0.45)
-            .soplo(0.0, 3500.0, 120.0, 0.11, 0.30)
-            .tono(0.0, 900.0, 110.0, 0.05, 0.4, 0.5)
-            .acabada(0.75),
-        // Se suelta el enganche, y silba al caer.
-        TiroBomba => Onda::new(0.8)
-            .tono(0.0, 210.0, 90.0, 0.04, 0.8, 0.4)
-            .tono(0.05, 1500.0, 480.0, 0.32, 0.35, 0.05)
-            .soplo(0.05, 2600.0, 900.0, 0.25, 0.05)
-            .acabada(0.36),
-        // Los de los enemigos, más ásperos y apagados.
-        TiroEnemigo => Onda::new(0.34)
-            .tono(0.0, 520.0, 130.0, 0.11, 0.7, 0.9)
-            .tono(0.0, 527.0, 134.0, 0.11, 0.5, 0.9)
-            .acabada(0.34),
+        // Los disparos: un chasquido, la energía, el cuerpo, un golpe grave y el eco. Los del jugador son más
+        // largos cuanto más pesada es el arma.
+        TiroNormal => Onda::new(0.42)
+            .banda(0.0, [6500.0, 3500.0, 0.01], 0.8, [0.0003, 0.006], 0.7)
+            .plasma(0.0, [390.0, 135.0, 0.03], [1.41, 5.0, 1.6], 0.06, 0.7)
+            .banda(0.0, [2600.0, 420.0, 0.05], 1.0, [0.001, 0.055], 0.55)
+            .golpe(0.0, [170.0, 55.0, 0.025], 0.07, 0.27)
+            .apretada(1.9)
+            .eco(0.35, 0.45, 0.35)
+            .tiro(0.4),
+        TiroRapido => Onda::new(0.24)
+            .banda(0.0, [8000.0, 4500.0, 0.01], 0.8, [0.0003, 0.004], 0.7)
+            .plasma(0.0, [560.0, 260.0, 0.015], [2.76, 3.5, 1.8], 0.026, 0.5)
+            .banda(0.0, [4200.0, 1300.0, 0.02], 1.0, [0.0005, 0.024], 0.6)
+            .golpe(0.0, [210.0, 85.0, 0.015], 0.032, 0.24)
+            .apretada(1.8)
+            .eco(0.18, 0.5, 0.25)
+            .tiro(0.3),
+        // Tres rayos casi a la vez, cada uno algo más grave.
+        TiroTridente => [(0.0, 1.0), (0.022, 0.87), (0.047, 0.74)]
+            .into_iter()
+            .fold(Onda::new(0.6), |onda, (cuando, tono)| {
+                let baja = [300.0 * tono, 95.0 * tono, 0.03];
+                onda.banda(cuando, [5200.0, 2500.0, 0.01], 0.8, [0.0003, 0.006], 0.6)
+                    .plasma(cuando, baja, [1.5, 6.0, 1.6], 0.075, 0.5)
+            })
+            .banda(0.0, [1900.0, 260.0, 0.08], 0.9, [0.001, 0.1], 0.6)
+            .golpe(0.0, [130.0, 46.0, 0.03], 0.12, 0.3)
+            .apretada(2.0)
+            .eco(0.5, 0.4, 0.4)
+            .tiro(0.46),
+        TiroCanon => Onda::new(1.7)
+            .banda(0.0, [5000.0, 1800.0, 0.02], 0.7, [0.0004, 0.014], 0.8)
+            .plasma(0.0, [190.0, 42.0, 0.07], [1.41, 8.0, 1.8], 0.24, 0.6)
+            .banda(0.0, [1500.0, 90.0, 0.14], 0.8, [0.002, 0.26], 0.7)
+            .golpe(0.0, [105.0, 31.0, 0.05], 0.36, 0.54)
+            .chispas(0.06, 0.6, 16, 4200.0, 0.22)
+            .apretada(2.4)
+            .eco(1.2, 0.3, 0.5)
+            .tiro(0.8),
+        // Se suelta el enganche, y se oye el aire al caer.
+        TiroBomba => Onda::new(1.0)
+            .metal(0.0, 0.36, 0.03, 0.2)
+            .golpe(0.0, [140.0, 60.0, 0.02], 0.05, 0.27)
+            .banda(0.0, [2200.0, 1200.0, 0.02], 1.0, [0.0004, 0.012], 0.7)
+            .plasma(0.05, [150.0, 70.0, 0.4], [1.5, 2.5, 1.5], 0.3, 0.18)
+            .banda(0.05, [1300.0, 380.0, 0.35], 3.0, [0.12, 0.35], 0.5)
+            .apretada(1.6)
+            .eco(0.5, 0.35, 0.35)
+            .tiro(0.38),
+        // Una descarga eléctrica, que chisporrotea.
+        TiroRompescudos => Onda::new(0.5)
+            .chispas(0.0, 0.22, 18, 5200.0, 0.8)
+            .plasma(0.0, [880.0, 610.0, 0.05], [3.31, 4.0, 2.4], 0.07, 0.35)
+            .banda(0.0, [7000.0, 2400.0, 0.05], 1.4, [0.0005, 0.05], 0.6)
+            .golpe(0.0, [180.0, 70.0, 0.02], 0.05, 0.18)
+            .apretada(1.8)
+            .eco(0.4, 0.65, 0.4)
+            .tiro(0.34),
+        // Una onda que late mientras se hunde.
+        TiroRalentizador => Onda::new(0.75)
+            .plasma(0.0, [210.0, 58.0, 0.16], [0.5, 4.5, 1.2], 0.2, 0.7)
+            .banda(0.0, [1700.0, 240.0, 0.13], 2.2, [0.012, 0.17], 0.7)
+            .tiembla(27.0, 0.65)
+            .golpe(0.0, [120.0, 48.0, 0.04], 0.11, 0.24)
+            .apretada(1.6)
+            .eco(0.6, 0.35, 0.5)
+            .tiro(0.38),
+        // Los de los enemigos, más apagados, y más graves cuanto mayor es.
+        TiroHelicoptero => Onda::new(0.4)
+            .banda(0.0, [5500.0, 2600.0, 0.01], 1.0, [0.0004, 0.007], 0.7)
+            .plasma(0.0, [460.0, 210.0, 0.02], [1.73, 4.0, 2.2], 0.04, 0.6)
+            .banda(0.0, [2100.0, 700.0, 0.03], 1.2, [0.001, 0.04], 0.6)
+            .golpe(0.0, [160.0, 75.0, 0.02], 0.04, 0.18)
+            .apretada(1.7)
+            .eco(0.35, 0.35, 0.4)
+            .tiro(0.32),
+        TiroTanque => Onda::new(0.8)
+            .banda(0.0, [3200.0, 1100.0, 0.02], 0.8, [0.0005, 0.012], 0.7)
+            .plasma(0.0, [210.0, 62.0, 0.05], [1.33, 6.0, 2.0], 0.11, 0.6)
+            .banda(0.0, [1100.0, 170.0, 0.09], 0.9, [0.001, 0.13], 0.7)
+            .golpe(0.0, [115.0, 42.0, 0.035], 0.15, 0.33)
+            .apretada(2.1)
+            .eco(0.7, 0.28, 0.45)
+            .tiro(0.42),
+        // Dos seguidos.
+        TiroCaza => [0.0, 0.055]
+            .into_iter()
+            .fold(Onda::new(0.5), |onda, cuando| {
+                onda.banda(cuando, [6000.0, 3000.0, 0.01], 1.0, [0.0003, 0.005], 0.7)
+                    .plasma(cuando, [330.0, 150.0, 0.03], [2.4, 4.5, 2.2], 0.045, 0.6)
+                    .banda(cuando, [3000.0, 600.0, 0.04], 1.3, [0.001, 0.045], 0.6)
+                    .golpe(cuando, [150.0, 62.0, 0.02], 0.05, 0.21)
+            })
+            .apretada(1.9)
+            .eco(0.4, 0.4, 0.4)
+            .tiro(0.36),
+        TiroTorre => Onda::new(1.3)
+            .banda(0.0, [2600.0, 700.0, 0.03], 0.8, [0.0006, 0.02], 0.7)
+            .plasma(0.0, [130.0, 38.0, 0.09], [1.5, 7.0, 1.8], 0.22, 0.7)
+            .banda(0.0, [800.0, 100.0, 0.15], 1.0, [0.003, 0.24], 0.7)
+            .golpe(0.0, [88.0, 32.0, 0.05], 0.28, 0.5)
+            .apretada(2.2)
+            .eco(1.1, 0.22, 0.55)
+            .tiro(0.5),
         Choque => Onda::new(0.16)
             .soplo(0.0, 2600.0, 300.0, 0.025, 0.4)
             .tono(0.0, 240.0, 90.0, 0.035, 0.6, 0.0)
@@ -419,6 +663,7 @@ struct Mezcla {
     ondas: Vec<Vec<f32>>,
     voces: Vec<Voz>,
     volumen: f32,
+    azar: Azar,
 }
 
 impl Mezcla {
@@ -427,10 +672,14 @@ impl Mezcla {
             ondas: SONIDOS.map(fabricar).into(),
             voces: Vec::new(),
             volumen,
+            azar: Azar::new(),
         }
     }
 
-    fn empezar(&mut self, pedido: Pedido) {
+    fn empezar(&mut self, mut pedido: Pedido) {
+        if pedido.sonido.es_disparo() {
+            pedido.tono *= 0.95 + 0.1 * self.azar.parte();
+        }
         if self.voces.len() >= VOCES {
             // La que menos le queda por sonar deja su sitio.
             let queda = |v: &Voz| self.ondas[v.pedido.sonido as usize].len() as f32 - v.sitio;
@@ -662,13 +911,25 @@ mod tests {
             let resto = final_.iter().fold(0.0, |a: f32, m| a.max(m.abs()));
             assert!(resto < mayor * 0.2, "{sonido:?} {resto} de {mayor}");
         }
-        // De la más ligera a la más pesada: cada vez más grave y más larga.
+        // De la más ligera a la más pesada, cada vez más larga. La primera es la más aguda, y la última, la
+        // más grave; las otras dos, casi iguales.
         let armas = [TiroRapido, TiroNormal, TiroTridente, TiroCanon].map(fabricar);
-        for par in armas.windows(2) {
-            assert!(par[0].len() < par[1].len());
-            let (a, b) = (agudeza(&par[0]), agudeza(&par[1]));
-            assert!(a > b, "{a} {b}");
+        assert!(armas.windows(2).all(|par| par[0].len() < par[1].len()));
+        let [rapido, normal, tridente, canon] = armas.map(|onda| graves(&onda));
+        println!("graves: {rapido} {normal} {tridente} {canon}");
+        assert!(rapido < normal.min(tridente) && normal.max(tridente) < canon);
+    }
+
+    /// La parte de lo que suena que queda al quitarle los agudos. En lo que es casi todo ruido, los cruces
+    /// por cero no dicen lo grave que es.
+    fn graves(onda: &[f32]) -> f32 {
+        let (mut bajo, mut pasa) = (0.0, 0.0);
+        let k = 1.0 - (-TAU * 500.0 / RITMO as f32).exp();
+        for m in onda {
+            bajo += (m - bajo) * k;
+            pasa += bajo * bajo;
         }
+        pasa / onda.iter().map(|m| m * m).sum::<f32>()
     }
 
     /// Lo más fuerte que suena una onda, en trozos de 20 ms.
@@ -682,7 +943,7 @@ mod tests {
         let (motor, helicoptero) = (fabricar(Motor), fabricar(Levita));
         assert!(agudeza(&motor) * 2.0 < agudeza(&helicoptero));
         // Suena siempre: no tapa lo que importa.
-        for otro in [TiroNormal, TiroEnemigo, EstallaEnemigo, HierePropio] {
+        for otro in [TiroNormal, TiroHelicoptero, EstallaEnemigo, HierePropio] {
             assert!(fuerza(&motor) < fuerza(&fabricar(otro)) * 0.5, "{otro:?}");
         }
         // Late, pero no llega a callarse entre uno y otro.

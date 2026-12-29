@@ -10,7 +10,7 @@ use crate::flota::{self, Flota, Postura, Rota, Rotor};
 use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
-use crate::mundo::{self, ALTURA_DIANA, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
+use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
 use crate::nave::{Modelo, TAMANO};
 use crate::objetivos::{self, Meta};
 use crate::tablero::Tablero;
@@ -277,6 +277,8 @@ const OPACIDAD: usize = 9;
 const LISA: V3 = [0.0; 3];
 const SUELO: V3 = [1.0, 0.0, 0.0];
 const PROPIA: V3 = [0.0, 1.0, 0.0];
+/// Del color que se le da, sin que cambie con ninguna luz.
+const EXACTA: V3 = [0.0, 0.0, 1.0];
 /// En el cristal, lo lejos que está cada esquina de los tres lados: los bordes se marcan.
 const ESQUINAS: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 /// Lo mismo, si solo es un borde el lado que no toca a la primera esquina.
@@ -988,6 +990,7 @@ fn descargas(mundo: &Mundo, color: V3) -> Vec<Descarga> {
 /// Los rayos en sí, de color sólido: solo con luz no se distinguirían sobre un suelo claro.
 fn malla_descarga(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
     let mut malla = Malla::default();
+    malla_disparos(&mut malla, mundo, camara);
     malla_rayos_de_bombas(&mut malla, mundo, camara);
     for d in descargas(mundo, color) {
         // Más gruesos cuanto más lo frenan.
@@ -1176,6 +1179,48 @@ fn malla_misiles(malla: &mut Malla, mundo: &Mundo) {
             let aleta = [(raiz, 0.05), (punta, 0.28), (raiz, 0.26)];
             let aleta = aleta.map(|([x, y], z)| en([x, y, z]));
             malla.triangulo(aleta, por(CLARO, 0.6), 1.0, [LISA; 3]);
+        }
+    }
+}
+
+/// La cola y la punta de un disparo, y su ancho respecto a los demás.
+fn aguja(d: &Disparo, largo: f32) -> ([V3; 2], f32) {
+    // La cola no asoma por detrás de donde ha salido.
+    let mide = (largo * d.tamano.sqrt()).min(d.recorrido.max(0.05));
+    (
+        [suma(d.sitio, por(d.rumbo, -mide)), d.sitio],
+        d.tamano.powf(0.6),
+    )
+}
+
+/// Los disparos: agujas finas y largas del color de su arma, sólidas para que no lo cambie lo de detrás.
+fn malla_disparos(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
+    // Por dónde se redondean las puntas, y lo ancha que es la aguja allí.
+    const PERFIL: [[f32; 2]; 6] = [
+        [0.0, 0.3],
+        [0.02, 0.8],
+        [0.05, 1.0],
+        [0.95, 1.0],
+        [0.98, 0.8],
+        [1.0, 0.3],
+    ];
+    let [largo_de_uno, ancho_de_uno] = mundo.aspecto_disparos();
+    for d in mundo.disparos.iter().filter(|d| !d.misil) {
+        let ([cola, punta], ancho) = aguja(d, largo_de_uno);
+        let medio = ancho * ancho_de_uno / 2.0;
+        let hasta = resta(punta, cola);
+        // De canto a la cámara en cada punto: de cerca no se retuerce.
+        let orillas = PERFIL.map(|[parte, ancho]| {
+            let centro = suma(cola, por(hasta, parte));
+            let lado = vectorial(hasta, resta(camara.ojo, centro));
+            let lado = por(lado, medio * ancho / largo(lado).max(1e-6));
+            [resta(centro, lado), suma(centro, lado)]
+        });
+        for par in orillas.windows(2) {
+            let [[a, b], [c, e]] = [par[0], par[1]];
+            for cara in [[a, b, e], [a, e, c]] {
+                malla.triangulo(cara, rgb(d.color), 1.0, [EXACTA; 3]);
+            }
         }
     }
 }
@@ -1835,7 +1880,6 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         }
     }
     for d in &mundo.disparos {
-        let t = d.tamano;
         if d.misil {
             // La llama y, detrás, el humo.
             let atras = |lejos: f32| suma(d.sitio, por(d.rumbo, -lejos));
@@ -1861,13 +1905,11 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             }
             continue;
         }
-        let color = rgb(d.color);
-        for i in 0..6 {
-            let cola = suma(d.sitio, por(d.rumbo, i as f32 * -0.09 * t));
-            let resto = 1.0 - i as f32 / 6.0;
-            malla.halo(camara, cola, 0.24 * t * resto, color, resto);
-        }
-        malla.halo(camara, d.sitio, 0.12 * t, blanco, 1.0);
+        // Un resplandor flojo alrededor: el color ya lo da la aguja.
+        let ([cola, punta], ancho) = aguja(d, mundo.aspecto_disparos()[0]);
+        let (color, radio) = (rgb(d.color), 0.1 * ancho);
+        malla.estela(camara, cola, punta, radio, color, 0.22);
+        malla.halo(camara, punta, 1.3 * radio, color, 0.16);
     }
     for b in &mundo.bombas {
         malla.halo(camara, b.sitio, 0.4, rgb(COLOR_BOMBAS), 0.35);
@@ -2101,6 +2143,10 @@ void main() {
         float reflejo = pow(max(dot(reflect(-mirada, normal), normalize(vec3(0.4, 1.0, 0.3))), 0.0), 24.0);
         color += 0.35 * reflejo;
         f_color = vec4(color, clamp(0.40 + 0.30 * borde * borde + 0.5 * arista + 0.3 * reflejo, 0.0, 1.0));
+        return;
+    }
+    if (v_extra.z > 0.5) {
+        f_color = vec4(v_color.rgb, 1.0);
         return;
     }
     vec3 color = v_color.rgb;
@@ -2957,6 +3003,39 @@ mod tests {
                 c.apuntar(vec2(37.0, if i < 40 { 60.0 } else { -60.0 }), 1.0);
                 c.seguir(m.centro(), &m.tablero, 0.02);
                 assert!(ZONA.shrink(18.0).contains(c.mira(ZONA)), "{grados} {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn los_disparos_son_agujas_del_color_de_su_arma_y_no_asoman_por_detras() {
+        for (extra, mide) in [
+            ("", 2.6),
+            ("largo-disparos = 1\nancho-disparos = 10\n", 1.0),
+        ] {
+            let mut config = Config::default();
+            config.aplicar_fichero(extra).unwrap();
+            let tablero = Tablero::new(&config, Some("")).unwrap();
+            let mut mundo = Mundo::new(&config, tablero);
+            let mut camara = Camara::new(75.0);
+            camara.apuntar(vec2(0.0, -200.0), 1.0);
+            (0..200).for_each(|_| camara.seguir(mundo.centro(), &mundo.tablero, 0.02));
+            let ordenes = mundo::Ordenes {
+                disparar: true,
+                mira: camara.mira_en(&mundo),
+                ..Default::default()
+            };
+            mundo.avanzar(1.0 / 60.0, &ordenes);
+            // Recién salido, solo lo que ha recorrido; después, entero.
+            for _ in 0..2 {
+                let d = &mundo.disparos[0];
+                let ([cola, punta], _) = aguja(d, mundo.aspecto_disparos()[0]);
+                let largo = largo(resta(punta, cola));
+                assert!(largo <= d.recorrido.max(0.05) + 1e-3 && largo <= mide + 1e-3);
+                let mut malla = Malla::default();
+                malla_disparos(&mut malla, &mundo, &camara);
+                assert!(malla.0.chunks(13).all(|v| v[6..9] == rgb(d.color)));
+                (0..12).for_each(|_| mundo.avanzar(1.0 / 60.0, &mundo::Ordenes::default()));
             }
         }
     }

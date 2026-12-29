@@ -72,9 +72,15 @@ eligen con el 7 y el 8: el [rompescudos](#rompescudos) y el [ralentizador](#rale
 | **FlatWing** | Blaster (2), 3 por segundo | Cannon (20): caben 10 | Bombs (7): caben 12 |
 
 - Todas las armas empiezan con su [barra](#las-barras-de-las-armas) llena y se recargan solas.
+- Los disparos son láseres finos y largos, del color de su arma: el del Blaster es el de la nave. Los del Cannon son más
+  gruesos y más largos, y los de Rapid fire, más cortos. En los enemigos, la principal va de su color.
+- Lo que miden se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Colours, o con `largo-disparos` y
+  `ancho-disparos`. Es solo la vista: no cambia a qué le dan.
 - El Arpón dispara el Blaster por las puntas de los brazos, una vez por cada lado. Los brazos no atraviesan las
   paredes.
 - El Cannon del Bastión son misiles, que salen por turnos de sus dos cajas.
+
+![Blaster, Rapid fire, triGun, Cannon, rompescudos y ralentizador](capturas/disparos.jpg)
 
 ![El Bastión, con el escudo gastado, lanza misiles de sus cajas](capturas/misiles.jpg)
 
@@ -910,8 +916,20 @@ más próximos de cada tipo:
 También suenan las ayudas al recogerlas, el nivel superado, la nave capital que revienta, los motores
 al acelerar hacia la siguiente y la victoria.
 
-Cada arma tiene su disparo, de más agudo y corto a más grave y largo: Rapid fire, Blaster, triGun y Cannon. Las
-bombas silban al caer, y sus rayos chisporrotean tras el estallido. Los de los enemigos son más graves cuanto mayor es el que dispara.
+Cada arma tiene su disparo, que nunca suena dos veces exactamente igual:
+
+| Arma | Cómo suena |
+|---|---|
+| Rapid fire | Descargas cortas y secas |
+| Blaster | Una descarga de energía, con un golpe grave |
+| triGun | Tres descargas casi a la vez |
+| Cannon | Una descarga honda, que retumba y chisporrotea |
+| Bombas | El enganche que se suelta y el aire al caer; sus rayos chisporrotean tras el estallido |
+| Rompescudos | Un chispazo eléctrico |
+| Ralentizador | Una onda que late mientras se hunde |
+
+Con la principal, cada enemigo suena a lo suyo: el helicóptero, seco; el caza, dos disparos seguidos; el tanque, un cañonazo; y la
+Torre, el más hondo. Con el rompescudos y el ralentizador suenan como los tuyos.
 
 Un impacto en un escudo suena más agudo que en una pared, y cuando cae se oye romperse.
 
@@ -939,7 +957,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: el de los menús y los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: el de los menús y los del laberinto, y el largo y el ancho de los disparos. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, y la cadencia de cada una. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: lo que gasta en un escudo cada golpe, y el color del rompescudos |
@@ -1048,6 +1066,8 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `secuencia` | Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, una cuenta atrás | 1 |
 | `intensidad-aristas` | Lo que se ven, de 0 (nada) a 100 | 100 |
 | `ancho-aristas` | Su ancho, en centésimas de hueco, de 1 a 30 | 4 |
+| `largo-disparos` | Los huecos que miden los disparos, de 0,3 a 6 | 2.6 |
+| `ancho-disparos` | Su ancho, en centésimas de hueco, de 1 a 20 | 5 |
 
 Los colores se escriben por su nombre, como `verde` o `morado`, o con un código `RRGGBB`.
 

@@ -1009,6 +1009,26 @@ pub const SECCIONES: &[Seccion] = &[
                         [1.0, 30.0],
                         1.0,
                     ),
+                    barra(
+                        (
+                            "largo-disparos",
+                            "Shot length",
+                            "cells",
+                            "How long the shots look, yours and the enemies'. The Cannon ones are longer.",
+                        ),
+                        [0.3, 6.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            "ancho-disparos",
+                            "Shot width",
+                            "% of a cell",
+                            "How wide the shots look. It doesn't change what they hit.",
+                        ),
+                        [1.0, 20.0],
+                        1.0,
+                    ),
                     color("color-objetivos", "Strategic points and bridge"),
                     color("color-obstaculos", "Low obstacles"),
                     color("color-dianas", "Targets"),
