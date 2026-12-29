@@ -237,6 +237,17 @@ const FRENTE_ENEMIGOS: Ajuste = barra(
     5.0,
 );
 
+const SEPARACION: Ajuste = barra(
+    (
+        "separacion-enemigos",
+        "Distance",
+        "ship lengths",
+        "The gap enemies of any kind keep between each other and with you, in lengths of the bigger ship. At 0 they only try not to touch.",
+    ),
+    [0.0, 6.0],
+    0.5,
+);
+
 const MULTIPLICADOR: &str = "Multiplies the number of them in every level: at 200 % there are twice as many. The levels keep getting harder.";
 const CUANTOS: &str = "How many there are when the level doesn't say. To change the game's levels, use the multiplier.";
 const DUREZA: &str =
@@ -503,7 +514,7 @@ macro_rules! nave {
                         concat!("auxiliares-", $clave),
                         "Auxiliaries",
                         "",
-                        "Pick one with 7 or 8, and fire it with the right button, without putting the main weapon away.",
+                        "Pick one with E, and fire it with the right button, without putting the main weapon away.",
                     ),
                     Control::Auxiliares,
                 ),
@@ -1452,6 +1463,7 @@ pub const SECCIONES: &[Seccion] = &[
                             1.0,
                         ),
                         ALERTA,
+                        SEPARACION,
                         color("color-helicopteros", "Colour"),
                         con(
                             ("modelo-helicopteros", "Model", "", "Both behave the same."),
@@ -1505,6 +1517,7 @@ pub const SECCIONES: &[Seccion] = &[
                             1.0,
                         ),
                         ALERTA,
+                        SEPARACION,
                         color("color-tanques", "Colour"),
                         con(
                             ("modelo-tanques", "Model", "", "The three behave the same."),
@@ -1546,6 +1559,7 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         barra(("vision-cazas", "Sight", "cells", VISION), [1.0, 50.0], 1.0),
                         ALERTA,
+                        SEPARACION,
                         color("color-cazas", "Colour"),
                         con(
                             ("modelo-cazas", "Model", "", "The three behave the same."),

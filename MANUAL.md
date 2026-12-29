@@ -17,7 +17,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas) y [las barras de las armas](#las-barras-de-las-armas)
 - [Enemigos](#enemigos): [helicópteros](#helicópteros), [tanques](#tanques), [cazas](#cazas),
-  [Torres](#torres) y [cómo reaccionan](#qué-ven-y-cómo-reaccionan)
+  [Torres](#torres), [cómo reaccionan](#qué-ven-y-cómo-reaccionan) y [la distancia que dejan](#la-distancia-entre-las-naves)
 - [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y
   [configuración](#configuración), con la pantalla SETUP
 
@@ -28,13 +28,12 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 | Ratón | Dirige la nave y mueve la mira; arriba y abajo llega casi a la vertical |
 | Botón izquierdo | Dispara; apretado, dispara sin parar hasta soltarlo o vaciar la [barra](#las-barras-de-las-armas) del arma |
 | Botón derecho | Dispara el arma auxiliar elegida |
-| 7 y 8 | Elige la [auxiliar](#las-armas-auxiliares) de ese hueco: de serie, el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador) |
+| Q | Pasa a la siguiente arma principal. Después de la última vuelve a la primera |
+| E | Lo mismo, con las [auxiliares](#las-armas-auxiliares): de serie, el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador) |
 | Rueda del ratón | Hacia abajo abre la cámara y se ve más; hacia arriba la cierra |
 | ↑ o W | Acelera |
 | ↓ o S | Frena, sin llegar a pararse |
 | ← → o A D | Se desliza a los lados |
-| Tabulador | Pasa a la siguiente arma de la nave |
-| 1, 2 y 3 | Elige el arma de ese [hueco](#los-huecos-de-las-armas) |
 | Esc | Pausa y suelta el ratón; con sus botones se sigue, se empieza de nuevo, se guarda, se carga, se vuelve a la portada (MENU) o se cierra |
 
 ![El menú de pausa](capturas/pausa.jpg)
@@ -58,8 +57,8 @@ aguanta y dispara a su manera:
 
 Todas llevan además un [escudo](#el-escudo) de 10 puntos, que se regenera solo.
 
-Cada una lleva tres armas principales, con las teclas 1, 2 y 3, y dos [auxiliares](#las-armas-auxiliares), que se
-eligen con el 7 y el 8: el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador). Entre paréntesis, el daño de cada disparo de las principales:
+Cada una lleva tres armas principales, que se van pasando con la Q, y dos [auxiliares](#las-armas-auxiliares), que se
+pasan con la E: el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador). Entre paréntesis, el daño de cada disparo de las principales:
 
 | Nave | 1 | 2 | 3 |
 |---|---|---|---|
@@ -102,13 +101,13 @@ en ella despega. BACK o Esc vuelve a la portada.
 
 ![La página de la Garra, en SETUP › SHIPS, con su escudo, sus tres armas y las dos auxiliares](capturas/setup-nave.jpg)
 
-En SETUP › SHIPS, la página de cada nave tiene tres huecos para las armas principales y dos para las auxiliares,
-las de las teclas 7 y 8. Se rellenan con los iconos de debajo:
+En SETUP › SHIPS, la página de cada nave tiene tres huecos para las armas principales y dos para las auxiliares.
+La Q y la E las van pasando en ese orden, sin parar en los vacíos. Se rellenan con los iconos de debajo:
 
 - **Con clics:** se elige un hueco y después el arma. Entra en él, y la que hubiera sale.
-- **Arrastrando** el icono hasta un hueco. También de un hueco a otro: las dos armas se cambian de sitio, y de tecla.
+- **Arrastrando** el icono hasta un hueco. También de un hueco a otro: las dos armas se cambian de sitio, y de orden.
 - **La ×** de un hueco lo vacía. Se puede jugar con menos de tres armas, y sin auxiliares.
-- Cada arma se pone una sola vez. Las que ya están puestas salen apagadas, con la tecla de su hueco. Las auxiliares solo van en
+- Cada arma se pone una sola vez. Las que ya están puestas salen apagadas, con el número de su hueco. Las auxiliares solo van en
   los suyos, en el orden que se quiera.
 - Siempre tiene que quedar al menos una.
 
@@ -132,7 +131,7 @@ acentos: `-flecha`, `-garra`, `-bastion`, `-arpon`, `-halcon`, `-kross` o `-flat
 | `escudo-garra` | Los puntos que aguanta su [escudo](#el-escudo). Con 0 no lleva | 0 a 200 |
 | `regeneracion-garra` | Los puntos de escudo que recupera por segundo. Con 0, no vuelve hasta la vida siguiente | 0 a 50 |
 | `armas-garra` | Las de los tres huecos, por orden: `Blaster`, `Rapida`, `Tridente`, `Canon`, `Bombas` o `Ninguna`. Por ejemplo, `Blaster, Rapida, Bombas` | Tres, sin repetir, y al menos una |
-| `auxiliares-garra` | La de la tecla 7 y la de la 8: `Rompescudos`, `Ralentizador` o `Ninguna`. Por ejemplo, `Rompescudos, Ralentizador` | Dos, sin repetir |
+| `auxiliares-garra` | Las de los dos huecos, por orden: `Rompescudos`, `Ralentizador` o `Ninguna`. Por ejemplo, `Rompescudos, Ralentizador` | Dos, sin repetir |
 | `dano-rompescudos-garra` | Los puntos de escudo que quita cada impacto del rompescudos | 1 a 50 |
 | `cadencia-rompescudos-garra` | Los que dispara por segundo | 0,2 a 20 |
 | `maximo-rompescudos-garra` | Los que caben en su barra | 1 a 99 |
@@ -209,17 +208,17 @@ cubierta entera, con la luz de los cuatro puntos estratégicos. En un tablero pr
 
 ### El escudo
 
-![Un helicóptero con el escudo a medias, y un caza y la nave con el suyo entero](capturas/escudos.jpg)
+![El rompescudos gasta el escudo de un helicóptero: encima, sus barras de escudo y de vida](capturas/escudos.jpg)
 
-Una burbuja azul rodea la nave. Mientras está en pie, nada le quita vida: ni los disparos ni los choques. Lo que se gasta es
+La nave lleva un escudo de energía. Mientras está en pie, nada le quita vida: ni los disparos ni los choques. Lo que se gasta es
 el escudo:
 
 - **Cuánto aguanta:** 10 puntos en todas las naves (`escudo-garra`...). Un golpe cualquiera quita 1, por fuerte que sea
   (`desgaste-escudo`), y uno del rompescudos de un enemigo, 2 (`dano-rompescudos-tanques`...).
 - **Se regenera solo,** medio punto por segundo (`regeneracion-garra`...), también mientras te disparan. Si se gasta del
   todo no protege hasta que recupera un punto entero. Entero tarda 20 segundos. Al empezar otra vida vuelve completo.
-- **Cómo se ve:** la barra celeste del [círculo del estado](#el-estado-de-la-nave) enseña lo que le queda, y la burbuja se va
-  rompiendo a trozos. Con cada impacto brilla en blanco.
+- **Cómo se ve:** la barra celeste del [círculo del estado](#el-estado-de-la-nave) enseña lo que le queda, y brilla en blanco con
+  cada impacto. Alrededor de la nave no se dibuja nada.
 - Los disparos del [ralentizador](#ralentizador) de un enemigo no lo gastan: frenan igual.
 
 Los enemigos llevan [el suyo](#los-escudos-y-las-armas-de-los-enemigos), que no se regenera.
@@ -523,7 +522,7 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 | Bombs | Amarillo | 1 | Caen al suelo y dañan a todos los enemigos que tienen cerca |
 
 - Cada nave lleva [tres](#los-huecos-de-las-armas), y el daño y los disparos que caben dependen de ella.
-- Abajo se ven las que lleva, con su tecla y su barra. El del borde grueso es la que está en uso.
+- Abajo se ven las que lleva, con su barra. El del borde grueso, con la Q, es la que está en uso: al pulsarla se pasa a la de su derecha.
 - La ayuda de un arma le llena la barra de golpe, y no cambia a ella. Si ya está llena, se queda donde está.
 - Un disparo de triGun gasta uno, aunque salgan tres, y bien apuntados aciertan los tres.
 - El cañón elimina de un disparo a cualquier enemigo sin escudo menos a la Torre, a la que la Flecha le quita 3 caras. Si le da en el cañón, se lo rompe.
@@ -574,7 +573,7 @@ de [cada nave](#los-parámetros-de-una-nave).
 - Tienen su [barra](#las-barras-de-las-armas), como las demás, y vuelve una cada 10 segundos.
 - A un enemigo con el escudo en pie, una bomba solo le gasta 1 punto, como cualquier otro golpe.
 - Su visor no está en el centro: marca el sitio del suelo, o del tejado, en el que caería la bomba si se
-  soltara en ese momento. La cámara se inclina hacia abajo para que se vea. Se pone rojo cuando no quedan.
+  soltara en ese momento. La cámara se inclina hacia abajo y sube la nave en la pantalla, para que el visor se vea separado de ella. Se pone rojo cuando no quedan.
 - La bomba sale hacia delante y con la velocidad de la nave: cuanto más alto y más deprisa se va, más lejos
   cae. También estalla si le da a un enemigo por el camino.
 - La explosión llega a 1,5 veces lo que mide un tanque (`alcance-bombas`): 1,86 huecos en todas las
@@ -587,18 +586,18 @@ de [cada nave](#los-parámetros-de-una-nave).
 
 Cada nave lleva dos, además de las principales, y no hay que recogerlas:
 
-- **Con el 7 y el 8** se elige la de cada hueco, y **el botón derecho** dispara la elegida. No hace falta dejar el arma principal:
+- **Con la E** se pasa de una a otra, y **el botón derecho** dispara la elegida. No hace falta dejar el arma principal:
   se puede disparar con los dos botones a la vez.
-- Sus huecos están a la derecha de los de las armas, cada uno con su tecla y su [barra](#las-barras-de-las-armas). La elegida
-  lleva el borde grueso y un ratón pequeño. La otra se sigue recargando.
+- Sus huecos están a la derecha de los de las armas, cada uno con su [barra](#las-barras-de-las-armas). La elegida
+  lleva el borde grueso, la E y un ratón pequeño. La otra se sigue recargando.
 - Al empezar está elegida la primera. Se conserva al perder una vida y al pasar de nivel.
 - Van a donde señala la mira. Con las bombas, que llevan la suya en el suelo, sale otra pequeña al frente, del color
   de la auxiliar elegida.
-- Cuál va en cada tecla se cambia en [los huecos](#los-huecos-de-las-armas) de la nave.
+- Cuáles lleva, y en qué orden, se cambia en [los huecos](#los-huecos-de-las-armas) de la nave.
 
 ### Rompescudos
 
-Es una de las auxiliares, rosa (`color-rompescudos`). De serie va en la tecla 7.
+Es una de las auxiliares, rosa (`color-rompescudos`). De serie es la primera.
 
 - Cada impacto quita 2 puntos del escudo de un enemigo, y las demás armas, 1. Con el suyo de 10, bastan cinco.
 - No quita vida: a un enemigo sin escudo, a los puntos estratégicos, a las luces y a las dianas no les hace nada.
@@ -612,7 +611,7 @@ Es una de las auxiliares, rosa (`color-rompescudos`). De serie va en la tecla 7.
 
 ![Dos enemigos ralentizados, rodeados de rayos](capturas/ralentizador.jpg)
 
-Es la otra auxiliar, violeta. De serie va en la tecla 8.
+Es la otra auxiliar, violeta. De serie es la segunda.
 Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-armas). Hace a los enemigos lo que los helicópteros a tu nave, lleven escudo o no.
 
 - En su [barra](#las-barras-de-las-armas) caben cinco disparos (`ralentizadores`), y vuelve uno cada 3,3 segundos. Con el
@@ -656,8 +655,8 @@ laberinto y se ve [más abajo](#torres).
 
 ### Los escudos y las armas de los enemigos
 
-Todos llevan un escudo de 10 puntos, una burbuja azul con una barra encima que enseña lo que le queda. Mientras está en pie no
-pierden placas. No se regenera: lo que le quites, quitado está. El [rompescudos](#rompescudos) le quita 2 por impacto, y lo
+Todos llevan un escudo de 10 puntos. Encima de cada uno hay dos barras: la celeste enseña lo que le queda de escudo, y la
+amarilla, de vida. La celeste desaparece cuando el escudo cae. Mientras está en pie no pierden placas. No se regenera: lo que le quites, quitado está. El [rompescudos](#rompescudos) le quita 2 por impacto, y lo
 demás, 1.
 
 Cada enemigo tiene un arma principal y hasta dos auxiliares, y cada disparo es de una sola. Elige según cómo vayas:
@@ -717,7 +716,7 @@ llevan hélices: los sostiene una luz azul.
   que tiene tu nave: lo alto de las Torres. Aunque vuele por encima de los muros, sigue los pasillos. Para pasar
   por un túnel, baja.
 - **Cómo ataca:** si te ve, te sigue por el laberinto e iguala tu altura, por mucho que subas. Se queda parado en
-  el aire a unos 2,5 huecos y gira para apuntarte.
+  el aire a unos 6 huecos y gira para apuntarte.
 - **Qué hacen sus disparos:** cambia de arma. Primero gasta tu escudo. Cuando ya no lo tienes, te frena, y mientras vas frenado
   dispara el Blaster, que quita 1 punto (`dano-helicopteros`). El freno no quita placas: te deja un 30 % más lento durante 3,5 segundos (`freno-helicopteros`
   y `tiempo-freno`). Si te dan más antes de que se te pase, se suman, hasta un 70 %: nunca llegas a pararte. Se
@@ -742,13 +741,13 @@ De izquierda a derecha: Clásico, con torreta y un cañón largo; Cuña, un casc
 lados; y Antiaéreo, con cuatro orugas y dos cañones en alto.
 
 - **Cómo se mueve:** va por el suelo y recorre sin descanso una zona de 6 huecos a la redonda
-  (`zona-tanques`), de la que no sale.
+  (`zona-tanques`). Solo sale de ella para apartarse de otra nave.
 - **Cómo ataca:** si te ve, se acerca sin salir de su zona y gira la torreta hacia ti mientras sigue
   moviéndose. Solo dispara si te tiene delante del casco. Sin tu escudo, cada disparo quita 1 punto (`dano-tanques`).
 - **Sus puntos débiles:** por detrás y por los lados no puede dispararte. Y el cañón no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
 - **Si le disparas:** no se esconde ni te persigue, pero queda en alerta y te ve desde más lejos.
 
-![Un tanque dispara a la nave](capturas/tanque.jpg)
+![Un tanque ataca a la nave, con la señal roja](capturas/tanque.jpg)
 
 **Cómo vencerlo:** ataca en picado, desde arriba, o por detrás. Si se pone difícil, aléjate: no te va a seguir. Es el más
 numeroso en casi todos los niveles.
@@ -764,12 +763,12 @@ una punta con tres aletas.
   cuando patrulla. Esquiva los muros, y si te sigue puede entrar en un túnel.
 - **Cómo ataca:** si te ve te persigue, casi tan rápido como la Flecha (`lentitud-persecucion`), y te dispara cuando te
   tiene delante del morro. Sin tu escudo, cada disparo quita 2 puntos (`dano-cazas`).
-- **Al llegar cerca,** a menos de 2,6 huecos, se aparta, se aleja 1,6 segundos y vuelve a la carga. Mientras se
+- **Al llegar cerca,** a menos de 6,7 huecos, se aparta, se aleja 1,6 segundos y vuelve a la carga. Mientras se
   aleja no dispara.
 - **Si te pierde,** vuela hacia donde te vio por última vez.
 - **Si le disparas sin que te vea,** no se esconde: va a buscarte al sitio desde el que has disparado.
 
-![Un caza dispara el rompescudos a la nave, en un pasillo](capturas/persecucion.jpg)
+![Un caza ataca a la nave, en un pasillo](capturas/persecucion.jpg)
 
 **Cómo vencerlo:** gira más despacio que tú, y acelerando lo dejas atrás. El Bastión no lo deja atrás sin acelerar. Dobla una esquina o da media vuelta, y
 dispárale cuando se aparte para alejarse.
@@ -824,6 +823,19 @@ que te tapen los muros, y rómpeselo a las que vigilan el punto estratégico que
 - Quien acaba de recibir un disparo tiene preferencia para responder, y otro le cede el turno.
 - Un disparo que le pasa cerca, a menos de 1,3 huecos y sin un muro en medio, cuenta como si le diera.
 - En alerta, durante 20 segundos (`alerta-enemigos`), ven dos veces y media más lejos.
+
+### La distancia entre las naves
+
+Los enemigos dejan entre ellos, y también contigo, un hueco de al menos tres cuerpos de nave, contados con el largo de la
+mayor de las dos. De centro a centro son unos 6 huecos entre dos cazas o dos helicópteros, y 4,5 entre dos tanques.
+
+- Empiezan ya separados, y al moverse se rodean unos a otros, también por arriba y por abajo.
+- **Si te acercas tú,** se apartan. Aun así puedes alcanzarlos y chocar: si vas más deprisa, o si un muro no los deja retroceder.
+- Las Torres no se mueven, así que con ellas no cuenta.
+- Se cambia en SETUP › ENEMIES, en la fila **Distance** de los helicópteros, los tanques o los cazas: es la misma para todos. En el
+  fichero es `separacion-enemigos`, de 0 a 6 cuerpos. Con 0 solo procuran no tocarse.
+
+### Las señales
 
 Llevan encima una señal que dice lo que saben de ti:
 
@@ -982,7 +994,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, y la cadencia de cada una. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: lo que gasta en un escudo cada golpe, y el color del rompescudos |
-| ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
+| ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 
@@ -1039,8 +1051,8 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
   con IMPORT, y con SAVE AS se guardan sellados.
 - **Si es anterior a que cada nave tuviera lo suyo**, lo que hubieras cambiado de la velocidad, el blindaje, el daño,
   la cadencia o las bombas pasa a la nave que tenías elegida. Las demás empiezan con lo suyo, de serie.
-- **Si es de la 1.17.0 o anterior**, las naves reciben su escudo y el rompescudos en la tecla 7, y el ralentizador
-  pasa a la 8, salvo en las que se lo hubieras quitado. Los enemigos reciben su escudo y sus armas de serie, y los
+- **Si es de la 1.17.0 o anterior**, las naves reciben su escudo y el rompescudos como primera auxiliar, y el ralentizador
+  pasa a la segunda, salvo en las que se lo hubieras quitado. Los enemigos reciben su escudo y sus armas de serie, y los
   helicópteros, 1 de daño si tenían 0. Lo demás que hubieras cambiado sigue igual.
 - **Si es de la 1.16.0**, cuando las naves llevaban hasta cinco armas, cada una pasa a tener las tres de serie. Los números que
   hubieras cambiado se quedan.
@@ -1058,6 +1070,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `sensibilidad` | Lo rápido que va la mira con el ratón | 1 |
 | `apertura` | Lo abierta que empieza la cámara, en grados. Luego se cambia con la rueda | 75 |
 | `frente-nave` y `frente-enemigos` | Los grados que abarca el frente de tu nave y el de los enemigos: solo disparan cara a cara | 100 |
+| `separacion-enemigos` | Los cuerpos de nave que dejan los enemigos [entre ellos y contigo](#la-distancia-entre-las-naves), de 0 a 6 | 3 |
 | `volumen` | El volumen, de 0 a 100 | 70 |
 | `idioma` | El de todo lo que se lee en el juego: `Inglés` o `Español` | `Inglés` |
 | `pantalla-completa` | Con 1, el juego ocupa toda la pantalla; con 0, una ventana maximizada | 0 |

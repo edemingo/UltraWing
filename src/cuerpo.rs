@@ -24,8 +24,60 @@ const VAIVEN: f32 = 0.05;
 const MECERSE: f32 = 2.4;
 const VUELTAS: f32 = 1.1;
 
-/// Sitio y altura de los pies de los otros cuerpos.
-pub type Obstaculos = [([f32; 2], f32)];
+/// Otro cuerpo: su sitio, la altura de sus pies, su centro y lo que hay que separarse de él, de centro a
+/// centro. Con 0, basta con no tocarlo.
+#[derive(Clone, Copy)]
+pub struct Estorbo {
+    pub sitio: [f32; 2],
+    pub pies: f32,
+    pub centro: V3,
+    pub margen: f32,
+}
+
+pub type Obstaculos = [Estorbo];
+
+impl Estorbo {
+    /// Hacia dónde hay que irse para separarse de él, más cuanto más cerca, si se está demasiado cerca.
+    pub fn echa(&self, desde: V3) -> Option<V3> {
+        let hasta = resta(desde, self.centro);
+        // Un poco menos: quien está justo a la distancia no tiene que moverse.
+        let parte = largo(hasta) / (0.95 * self.margen).max(1e-3);
+        (parte < 1.0).then(|| por(unitario(hasta), 1.0 - parte))
+    }
+
+    /// Lo que hay que separarse de él en horizontal, para alguien con el centro a una altura.
+    pub fn margen_a(&self, alto: f32) -> f32 {
+        let sube = alto - self.centro[1];
+        (self.margen * self.margen - sube * sube).max(0.0).sqrt()
+    }
+}
+
+/// Lo que se separan los centros de dos naves así de largas, con unos cuantos cuerpos de la mayor entre las dos.
+pub fn margen(cuerpos: f32, una: f32, otra: f32) -> f32 {
+    if cuerpos == 0.0 {
+        return 0.0;
+    }
+    cuerpos * una.max(otra) + (una + otra) / 2.0
+}
+
+/// Hasta dónde llega quien vuela de un sitio a otro sin acercarse de más a nadie: los rodea. De quien ya tiene
+/// demasiado cerca se puede alejar.
+pub fn sin_acercarse(desde: V3, hasta: V3, otros: &Obstaculos) -> V3 {
+    let tope = |o: &Estorbo| o.margen.min(largo(resta(desde, o.centro)));
+    let cerca = |p: V3, o: &Estorbo| largo(resta(p, o.centro)) < tope(o) - 1e-4;
+    let mut sitio = hasta;
+    for _ in 0..4 {
+        for o in otros.iter().filter(|o| o.margen > 0.0) {
+            if cerca(sitio, o) {
+                sitio = suma(o.centro, por(unitario(resta(sitio, o.centro)), tope(o)));
+            }
+        }
+    }
+    if otros.iter().any(|o| cerca(sitio, o)) {
+        return desde;
+    }
+    sitio
+}
 
 pub struct Cuerpo {
     pub solido: Solido,
@@ -96,8 +148,13 @@ impl Cuerpo {
     }
 
     /// Lo que estorba a los demás: las torres, fuera del tablero, nada.
-    pub fn estorbos(&self) -> Option<([f32; 2], f32)> {
-        self.torre.is_none().then_some((self.sitio, self.pies))
+    pub fn estorbo(&self, margen: f32) -> Option<Estorbo> {
+        self.torre.is_none().then(|| Estorbo {
+            sitio: self.sitio,
+            pies: self.pies,
+            centro: self.centro(),
+            margen,
+        })
     }
 
     /// Lo más alto que tiene: el centro, o el de la cabeza si es una torre.
@@ -216,11 +273,11 @@ impl Cuerpo {
     pub fn debajo(&self, suelo: f32, otros: &Obstaculos) -> f32 {
         let [x, z] = self.sitio;
         (otros.iter())
-            .filter(|(sitio, pies)| {
-                self.pies > pies + ENCIMA - 0.12
-                    && (sitio[0] - x).hypot(sitio[1] - z) < HOLGURA - 0.02
+            .filter(|o| {
+                self.pies > o.pies + ENCIMA - 0.12
+                    && (o.sitio[0] - x).hypot(o.sitio[1] - z) < HOLGURA - 0.02
             })
-            .map(|(_, pies)| pies + ENCIMA)
+            .map(|o| o.pies + ENCIMA)
             .fold(suelo, f32::max)
     }
 
@@ -255,7 +312,7 @@ impl Cuerpo {
         tope: impl Fn([f32; 2]) -> f32,
         otros: &Obstaculos,
     ) {
-        let antes = self.sitio;
+        let (antes, alto) = (self.sitio, self.centro()[1]);
         let largo = paso[0].hypot(paso[1]);
         let veces = (largo / PASO).ceil().max(1.0);
         let lejos = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
@@ -265,9 +322,10 @@ impl Cuerpo {
                 let mut nuevo = self.sitio;
                 nuevo[eje] += paso[eje] / veces;
                 // De otro cuerpo siempre se puede uno alejar.
-                let choca = otros.iter().any(|(sitio, pies)| {
-                    let d = lejos(nuevo, *sitio);
-                    (pies - self.pies).abs() < 0.6 && d < HOLGURA && d < lejos(self.sitio, *sitio)
+                let choca = otros.iter().any(|o| {
+                    let d = lejos(nuevo, o.sitio);
+                    let toca = (o.pies - self.pies).abs() < 0.6 && d < HOLGURA;
+                    (toca || d < o.margen_a(alto)) && d < lejos(self.sitio, o.sitio)
                 });
                 let altura = tope(nuevo);
                 if !choca && altura <= self.pies + ESCALON {

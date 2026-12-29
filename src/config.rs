@@ -289,6 +289,8 @@ pub struct Config {
     pub empuje: f32,
     /// Radio de la zona que vigila un tanque.
     pub zona_tanques: f32,
+    /// Los cuerpos que dejan los enemigos entre ellos, y con la nave. Con 0 solo procuran no tocarse.
+    pub separacion_enemigos: f32,
 }
 
 impl Default for Config {
@@ -425,6 +427,7 @@ impl Default for Config {
             lentitud_persecucion: 10.0,
             empuje: 1.0,
             zona_tanques: 6.0,
+            separacion_enemigos: 3.0,
         }
     }
 }
@@ -629,6 +632,7 @@ impl Config {
                 self.los_demas().for_each(|c| c.espera = espera);
             }
             "zona-tanques" => self.zona_tanques = numero(nombre, valor, 1.0..=20.0)?,
+            "separacion-enemigos" => self.separacion_enemigos = numero(nombre, valor, 0.0..=6.0)?,
             _ => {
                 if !self.aplicar_ficha(nombre, valor)? && !self.aplicar_rasgo(nombre, valor)? {
                     return self.aplicar_clase(nombre, valor);
@@ -744,6 +748,7 @@ impl Config {
             "empuje" => self.empuje.to_string(),
             "alerta-enemigos" => self.alerta_enemigos.to_string(),
             "zona-tanques" => self.zona_tanques.to_string(),
+            "separacion-enemigos" => self.separacion_enemigos.to_string(),
             "nave" => self.nave.nombre().to_owned(),
             "modelo-helicopteros" => self.modelo_helicopteros.nombre().to_owned(),
             "modelo-tanques" => self.modelo_tanques.nombre().to_owned(),

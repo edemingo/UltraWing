@@ -53,6 +53,16 @@ impl Tipo {
         Solido::new(forma, radio)
     }
 
+    /// Lo que mide de punta a punta, en huecos.
+    pub fn largo(self) -> f32 {
+        match self {
+            Self::Helicoptero => 2.0 * helicoptero::TAMANO,
+            Self::Tanque => 1.12,
+            Self::Caza => 2.0 * caza::TAMANO,
+            Self::Ortoedro => 2.0,
+        }
+    }
+
     /// Los disparos normales que hacen falta para eliminar a uno: el último, ya sin caras.
     pub fn aguanta(self, config: &Config) -> usize {
         let mut queda = self.solido(config).total() * config.clases[self as usize].dureza;
@@ -127,6 +137,8 @@ const INTENTOS: usize = 4;
 const ATAJO: f32 = 10.0;
 /// Segundos entre dos cálculos del camino en una persecución.
 const RECALCULAR: f32 = 0.5;
+/// Lo mismo, si un tanque no encuentra por dónde salir.
+const ESPERAR: f32 = 0.2;
 /// En alerta, por cuánto se multiplica la distancia a la que ve, y huecos que recorre como mucho
 /// para ponerse a cubierto.
 const ATENTO: f32 = 2.5;
@@ -500,19 +512,16 @@ impl Enemigo {
         (self.cuerpo.cabeza(), radio)
     }
 
-    /// Lo que asoma su escudo por encima de su centro.
-    pub fn alto_del_escudo(&self) -> f32 {
-        1.4 * self.bulto().1
+    /// Lo que hay desde su centro hasta sus barras.
+    pub fn alto_de_las_barras(&self) -> f32 {
+        1.4 * self.bulto().1 + 0.1
     }
 
-    /// Lo que hay desde su centro hasta su señal: queda por encima del escudo y de lo que se ve de él.
+    /// Lo que hay desde su centro hasta su señal: queda por encima de las barras y de lo que se ve de él.
     pub fn alto_de_la_senal(&self) -> f32 {
         // La de las torres, por encima, que está lejos.
-        let suyo = if self.tipo.vigila() { 1.0 } else { 0.55 };
-        match self.escudo {
-            0 => suyo,
-            _ => suyo.max(self.alto_del_escudo() + 0.24),
-        }
+        let suyo: f32 = if self.tipo.vigila() { 1.0 } else { 0.55 };
+        suyo.max(self.alto_de_las_barras() + 0.24)
     }
 
     /// Si está huyendo del jugador o escondido de él.
@@ -653,6 +662,7 @@ impl Enemigo {
             return Some(1);
         }
         // A una torre le da igual lo fuerte que sea el impacto.
+        self.tocado = 0.0;
         self.golpes += if self.tipo.vigila() { 1 } else { caras };
         let quita = self.golpes / self.dureza;
         self.golpes %= self.dureza;
@@ -758,7 +768,16 @@ impl Enemigo {
     ) {
         let destino = self.decidir(segundos, tablero, jugador, otros, azar);
         let antes = self.cuerpo.sitio;
-        if let Some(destino) = destino {
+        // Si tiene a alguien demasiado cerca, primero se aparta.
+        let centro = self.cuerpo.centro();
+        let echan = otros.iter().filter_map(|o| o.echa(centro));
+        let [x, _, z] = echan.fold([0.0; 3], suma);
+        let fuerza = x.hypot(z);
+        if fuerza > 1e-3 {
+            let fuera = [antes[0] + x / fuerza, antes[1] + z / fuerza];
+            self.ir(fuera, segundos, tablero, otros);
+        }
+        if let (true, Some(destino)) = (antes == self.cuerpo.sitio, destino) {
             self.ir(destino, segundos, tablero, otros);
         }
         self.contar_atasco(segundos, antes, destino.is_some());
@@ -839,7 +858,7 @@ impl Enemigo {
             self.visto
         };
         if let Some(blanco) = blanco {
-            if self.ve && separacion(blanco, sitio) <= CERCA {
+            if self.ve && separacion(blanco, sitio) <= self.cerca(blanco, otros) {
                 return None;
             }
             if tablero.recto(sitio, blanco) {
@@ -866,6 +885,12 @@ impl Enemigo {
         self.siguiente(tablero, &[])
     }
 
+    /// Lo que se acerca a su blanco en horizontal.
+    fn cerca(&self, blanco: [f32; 2], otros: &Obstaculos) -> f32 {
+        let suyo = otros.iter().find(|o| o.sitio == blanco);
+        suyo.map_or(0.0, |o| o.margen + 0.3).max(CERCA)
+    }
+
     /// Recorre su zona sin pararse nunca. Si ve al jugador se acerca, sin salir de ella, y al llegar
     /// sigue dando vueltas.
     fn patrullar(
@@ -877,10 +902,17 @@ impl Enemigo {
         azar: &mut Azar,
     ) -> Option<[f32; 2]> {
         let sitio = self.cuerpo.sitio;
-        // Los que tiene a su altura, para rodearlos.
+        // Los que le pueden cortar el paso, para rodearlos: a cuáles, y a qué distancia.
+        let alto = self.cuerpo.centro()[1];
         let estorban: Vec<_> = (otros.iter())
-            .filter(|(_, pies)| (pies - self.cuerpo.pies).abs() < 0.6)
-            .map(|(otro, _)| (*otro, HOLGURA + 0.05))
+            .map(|o| {
+                let toca = (o.pies - self.cuerpo.pies).abs() < 0.6;
+                let junto = if toca { HOLGURA } else { 0.0 };
+                (o.sitio, o.margen_a(alto).max(junto) + 0.05)
+            })
+            .filter(|(otro, margen)| {
+                *margen > 0.05 && separacion(*otro, sitio) < 2.0 * radio + margen
+            })
             .collect();
         if let (true, true, Some(j)) = (self.ve, self.ruta.is_empty(), jugador) {
             let lejos = separacion(j.sitio, casa).max(0.01);
@@ -889,7 +921,7 @@ impl Enemigo {
             // Va hacia el jugador: a él no lo rodea, se para antes.
             let mut los_demas = estorban.clone();
             los_demas.retain(|(otro, _)| *otro != j.sitio);
-            if separacion(j.sitio, sitio) > CERCA
+            if separacion(j.sitio, sitio) > self.cerca(j.sitio, otros)
                 && separacion(borde, sitio) > 0.2
                 && tablero.recto(sitio, borde)
                 && !pasa_por(sitio, borde, &los_demas)
@@ -906,10 +938,16 @@ impl Enemigo {
                 .all(|(otro, margen)| separacion(p, *otro) > margen.min(separacion(sitio, *otro)))
         };
         // Ni empieza rozando de lado al que tiene pegado.
-        let pegados: Vec<_> = estorban.iter().map(|(otro, _)| (*otro, HOLGURA)).collect();
+        let pegados: Vec<_> = estorban.iter().map(|(otro, m)| (*otro, m - 0.05)).collect();
         let sale = |p| separacion(p, sitio) > 0.4 || !pasa_por(sitio, p, &pegados);
-        let dentro = |p| separacion(p, casa) <= radio && libre(p) && sale(p);
-        self.ruta = tablero.paseo(sitio, azar, dentro);
+        // Si lo han echado de su zona, vuelve.
+        let hasta = radio.max(separacion(sitio, casa));
+        let dentro = |p| separacion(p, casa) <= hasta && libre(p) && sale(p);
+        // Buscar es lento: si no hay por dónde ir, lo intenta otra vez al rato.
+        if self.recalcular <= 0.0 {
+            self.ruta = tablero.paseo(sitio, azar, dentro);
+            self.recalcular = if self.ruta.is_empty() { ESPERAR } else { 0.0 };
+        }
         self.siguiente(tablero, &estorban)
     }
 

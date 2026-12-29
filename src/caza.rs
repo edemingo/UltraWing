@@ -1,6 +1,6 @@
 //! Los cazas: vuelan como la nave, y los lleva un piloto que persigue, esquiva y dispara.
 
-use crate::cuerpo::Obstaculos;
+use crate::cuerpo::{Estorbo, Obstaculos, sin_acercarse};
 use crate::enemigos::rondar;
 use crate::mates::*;
 use crate::mundo::Ordenes;
@@ -99,12 +99,17 @@ pub fn angulos([x, y, z]: V3) -> [f32; 2] {
     [x.atan2(-z), y.atan2(x.hypot(z))]
 }
 
-/// Lo que se puede avanzar en una dirección sin darse con nada, hasta un tope.
-fn libre(tablero: &Tablero, desde: V3, hacia: V3, tope: f32) -> f32 {
+/// Lo que se puede avanzar en una dirección sin darse con nada ni acercarse de más a nadie, hasta un tope.
+fn libre(tablero: &Tablero, otros: &[&Estorbo], desde: V3, hacia: V3, tope: f32) -> f32 {
     let mut lejos = 0.0;
     while lejos < tope {
         let siguiente = (lejos + 0.3).min(tope);
-        if tablero.choca_bola(suma(desde, por(hacia, siguiente)), CASCO) {
+        let sitio = suma(desde, por(hacia, siguiente));
+        let cerca = |o: &&Estorbo| {
+            let queda = largo(resta(sitio, o.centro));
+            queda < o.margen && queda < largo(resta(desde, o.centro))
+        };
+        if otros.iter().any(cerca) || tablero.choca_bola(sitio, CASCO) {
             return lejos;
         }
         lejos = siguiente;
@@ -113,14 +118,17 @@ fn libre(tablero: &Tablero, desde: V3, hacia: V3, tope: f32) -> f32 {
 }
 
 /// Hacia dónde ir para acercarse a un sitio sin darse con nada por el camino.
-fn despejar(tablero: &Tablero, desde: V3, destino: V3) -> V3 {
+fn despejar(tablero: &Tablero, otros: &Obstaculos, desde: V3, destino: V3) -> V3 {
+    let alcanza =
+        |o: &&Estorbo| o.margen > 0.0 && largo(resta(desde, o.centro)) < o.margen + ALCANCE;
+    let otros: Vec<_> = otros.iter().filter(alcanza).collect();
     let falta = resta(destino, desde);
     let tope = largo(falta).min(ALCANCE);
     let [rumbo, alza] = angulos(falta);
     let (mut mejor, mut mas) = (unitario(falta), -1.0);
     for [gira, sube] in DESVIOS {
         let hacia = direccion(rumbo + gira, (alza + sube).clamp(-1.3, 1.3));
-        let queda = libre(tablero, desde, hacia, tope);
+        let queda = libre(tablero, &otros, desde, hacia, tope);
         if queda >= tope {
             return hacia;
         }
@@ -182,7 +190,12 @@ impl Caza {
         self.huida = (self.huida - segundos).max(0.0);
         self.queda -= segundos;
         self.pensar -= segundos;
-        let cerca = presa.is_some_and(|p| largo(resta(p, desde)) < APARTARSE);
+        // Antes, si tiene que guardar más distancia con ella.
+        let suyo = |p: V3| otros.iter().find(|o| largo(resta(o.centro, p)) < 1e-3);
+        let cerca = presa.is_some_and(|p| {
+            let aparta = suyo(p).map_or(0.0, |o| o.margen + 1.0).max(APARTARSE);
+            largo(resta(p, desde)) < aparta
+        });
         if cerca && self.huida == 0.0 {
             // Pasa de largo por un lado y vuelve a empezar.
             let lado = if azar.menor(2) == 0 { 0.9 } else { -0.9 };
@@ -209,11 +222,11 @@ impl Caza {
         };
         if self.pensar <= 0.0 {
             self.pensar = PENSAR;
-            self.hacia = despejar(tablero, desde, destino);
+            self.hacia = despejar(tablero, otros, desde, destino);
         }
-        for ([ox, oz], pies) in otros {
-            let hasta = resta(desde, [*ox, pies + 0.3, *oz]);
-            if largo(hasta) < JUNTO {
+        for o in otros {
+            let hasta = resta(desde, [o.sitio[0], o.pies + 0.3, o.sitio[1]]);
+            if largo(hasta) < JUNTO || o.echa(desde).is_some() {
                 self.nave.apartar(por(unitario(hasta), SEPARARSE));
             }
         }
@@ -225,10 +238,12 @@ impl Caza {
             alza: self.nave.alza + (alza - self.nave.alza).clamp(-VIRA, VIRA),
             ..Default::default()
         };
-        (self
-            .nave
-            .volar(segundos, desde, &ordenes, velocidad, tablero))
-        .0
+        let (queda, _) = (self.nave).volar(segundos, desde, &ordenes, velocidad, tablero);
+        let queda = sin_acercarse(desde, queda, otros);
+        match tablero.choca_bola(queda, CASCO) {
+            true => desde,
+            false => queda,
+        }
     }
 }
 

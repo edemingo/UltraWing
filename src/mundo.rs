@@ -3,7 +3,7 @@
 use crate::armas::{AUXILIARES, Arma, Arsenal, Auxiliar, Ayuda, PREMIOS, Premio, UN_DISPARO};
 use crate::casco::{self, Plano};
 use crate::config::{Clase, Config};
-use crate::cuerpo::Cuerpo;
+use crate::cuerpo::{Cuerpo, Estorbo, margen};
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, repartir_turnos, se_ven};
 use crate::fichas::repartido;
 use crate::freno::{Frenazo, Freno};
@@ -52,7 +52,7 @@ const TIEMPO_EXPLOSION: f32 = 0.75;
 const GRAVEDAD: f32 = 20.0;
 /// Huecos por segundo con los que se lanza hacia delante y hacia abajo. Con solo la velocidad de la nave
 /// estallaría debajo de ella, donde no se ve.
-const IMPULSO: [f32; 2] = [5.0, 6.0];
+const IMPULSO: [f32; 2] = [5.0, 12.0];
 /// Lo cerca que hay que pasar de una ayuda para recogerla.
 const RECOGER: f32 = 1.4;
 /// Lo cerca y lo lejos del jugador que sale una ayuda, si hay sitio.
@@ -92,8 +92,10 @@ pub struct Ordenes {
     /// Disparar la auxiliar elegida, sin dejar el arma que se lleva, y elegir la de un hueco.
     pub disparar_auxiliar: bool,
     pub auxiliar: Option<usize>,
-    /// Pasar a la siguiente arma, o a una.
+    /// Pasar a la siguiente arma, y a la siguiente auxiliar.
     pub otra_arma: bool,
+    pub otra_auxiliar: bool,
+    /// Pasar a un arma concreta.
     pub arma: Option<Arma>,
     /// Ángulo hacia el que se quiere ir, 0 es hacia el fondo (-z), y sobre el horizonte.
     pub frente: f32,
@@ -519,6 +521,80 @@ fn zonas(objetivos: &[Objetivo], tablero: &Tablero) -> Vec<([f32; 2], f32)> {
     zonas
 }
 
+/// Dónde empieza un enemigo: cuál de los sitios libres, a qué altura si vuela y lo que defiende.
+struct Puesto {
+    cual: usize,
+    centro: Option<V3>,
+    zona: Option<([f32; 2], f32)>,
+}
+
+impl Puesto {
+    /// Alturas a las que prueba a empezar quien vuela.
+    const ALTURAS: [f32; 7] = [crate::helicoptero::BAJO, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0];
+
+    /// En su zona, separado de los demás. Si ahí no cabe, en cualquier otra parte, y si tampoco, en su zona lo
+    /// más separado que se pueda.
+    fn buscar(
+        sitios: &[[f32; 2]],
+        tablero: &Tablero,
+        config: &Config,
+        tipo: Tipo,
+        zona: Option<([f32; 2], f32)>,
+        ocupados: &[(V3, f32)],
+    ) -> Option<Self> {
+        let lejos = |s: &[f32; 2]| de_la_salida(tablero, *s) > LEJOS_DE_LA_SALIDA;
+        let vuela = tipo != Tipo::Tanque && config.separacion_enemigos > 0.0;
+        let alturas = if vuela { &Self::ALTURAS[..] } else { &[0.3] };
+        let cabe = |en: V3| !vuela || !tablero.choca_bola(en, CASCO);
+        // Lo que le sobra de separación con el que tiene más cerca.
+        let holgura = |en: V3| {
+            let sobra = |(otro, largo_suyo): &(V3, f32)| {
+                let hace_falta = margen(config.separacion_enemigos, tipo.largo(), *largo_suyo);
+                largo(resta(en, *otro)) - hace_falta
+            };
+            ocupados.iter().map(sobra).fold(f32::MAX, f32::min)
+        };
+        let mejor = |vale: &dyn Fn(&[f32; 2]) -> bool| {
+            let mut mejor: Option<(f32, usize, V3)> = None;
+            for (i, s) in sitios.iter().enumerate().filter(|(_, s)| vale(s)) {
+                for en in alturas.iter().map(|y| [s[0], *y, s[1]]) {
+                    let sobra = match config.separacion_enemigos {
+                        0.0 => 0.0,
+                        _ => holgura(en),
+                    };
+                    if mejor.is_none_or(|(antes, ..)| sobra > antes) && cabe(en) {
+                        mejor = Some((sobra, i, en));
+                        if sobra >= 0.0 {
+                            return mejor;
+                        }
+                    }
+                }
+            }
+            mejor
+        };
+        let suya = zona.and_then(|(centro, radio)| {
+            mejor(&|s| (s[0] - centro[0]).hypot(s[1] - centro[1]) < radio && lejos(s))
+        });
+        let bien = |p: &(f32, usize, V3)| p.0 >= 0.0;
+        let (elegido, zona) = match suya.filter(bien) {
+            Some(suya) => (suya, zona),
+            None => {
+                let otra = mejor(&lejos).or_else(|| mejor(&|_| true));
+                match (otra.filter(bien), suya) {
+                    (None, Some(suya)) => (suya, zona),
+                    (otra_bien, _) => (otra_bien.or(otra)?, None),
+                }
+            }
+        };
+        let (_, cual, centro) = elegido;
+        Some(Self {
+            cual,
+            centro: vuela.then_some(centro),
+            zona,
+        })
+    }
+}
+
 impl Mundo {
     pub fn new(config: &Config, tablero: Tablero) -> Self {
         let mut sitios = huecos(&tablero, 1.5);
@@ -526,6 +602,8 @@ impl Mundo {
         let mut azar = Azar::new();
         let objetivos = objetivos::colocar(config, &tablero);
         let zonas = zonas(&objetivos, &tablero);
+        // Dónde hay ya alguien, y lo largo que es.
+        let mut ocupados = vec![(entera(config, &tablero).centro(), 2.0 * TAMANO)];
         let mut enemigos: Vec<Enemigo> = Vec::new();
         for (clase, tipo) in config.clases.iter().zip(TIPOS) {
             if tipo.vigila() {
@@ -537,29 +615,24 @@ impl Mundo {
                 continue;
             }
             // Casi todos defienden algo, por turnos; los demás andan por toda la nave.
-            let (todos, mut puestos) = (multiplicados(clase), 0);
-            if !zonas.is_empty() {
-                for i in 0..todos {
-                    let zona = zonas[(i + enemigos.len()) % zonas.len()];
-                    let cerca = |s: &[f32; 2]| {
-                        (s[0] - zona.0[0]).hypot(s[1] - zona.0[1]) < zona.1
-                            && de_la_salida(&tablero, *s) > LEJOS_DE_LA_SALIDA
-                    };
-                    if i % SUELTOS == SUELTOS - 1 {
-                        continue;
-                    }
-                    let Some(cual) = sitios.iter().position(cerca) else {
-                        continue;
-                    };
-                    let mut enemigo = Enemigo::new(tipo, sitios.swap_remove(cual), config);
-                    enemigo.guardia = Some(zona);
-                    enemigos.push(enemigo);
-                    puestos += 1;
+            let desde = enemigos.len();
+            for i in 0..multiplicados(clase) {
+                let suelto = zonas.is_empty() || i % SUELTOS == SUELTOS - 1;
+                let zona = (!suelto).then(|| zonas[(i + desde) % zonas.len()]);
+                let puesto = Puesto::buscar(&sitios, &tablero, config, tipo, zona, &ocupados);
+                let Some(Puesto { cual, centro, zona }) = puesto else {
+                    let nombre = tipo.nombre();
+                    eprintln!("aviso: solo caben {i} {nombre} de {}", multiplicados(clase));
+                    break;
+                };
+                let mut enemigo = Enemigo::new(tipo, sitios.swap_remove(cual), config);
+                enemigo.guardia = zona;
+                if let Some(centro) = centro {
+                    enemigo.cuerpo.poner(centro);
                 }
+                ocupados.push((enemigo.cuerpo.centro(), tipo.largo()));
+                enemigos.push(enemigo);
             }
-            let lejos = LEJOS_DE_LA_SALIDA;
-            let sitios = coger(&mut sitios, todos - puestos, lejos, &tablero, tipo.nombre());
-            enemigos.extend((sitios.into_iter()).map(|sitio| Enemigo::new(tipo, sitio, config)));
         }
         let ficha = *config.ficha();
         Self {
@@ -733,6 +806,15 @@ impl Mundo {
     /// Elige la de un hueco, si no está vacío.
     pub fn elegir_auxiliar(&mut self, hueco: usize) {
         if let Some(Some(_)) = self.config.ficha().auxiliares.get(hueco) {
+            self.auxiliar = hueco;
+        }
+    }
+
+    /// Pasa a la del siguiente hueco que no esté vacío, y del último al primero.
+    pub fn siguiente_auxiliar(&mut self) {
+        let huecos = &self.config.ficha().auxiliares;
+        let vuelta = (1..=huecos.len()).map(|i| (self.auxiliar + i) % huecos.len());
+        if let Some(hueco) = vuelta.into_iter().find(|h| huecos[*h].is_some()) {
             self.auxiliar = hueco;
         }
     }
@@ -982,6 +1064,9 @@ impl Mundo {
 
     /// Las auxiliares, que van aparte del arma que se lleve. Se recargan solas, también mientras disparan.
     fn disparar_auxiliares(&mut self, segundos: f32, ordenes: &Ordenes) {
+        if ordenes.otra_auxiliar {
+            self.siguiente_auxiliar();
+        }
         if let Some(hueco) = ordenes.auxiliar {
             self.elegir_auxiliar(hueco);
         }
@@ -1292,6 +1377,11 @@ impl Mundo {
             .collect()
     }
 
+    /// Lo que se tienen que separar los centros de un enemigo y de otra nave así de larga.
+    fn separados(&self, tipo: Tipo, otra: f32) -> f32 {
+        margen(self.config.separacion_enemigos, tipo.largo(), otra)
+    }
+
     fn mover_enemigos(&mut self, segundos: f32) {
         let jugador = (self.vivo() && !self.a_salvo()).then(|| Jugador {
             sitio: self.cuerpo.sitio,
@@ -1306,10 +1396,18 @@ impl Mundo {
         for i in 0..enemigos.len() {
             let mut otros: Vec<_> = (enemigos.iter().enumerate())
                 .filter(|(j, _)| *j != i)
-                .flat_map(|(_, e)| e.cuerpo.estorbos())
+                .filter_map(|(_, e)| {
+                    e.cuerpo
+                        .estorbo(self.separados(enemigos[i].tipo, e.tipo.largo()))
+                })
                 .collect();
             if self.vivo() {
-                otros.push((self.cuerpo.sitio, self.cuerpo.pies - CASCO));
+                otros.push(Estorbo {
+                    sitio: self.cuerpo.sitio,
+                    pies: self.cuerpo.pies - CASCO,
+                    centro: self.centro(),
+                    margen: self.separados(enemigos[i].tipo, 2.0 * TAMANO),
+                });
             }
             let e = &mut enemigos[i];
             // Al ralentizado le pasa el tiempo más despacio: se mueve, gira y dispara más lento.
@@ -2101,6 +2199,8 @@ mod tests {
             con_obstaculos: true,
             // Las pruebas empiezan ya sin escudo: con él no pasaría nada.
             escudo: 0.0,
+            // En un tablero tan pequeño no se podrían separar.
+            separacion_enemigos: 0.0,
             ..Config::default().sin_escudos()
         }
         .sin_enemigos();
@@ -3754,6 +3854,136 @@ mod tests {
             let [x2, _, z2] = m.enemigos[0].cuerpo.centro();
             assert!((x2 - x).hypot(z2 - z) < 0.05);
             assert!(!m.sucesos.iter().any(|s| s.sonido == Sonido::Levita));
+        }
+    }
+
+    /// Un nivel de verdad, con la nave yendo y viniendo a lo largo entre los edificios. Devuelve los disparos
+    /// de los enemigos, lo que andan por segundo, los que se quedan parados un segundo entero y los que están
+    /// demasiado cerca de la nave, de cada cien.
+    fn volar_entre_ellos(nivel: usize, segundos: usize) -> [f32; 4] {
+        let mapa = std::fs::read_to_string(format!("levels/default/mapa{nivel}.txt")).unwrap();
+        let niveles = Config::leer("plantilla = m", &[], |_| Ok(mapa.clone())).unwrap();
+        let (mut config, mapa) = niveles.into_iter().next().unwrap();
+        (config.escudo, config.sin_dano) = (0.0, true);
+        let tablero = Tablero::new(&config, mapa.as_deref()).unwrap();
+        let mut m = Mundo::new(&config, tablero);
+        let ligeros = |m: &Mundo| -> Vec<(Tipo, V3)> {
+            (m.enemigos.iter().filter(|e| !e.tipo.vigila()))
+                .map(|e| (e.tipo, e.cuerpo.centro()))
+                .collect()
+        };
+        let (mut tiros, mut anda, mut parados, mut cerca) = (0, 0.0, 0, 0);
+        let mut total = 0;
+        for s in 0..segundos {
+            let antes = ligeros(&m);
+            for paso in 0..60 {
+                let r = s as f32 + paso as f32 * DT;
+                // A unos 5 huecos por segundo.
+                let z = 40.0 - 33.0 * (r * 0.15).cos();
+                m.cuerpo.poner([10.0 + 3.0 * (r * 0.4).sin(), 7.0, z]);
+                // Mirando al que tiene más cerca de los que ve.
+                let yo = m.centro();
+                let falta = |e: &Enemigo| largo(resta(e.cuerpo.centro(), yo));
+                let vistos = m.enemigos.iter().filter(|e| e.ve && !e.tipo.vigila());
+                if let Some(e) = vistos.min_by(|a, b| falta(a).total_cmp(&falta(b))) {
+                    let [x, y, z] = resta(e.cuerpo.centro(), yo);
+                    (m.nave.rumbo, m.nave.alza) = (x.atan2(-z), y.atan2(x.hypot(z)));
+                }
+                m.mover_enemigos(DT);
+                tiros += m.disparos.len();
+                m.disparos.clear();
+            }
+            let ahora = ligeros(&m);
+            for (i, (tipo, a)) in ahora.iter().enumerate() {
+                for (otro, b) in &ahora[..i] {
+                    let (d, minimo) = (largo(resta(*a, *b)), m.separados(*tipo, otro.largo()));
+                    assert!(
+                        d > 0.98 * minimo,
+                        "{nivel} {s} {tipo:?} {otro:?} {d} {minimo}"
+                    );
+                }
+                let lleva = largo(resta(*a, antes[i].1));
+                anda += lleva;
+                parados += usize::from(lleva < 0.05);
+                let suyo = 0.95 * m.separados(*tipo, 2.0 * TAMANO);
+                cerca += usize::from(largo(resta(*a, m.centro())) < suyo);
+            }
+            total += ahora.len();
+        }
+        let de_cien = |n: usize| 100.0 * n as f32 / total as f32;
+        [
+            tiros as f32,
+            anda / total as f32,
+            de_cien(parados),
+            de_cien(cerca),
+        ]
+    }
+
+    #[test]
+    fn los_enemigos_guardan_las_distancias_y_siguen_luchando() {
+        for nivel in [1, 11] {
+            let [tiros, anda, parados, cerca] = volar_entre_ellos(nivel, 12);
+            println!(
+                "nivel {nivel}: {tiros} tiros, {anda} por s, {parados} % parados, {cerca} % cerca"
+            );
+            assert!(anda > 1.0, "{nivel} {anda}");
+            assert!(parados < 25.0 && cerca < 3.0, "{nivel} {parados} {cerca}");
+        }
+    }
+
+    #[test]
+    fn a_esa_distancia_todos_siguen_disparando() {
+        for tipo in de_suelo().chain([Tipo::Caza]) {
+            let config = Config {
+                columnas: 30,
+                filas: 30,
+                escudo: 0.0,
+                ..Config::default().sin_escudos()
+            }
+            .sin_enemigos();
+            let tablero = Tablero::new(&config, Some("")).unwrap();
+            let mut m = parada(Mundo::new(&config, tablero));
+            m.config.sin_dano = true;
+            m.enemigos = vec![Enemigo::new(tipo, [15.5, 8.5], &config)];
+            colocar(&mut m, [15.5, 17.5]);
+            let (mut tiros, mut cerca) = (0, f32::MAX);
+            for _ in 0..(30.0 / DT) as usize {
+                m.sucesos.clear();
+                m.avanzar(DT, &Ordenes::default());
+                tiros += m.sucesos.iter().filter(|s| s.sonido.de_enemigo()).count();
+                cerca = cerca.min(largo(resta(m.enemigos[0].cuerpo.centro(), m.centro())));
+            }
+            assert!(tiros >= 2, "{tipo:?} {tiros}");
+            assert!(
+                cerca > 0.94 * m.separados(tipo, 2.0 * TAMANO),
+                "{tipo:?} {cerca}"
+            );
+        }
+    }
+
+    #[test]
+    fn el_enemigo_al_que_se_acerca_la_nave_se_aparta() {
+        for tipo in de_suelo().chain([Tipo::Caza]) {
+            let config = Config {
+                columnas: 30,
+                filas: 30,
+                escudo: 0.0,
+                ..Config::default().sin_escudos()
+            }
+            .sin_enemigos();
+            let tablero = Tablero::new(&config, Some("")).unwrap();
+            let mut m = parada(Mundo::new(&config, tablero));
+            m.config.sin_dano = true;
+            let mut e = Enemigo::new(tipo, [15.5, 15.5], &config);
+            if tipo == Tipo::Caza {
+                e.cuerpo.poner([15.5, 3.0, 15.5]);
+            }
+            m.enemigos = vec![e];
+            colocar(&mut m, [15.5, 17.5]);
+            pasar(&mut m, 4.0, Ordenes::default());
+            let queda = largo(resta(m.enemigos[0].cuerpo.centro(), m.centro()));
+            let minimo = m.separados(tipo, 2.0 * TAMANO);
+            assert!(queda > 0.94 * minimo, "{tipo:?} {queda} {minimo}");
         }
     }
 

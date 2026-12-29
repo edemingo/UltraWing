@@ -188,11 +188,10 @@ impl Hangar {
         pintor.rect_filled(l.rect(X, 486.0, 714.0, 1.0), 0.0, Color32::from_gray(60));
         // Los iconos se dibujan siempre del mismo tamaño.
         let con_iconos = l.escala > 0.8;
-        // Cada una con la tecla de su hueco.
+        // Con la tecla que las va pasando.
         for (i, arma) in ficha.principales.into_iter().enumerate() {
             let y = 506.0 + i as f32 * 31.0;
-            let tecla = (i + 1).to_string();
-            l.escribe(ui, (X, y), 14.0, SUAVE, &tecla);
+            l.escribe(ui, (X, y), 14.0, SUAVE, crate::juego::TECLA_ARMAS);
             let Some(arma) = arma else {
                 l.escribe(ui, (COLUMNAS[0], y), 15.0, SUAVE, t("Empty slot"));
                 continue;
@@ -221,7 +220,7 @@ impl Hangar {
         let auxiliares = ficha.auxiliares.into_iter().enumerate();
         for (i, auxiliar) in auxiliares.filter_map(|(i, a)| Some((i, a?))) {
             let y = 506.0 + (3 + i) as f32 * 31.0;
-            l.escribe(ui, (X, y), 14.0, SUAVE, crate::juego::TECLAS_AUXILIARES[i]);
+            l.escribe(ui, (X, y), 14.0, SUAVE, crate::juego::TECLA_AUXILIARES);
             if con_iconos {
                 let tinta = opaco(auxiliar.color(config));
                 icono_auxiliar(pintor, l.punto(X + 32.0, y), auxiliar, tinta, 0.9);

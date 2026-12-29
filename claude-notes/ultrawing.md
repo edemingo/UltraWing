@@ -5,6 +5,15 @@ metadata:
   type: project
 ---
 
+**v1.23.0 PUBLICADA (2026-12-29), nada a medias:** las armas se pasan de una en una y dando la vuelta, pedido por el usuario: **Q** las principales y **E** las auxiliares (`Ordenes::otra_auxiliar`, `Mundo::siguiente_auxiliar`). Sustituyen al tabulador, 1-3 y 7-8, que ya no hacen nada (decisión mía, dicha). En la partida la letra va en el hueco del arma elegida; en SETUP, los huecos llevan su orden. Guion de capturas: `herramientas/ultrawing-capturas-123.sh`.
+
+En la misma 1.23.0:
+- **Separación mínima de tres cuerpos** entre enemigos y con la nave: `separacion-enemigos` (0 a 6, de serie 3; fila Distance en SETUP › ENEMIES). Es el hueco, en largos de la nave mayor (`cuerpo::margen`). Entre enemigos es estricta (`cuerpo::sin_acercarse`, `Cuerpo::mover`), empiezan ya separados (`Puesto::buscar`), y si se acerca la nave se apartan, pero ella puede alcanzarlos. Las Torres no cuentan. Las pruebas en tableros de 11 × 11 llevan 0.
+- **Sin circunferencia de escudo** en ninguna nave; los enemigos llevan dos barras: escudo celeste y vida amarilla (`barras_enemigos`).
+- **Mira de las bombas más separada de la nave:** con ellas la cámara baja el encuadre (`BAJADA` en `escena.rs`) y la bomba sale más deprisa hacia abajo (`IMPULSO` en `mundo.rs`, 12 en vez de 6).
+- **Logo nuevo, eligió el A (con relieve) el 2026-12-29:** una línea bajo las letras, del grosor de su corte (12 puntos), como estela, y al final el Arpón visto desde arriba. Se hizo con `herramientas/ultrawing-logo-estela.py`; las letras son las mismas, punto por punto.
+- Al hacer capturas: `cargo test` en el proyecto pisa el programa `captura`; hay que recompilar la copia después.
+
 **v1.22.0 PUBLICADA (2026-12-29), nada a medias; `dist/UltraWing` ya la tiene:** marcador nuevo, pedido por el usuario y elegido por él (boceto B, **barras continuas** y **porcentajes**, no números absolutos): radar abajo a la derecha, 20 % mayor, y abajo a la izquierda el círculo del estado (`Juego::estado`, `arco`): vida azul, escudo celeste, energía y símbolo del arma y de la auxiliar. Fuera las dos barras del centro y la línea `Hull`; los huecos pequeños siguen, ahora centrados entre los círculos. Parámetros `tamano-circulos` (Controls), `color-vida` y `color-escudo` (Colours). La página Game de SETUP está llena: no caben más filas. Las filas nuevas, al final de su página (hay pruebas que pulsan por su sitio).
 
 **Manual repasado entero (2026-12-29, después de la 1.21.1):** capturas nuevas de `persecucion`, `tanque` (se ven los láseres) y `portada`; el paquete publicado de la 1.21.1 se sustituyó por uno con este manual (mismo juego; la etiqueta sigue en `0df7c91`). Para cazar un disparo: ráfaga de fotos cada 0,06 s, con `--escudo-flecha 1 --regeneracion-flecha 0`. Lo rojo detrás del caza es su motor.

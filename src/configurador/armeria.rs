@@ -228,12 +228,16 @@ impl Configurador {
             return;
         };
         self.hueco = self.hueco.min(dueno.huecos() - 1);
-        let principales = match dueno {
-            Dueno::Nave(_) => "Main weapons",
-            Dueno::Enemigo(_) => "Main weapon",
+        // En las naves, con la tecla que las va pasando.
+        let [principales, auxiliares] = match dueno {
+            Dueno::Nave(_) => [
+                format!("{} · {}", t("Main weapons"), crate::juego::TECLA_ARMAS),
+                format!("{} · {}", t("Auxiliaries"), crate::juego::TECLA_AUXILIARES),
+            ],
+            Dueno::Enemigo(_) => ["Main weapon", "Auxiliaries"].map(|n| t(n).to_owned()),
         };
-        l.escribe(ui, (290.0, 241.0), 14.0, Color32::WHITE, t(principales));
-        l.escribe(ui, (664.0, 241.0), 14.0, Color32::WHITE, t("Auxiliaries"));
+        l.escribe(ui, (290.0, 241.0), 14.0, Color32::WHITE, &principales);
+        l.escribe(ui, (664.0, 241.0), 14.0, Color32::WHITE, &auxiliares);
         for hueco in 0..dueno.huecos() {
             self.hueco_de(ui, l, dueno, hueco);
         }
@@ -277,8 +281,8 @@ impl Configurador {
         let pieza = dueno.puesta(&self.config, hueco);
         let auxiliar = hueco.checked_sub(dueno.principales());
         let tecla = match (dueno, auxiliar) {
-            (Dueno::Nave(_), None) => (hueco + 1).to_string(),
-            (Dueno::Nave(_), Some(i)) => crate::juego::TECLAS_AUXILIARES[i].to_owned(),
+            // El orden en el que se van pasando.
+            (Dueno::Nave(_), auxiliar) => (auxiliar.unwrap_or(hueco) + 1).to_string(),
             (Dueno::Enemigo(_), None) => String::new(),
             (Dueno::Enemigo(_), Some(i)) => t(["First", "Second"][i]).to_owned(),
         };
@@ -406,11 +410,8 @@ impl Configurador {
                 let raya = Stroke::new(2.0 * l.escala, Color32::BLACK);
                 pintor.add(egui::Shape::line(puntos.to_vec(), raya));
             } else {
-                // Las auxiliares de una nave, con su tecla; las de los enemigos, contadas aparte.
-                let numero = match (dueno, hueco.checked_sub(principales)) {
-                    (Dueno::Nave(_), Some(i)) => crate::juego::TECLAS_AUXILIARES[i].to_owned(),
-                    (_, auxiliar) => (auxiliar.unwrap_or(hueco) + 1).to_string(),
-                };
+                // Las auxiliares se cuentan aparte.
+                let numero = hueco.checked_sub(principales).unwrap_or(hueco) + 1;
                 pintor.text(c, Align2::CENTER_CENTER, numero, letra, Color32::BLACK);
             }
         }

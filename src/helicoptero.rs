@@ -1,7 +1,7 @@
 //! Los helicópteros, que no llevan hélices: vuelan hasta lo más alto, se paran en el aire y giran
 //! sobre sí mismos para apuntar.
 
-use crate::cuerpo::Obstaculos;
+use crate::cuerpo::{Obstaculos, sin_acercarse};
 use crate::mates::*;
 use crate::nave::direccion;
 use crate::solido::{Forma, abanico};
@@ -216,13 +216,17 @@ impl Helicoptero {
             sube.clamp(-SUBE, SUBE),
             self.velocidad[1],
         ];
-        for ([ox, oz], pies) in otros {
-            let hasta = resta(desde, [*ox, pies + 0.3, *oz]);
-            if largo(hasta) < JUNTO {
+        for o in otros {
+            let hasta = resta(desde, [o.sitio[0], o.pies + 0.3, o.sitio[1]]);
+            if largo(hasta) < JUNTO || o.echa(desde).is_some() {
                 lleva = suma(lleva, por(unitario(hasta), SEPARARSE));
             }
         }
-        let sitio = self.avanzar(desde, por(lleva, segundos), tablero);
+        let queda = self.avanzar(desde, por(lleva, segundos), tablero);
+        let mut sitio = sin_acercarse(desde, queda, otros);
+        if tablero.choca_bola(sitio, CASCO) {
+            sitio = desde;
+        }
 
         // Mira a su blanco, o hacia donde va; y se inclina hacia donde se mueve.
         let [vx, vz] = self.velocidad;
