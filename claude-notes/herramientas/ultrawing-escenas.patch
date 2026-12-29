@@ -1,6 +1,6 @@
 --- a/src/mundo.rs
 +++ b/src/mundo.rs
-@@ -442,7 +442,7 @@
+@@ -550,7 +550,7 @@
              enemigos.extend((sitios.into_iter()).map(|sitio| Enemigo::new(tipo, sitio, config)));
          }
          let capacidad = config.disparos as f32;
@@ -9,7 +9,7 @@
              cuerpo: entera(config, &tablero),
              nave: en_la_salida(config.velocidad, &tablero),
              puente: casco::puente(tablero.columnas as f32, tablero.filas as f32).to_vec(),
-@@ -494,7 +494,57 @@
+@@ -603,7 +603,57 @@
              reloj: 0.0,
              azar,
              tablero,
@@ -30,7 +30,7 @@
 +            let v: Vec<f32> = yo.split(',').map(n).collect();
 +            self.cuerpo.poner([x + v[0], v[1], z + v[2]]);
 +            if v.len() > 3 { self.nave.rumbo = v[3].to_radians(); self.cuerpo.solido.orientar(self.nave.giro()); }
-         }
++        }
 +        let [x, _, z] = self.centro();
 +        self.enemigos.clear();
 +        for cosa in e.split(';').filter(|c| !c.trim().is_empty()) {
@@ -62,12 +62,12 @@
 +                _ => {}
 +            }
 +            self.enemigos.push(en);
-+        }
+         }
 +        self.total_enemigos = self.enemigos.len();
      }
  
      /// Parte de la barra de energía que está llena, de 0 a 1. Es también el brillo.
-@@ -647,7 +697,7 @@
+@@ -760,7 +810,7 @@
              }
          } else {
              self.escudo = (self.escudo - segundos).max(0.0);
@@ -76,15 +76,28 @@
              self.recoger();
              self.cambiar_arma(ordenes);
              self.disparar(segundos, ordenes);
-@@ -660,7 +710,7 @@
+@@ -773,8 +823,11 @@
+         if self.hay_que_eliminar() && self.ganada() {
              self.tras_ganar += segundos;
          }
++        if let Ok(b) = std::env::var("BUM") { if self.reloj >= 0.9 && self.tras_ganar == 0.0 { self.tras_ganar = 1.0; eprintln!("ms BUM"); let i = self.enemigos.iter().position(|e| e.tipo.vigila()).unwrap();
++            if b == "canon" { let p = self.enemigos[i].cuerpo.cabeza(); self.herir_canon(i, 10, p); } else { let n = self.enemigos.len(); while self.enemigos.len() == n { self.herir_enemigo(i, [1.0, 0.0, 0.0], [0.0, 8.0, 24.0], 1); } self.particulas.retain(|p| p.tamano > 1.5); self.destellos.retain(|d| d.dura > 0.5); } } }
++        if std::env::var("LENTOS").is_ok() { let f = self.frenazo(); for e in &mut self.enemigos { if std::env::var("QUIETOS").is_ok() { e.freno.avanzar(segundos); } if e.freno.lentitud(f) < 0.6 { e.freno.otro(f); } } }
          self.sacar_ayudas(segundos);
 -        self.mover_enemigos(segundos);
 +        if std::env::var("QUIETOS").is_err() { self.mover_enemigos(segundos); }
          self.alumbrar(segundos);
          self.mover_disparos(segundos);
          for explosion in &mut self.explosiones {
+@@ -2229,7 +2282,7 @@
+         assert!(fuera <= 3, "{fuera}");
+         // Al caer uno, pasan a otro.
+         let punto = m.objetivos[0].centro;
+-        m.herir_objetivo(0, 25, punto, punto);
++        disparar_a(&mut m, suma(punto, [0.0, 4.0, -6.0]), punto, 13);
+         let suyo = |e: &Enemigo| e.guardia.is_some_and(|(z, _)| z == [punto[0], punto[2]]);
+         assert!(!m.objetivos[0].vivo() && !m.enemigos.iter().any(suyo));
+     }
 --- a/src/escena.rs
 +++ b/src/escena.rs
 @@ -139,6 +139,12 @@
@@ -100,7 +113,7 @@
      }
  
      /// Radianes que mira hacia abajo la cámara, que acompaña a la mira.
-@@ -1342,7 +1348,7 @@
+@@ -1424,7 +1430,7 @@
          dibuja(&mut malla);
          cosas.push((largo(resta(sitio, camara.ojo)), malla));
      };
@@ -109,7 +122,7 @@
          poner(mundo.centro(), &|malla| {
              poner_cuerpo(malla, &mundo.cuerpo, color, mundo.brillo());
          });
-@@ -1388,7 +1394,7 @@
+@@ -1473,7 +1479,7 @@
          let dentro = suma(por(color, 0.75), por(blanco, 0.25));
          malla.halo(camara, centro, RADIO * 1.05, dentro, 0.75 * brillo);
      };
@@ -120,7 +133,7 @@
          for lado in [-0.13, 0.13] {
 --- a/src/juego.rs
 +++ b/src/juego.rs
-@@ -457,6 +457,9 @@
+@@ -466,6 +466,9 @@
      }
  
      fn mostrar(&mut self, ui: &mut egui::Ui) {
@@ -130,7 +143,7 @@
          let zona = ui.max_rect();
          let ctx = ui.ctx().clone();
          let (escape, foco, segundos) =
-@@ -507,7 +510,7 @@
+@@ -516,7 +519,7 @@
          if let Some(escena) = &self.escena {
              escena.dibujar(ui, zona, &self.mundo, &self.camara);
          }
@@ -139,7 +152,7 @@
          if self.jugando {
              if self.mundo.a_salvo() && self.mundo.vivo() {
                  let sitio = zona.center_bottom() - vec2(0.0, 116.0);
-@@ -679,9 +682,7 @@
+@@ -691,9 +694,7 @@
          let lejos = |o: &Objetivo| largo(resta(o.centro, mundo.centro()));
          let protegido = mundo.puente_protegido();
          let ahora = |o: &&Objetivo| o.vivo() && (o.clase == Meta::Punto || !protegido);

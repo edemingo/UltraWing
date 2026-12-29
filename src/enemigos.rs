@@ -4,6 +4,7 @@ use crate::atencion::{Atencion, DUDA};
 use crate::caza::{self, Caza};
 use crate::config::Config;
 use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
+use crate::freno::Freno;
 use crate::helicoptero::{self, Helicoptero, Plan};
 use crate::mates::*;
 use crate::mundo::{IMPACTO, VELOCIDAD_DISPARO};
@@ -187,6 +188,8 @@ pub struct Enemigo {
     pub guardia: Option<([f32; 2], f32)>,
     /// El daño que aún aguanta su cañón, si es una torre.
     pub canon: usize,
+    /// Si el jugador lo ha ralentizado.
+    pub freno: Freno,
 }
 
 /// Si dos puntos se ven, sin muros de por medio.
@@ -319,6 +322,7 @@ impl Enemigo {
             golpes: 0,
             guardia: None,
             canon: 0,
+            freno: Freno::default(),
         }
     }
 
@@ -409,6 +413,17 @@ impl Enemigo {
             Some(h) => suma(self.cuerpo.centro(), h.boca()),
             None => self.cuerpo.boca(),
         }
+    }
+
+    /// Dónde se ve que va más despacio: el centro de lo que se mueve en él, y su radio.
+    pub fn bulto(&self) -> (V3, f32) {
+        let radio = match self.tipo {
+            Tipo::Helicoptero => helicoptero::BLANCO,
+            Tipo::Caza => caza::BLANCO,
+            Tipo::Tanque => 0.7,
+            Tipo::Ortoedro => 1.3,
+        };
+        (self.cuerpo.cabeza(), radio)
     }
 
     /// Si está huyendo del jugador o escondido de él.

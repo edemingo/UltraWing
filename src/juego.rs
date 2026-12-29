@@ -37,6 +37,8 @@ struct Juego {
     jugando: bool,
     /// Si el botón se apretó jugando: el clic que quita la pausa no dispara.
     gatillo: bool,
+    /// El del ralentizador, con el botón derecho.
+    gatillo_derecho: bool,
     /// Segundos que lleva parado el juego.
     parado: f32,
     partidas: Partidas,
@@ -109,7 +111,7 @@ const OBJETIVO_PUENTE: &str =
 const AVISO: f32 = 5.0;
 
 const AYUDA: &str = "\
-Mouse: steer and aim      Left button: shoot      Wheel: zoom
+Mouse: steer and aim      Left button: shoot      Right button: slow enemies down      Wheel: zoom
 Arrows or W A S D: speed up, slow down or slide sideways
 Tab or 1 - 5: change weapon      Esc: pause";
 
@@ -142,6 +144,7 @@ impl Juego {
             empezada: false,
             jugando: false,
             gatillo: false,
+            gatillo_derecho: false,
             parado: 0.0,
             partidas,
             ranuras: None,
@@ -170,6 +173,7 @@ impl Juego {
             escena.cambiar(&config, &tablero);
         }
         (self.nivel, self.cuenta, self.gatillo) = (nivel, None, false);
+        self.gatillo_derecho = false;
         self.mundo = Mundo::new(&config, tablero);
         self.mundo.arsenal = self.al_entrar.clone();
         self.config = config;
@@ -381,6 +385,7 @@ impl Juego {
         self.jugando = jugando;
         self.empezada |= jugando;
         self.gatillo = false;
+        self.gatillo_derecho = false;
         self.parado = 0.0;
         if jugando {
             // Wayland sabe dejarlo quieto; X11, solo que no se salga de la ventana. Se piden
@@ -394,7 +399,7 @@ impl Juego {
     }
 
     fn ordenes(&mut self, ui: &egui::Ui) -> Ordenes {
-        let (mover, raton, rueda, apretado, sigue) = ui.input(|i| {
+        let (mover, raton, rueda, izquierdo, derecho) = ui.input(|i| {
             let alguna = |teclas: [Key; 2]| teclas.iter().any(|t| i.key_down(*t)) as i8 as f32;
             let mover = [
                 alguna([Key::ArrowRight, Key::D]) - alguna([Key::ArrowLeft, Key::A]),
@@ -419,13 +424,13 @@ impl Juego {
                     _ => 0.0,
                 })
                 .sum::<f32>();
-            let izquierdo = PointerButton::Primary;
+            let boton = |b| (i.pointer.button_pressed(b), i.pointer.button_down(b));
             (
                 mover,
                 raton,
                 rueda,
-                i.pointer.button_pressed(izquierdo),
-                i.pointer.button_down(izquierdo),
+                boton(PointerButton::Primary),
+                boton(PointerButton::Secondary),
             )
         });
         let (otra_arma, arma) = ui.input(|i| {
@@ -444,10 +449,14 @@ impl Juego {
         }
         self.camara.apuntar(raton, self.config.sensibilidad);
         self.camara.abrir(rueda);
-        self.gatillo = apretado || (self.gatillo && sigue);
+        // Apretado desde antes de empezar a jugar no cuenta.
+        let sigue = |antes: bool, (apretado, sigue): (bool, bool)| apretado || (antes && sigue);
+        self.gatillo = sigue(self.gatillo, izquierdo);
+        self.gatillo_derecho = sigue(self.gatillo_derecho, derecho);
         Ordenes {
             mover,
             disparar: self.gatillo,
+            ralentizar: self.gatillo_derecho,
             otra_arma,
             arma,
             frente: self.camara.frente,
@@ -587,6 +596,8 @@ impl Juego {
             if self.camara.delante(cae) {
                 visor(pintor, self.camara.proyectar(zona, cae), color);
             }
+            // El ralentizador no va a donde caen las bombas, sino al frente.
+            mira_ralentizador(pintor, mira, opaco(self.config.color_ralentizador));
         }
 
         // La barra, partida en los disparos que caben.
@@ -611,6 +622,7 @@ impl Juego {
             );
         }
         self.armas(pintor, zona);
+        self.ralentizador(pintor, zona);
         let mundo = &self.mundo;
         let mut lineas = Vec::new();
         if self.niveles.len() > 1 {
@@ -809,6 +821,49 @@ impl Juego {
             texto(pintor, centro, Align2::CENTER_CENTER, 18.0, &linea);
             let color = opaco(premio.color(&self.config));
             icono(pintor, centro - vec2(96.0, 0.0), premio, color);
+        }
+    }
+
+    /// El hueco del ralentizador, junto a los de las armas: un punto por disparo, o cuántos quedan si no
+    /// caben, y lo que lleva el siguiente.
+    fn ralentizador(&self, pintor: &egui::Painter, zona: Rect) {
+        const PUNTOS: usize = 7;
+        let ralentizador = &self.mundo.ralentizador;
+        let (quedan, caben) = (ralentizador.quedan, self.config.ralentizadores);
+        let sitio = hueco_ralentizador(zona);
+        let apagado = Color32::from_gray(75);
+        let color = opaco(self.config.color_ralentizador);
+        let tinta = if quedan > 0 { color } else { apagado };
+        pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
+        pintor.rect_stroke(
+            sitio,
+            5.0,
+            Stroke::new(1.0, tinta),
+            egui::StrokeKind::Inside,
+        );
+        // Un ratón con el botón derecho encendido.
+        let raton = Rect::from_center_size(sitio.left_top() + vec2(13.0, 14.0), vec2(12.0, 17.0));
+        let boton = Rect::from_min_max(raton.center_top(), raton.right_center());
+        pintor.rect_filled(boton, 3.0, tinta);
+        let linea = Stroke::new(1.0, Color32::from_gray(200));
+        pintor.rect_stroke(raton, 5.0, linea, egui::StrokeKind::Inside);
+        icono_ralentizador(pintor, sitio.center() + vec2(8.0, -5.0), tinta);
+        let abajo = sitio.bottom() - 11.0;
+        if caben <= PUNTOS {
+            for i in 0..caben {
+                let x = sitio.center().x + (i as f32 - (caben - 1) as f32 / 2.0) * 9.0;
+                let color = if i < quedan { color } else { apagado };
+                pintor.circle_filled(egui::pos2(x, abajo), 3.0, color);
+            }
+        } else {
+            let letra = FontId::proportional(13.0);
+            let punto = egui::pos2(sitio.right() - 6.0, sitio.bottom() - 5.0);
+            pintor.text(punto, Align2::RIGHT_BOTTOM, quedan, letra, Color32::WHITE);
+        }
+        if quedan < caben {
+            let desde = sitio.left_bottom() + vec2(7.0, -4.0);
+            let hasta = desde + vec2(56.0 * ralentizador.recarga(&self.config), 0.0);
+            pintor.line_segment([desde, hasta], Stroke::new(2.0, color));
         }
     }
 
@@ -1281,6 +1336,30 @@ fn hueco_arma(zona: Rect, i: usize) -> Rect {
     let centro =
         zona.center_bottom() + vec2((i as f32 - (ARMAS.len() - 1) as f32 / 2.0) * 76.0, -36.0);
     Rect::from_center_size(centro, vec2(70.0, 46.0))
+}
+
+/// El del ralentizador, algo separado de los demás: no se elige.
+fn hueco_ralentizador(zona: Rect) -> Rect {
+    hueco_arma(zona, ARMAS.len()).translate(vec2(12.0, 0.0))
+}
+
+/// Un rayo que se quiebra, como los que rodean al que va más despacio.
+fn icono_ralentizador(pintor: &egui::Painter, centro: egui::Pos2, color: Color32) {
+    let puntos = [(4.0, -11.0), (-6.0, 1.5), (5.0, -1.5), (-4.0, 11.0)];
+    let puntos = puntos.map(|(x, y)| centro + vec2(x, y)).to_vec();
+    pintor.add(egui::Shape::line(puntos, Stroke::new(3.0, color)));
+}
+
+/// Unas esquinas pequeñas, para apuntar con el ralentizador cuando se llevan las bombas.
+fn mira_ralentizador(pintor: &egui::Painter, mira: egui::Pos2, color: Color32) {
+    for (borde, color) in [(2.0, Color32::from_black_alpha(140)), (0.0, color)] {
+        for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+            let puntos = [(9.0, 4.0), (9.0, 9.0), (4.0, 9.0)];
+            let puntos = puntos.map(|(a, b)| mira + vec2(a * x, b * y)).to_vec();
+            pintor.add(egui::Shape::line(puntos, Stroke::new(2.0 + borde, color)));
+        }
+        pintor.circle_filled(mira, 1.5 + borde / 2.0, color);
+    }
 }
 
 /// El punto de mira de cada arma, con un borde oscuro para que se vea también sobre el suelo claro.
@@ -2042,7 +2121,9 @@ mod tests {
             let hueco = hueco_arma(zona, i);
             assert!(zona.contains_rect(hueco) && !hueco.contains(mira));
             assert!((0..i).all(|k| !hueco.intersects(hueco_arma(zona, k))));
+            assert!(!hueco.intersects(hueco_ralentizador(zona)));
         }
+        assert!(zona.contains_rect(hueco_ralentizador(zona)));
     }
 
     #[test]

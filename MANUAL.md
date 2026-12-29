@@ -27,6 +27,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 |---|---|
 | Ratón | Dirige la nave y mueve la mira; arriba y abajo llega casi a la vertical |
 | Botón izquierdo | Dispara; apretado, dispara sin parar hasta soltarlo o quedarse sin energía |
+| Botón derecho | Dispara el [ralentizador](#ralentizador), que frena a los enemigos |
 | Rueda del ratón | Hacia abajo abre la cámara y se ve más; hacia arriba la cierra |
 | ↑ o W | Acelera |
 | ↓ o S | Frena, sin llegar a pararse |
@@ -302,6 +303,24 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
   dianas. Los muros protegen de ella, y a tu nave no le hace nada.
 - Una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
+
+### Ralentizador
+
+![Dos enemigos ralentizados, rodeados de rayos](capturas/ralentizador.jpg)
+
+Es un arma auxiliar: se dispara con el botón derecho, sin dejar la que se lleve, y no hay que recogerla ni gasta
+munición. Hace a los enemigos lo que los helicópteros a tu nave.
+
+- Tiene cinco disparos (`ralentizadores`), que vuelven solos, uno cada 1,2 segundos (`recarga-ralentizador`),
+  también mientras se dispara. Con el botón apretado salen tres por segundo (`cadencia-ralentizador`) y, al
+  acabarse, uno cada vez que vuelve.
+- El enemigo se mueve, gira y dispara un 30 % más despacio (`freno-enemigos`) durante 3,5 segundos
+  (`tiempo-freno-enemigos`). Varios seguidos frenan más, hasta un 70 %, y se pasan de uno en uno. Mientras dura,
+  lo rodean unos rayos violetas (`color-ralentizador`).
+- No quita placas, y pone en alerta al enemigo como cualquier disparo. Las Torres no se mueven, pero apuntan y
+  disparan más despacio. A los puntos estratégicos, a las luces y a las dianas no les hace nada.
+- Su hueco está a la derecha de los de las armas: un punto por disparo, y una raya con lo que lleva el siguiente.
+  Va a donde señala la mira. Con las bombas, que llevan la suya en el suelo, sale otra pequeña al frente.
 
 ## Energía
 
@@ -587,7 +606,7 @@ Se activan en CHEATS, dentro de [SETUP](#la-pantalla-setup), o en `ultrawing.con
 |---|---|
 | `godMode` | Nada te quita placas ni vidas. Los helicópteros sí te frenan y los choques te apartan |
 | `AllWeapons` | Empiezas la partida con todas las armas y su munición, que se gasta como siempre |
-| `noReload` | No se gastan ni la munición ni la barra de energía. No da armas: hay que tenerlas |
+| `noReload` | No se gastan ni la munición, ni la barra de energía, ni el ralentizador. No da armas: hay que tenerlas |
 
 También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 1`.
 
@@ -603,7 +622,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 |---|---|
 | GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto |
 | CHEATS | Los tres [trucos](#trucos) |
-| SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance |
+| SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance. **Slowdown**: disparos, recarga, cadencia, lo que frenan, cuánto dura y color |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
 
 - El juego se abre siempre maximizado. Para que ocupe toda la pantalla está **Full Screen**, en GENERAL › Controls:

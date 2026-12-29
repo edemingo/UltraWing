@@ -10,6 +10,7 @@ mod configurador;
 mod cuerpo;
 mod enemigos;
 mod escena;
+mod freno;
 mod helicoptero;
 mod huella;
 mod juego;

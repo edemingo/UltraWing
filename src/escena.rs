@@ -794,17 +794,58 @@ fn esquinas(tramo: &Tramo) -> [((V3, f32), f32); 6] {
     ]
 }
 
+/// Alguien que va más despacio por un disparo, rodeado de rayos.
+struct Descarga {
+    centro: V3,
+    /// Lo que mide, en veces la nave.
+    escala: f32,
+    color: V3,
+    lentitud: f32,
+    tiempos: (f32, f32),
+}
+
+impl Descarga {
+    fn tramos(&self, ojo: V3, reloj: f32) -> Vec<Tramo> {
+        let mut tramos = tramos(self.centro, ojo, reloj);
+        for (sitio, _) in tramos.iter_mut().flat_map(|t| &mut t.puntas) {
+            *sitio = suma(self.centro, por(resta(*sitio, self.centro), self.escala));
+        }
+        tramos
+    }
+}
+
+/// La nave, si la han frenado, y los enemigos a los que ha frenado ella.
+fn descargas(mundo: &Mundo, color: V3) -> Vec<Descarga> {
+    let nave = mundo.frenado().map(|tiempos| Descarga {
+        centro: mundo.centro(),
+        escala: 1.0,
+        color,
+        lentitud: mundo.lentitud(),
+        tiempos,
+    });
+    let enemigos = mundo.enemigos.iter().filter_map(|e| {
+        let (centro, radio) = e.bulto();
+        Some(Descarga {
+            centro,
+            escala: radio / RADIO,
+            color: rgb(mundo.color_ralentizador()),
+            lentitud: e.freno.lentitud(mundo.frenazo()),
+            tiempos: e.freno.tiempos()?,
+        })
+    });
+    nave.into_iter().chain(enemigos).collect()
+}
+
 /// Los rayos en sí, de color sólido: solo con luz no se distinguirían sobre un suelo claro.
 fn malla_descarga(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
     let mut malla = Malla::default();
     malla_rayos_de_bombas(&mut malla, mundo, camara);
-    let Some(tiempos) = mundo.frenado() else {
-        return malla;
-    };
-    // Más gruesos cuanto más lo frenan.
-    let medio = (0.007 + 0.013 * mundo.lentitud()) * fuerza_descarga(tiempos);
-    for tramo in tramos(mundo.centro(), camara.ojo, mundo.reloj) {
-        poner_tramo(&mut malla, &tramo, camara, medio, color, 0.45);
+    for d in descargas(mundo, color) {
+        // Más gruesos cuanto más lo frenan.
+        let medio = (0.007 + 0.013 * d.lentitud) * d.escala * fuerza_descarga(d.tiempos);
+        for tramo in d.tramos(camara.ojo, mundo.reloj) {
+            poner_tramo(&mut malla, &tramo, camara, medio, d.color, 0.45);
+        }
     }
     malla
 }
@@ -928,10 +969,19 @@ fn alumbrar_explosion(malla: &mut Malla, camara: &Camara, e: &Explosion) {
 }
 
 /// El resplandor de la descarga.
-fn alumbrar_descarga(malla: &mut Malla, camara: &Camara, mundo: &Mundo, color: V3, fuerza: f32) {
-    malla.halo(camara, mundo.centro(), RADIO * 2.4, color, 0.45 * fuerza);
-    for tramo in tramos(mundo.centro(), camara.ojo, mundo.reloj) {
-        alumbrar_tramo(malla, &tramo, camara, 0.05, color, 0.35 * fuerza);
+fn alumbrar_descarga(malla: &mut Malla, camara: &Camara, d: &Descarga, reloj: f32) {
+    let fuerza = fuerza_descarga(d.tiempos);
+    let radio = RADIO * 2.4 * d.escala;
+    malla.halo(camara, d.centro, radio, d.color, 0.45 * fuerza);
+    for tramo in d.tramos(camara.ojo, reloj) {
+        alumbrar_tramo(
+            malla,
+            &tramo,
+            camara,
+            0.05 * d.escala,
+            d.color,
+            0.35 * fuerza,
+        );
     }
 }
 
@@ -1498,8 +1548,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             fuerza * queda.min(1.0),
         );
     }
-    if let Some(tiempos) = mundo.frenado() {
-        alumbrar_descarga(&mut malla, camara, mundo, color, fuerza_descarga(tiempos));
+    for d in descargas(mundo, color) {
+        alumbrar_descarga(&mut malla, camara, &d, mundo.reloj);
     }
     for a in &mundo.ayudas {
         let sitio = [a.sitio[0], ALTURA_DIANA, a.sitio[1]];

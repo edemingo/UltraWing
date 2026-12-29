@@ -166,6 +166,14 @@ pub struct Config {
     pub bombas: usize,
     pub cadencia_bombas: f32,
     pub recarga_bombas: f32,
+    /// El ralentizador: los disparos que caben, los segundos que tarda en volver cada uno, los que hace por
+    /// segundo, lo que frena cada uno a un enemigo, en tanto por ciento, lo que dura y su color.
+    pub ralentizadores: usize,
+    pub recarga_ralentizador: f32,
+    pub cadencia_ralentizador: f32,
+    pub freno_enemigos: f32,
+    pub tiempo_freno_enemigos: f32,
+    pub color_ralentizador: u32,
     /// Placas que quita una bomba, y hasta dónde llega, en veces lo que mide un tanque.
     pub dano_bombas: usize,
     pub alcance_bombas: f32,
@@ -266,6 +274,12 @@ impl Default for Config {
             bombas: 5,
             cadencia_bombas: 1.0,
             recarga_bombas: 1.5,
+            ralentizadores: 5,
+            recarga_ralentizador: 1.2,
+            cadencia_ralentizador: 3.0,
+            freno_enemigos: 30.0,
+            tiempo_freno_enemigos: 3.5,
+            color_ralentizador: 0xBC9CFF,
             dano_bombas: 5,
             alcance_bombas: 1.5,
             escudo: 3.0,
@@ -402,6 +416,18 @@ impl Config {
             "bombas" => self.bombas = numero(nombre, valor, 1..=99)?,
             "cadencia-bombas" => self.cadencia_bombas = numero(nombre, valor, 0.2..=20.0)?,
             "recarga-bombas" => self.recarga_bombas = numero(nombre, valor, 0.1..=60.0)?,
+            "ralentizadores" => self.ralentizadores = numero(nombre, valor, 1..=99)?,
+            "recarga-ralentizador" => {
+                self.recarga_ralentizador = numero(nombre, valor, 0.1..=60.0)?;
+            }
+            "cadencia-ralentizador" => {
+                self.cadencia_ralentizador = numero(nombre, valor, 0.2..=20.0)?;
+            }
+            "freno-enemigos" => self.freno_enemigos = numero(nombre, valor, 0.0..=100.0)?,
+            "tiempo-freno-enemigos" => {
+                self.tiempo_freno_enemigos = numero(nombre, valor, 0.1..=60.0)?;
+            }
+            "color-ralentizador" => self.color_ralentizador = color(valor)?,
             "dano-bombas" => self.dano_bombas = numero(nombre, valor, 1..=100)?,
             "alcance-bombas" => self.alcance_bombas = numero(nombre, valor, 0.5..=10.0)?,
             "escudo" => self.escudo = numero(nombre, valor, 0.0..=30.0)?,
@@ -531,6 +557,12 @@ impl Config {
             "bombas" => self.bombas.to_string(),
             "cadencia-bombas" => self.cadencia_bombas.to_string(),
             "recarga-bombas" => self.recarga_bombas.to_string(),
+            "ralentizadores" => self.ralentizadores.to_string(),
+            "recarga-ralentizador" => self.recarga_ralentizador.to_string(),
+            "cadencia-ralentizador" => self.cadencia_ralentizador.to_string(),
+            "freno-enemigos" => self.freno_enemigos.to_string(),
+            "tiempo-freno-enemigos" => self.tiempo_freno_enemigos.to_string(),
+            "color-ralentizador" => nombre_de_color(self.color_ralentizador),
             "dano-bombas" => self.dano_bombas.to_string(),
             "alcance-bombas" => self.alcance_bombas.to_string(),
             "escudo" => self.escudo.to_string(),

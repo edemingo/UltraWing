@@ -1,11 +1,18 @@
 ---
 name: ultrawing
-description: Tercer juego, UltraWing, una nave que nunca se para; cómo quedó (2026-12-28), qué pidió el usuario, decisiones sin confirmar y qué falta. Leer primero al retomarlo
+description: Tercer juego, UltraWing, una nave que nunca se para; cómo quedó (2026-12-29), qué pidió el usuario, decisiones sin confirmar y qué falta. Leer primero al retomarlo
 metadata:
   type: project
 ---
 
-`lab/UltraWing` (crate `ultrawing`, v1.5.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP), la v1.1.0 (bombas) y la v1.2.0 (aristas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
+**Al retomar (sesión guardada el 2026-12-29).** Publicada la v1.8.0, con el ralentizador (`main` = origin/main); nada a medias. Lo único modificado en git es `ultrawing.conf`, por los trucos del usuario: no quitarlos ni subirlos. En `dist/UltraWing` están sus partidas y su configuración (trucos y aristas a 2): no tocarlas; `empaquetar.sh` ya las respeta.
+Pendiente:
+- La dificultad con el objetivo nuevo, sin probar jugando de verdad: preguntarle qué tal.
+- Capturas viejas del manual con mapas cuadrados (combate, túnel, Torre...).
+- El logotipo definitivo, que pone el usuario.
+Lo que dice más abajo del objetivo de eliminar a todos y de las Torres que patrullan es de antes de la v1.7.0. Los mapas cuadrados originales están en `herramientas/ultrawing-cuadrados/`.
+
+`lab/UltraWing` (crate `ultrawing`, v1.8.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP), la v1.1.0 (bombas) y la v1.2.0 (aristas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
 
 **Lo que pidió:** una nave libre en todas direcciones que avanza siempre y no sube más que las Torres; los laberintos de siempre con paredes ×3, edificios ×4 y túneles; se gana al acabar con todos los enemigos. Las figuras geométricas pasan a ser vehículos.
 
@@ -69,3 +76,5 @@ Trampa: en los guiones de captura, el juego tarda 1 s en abrirse: los clics, a p
 
 **Publicado en la v1.7.1 (2026-12-29):** al destruir un punto estratégico estalla 12 veces más grande que un tanque (pidió 4 y luego «3 veces más»), se rompe el 60 % de la columna y saltan 40 trozos. Todo parametrizable, como pidió: `explosion-puntos`, `rotura-puntos`, `trozos-puntos`, también en SETUP › Game. No hace daño a la nave. En la copia de capturas, hacer siempre `touch` antes de compilar: la carpeta de compilación es compartida.
 Y pidió lo mismo, a escala, para la Torre y su cañón: `explosion-torres` 9, `trozos-torres` 30, `explosion-canones` 4, `trozos-canones` 12, sacados de la raíz cúbica del volumen (punto estratégico = 12); los trozos miden según el volumen entre cuántos son. Código: `reventar_cuerpo` y `despedazar` en `mundo.rs`. Los trozos que salen de la nave caen al espacio.
+
+**Publicado en la v1.8.0 (2026-12-29): el ralentizador,** primera de las «armas auxiliares» que pidió: botón derecho, lo que hacen los helicópteros pero a los enemigos, sin munición, 5 disparos que vuelven solos cada 1,2 s. Decidido por mí: no quita placas; frena un 30 % durante 3,5 s, hasta un 70 % (como a la nave); al frenado le pasa el tiempo más despacio (se mueve, gira y dispara más lento, también las Torres); 3 por segundo; violeta. Parámetros: `ralentizadores`, `recarga-ralentizador`, `cadencia-ralentizador`, `freno-enemigos`, `tiempo-freno-enemigos`, `color-ralentizador` (SETUP › SHIP › Slowdown). Código: `src/freno.rs`, `Ralentizador` en `mundo.rs`, `descargas` en `escena.rs`. En los guiones de captura, `derecho 1/0`; `LENTOS=1` frena a todos.

@@ -890,6 +890,63 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                 ],
             },
+            Pagina {
+                nombre: "Slowdown",
+                foto: Some("nave"),
+                ajustes: &[
+                    barra(
+                        (
+                            "ralentizadores",
+                            "Capacity",
+                            "shots",
+                            "Right button: shots that do no damage, but slow enemies down.",
+                        ),
+                        [1.0, 99.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "recarga-ralentizador",
+                            "Reload time",
+                            "seconds",
+                            "For each shot to come back. They always do, on their own.",
+                        ),
+                        [0.1, 60.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            "cadencia-ralentizador",
+                            "Fire rate",
+                            "per second",
+                            "How fast you can fire them.",
+                        ),
+                        [0.2, 20.0],
+                        0.2,
+                    ),
+                    barra(
+                        (
+                            "freno-enemigos",
+                            "Slowdown per shot",
+                            "%",
+                            "How much slower the enemy moves, turns and shoots. Several add up, to 70 % at most.",
+                        ),
+                        [0.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "tiempo-freno-enemigos",
+                            "Slowdown time",
+                            "seconds",
+                            "How long each slowdown lasts.",
+                        ),
+                        [0.1, 60.0],
+                        0.5,
+                    ),
+                    color("color-ralentizador", "Colour"),
+                ],
+            },
         ],
     },
     Seccion {

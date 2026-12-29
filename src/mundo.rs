@@ -5,6 +5,7 @@ use crate::casco;
 use crate::config::{Clase, Config};
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, repartir_turnos, se_ven};
+use crate::freno::{Frenazo, Freno};
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
 use crate::nave::{CASCO, Nave, TAMANO, direccion, piezas};
@@ -78,8 +79,6 @@ const CHISPA: u32 = 0xFFE9A8;
 /// El del escudo del puente.
 pub const ESCUDO: u32 = 0x59B8FF;
 
-/// Lo más que la frenan los disparos de los helicópteros, de 0 a 1: siempre avanza algo.
-const LENTITUD_MAXIMA: f32 = 0.7;
 /// Los huecos por segundo a los que la aparta el choque con un enemigo.
 const APARTADA: f32 = 6.0;
 
@@ -89,6 +88,8 @@ pub struct Ordenes {
     /// Deslizarse hacia la derecha y acelerar, de -1 a 1.
     pub mover: [f32; 2],
     pub disparar: bool,
+    /// Disparar el ralentizador, sin dejar el arma que se lleva.
+    pub ralentizar: bool,
     /// Pasar a la siguiente arma, o a una.
     pub otra_arma: bool,
     pub arma: Option<Arma>,
@@ -275,6 +276,59 @@ impl Particula {
     }
 }
 
+/// El arma auxiliar: no gasta munición, sino unos disparos que vuelven solos de uno en uno.
+pub struct Ralentizador {
+    pub quedan: usize,
+    /// Segundos que lleva recuperándose el siguiente.
+    lleva: f32,
+    /// Segundos que faltan para poder disparar otra vez, y que se recuerda que se ha apretado.
+    espera: f32,
+    quiere: f32,
+}
+
+impl Ralentizador {
+    fn new(config: &Config) -> Self {
+        Self {
+            quedan: config.ralentizadores,
+            lleva: 0.0,
+            espera: 0.0,
+            quiere: 0.0,
+        }
+    }
+
+    /// Devuelve si sale un disparo.
+    fn avanzar(&mut self, segundos: f32, apretado: bool, config: &Config) -> bool {
+        self.espera = (self.espera - segundos).max(0.0);
+        if self.quedan < config.ralentizadores {
+            self.lleva += segundos;
+            if self.lleva >= config.recarga_ralentizador {
+                self.lleva -= config.recarga_ralentizador;
+                self.quedan += 1;
+            }
+        }
+        if self.quedan >= config.ralentizadores {
+            self.lleva = 0.0;
+        }
+        self.quiere = if apretado {
+            RECORDAR
+        } else {
+            self.quiere - segundos
+        };
+        let sale = self.quiere > 0.0 && self.espera == 0.0 && self.quedan > 0;
+        if sale {
+            self.quiere = 0.0;
+            self.espera = 1.0 / config.cadencia_ralentizador;
+            self.quedan -= !config.sin_gasto as usize;
+        }
+        sale
+    }
+
+    /// Lo que lleva de recuperarse el siguiente, de 0 a 1.
+    pub fn recarga(&self, config: &Config) -> f32 {
+        self.lleva / config.recarga_ralentizador
+    }
+}
+
 /// Algo que salta en trozos: lo que mide, cuántos son, lo grande que es la explosión y sus colores.
 struct Rotura {
     centro: V3,
@@ -344,9 +398,8 @@ pub struct Mundo {
     pub huella_enemigos: Huella,
     quiere_disparar: f32,
     velocidad: f32,
-    /// Segundos que le quedan de ir más despacio, y desde que empezó.
-    freno: f32,
-    frenado: f32,
+    /// Si los helicópteros lo han ralentizado.
+    freno: Freno,
     /// Segundos que le quedan de escudo.
     escudo: f32,
     /// El daño que lleva encajado la cara que perderá la siguiente.
@@ -385,6 +438,7 @@ pub struct Mundo {
     pub disparos: Vec<Disparo>,
     /// Las bombas que le quedan, y los segundos que lleva sin tirar o sin recuperar una.
     pub quedan_bombas: usize,
+    pub ralentizador: Ralentizador,
     sin_tirar: f32,
     /// Las que están cayendo, y las que han estallado.
     pub bombas: Vec<Bomba>,
@@ -508,8 +562,8 @@ impl Mundo {
             huella_enemigos: Huella::new(&tablero, config.cuadritos, HUELLA, 1.8),
             quiere_disparar: 0.0,
             velocidad: config.velocidad,
-            freno: 0.0,
-            frenado: 0.0,
+            freno: Freno::default(),
+            ralentizador: Ralentizador::new(config),
             escudo: config.escudo,
             mella: 0,
             energia: capacidad,
@@ -674,27 +728,31 @@ impl Mundo {
 
     /// Si va más despacio por un disparo: los segundos que lleva así y los que le quedan.
     pub fn frenado(&self) -> Option<(f32, f32)> {
-        (self.freno > 0.0 && self.vivo()).then_some((self.frenado, self.freno))
-    }
-
-    /// Los disparos que lo frenan: se le pasan de uno en uno.
-    fn frenos(&self) -> f32 {
-        // El margen, por el redondeo.
-        (self.freno / self.config.tiempo_freno - 1e-3)
-            .ceil()
-            .max(0.0)
+        self.freno.tiempos().filter(|_| self.vivo())
     }
 
     /// Lo que va más despacio por ellos, de 0 a 1. Nunca llega a pararse.
     pub fn lentitud(&self) -> f32 {
-        (self.frenos() * self.config.freno / 100.0).min(LENTITUD_MAXIMA)
+        let c = &self.config;
+        self.freno.lentitud([c.freno, c.tiempo_freno])
+    }
+
+    pub fn color_ralentizador(&self) -> u32 {
+        self.config.color_ralentizador
+    }
+
+    /// Lo que hace a un enemigo cada disparo del ralentizador.
+    pub fn frenazo(&self) -> Frenazo {
+        [
+            self.config.freno_enemigos,
+            self.config.tiempo_freno_enemigos,
+        ]
     }
 
     pub fn avanzar(&mut self, segundos: f32, ordenes: &Ordenes) {
         self.reloj += segundos;
         self.herido += segundos;
-        self.freno = (self.freno - segundos).max(0.0);
-        self.frenado += segundos;
+        self.freno.avanzar(segundos);
         if let Some(falta) = self.eliminado {
             self.eliminado = Some((falta - segundos).max(0.0));
             if falta <= segundos && self.vidas > 0 {
@@ -706,6 +764,7 @@ impl Mundo {
             self.recoger();
             self.cambiar_arma(ordenes);
             self.disparar(segundos, ordenes);
+            self.ralentizar(segundos, ordenes);
             self.curar(segundos);
         }
         if let Some(hace) = &mut self.sin_escudo {
@@ -768,6 +827,7 @@ impl Mundo {
         self.tranquilo = 0.0;
         self.energia = self.capacidad;
         self.quedan_bombas = self.config.bombas;
+        self.ralentizador = Ralentizador::new(&self.config);
         (self.espera, self.quiere_disparar) = (0.0, 0.0);
         self.escudo = self.config.escudo;
     }
@@ -866,6 +926,20 @@ impl Mundo {
                 self.arsenal.gastar();
             }
         }
+    }
+
+    /// El ralentizador, que va aparte del arma que se lleve. Se recarga solo, también mientras dispara.
+    fn ralentizar(&mut self, segundos: f32, ordenes: &Ordenes) {
+        let sale = (self.ralentizador).avanzar(segundos, ordenes.ralentizar, &self.config);
+        if !sale {
+            return;
+        }
+        let (centro, color) = (self.centro(), self.config.color_ralentizador);
+        let mut disparo = Disparo::new(centro, &ordenes.mira, &self.tablero, color);
+        disparo.frena = true;
+        self.disparos.push(disparo);
+        // Suena como los de los helicópteros.
+        self.suena(Sonido::TiroEnemigo, centro, Tipo::Helicoptero.tono());
     }
 
     /// Desde donde está ahora la nave, cómo de lejos se vería estallar una bomba que se soltara: mientras
@@ -1127,7 +1201,14 @@ impl Mundo {
                 otros.push((self.cuerpo.sitio, self.cuerpo.pies - CASCO));
             }
             let e = &mut enemigos[i];
-            let dispara = e.avanzar(segundos, &self.tablero, jugador, &otros, &mut self.azar);
+            // Al ralentizado le pasa el tiempo más despacio: se mueve, gira y dispara más lento.
+            let lentitud = e.freno.lentitud([
+                self.config.freno_enemigos,
+                self.config.tiempo_freno_enemigos,
+            ]);
+            e.freno.avanzar(segundos);
+            let suyos = segundos * (1.0 - lentitud);
+            let dispara = e.avanzar(suyos, &self.tablero, jugador, &otros, &mut self.azar);
             if e.sorprendido {
                 self.suena(Sonido::Alarma, e.cuerpo.centro(), e.tipo.tono());
             }
@@ -1320,6 +1401,20 @@ impl Mundo {
                 self.destello(antes, d.color, 0.5);
                 // Un disparo mayor da un golpe más grave.
                 self.suena(Sonido::Choque, antes, d.tamano.powf(-0.5));
+            }
+            Some(Blanco::Enemigo(i)) if d.frena && !self.enemigos[i].desarmada() => {
+                let origen = suma(d.origen, d.desvio);
+                let frenazo = self.frenazo();
+                let e = &mut self.enemigos[i];
+                e.recibir(origen, self.config.alerta_enemigos);
+                e.freno.otro(frenazo);
+                self.destello(antes, d.color, 1.0);
+                self.suena(Sonido::Frena, antes, 1.0);
+            }
+            // A lo demás no le hace nada, pero abre las ayudas como cualquier disparo.
+            Some(Blanco::Enemigo(_) | Blanco::Objetivo(_) | Blanco::Diana(_)) if d.frena => {
+                self.destello(antes, d.color, 0.5);
+                self.suena(Sonido::Choque, antes, 1.0);
             }
             Some(Blanco::Objetivo(i)) => {
                 let origen = suma(d.origen, d.desvio);
@@ -1518,12 +1613,7 @@ impl Mundo {
         if self.config.freno == 0.0 || self.ganada() {
             return;
         }
-        if self.freno == 0.0 {
-            self.frenado = 0.0;
-        }
-        // Cada uno dura lo suyo entero, y al pasarse se queda en el anterior.
-        let caben = (100.0 * LENTITUD_MAXIMA / self.config.freno).ceil();
-        self.freno = (self.frenos() + 1.0).min(caben) * self.config.tiempo_freno;
+        (self.freno).otro([self.config.freno, self.config.tiempo_freno]);
         self.suena(Sonido::Frena, self.centro(), 1.0);
         self.destello(self.centro(), color, 1.0);
     }
@@ -1563,7 +1653,7 @@ impl Mundo {
             self.eliminado = Some(ELIMINADO);
             self.disparos.clear();
             self.bombas.clear();
-            self.freno = 0.0;
+            self.freno = Freno::default();
             self.enemigos.iter_mut().for_each(Enemigo::olvidar);
             return;
         }
@@ -3727,6 +3817,95 @@ mod tests {
         assert_eq!(m.cuerpo.solido.quedan(), 16);
         vuela(&mut m, 2.0);
         assert_eq!(m.cuerpo.solido.quedan(), 17);
+    }
+
+    #[test]
+    fn el_ralentizador_da_cinco_disparos_y_recupera_uno_cada_1_2_segundos() {
+        let mut m = en_vuelo("");
+        let dispara = Ordenes {
+            ralentizar: true,
+            mira: apunta(&m, [15.5, 60.0, 15.5]),
+            ..Default::default()
+        };
+        let tiros = |m: &Mundo| {
+            let suyos = m.sucesos.iter().filter(|s| s.sonido == Sonido::TiroEnemigo);
+            suyos.count()
+        };
+        let energia = m.energia;
+        // Cinco en 1,4 segundos, y en ese rato vuelve uno, que también sale.
+        pasar(&mut m, 1.9, dispara);
+        assert_eq!((tiros(&m), m.ralentizador.quedan), (6, 0));
+        // Apretado sin parar, sale uno cada 1,2 segundos.
+        pasar(&mut m, 12.0, dispara);
+        assert_eq!(tiros(&m), 16);
+        assert_eq!(m.energia, energia, "no gasta la del Blaster");
+        // Sin apretar vuelven los cinco, y no más.
+        pasar(&mut m, 4.9, Ordenes::default());
+        assert_eq!(m.ralentizador.quedan, 4);
+        pasar(&mut m, 5.0, Ordenes::default());
+        assert_eq!(m.ralentizador.quedan, 5);
+        assert_eq!(m.ralentizador.recarga(&m.config), 0.0);
+        m.config.sin_gasto = true;
+        pasar(&mut m, 3.0, dispara);
+        assert_eq!(m.ralentizador.quedan, 5);
+    }
+
+    #[test]
+    fn el_ralentizador_frena_al_enemigo_sin_hacerle_dano() {
+        let recorre = |tiros: usize| {
+            let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+            m.config.sin_dano = true;
+            let placas = m.enemigos[0].cuerpo.solido.quedan();
+            for _ in 0..tiros {
+                let blanco = m.enemigos[0].cuerpo.centro();
+                let desde = suma(blanco, [0.0, 3.0, 0.0]);
+                let mira = Mira {
+                    ojo: desde,
+                    rayo: [0.0, -1.0, 0.0],
+                    hasta: 3.0,
+                };
+                let mut d = Disparo::que_entra(desde, &mira, 0);
+                d.frena = true;
+                m.disparos = vec![d];
+                for _ in 0..60 {
+                    m.mover_disparos(DT);
+                }
+                assert!(m.disparos.is_empty());
+            }
+            let lentitud = m.enemigos[0].freno.lentitud(m.frenazo());
+            assert_eq!(m.enemigos[0].cuerpo.solido.quedan(), placas);
+            m.enemigos[0].olvidar();
+            m.enemigos[0].vision(0.0);
+            let mut anda = 0.0;
+            for _ in 0..180 {
+                let antes = m.enemigos[0].cuerpo.sitio;
+                m.mover_enemigos(DT);
+                anda += separacion(antes, m.enemigos[0].cuerpo.sitio);
+            }
+            (lentitud, anda)
+        };
+        let [libre, uno, cuatro] = [0, 1, 4].map(recorre);
+        assert!(libre.0 == 0.0 && (uno.0 - 0.3).abs() < 1e-3 && (cuatro.0 - 0.7).abs() < 1e-3);
+        assert!(
+            libre.1 > 1.0 && cuatro.1 < 0.6 * libre.1,
+            "{libre:?} {uno:?} {cuatro:?}"
+        );
+    }
+
+    #[test]
+    fn el_ralentizador_no_hace_nada_a_los_objetivos() {
+        let mut m = cubierta();
+        let punto = m.objetivos[0].centro;
+        m.cuerpo.poner(suma(punto, [0.0, 0.0, -6.0]));
+        let mira = apunta(&m, punto);
+        let mut d = Disparo::que_entra(m.centro(), &mira, 0);
+        d.frena = true;
+        m.disparos = vec![d];
+        for _ in 0..300 {
+            m.mover_disparos(DT);
+        }
+        assert!(m.disparos.is_empty());
+        assert_eq!(m.objetivos[0].vida, m.objetivos[0].total);
     }
 
     #[test]
