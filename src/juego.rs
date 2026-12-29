@@ -6,6 +6,7 @@ use crate::config::{self, Config, Eleccion};
 use crate::configurador::{Configurador, Orden};
 use crate::enemigos::se_ven;
 use crate::escena::{Camara, Escena};
+use crate::fichas::Ficha;
 use crate::flota::Camino;
 use crate::hangar::{Hangar, Salida};
 use crate::idioma::{self, con, t};
@@ -684,7 +685,7 @@ impl Juego {
         }
         if self.jugando {
             if self.mundo.a_salvo() && self.mundo.vivo() {
-                let sitio = zona.center_bottom() - vec2(0.0, 124.0);
+                let sitio = zona.center_bottom() - vec2(0.0, 84.0);
                 let linea = con("Protected: {}", &[&self.mundo.escudo().ceil()]);
                 texto(ui.painter(), sitio, Align2::CENTER_CENTER, 18.0, &linea);
             }
@@ -772,9 +773,8 @@ impl Juego {
             }
         }
 
-        self.barra(pintor, zona);
+        self.estado(pintor, zona);
         self.armas(pintor, zona);
-        self.barra_de_escudo(pintor, zona);
         self.auxiliares(pintor, zona);
         self.escudos_enemigos(pintor, zona);
         let mundo = &self.mundo;
@@ -784,8 +784,6 @@ impl Juego {
             lineas.push(con("Level: {} of {}", &[&nivel, &cuantos]));
         }
         lineas.push(con("Lives: {}", &[&mundo.vidas]));
-        let [queda, entera] = mundo.vida();
-        lineas.push(con("Hull: {} of {}", &[&queda, &entera]));
         if mundo.hay_objetivos() {
             let [quedan, habia] = mundo.quedan(Meta::Punto);
             lineas.push(con("Strategic points: {} of {}", &[&quedan, &habia]));
@@ -906,33 +904,79 @@ impl Juego {
         );
     }
 
-    /// La barra del arma que se lleva, de su color y partida en sus disparos, si no son demasiados.
-    fn barra(&self, pintor: &egui::Painter, zona: Rect) {
-        let (arsenal, config) = (&self.mundo.arsenal, &self.config);
-        let arma = arsenal.actual;
-        let barra =
-            Rect::from_center_size(zona.center_bottom() - vec2(0.0, 78.0), vec2(300.0, 14.0));
-        pintor.rect_filled(barra.expand(3.0), 3.0, Color32::from_black_alpha(190));
-        // Sobre el cielo negro, sin borde no se vería lo que falta por llenar.
-        let borde = Stroke::new(1.0, Color32::from_gray(110));
-        pintor.rect_stroke(barra.expand(3.0), 3.0, borde, egui::StrokeKind::Outside);
-        let ancho = barra.width() * arsenal.parte(arma, config);
-        pintor.rect_filled(
-            Rect::from_min_size(barra.min, vec2(ancho, barra.height())),
-            1.0,
-            opaco(arma.color(config)),
+    /// Lo que miden de radio el círculo del estado y el del radar.
+    fn radio(&self) -> f32 {
+        93.6 * self.config.tamano_circulos / 100.0
+    }
+
+    /// Abajo a la izquierda, un círculo en cuartos. Arriba, la vida de la nave y su escudo; abajo, la energía y
+    /// el símbolo del arma y de la auxiliar que se llevan. Todas las barras siguen el borde.
+    fn estado(&self, pintor: &egui::Painter, zona: Rect) {
+        let (mundo, config, radio) = (&self.mundo, &self.config, self.radio());
+        let veces = radio / 93.6;
+        let centro = zona.left_bottom() + vec2(radio + 16.0, -radio - 16.0);
+        let gris = Color32::from_gray;
+        pintor.circle_filled(centro, radio, Color32::from_black_alpha(170));
+        let [ancho, alto] = [centro.x, centro.y].map(|c| c - radio..=c + radio);
+        pintor.vline(centro.x, alto, Stroke::new(1.0, gris(70)));
+        pintor.hline(ancho, centro.y, Stroke::new(1.5, gris(110)));
+        pintor.circle_stroke(centro, radio, Stroke::new(1.5, gris(130)));
+        // Cada barra empieza junto a la línea de en medio: ahí queda lo último que se gasta.
+        let barra = |lado: f32, abajo: f32, grosor: f32, parte: f32, color: Color32| {
+            let radios = [radio - 6.0 * veces - grosor * veces, radio - 6.0 * veces];
+            for (parte, color) in [(1.0, gris(52)), (parte, color)] {
+                pintor.add(arco(centro, radios, [lado, abajo], parte, color));
+            }
+        };
+        let numero = |lado: f32, parte: f32, color: Color32| {
+            let sitio = centro + vec2(lado * 32.0, -27.0) * veces;
+            let letra = FontId::proportional(18.0 * veces);
+            let texto = format!("{} %", porcentaje(parte));
+            let ancla = Align2::CENTER_CENTER;
+            let sombra = sitio + vec2(1.5, 1.5);
+            pintor.text(sombra, ancla, &texto, letra.clone(), Color32::BLACK);
+            pintor.text(sitio, ancla, &texto, letra, color);
+        };
+
+        let [queda, entera] = mundo.vida().map(|n| n as f32);
+        let azul = opaco(config.color_vida);
+        barra(-1.0, -1.0, 17.0, queda / entera, azul);
+        numero(
+            -1.0,
+            queda / entera,
+            azul.lerp_to_gamma(Color32::WHITE, 0.35),
         );
-        let caben = arma.capacidad(config);
-        if caben > 30.0 {
-            return;
+
+        let [queda, entero] = mundo.barrera();
+        if entero > 0.0 {
+            // Blanco un instante al recibir un impacto, y apagado mientras no protege.
+            let suyo = opaco(config.color_escudo);
+            let golpe = (1.0 - mundo.tocada / 0.3).clamp(0.0, 1.0);
+            let color = match mundo.con_barrera() {
+                true => suyo.lerp_to_gamma(Color32::WHITE, 0.8 * golpe),
+                false => suyo.gamma_multiply(0.45),
+            };
+            barra(1.0, -1.0, 17.0, queda / entero, color);
+            numero(1.0, queda / entero, color);
         }
-        for i in 1..caben as usize {
-            let x = barra.left() + barra.width() * i as f32 / caben;
-            pintor.vline(
-                x,
-                barra.y_range(),
-                Stroke::new(3.0, Color32::from_black_alpha(220)),
-            );
+
+        let apagado = gris(75);
+        let arma = mundo.arsenal.actual;
+        let color = opaco(arma.color(config));
+        let tinta = match mundo.arsenal.agotada(arma) {
+            true => apagado,
+            false => color,
+        };
+        barra(-1.0, 1.0, 12.0, mundo.arsenal.parte(arma, config), color);
+        let sitio = |lado: f32| centro + vec2(lado * 33.0, 33.0) * veces;
+        icono_de(pintor, sitio(-1.0), Premio::Arma(arma), tinta, 1.15 * veces);
+
+        if let Some(cual) = config.ficha().auxiliares[mundo.auxiliar()] {
+            let cargador = mundo.cargador(cual);
+            let color = opaco(cual.color(config));
+            let tinta = if cargador.agotado() { apagado } else { color };
+            barra(1.0, 1.0, 12.0, cargador.parte(config), color);
+            icono_auxiliar(pintor, sitio(1.0), cual, tinta, 1.15 * veces);
         }
     }
 
@@ -945,7 +989,7 @@ impl Juego {
             .filter_map(|(i, arma)| Some((i, arma?)))
             .collect();
         for (hueco, (i, arma)) in suyas.iter().copied().enumerate() {
-            let sitio = hueco_arma(zona, hueco, suyas.len());
+            let sitio = hueco_arma(zona, hueco, self.config.ficha());
             let (puede, actual) = (!arsenal.agotada(arma), arsenal.actual == arma);
             let color = opaco(arma.color(&self.config));
             pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
@@ -973,7 +1017,7 @@ impl Juego {
                 Premio::Salud => con("+{} life", &[&cuanto]),
                 Premio::Arma(a) => con("{}: full bar", &[&t(a.nombre())]),
             };
-            let centro = zona.center_bottom() - vec2(0.0, 122.0);
+            let centro = zona.center_bottom() - vec2(0.0, 84.0);
             texto(pintor, centro, Align2::CENTER_CENTER, 18.0, &linea);
             let color = opaco(premio.color(&self.config));
             icono(pintor, centro - vec2(96.0, 0.0), premio, color);
@@ -986,7 +1030,7 @@ impl Juego {
         let suyas = ficha.auxiliares.into_iter().enumerate();
         let suyas = suyas.filter_map(|(tecla, cual)| Some((tecla, cual?)));
         for (i, (tecla, cual)) in suyas.enumerate() {
-            let sitio = hueco_auxiliar(zona, ficha.llevadas().len(), i);
+            let sitio = hueco_auxiliar(zona, ficha, i);
             self.auxiliar(pintor, sitio, tecla, cual);
         }
     }
@@ -1013,37 +1057,6 @@ impl Juego {
         }
         icono_auxiliar(pintor, sitio.center() + vec2(0.0, -5.0), cual, tinta, 1.0);
         barra_del_hueco(pintor, sitio, cargador.parte(&self.config), color);
-    }
-
-    /// El escudo de la nave, encima de la energía: partido en sus puntos, si no son demasiados.
-    fn barra_de_escudo(&self, pintor: &egui::Painter, zona: Rect) {
-        let [quedan, caben] = self.mundo.barrera();
-        if caben == 0.0 {
-            return;
-        }
-        let barra =
-            Rect::from_center_size(zona.center_bottom() - vec2(0.0, 97.0), vec2(300.0, 8.0));
-        pintor.rect_filled(barra.expand(2.0), 2.0, Color32::from_black_alpha(190));
-        // Blanco un instante al recibir un impacto.
-        let azul = opaco(mundo::ESCUDO);
-        let golpe = (1.0 - self.mundo.tocada / 0.3).clamp(0.0, 1.0);
-        let borde = Color32::from_gray(110).lerp_to_gamma(Color32::WHITE, golpe);
-        let borde = Stroke::new(1.0 + golpe, borde);
-        pintor.rect_stroke(barra.expand(2.0), 2.0, borde, egui::StrokeKind::Outside);
-        // Lo que todavía no protege, apagado.
-        let color = match self.mundo.con_barrera() {
-            true => azul.lerp_to_gamma(Color32::WHITE, 0.6 * golpe),
-            false => azul.gamma_multiply(0.45),
-        };
-        let llena = vec2(barra.width() * quedan / caben, barra.height());
-        pintor.rect_filled(Rect::from_min_size(barra.min, llena), 1.0, color);
-        if caben <= 30.0 {
-            for i in 1..caben as usize {
-                let x = barra.left() + barra.width() * i as f32 / caben;
-                let raya = Stroke::new(1.5, Color32::from_black_alpha(220));
-                pintor.vline(x, barra.y_range(), raya);
-            }
-        }
     }
 
     /// Encima de cada enemigo que se ve de cerca, lo que le queda de escudo.
@@ -1076,14 +1089,14 @@ impl Juego {
 
     /// Los enemigos que hay alrededor, con el frente hacia arriba.
     fn radar(&self, pintor: &egui::Painter, zona: Rect) {
-        const RADIO: f32 = 78.0;
-        let centro = zona.right_top() + vec2(-RADIO - 16.0, RADIO + 16.0);
+        let radio = self.radio();
+        let centro = zona.right_bottom() - vec2(radio + 16.0, radio + 16.0);
         let linea = Stroke::new(1.0, Color32::from_gray(70));
-        pintor.circle_filled(centro, RADIO, Color32::from_black_alpha(170));
-        pintor.circle_stroke(centro, RADIO / 2.0, linea);
-        pintor.hline(centro.x - RADIO..=centro.x + RADIO, centro.y, linea);
-        pintor.vline(centro.x, centro.y - RADIO..=centro.y + RADIO, linea);
-        pintor.circle_stroke(centro, RADIO, Stroke::new(1.5, Color32::from_gray(130)));
+        pintor.circle_filled(centro, radio, Color32::from_black_alpha(170));
+        pintor.circle_stroke(centro, radio / 2.0, linea);
+        pintor.hline(centro.x - radio..=centro.x + radio, centro.y, linea);
+        pintor.vline(centro.x, centro.y - radio..=centro.y + radio, linea);
+        pintor.circle_stroke(centro, radio, Stroke::new(1.5, Color32::from_gray(130)));
         for e in &self.mundo.enemigos {
             let (sitio, cerca) = en_radar(
                 self.mundo.cuerpo.sitio,
@@ -1091,7 +1104,7 @@ impl Juego {
                 self.config.radar,
                 e.cuerpo.sitio,
             );
-            let punto = centro + sitio * (RADIO - 6.0);
+            let punto = centro + sitio * (radio - 6.0);
             // Las torres, cuadradas.
             if e.tipo.vigila() {
                 let lado = if cerca { 10.0 } else { 7.0 };
@@ -1107,9 +1120,9 @@ impl Juego {
                 }
                 continue;
             }
-            let radio = if cerca { 4.5 } else { 3.0 };
-            pintor.circle_filled(punto, radio + 1.0, Color32::BLACK);
-            pintor.circle_filled(punto, radio, opaco(e.color));
+            let punta = if cerca { 4.5 } else { 3.0 };
+            pintor.circle_filled(punto, punta + 1.0, Color32::BLACK);
+            pintor.circle_filled(punto, punta, opaco(e.color));
         }
         // Los puntos estratégicos y el puente, un aro.
         let color = opaco(self.config.color_objetivos);
@@ -1130,7 +1143,7 @@ impl Juego {
         for (donde, color) in aros {
             let yo = self.mundo.cuerpo.sitio;
             let (sitio, _) = en_radar(yo, self.camara.frente, self.config.radar, donde);
-            let punto = centro + sitio * (RADIO - 8.0);
+            let punto = centro + sitio * (radio - 8.0);
             pintor.circle_stroke(punto, 6.5, Stroke::new(6.0, Color32::BLACK));
             pintor.circle_stroke(punto, 6.5, Stroke::new(3.0, color));
         }
@@ -1138,7 +1151,7 @@ impl Juego {
         for a in &self.mundo.ayudas {
             let yo = self.mundo.cuerpo.sitio;
             let (sitio, _) = en_radar(yo, self.camara.frente, self.config.radar, a.sitio);
-            let punto = centro + sitio * (RADIO - 7.0);
+            let punto = centro + sitio * (radio - 7.0);
             let rombo = [(0.0, -6.0), (6.0, 0.0), (0.0, 6.0), (-6.0, 0.0)];
             pintor.add(egui::Shape::convex_polygon(
                 rombo.map(|(x, y)| punto + vec2(x, y)).to_vec(),
@@ -1600,11 +1613,56 @@ fn velo(pintor: &egui::Painter, zona: Rect, color: Color32, fuerza: f32) {
     }
 }
 
-/// El hueco de un arma, abajo en el centro.
-fn hueco_arma(zona: Rect, i: usize, cuantas: usize) -> Rect {
-    let centro = zona.center_bottom() + vec2((i as f32 - (cuantas - 1) as f32 / 2.0) * 76.0, -36.0);
-    Rect::from_center_size(centro, vec2(70.0, 46.0))
+/// Un trozo de anillo en un cuarto de círculo, de la horizontal a la vertical, con lo llena que está la barra.
+fn arco(
+    centro: egui::Pos2,
+    radios: [f32; 2],
+    [lado, abajo]: [f32; 2],
+    parte: f32,
+    color: Color32,
+) -> egui::Shape {
+    // Los grados que cubre, sin llegar a las líneas que separan los cuartos.
+    const TRAMO: [f32; 2] = [2.5, 88.5];
+    const TROZOS: u32 = 40;
+    let mut malla = egui::Mesh::default();
+    if parte <= 0.0 {
+        return malla.into();
+    }
+    for i in 0..=TROZOS {
+        let grados = TRAMO[0] + (TRAMO[1] - TRAMO[0]) * parte.min(1.0) * i as f32 / TROZOS as f32;
+        let (s, c) = grados.to_radians().sin_cos();
+        for radio in radios {
+            malla.colored_vertex(centro + vec2(c * lado, s * abajo) * radio, color);
+        }
+        if i < TROZOS {
+            let k = 2 * i;
+            malla.add_triangle(k, k + 1, k + 2);
+            malla.add_triangle(k + 1, k + 2, k + 3);
+        }
+    }
+    malla.into()
 }
+
+/// Mientras quede algo no dice 0, y solo dice 100 si está entero.
+fn porcentaje(parte: f32) -> u32 {
+    match parte {
+        p if p <= 0.0 => 0,
+        p if p >= 1.0 => 100,
+        p => (p * 100.0).round().clamp(1.0, 99.0) as u32,
+    }
+}
+
+/// El hueco de un arma, abajo. Con los de las auxiliares, quedan centrados entre los dos círculos.
+fn hueco_arma(zona: Rect, i: usize, ficha: &Ficha) -> Rect {
+    let auxiliares = ficha.auxiliares.iter().flatten().count();
+    let cuantas = ficha.llevadas().len() + auxiliares;
+    let separadas = if auxiliares > 0 { SEPARADAS } else { 0.0 };
+    let x = (i as f32 - (cuantas - 1) as f32 / 2.0) * 76.0 - separadas / 2.0;
+    Rect::from_center_size(zona.center_bottom() + vec2(x, -36.0), vec2(70.0, 46.0))
+}
+
+/// Lo que se apartan los huecos de las auxiliares de los demás.
+const SEPARADAS: f32 = 12.0;
 
 /// Lo llena que está la barra de un arma, al pie de su hueco.
 fn barra_del_hueco(pintor: &egui::Painter, sitio: Rect, parte: f32, color: Color32) {
@@ -1618,8 +1676,8 @@ fn barra_del_hueco(pintor: &egui::Painter, sitio: Rect, parte: f32, color: Color
 }
 
 /// Los de las auxiliares, algo separados de los demás: se eligen aparte.
-fn hueco_auxiliar(zona: Rect, cuantas: usize, i: usize) -> Rect {
-    hueco_arma(zona, cuantas + i, cuantas).translate(vec2(12.0, 0.0))
+fn hueco_auxiliar(zona: Rect, ficha: &Ficha, i: usize) -> Rect {
+    hueco_arma(zona, ficha.llevadas().len() + i, ficha).translate(vec2(SEPARADAS, 0.0))
 }
 
 /// Un ratón con el botón derecho encendido.
@@ -2573,12 +2631,42 @@ mod tests {
         use crate::fichas::{HUECOS, HUECOS_AUXILIARES};
         let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
         let mira = Camara::new(75.0).mira(zona);
-        let principales = (0..HUECOS).map(|i| hueco_arma(zona, i, HUECOS));
-        let auxiliares = (0..HUECOS_AUXILIARES).map(|i| hueco_auxiliar(zona, HUECOS, i));
+        let config = Config::default();
+        let ficha = config.ficha();
+        let principales = (0..HUECOS).map(|i| hueco_arma(zona, i, ficha));
+        let auxiliares = (0..HUECOS_AUXILIARES).map(|i| hueco_auxiliar(zona, ficha, i));
         let huecos: Vec<_> = principales.chain(auxiliares).collect();
         for (i, hueco) in huecos.iter().enumerate() {
             assert!(zona.contains_rect(*hueco) && !hueco.contains(mira));
             assert!(huecos[..i].iter().all(|otro| !hueco.intersects(*otro)));
+        }
+        // Ni con los círculos de los lados, tampoco en una ventana pequeña.
+        let ocupan = 16.0 + 2.0 * juego().radio();
+        assert!(huecos[0].left() > zona.left() + ocupan - 3.0);
+        assert!(huecos.last().unwrap().right() < zona.right() - ocupan + 3.0);
+    }
+
+    #[test]
+    fn el_porcentaje_solo_dice_0_o_100_cuando_lo_es() {
+        let casos = [(0.0, 0), (0.001, 1), (0.704, 70), (0.999, 99), (1.0, 100)];
+        for (parte, dice) in casos {
+            assert_eq!(porcentaje(parte), dice, "{parte}");
+        }
+    }
+
+    #[test]
+    fn las_barras_no_se_salen_de_su_cuarto() {
+        let centro = egui::pos2(100.0, 100.0);
+        for (lado, abajo) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let egui::Shape::Mesh(malla) =
+                arco(centro, [60.0, 80.0], [lado, abajo], 1.0, Color32::WHITE)
+            else {
+                panic!("no es una malla");
+            };
+            for v in &malla.vertices {
+                let d = v.pos - centro;
+                assert!(d.x * lado > 0.0 && d.y * abajo > 0.0 && d.length() < 80.1);
+            }
         }
     }
 

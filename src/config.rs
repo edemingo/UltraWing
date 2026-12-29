@@ -255,6 +255,11 @@ pub struct Config {
     pub tiempo_freno_enemigos: f32,
     pub color_ralentizador: u32,
     pub color_rompescudos: u32,
+    /// Los de la vida y el escudo de la nave en el marcador.
+    pub color_vida: u32,
+    pub color_escudo: u32,
+    /// Lo que miden el círculo del estado y el del radar, en tanto por ciento.
+    pub tamano_circulos: f32,
     /// Los puntos que le quita a un escudo, sea de quien sea, un golpe que no es del rompescudos.
     pub desgaste_escudo: usize,
     /// Hasta dónde llega una bomba, en veces lo que mide un tanque.
@@ -367,6 +372,9 @@ impl Default for Config {
             tiempo_freno_enemigos: 3.5,
             color_ralentizador: 0xBC9CFF,
             color_rompescudos: 0xFF5FA8,
+            color_vida: 0x2F7BFF,
+            color_escudo: 0x8CF4FF,
+            tamano_circulos: 100.0,
             desgaste_escudo: 1,
             alcance_bombas: 1.5,
             escudo: 3.0,
@@ -560,6 +568,9 @@ impl Config {
             }
             "color-ralentizador" => self.color_ralentizador = color(valor)?,
             "color-rompescudos" => self.color_rompescudos = color(valor)?,
+            "color-vida" => self.color_vida = color(valor)?,
+            "color-escudo" => self.color_escudo = color(valor)?,
+            "tamano-circulos" => self.tamano_circulos = numero(nombre, valor, 50.0..=150.0)?,
             "desgaste-escudo" => self.desgaste_escudo = numero(nombre, valor, 0..=50)?,
             "alcance-bombas" => self.alcance_bombas = numero(nombre, valor, 0.5..=10.0)?,
             "escudo" => self.escudo = numero(nombre, valor, 0.0..=30.0)?,
@@ -710,6 +721,9 @@ impl Config {
             "tiempo-freno-enemigos" => self.tiempo_freno_enemigos.to_string(),
             "color-ralentizador" => nombre_de_color(self.color_ralentizador),
             "color-rompescudos" => nombre_de_color(self.color_rompescudos),
+            "color-vida" => nombre_de_color(self.color_vida),
+            "color-escudo" => nombre_de_color(self.color_escudo),
+            "tamano-circulos" => self.tamano_circulos.to_string(),
             "desgaste-escudo" => self.desgaste_escudo.to_string(),
             "alcance-bombas" => self.alcance_bombas.to_string(),
             "escudo" => self.escudo.to_string(),

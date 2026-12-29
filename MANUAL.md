@@ -11,7 +11,7 @@ su puente de mando. Se pierde al quedarse sin vidas.
 En la versión para repartir, se abre `UltraWing.AppImage`.
 
 - [Controles](#controles)
-- [La nave](#la-nave): las siete que hay, vuelo, choques, vida y placas, y [el escudo](#el-escudo)
+- [La nave](#la-nave): las siete que hay, vuelo, choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Muros, edificios y túneles](#muros-edificios-y-túneles)
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
@@ -169,9 +169,28 @@ Son los de la Flecha. Las demás van en proporción a su velocidad.
 - De refilón no pasa nada: resbala a lo largo de la pared.
 - Después de un golpe hay 0,8 segundos en los que otro choque no hace daño.
 
+### El estado de la nave
+
+![El círculo del estado: con la vida y el escudo enteros, y con el escudo a medias](capturas/estado.jpg)
+
+Abajo a la izquierda, un círculo dividido en cuatro enseña cómo va la nave:
+
+| Cuarto | Qué enseña |
+|---|---|
+| Arriba a la izquierda | La [vida](#vida-placas-y-vidas), en azul, con su tanto por ciento |
+| Arriba a la derecha | El [escudo](#el-escudo), en celeste, con el suyo. Brilla en blanco al recibir un impacto, y se ve apagado mientras no protege |
+| Abajo a la izquierda | La energía del arma elegida, de su color, y su símbolo |
+| Abajo a la derecha | Lo mismo, de la [auxiliar](#las-armas-auxiliares) elegida |
+
+- Las barras se gastan hacia la línea de en medio: lo último que queda está junto a ella.
+- El símbolo de un arma se pone gris cuando no le queda energía para disparar.
+- Si la nave no lleva escudo o auxiliares, su cuarto está vacío.
+- El tamaño de este círculo y el del [radar](#radar) se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Controls, y los colores de
+  la vida y del escudo, en GENERAL › Colours. En el fichero son `tamano-circulos`, `color-vida` y `color-escudo`.
+
 ### Vida, placas y vidas
 
-- Arriba a la izquierda se lee en `Hull` la vida que queda y la que tiene la nave: `24 of 24` en la Garra.
+- La que queda se ve abajo a la izquierda, en el [círculo del estado](#el-estado-de-la-nave), en tanto por ciento.
 - Las placas la enseñan. Todas las naves tienen 20, y se pierden en proporción: con la mitad de la vida quedan diez.
   Cada impacto arranca las del lado que lo recibe, que saltan en pedazos y quedan oscuras.
 - El blindaje para una parte de cada golpe: con un 25 %, de 4 puntos de daño llegan 3. Lo que no llega a un punto
@@ -199,7 +218,7 @@ el escudo:
   (`desgaste-escudo`), y uno del rompescudos de un enemigo, 2 (`dano-rompescudos-tanques`...).
 - **Se regenera solo,** medio punto por segundo (`regeneracion-garra`...), también mientras te disparan. Si se gasta del
   todo no protege hasta que recupera un punto entero. Entero tarda 20 segundos. Al empezar otra vida vuelve completo.
-- **Cómo se ve:** la barra azul de encima de la del arma enseña lo que le queda, partida en puntos, y la burbuja se va
+- **Cómo se ve:** la barra celeste del [círculo del estado](#el-estado-de-la-nave) enseña lo que le queda, y la burbuja se va
   rompiendo a trozos. Con cada impacto brilla en blanco.
 - Los disparos del [ralentizador](#ralentizador) de un enemigo no lo gastan: frenan igual.
 
@@ -520,8 +539,8 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 Las armas no se acaban: cada una tiene su barra, que se gasta al disparar y se recarga sola. Todas empiezan llenas en cada
 nivel y en cada vida.
 
-- La barra grande es la del arma principal que se lleva, de su color. Debajo, cada hueco enseña la de la suya. Si caben 30 disparos o
-  menos, la grande va partida en ellos.
+- Las del arma y la auxiliar que se llevan se ven grandes en el [círculo del estado](#el-estado-de-la-nave). Abajo en el centro, cada
+  hueco enseña la de la suya, también la de las que no se están usando.
 - **Se recargan todas a la vez,** también mientras se dispara con otra. La que se está disparando no se recarga hasta que
   se suelta el botón o se vacía.
 - **La recarga va un 90 % más despacio que el gasto** (`recarga-lenta-armas`, de 0 a 99), con todas menos el Blaster:
@@ -846,7 +865,7 @@ Y para que cueste más, que te disparen también desde los lados, o desde cualqu
 
 ## Radar
 
-Arriba a la derecha se ven los enemigos alrededor de la nave, cada uno de su color. Lo que queda arriba en el
+Abajo a la derecha se ven los enemigos alrededor de la nave, cada uno de su color. Lo que queda arriba en el
 radar es lo que hay delante, hacia la mira. Alcanza 20 huecos (`radar`): los que están más lejos salen más
 pequeños en el borde, en la dirección en la que están. No enseña los muros ni la altura. Las Torres son
 cuadrados, y las ayudas, rombos. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
@@ -959,7 +978,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: el de los menús y los del laberinto, y el largo y el ancho de los disparos. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, y la cadencia de cada una. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: lo que gasta en un escudo cada golpe, y el color del rompescudos |
@@ -1053,6 +1072,8 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `color-menus` | El color de los bordes, los títulos y los botones de los menús. En SETUP, en GENERAL › Colours | verde |
 | `recarga-lenta` | Cuánto más despacio se recarga el Blaster que se dispara, en tanto por ciento, de 0 a 95 | 20 |
 | `recarga-lenta-armas` | Lo mismo, con todas las demás armas y las auxiliares, de 0 a 99 | 90 |
+| `tamano-circulos` | Lo que miden el círculo del estado y el del radar, de 50 a 150 por ciento | 100 |
+| `color-vida` y `color-escudo` | Los colores de las barras de la vida y del escudo de tu nave | `2F7BFF` y `8CF4FF` |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
 | `giro-turbinas` | Las vueltas por minuto de las turbinas de la Daga y del Tridente, de 0 a 120 | 20 |

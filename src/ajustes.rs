@@ -977,6 +977,16 @@ pub const SECCIONES: &[Seccion] = &[
                         [1.0, 20.0],
                         1.0,
                     ),
+                    barra(
+                        (
+                            "tamano-circulos",
+                            "Radar and status size",
+                            "%",
+                            "The size of the two circles at the bottom: the radar, and the one with the life, the shield and the weapons.",
+                        ),
+                        [50.0, 150.0],
+                        5.0,
+                    ),
                 ],
             },
             Pagina {
@@ -984,6 +994,8 @@ pub const SECCIONES: &[Seccion] = &[
                 foto: None,
                 ajustes: &[
                     color("color-menus", "Menus"),
+                    color("color-vida", "Life bar"),
+                    color("color-escudo", "Shield bar"),
                     color("color-suelo", "Floor"),
                     color("color-cielo", "Sky"),
                     color("color-muros", "Walls"),
