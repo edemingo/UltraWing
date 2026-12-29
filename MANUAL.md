@@ -916,20 +916,21 @@ más próximos de cada tipo:
 También suenan las ayudas al recogerlas, el nivel superado, la nave capital que revienta, los motores
 al acelerar hacia la siguiente y la victoria.
 
-Cada arma tiene su disparo, que nunca suena dos veces exactamente igual:
+Los disparos suenan a láser, y nunca dos veces exactamente igual. Los tuyos son limpios:
 
 | Arma | Cómo suena |
 |---|---|
-| Rapid fire | Descargas cortas y secas |
-| Blaster | Una descarga de energía, con un golpe grave |
-| triGun | Tres descargas casi a la vez |
-| Cannon | Una descarga honda, que retumba y chisporrotea |
-| Bombas | El enganche que se suelta y el aire al caer; sus rayos chisporrotean tras el estallido |
-| Rompescudos | Un chispazo eléctrico |
-| Ralentizador | Una onda que late mientras se hunde |
+| Rapid fire | Un láser muy corto y agudo |
+| Blaster | Un láser que cae de agudo a grave |
+| triGun | Tres láseres casi a la vez |
+| Cannon | Un láser pesado y largo |
+| Bombas | Un silbido que tiembla al caer; sus rayos chisporrotean tras el estallido |
+| Rompescudos | Un láser eléctrico, que tiembla |
+| Ralentizador | El mismo silbido repetido, cada vez más flojo |
 
-Con la principal, cada enemigo suena a lo suyo: el helicóptero, seco; el caza, dos disparos seguidos; el tanque, un cañonazo; y la
-Torre, el más hondo. Con el rompescudos y el ralentizador suenan como los tuyos.
+Los de los enemigos son más sucios y con más eco, también cuando usan el rompescudos o el ralentizador: así se distingue quién
+dispara. El del helicóptero es el más ligero; el caza dispara dos seguidos con un rugido debajo; el del tanque es más grave; y el de la
+Torre, el más largo y pesado.
 
 Un impacto en un escudo suena más agudo que en una pared, y cuando cae se oye romperse.
 

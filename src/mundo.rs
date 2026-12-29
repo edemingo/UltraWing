@@ -1387,8 +1387,8 @@ impl Mundo {
                 }
                 let sonido = match tiro {
                     Tiro::Dano(..) => e.tipo.tiro(),
-                    Tiro::Rompe(_) => Sonido::TiroRompescudos,
-                    Tiro::Frena => Sonido::TiroRalentizador,
+                    Tiro::Rompe(_) => Sonido::RompescudosEnemigo,
+                    Tiro::Frena => Sonido::RalentizadorEnemigo,
                 };
                 self.suena(sonido, boca, 1.0);
             }
@@ -4124,7 +4124,10 @@ mod tests {
             ..Default::default()
         };
         let tiros = |m: &Mundo| {
-            let suyos = m.sucesos.iter().filter(|s| s.sonido.de_enemigo());
+            let suyos = m
+                .sucesos
+                .iter()
+                .filter(|s| s.sonido == Sonido::TiroRalentizador);
             suyos.count()
         };
         let queda = |m: &Mundo| m.cargador(Auxiliar::Ralentizador).queda;
