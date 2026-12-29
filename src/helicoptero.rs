@@ -109,6 +109,11 @@ impl Helicoptero {
         }
     }
 
+    /// Hacia dónde mira, sin contar lo que sube o baja.
+    pub fn frente(&self) -> V3 {
+        direccion(self.rumbo, 0.0)
+    }
+
     pub fn giro(&self) -> Giro {
         Giro::new([0.0, 0.0, 1.0], self.alabeo)
             .luego(Giro::new([1.0, 0.0, 0.0], self.alza))

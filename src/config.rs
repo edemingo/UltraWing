@@ -157,6 +157,9 @@ pub struct Config {
     pub alerta_enemigos: f32,
     /// Enemigos que pueden disparar al jugador a la vez. Los demás esperan su turno.
     pub atacantes: usize,
+    /// Los grados que abarcan el frente de la nave y el de los enemigos. Solo disparan cara a cara.
+    pub frente_nave: f32,
+    pub frente_enemigos: f32,
     /// Los helicópteros que pueden hacerlo, aparte de los demás. Cada disparo suyo hace ir más
     /// despacio: cuánto, en tanto por ciento, y los segundos que dura.
     pub atacantes_helicopteros: usize,
@@ -261,6 +264,8 @@ impl Default for Config {
             sin_gasto: false,
             alerta_enemigos: 20.0,
             atacantes: 2,
+            frente_nave: 100.0,
+            frente_enemigos: 100.0,
             atacantes_helicopteros: 2,
             freno: 30.0,
             tiempo_freno: 3.5,
@@ -368,6 +373,8 @@ impl Config {
             "radar" => self.radar = numero(nombre, valor, 0.0..=100.0)?,
             "vidas" => self.vidas = numero(nombre, valor, 1..=99)?,
             "atacantes" => self.atacantes = numero(nombre, valor, 0..=300)?,
+            "frente-nave" => self.frente_nave = numero(nombre, valor, 20.0..=360.0)?,
+            "frente-enemigos" => self.frente_enemigos = numero(nombre, valor, 20.0..=360.0)?,
             "atacantes-helicopteros" => {
                 self.atacantes_helicopteros = numero(nombre, valor, 0..=300)?;
             }
@@ -467,6 +474,8 @@ impl Config {
             "radar" => self.radar.to_string(),
             "vidas" => self.vidas.to_string(),
             "atacantes" => self.atacantes.to_string(),
+            "frente-nave" => self.frente_nave.to_string(),
+            "frente-enemigos" => self.frente_enemigos.to_string(),
             "atacantes-helicopteros" => self.atacantes_helicopteros.to_string(),
             "freno-helicopteros" => self.freno.to_string(),
             "tiempo-freno" => self.tiempo_freno.to_string(),

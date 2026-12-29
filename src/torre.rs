@@ -87,7 +87,7 @@ impl Torre {
     }
 
     /// Hacia el tablero, y algo hacia el suelo.
-    fn al_frente(&self) -> V3 {
+    pub fn al_frente(&self) -> V3 {
         let [x, z] = [[0.0, 1.0], [0.0, -1.0], [1.0, 0.0], [-1.0, 0.0]][self.lado];
         unitario([x, CAIDA, z])
     }

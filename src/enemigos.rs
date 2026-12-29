@@ -119,6 +119,10 @@ pub struct Jugador {
     pub sitio: [f32; 2],
     pub centro: V3,
     pub velocidad: V3,
+    /// Hacia dónde mira, y los grados que abarcan su frente y el de los enemigos: solo le disparan
+    /// cara a cara, cada uno dentro del frente del otro.
+    pub frente: V3,
+    pub frentes: [f32; 2],
 }
 
 impl Jugador {
@@ -154,6 +158,8 @@ pub struct Enemigo {
     pub atencion: Atencion,
     /// Si lo ha descubierto en este instante.
     pub sorprendido: bool,
+    /// Si el jugador y él se tienen de frente.
+    de_frente: bool,
     /// Si es de los que pueden disparar ahora.
     turno: bool,
     /// Dónde vio al jugador por última vez, y segundos que lo seguirá buscando.
@@ -198,14 +204,14 @@ fn pasa_por([x, z]: [f32; 2], hasta: [f32; 2], estorban: &[([f32; 2], f32)]) -> 
     })
 }
 
-/// Reparte los turnos de disparo entre los que ven al jugador. Quien tiene uno lo conserva
-/// mientras lo vea; los que quedan libres son para los más cercanos. Los que acaban de recibir un
+/// Reparte los turnos de disparo entre los que ven al jugador y están cara a cara con él. Quien tiene uno lo conserva
+/// mientras siga así; los que quedan libres son para los más cercanos. Los que acaban de recibir un
 /// disparo van antes, aunque tengan que quitárselo a otro.
 /// Los helicópteros tienen los suyos aparte, que son los segundos de `atacantes`. Las torres no los
 /// necesitan.
 pub fn repartir_turnos(enemigos: &mut [Enemigo], atacantes: [usize; 2], jugador: Option<Jugador>) {
     for e in enemigos.iter_mut().filter(|e| e.tipo.vigila()) {
-        e.turno = e.ataca();
+        e.turno = e.puede_atacar();
     }
     for (frenan, atacantes) in [false, true].into_iter().zip(atacantes) {
         let mut suyos: Vec<_> = (enemigos.iter_mut())
@@ -218,13 +224,13 @@ pub fn repartir_turnos(enemigos: &mut [Enemigo], atacantes: [usize; 2], jugador:
 fn repartir(enemigos: &mut [&mut Enemigo], atacantes: usize, jugador: Option<Jugador>) {
     let mut libres = atacantes;
     for e in enemigos.iter_mut() {
-        e.turno &= e.ataca() && libres > 0;
+        e.turno &= e.puede_atacar() && libres > 0;
         libres -= e.turno as usize;
     }
     let Some(jugador) = jugador else { return };
     let responde = |e: &Enemigo| e.agredido > 0.0;
     let piden = (enemigos.iter())
-        .filter(|e| e.ataca() && !e.turno && responde(e))
+        .filter(|e| e.puede_atacar() && !e.turno && responde(e))
         .count();
     let ceden = (enemigos.iter_mut()).filter(|e| e.turno && !responde(e));
     for e in ceden.take(piden.saturating_sub(libres)) {
@@ -232,7 +238,7 @@ fn repartir(enemigos: &mut [&mut Enemigo], atacantes: usize, jugador: Option<Jug
         libres += 1;
     }
     let mut esperan: Vec<_> = (enemigos.iter_mut())
-        .filter(|e| e.ataca() && !e.turno)
+        .filter(|e| e.puede_atacar() && !e.turno)
         .collect();
     let lejos = |e: &Enemigo| separacion(e.cuerpo.sitio, jugador.sitio);
     esperan.sort_by(|a, b| {
@@ -282,6 +288,7 @@ impl Enemigo {
             ve: false,
             atencion: Atencion::NINGUNA,
             sorprendido: false,
+            de_frente: false,
             turno: false,
             visto: None,
             olvido: 0.0,
@@ -369,6 +376,29 @@ impl Enemigo {
         self.ve && (!self.huyendo() || self.hostigado)
     }
 
+    /// Si además está cara a cara con él.
+    fn puede_atacar(&self) -> bool {
+        self.ataca() && self.de_frente
+    }
+
+    /// Si el jugador y él se tienen de frente. Quien va por el suelo, y quien flota de pie, miran a los
+    /// lados: da igual lo alto que esté el jugador.
+    pub fn cara_a_cara(&self, jugador: Jugador) -> bool {
+        let hacia = resta(jugador.centro, self.cuerpo.centro());
+        let [suyo, mio] = jugador.frentes;
+        let llano = |[x, _, z]: V3| [x, 0.0, z];
+        let me_mira = dentro_del_cono(jugador.frente, por(hacia, -1.0), suyo);
+        let (tanque, torre) = (&self.cuerpo.tanque, &self.cuerpo.torre);
+        me_mira
+            && match (&self.caza, &self.helicoptero, tanque, torre) {
+                (Some(caza), ..) => dentro_del_cono(caza.frente(), hacia, mio),
+                (_, Some(h), ..) => dentro_del_cono(h.frente(), llano(hacia), mio),
+                (_, _, Some(tanque), _) => dentro_del_cono(tanque.frente(), llano(hacia), mio),
+                (.., Some(torre)) => dentro_del_cono(llano(torre.al_frente()), llano(hacia), mio),
+                _ => true,
+            }
+    }
+
     /// Lo rápido que va ahora.
     fn rapidez(&self) -> f32 {
         if self.caza.is_some() && self.ve || self.huyendo() {
@@ -413,7 +443,9 @@ impl Enemigo {
         self.hostigado &= self.huyendo();
         if self.tipo.vigila() {
             self.cuerpo.flotar(segundos);
-            let dispara = self.vigilar(segundos, tablero, jugador) && self.espera == 0.0;
+            let dispara = self.vigilar(segundos, tablero, jugador)
+                && self.puede_atacar()
+                && self.espera == 0.0;
             if dispara {
                 self.espera = self.cadencia;
             }
@@ -422,6 +454,7 @@ impl Enemigo {
         if self.caza.is_some() {
             let dispara = self.volar(segundos, tablero, jugador, otros, azar)
                 && self.turno
+                && self.puede_atacar()
                 && self.espera == 0.0;
             if dispara {
                 self.espera = self.cadencia;
@@ -436,7 +469,7 @@ impl Enemigo {
             self.moverse(segundos, tablero, jugador, otros, azar);
         }
         let apunta = self.apuntar(segundos, jugador);
-        let dispara = self.turno && self.ataca() && self.espera == 0.0 && apunta;
+        let dispara = self.turno && self.puede_atacar() && self.espera == 0.0 && apunta;
         if dispara {
             self.espera = self.cadencia;
             self.hostigado = false;
@@ -591,6 +624,11 @@ impl Enemigo {
         self.ve = jugador.is_some_and(|j| {
             separacion(j.sitio, self.cuerpo.sitio) <= vision && se_ven(tablero, ojo, j.centro)
         });
+        let estaba = self.de_frente;
+        self.de_frente = self.ve && jugador.is_some_and(|j| self.cara_a_cara(j));
+        if self.de_frente && !estaba {
+            self.espera = self.espera.max(REACCION);
+        }
         if self.ve {
             self.visto = jugador.map(|j| j.sitio);
             self.olvido = DUDA;

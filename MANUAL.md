@@ -332,13 +332,13 @@ lados; y Antiaéreo, con cuatro orugas y dos cañones en alto.
 - **Cómo se mueve:** va por el suelo y recorre sin descanso una zona de 6 huecos a la redonda
   (`zona-tanques`), de la que no sale.
 - **Cómo ataca:** si te ve, se acerca sin salir de su zona y gira la torreta hacia ti mientras sigue
-  moviéndose. Cada disparo quita 1 placa (`dano-tanques`).
-- **Su punto débil:** el cañón no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
+  moviéndose. Solo dispara si te tiene delante del casco. Cada disparo quita 1 placa (`dano-tanques`).
+- **Sus puntos débiles:** por detrás y por los lados no puede dispararte. Y el cañón no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
 - **Si le disparas:** no se esconde ni te persigue, pero queda en alerta y te ve desde más lejos.
 
 ![Un tanque dispara a la nave](capturas/tanque.jpg)
 
-**Cómo vencerlo:** ataca en picado, desde arriba. Si se pone difícil, aléjate: no te va a seguir. Es el más
+**Cómo vencerlo:** ataca en picado, desde arriba, o por detrás. Si se pone difícil, aléjate: no te va a seguir. Es el más
 numeroso en casi todos los niveles.
 
 ### Cazas
@@ -372,8 +372,9 @@ niveles y mapas: cuatro, una por lado (`ortoedros`, de 0 a 4). En la configuraci
 - **Cómo se mueve:** va y viene por su lado, y nunca entra en el tablero.
 - **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
   1,2 segundos (`espera-ortoedros`), y cada proyectil quita 2 placas (`dano-ortoedros`). No espera turno.
+- **Su frente** es el lado que da al tablero: solo te dispara si estás delante de él y tú vas hacia ella.
 - **Hasta dónde ve:** 25 huecos (`vision-ortoedros`). En el centro de los mapas grandes no te alcanza, pero
-  cerca de una esquina te pueden disparar dos a la vez.
+  cerca de una esquina te pueden ver dos a la vez.
 - **Si le das sin que te vea,** se pone en alerta y ve mucho más lejos.
 - **Cuánto aguanta:** hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`), y no le
   afecta `dano`. Con sus 14 caras aguanta 42, y cae con uno más. Un disparo del cañón vale por 10. Se le
@@ -393,10 +394,15 @@ Entonces, de una en una, sin dejar de moverte a los lados. Para superar el nivel
   sobre el mapa: subir no te aleja de ellos.
 - Disparan una vez cada 3 segundos (`espera-helicopteros`, `espera-tanques` y `espera-cazas`), y las Torres, cada 1,2. Cuanto más brillan, menos les
   falta para el siguiente disparo.
+- **Solo te disparan cara a cara:** si los tienes delante de tu nave y ellos te tienen delante a ti. El frente
+  de cada uno abarca 100 grados de lado a lado (`frente-nave` y `frente-enemigos`), más o menos lo que se ve en
+  la pantalla. Los que te quedan detrás te ven y te siguen, pero no disparan, y los que atacas de lado o por
+  la espalda no responden hasta que se giran.
+- Al quedar cara a cara tardan 0,6 segundos en disparar, y mientras no lo están se ven casi apagados.
 - **Apuntan a donde estarás** si sigues recto y a la misma velocidad. Para esquivarlos hay que cambiar de rumbo,
   acelerar o frenar.
-- Solo dos entre tanques y cazas pueden dispararte a la vez (`atacantes`). Los demás esperan su turno casi
-  apagados. Los helicópteros van aparte: otros dos (`atacantes-helicopteros`). Las Torres no esperan.
+- De los que tienes cara a cara, solo dos entre tanques y cazas pueden dispararte a la vez (`atacantes`). Los
+  demás esperan su turno casi apagados. Los helicópteros van aparte: otros dos (`atacantes-helicopteros`). Las Torres no esperan.
 - Quien acaba de recibir un disparo tiene preferencia para responder, y otro le cede el turno.
 - Un disparo que le pasa cerca, a menos de 1,3 huecos y sin un muro en medio, cuenta como si le diera.
 - En alerta, durante 20 segundos (`alerta-enemigos`), ven dos veces y media más lejos.
@@ -426,6 +432,11 @@ En la pantalla [SETUP](#la-pantalla-setup) o en `ultrawing.conf`. Por ejemplo, p
     lentitud-persecucion = 30
     ortoedros = 2
     dureza-ortoedros = 1
+
+Y para que cueste más, que te disparen también desde los lados, o desde cualquier parte con 360:
+
+    frente-nave = 180
+    frente-enemigos = 180
 
 ## Radar
 
@@ -519,7 +530,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: radar, ayudas y dianas. **Controls**: ratón, volumen, cámara y ventana. **Colours**: los del laberinto |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara y ventana. **Colours**: los del laberinto |
 | CHEATS | Los tres [trucos](#trucos) |
 | SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
@@ -556,6 +567,7 @@ guiones delante. Los que más se suelen cambiar:
 | `velocidad` | Los huecos por segundo que avanza la nave. Los enemigos van en proporción | 5 |
 | `sensibilidad` | Lo rápido que va la mira con el ratón | 1 |
 | `apertura` | Lo abierta que empieza la cámara, en grados. Luego se cambia con la rueda | 75 |
+| `frente-nave` y `frente-enemigos` | Los grados que abarca el frente de tu nave y el de los enemigos: solo disparan cara a cara | 100 |
 | `volumen` | El volumen, de 0 a 100 | 70 |
 | `ancho` y `alto` | El tamaño de la ventana | 1280 y 720 |
 | `vidas` | Las vidas de cada nivel | 3 |

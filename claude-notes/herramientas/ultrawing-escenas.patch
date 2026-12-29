@@ -1,6 +1,6 @@
 diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/config.rs /tmp/claude-1000/s/079682529310/scratchpad/esc/src/config.rs
---- /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/config.rs	2026-12-28 21:07:12.270568898 +0100
-+++ /tmp/claude-1000/s/079682529310/scratchpad/esc/src/config.rs	2026-12-28 21:17:14.863409442 +0100
+--- a/src/config.rs
++++ a/src/config.rs
 @@ -256,7 +256,7 @@
          self
      }
@@ -11,8 +11,8 @@ diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-8
              "horizontales" => self.columnas = numero(nombre, valor, 3..=100)?,
              "verticales" => self.filas = numero(nombre, valor, 3..=100)?,
 diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/escena.rs /tmp/claude-1000/s/079682529310/scratchpad/esc/src/escena.rs
---- /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/escena.rs	2026-12-28 21:07:12.159482901 +0100
-+++ /tmp/claude-1000/s/079682529310/scratchpad/esc/src/escena.rs	2026-12-28 21:17:49.722373179 +0100
+--- a/src/escena.rs
++++ a/src/escena.rs
 @@ -110,6 +110,12 @@
          let queda = (self.distancia - buena) * (-ALCANZAR * segundos).exp();
          self.distancia = (buena + queda).min(cabe);
@@ -45,8 +45,8 @@ diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-8
          let (giro, empuje) = (mundo.nave.giro(), mundo.empuje());
          for lado in [-0.13, 0.13] {
 diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/juego.rs /tmp/claude-1000/s/079682529310/scratchpad/esc/src/juego.rs
---- /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/juego.rs	2026-12-28 20:21:08.973660941 +0100
-+++ /tmp/claude-1000/s/079682529310/scratchpad/esc/src/juego.rs	2026-12-28 21:17:23.991203597 +0100
+--- a/src/juego.rs
++++ a/src/juego.rs
 @@ -400,7 +400,7 @@
          if let Some(escena) = &self.escena {
              escena.dibujar(ui, zona, &self.mundo, &self.camara);
@@ -57,8 +57,8 @@ diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-8
              if self.mundo.a_salvo() && self.mundo.vivo() {
                  let sitio = zona.center_bottom() - vec2(0.0, 116.0);
 diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/mundo.rs /tmp/claude-1000/s/079682529310/scratchpad/esc/src/mundo.rs
---- /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/mundo.rs	2026-12-28 21:10:10.582318756 +0100
-+++ /tmp/claude-1000/s/079682529310/scratchpad/esc/src/mundo.rs	2026-12-28 21:19:09.467518921 +0100
+--- a/src/mundo.rs
++++ a/src/mundo.rs
 @@ -319,7 +319,7 @@
              enemigos.extend((sitios.into_iter()).map(|sitio| Enemigo::new(tipo, sitio, config)));
          }
@@ -104,7 +104,7 @@ diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-8
 +                "caza" => { otro("modelo-cazas", &mut c); let mut e = Enemigo::new(Tipo::Caza, sitio(), &c);
 +                    let k = crate::caza::Caza::new(n(v[4]).to_radians(), c.velocidad); e.cuerpo.poner([x + n(v[1]), n(v[2]), z + n(v[3])]); e.cuerpo.solido.orientar(k.giro()); e.caza = Some(k); e }
 +                "orto" => { let mut e = Enemigo::torre(v[1].parse().unwrap(), n(v[2]), &c, &self.tablero);
-+                    if v.len() > 3 { let t = e.cuerpo.solido.total() as f32 * c.dureza_ortoedros as f32; for _ in 0..(t * n(v[3])) as usize { if let Some(k) = e.encajar(1) { for _ in 0..k { let p = e.cuerpo.centro(); e.cuerpo.perder([0.0, 0.0, 1.0], p); } } } } e }
++                    if v.len() > 3 { let t = e.cuerpo.solido.total() as f32 * c.clases[3].dureza as f32; for _ in 0..(t * n(v[3])) as usize { if let Some(k) = e.encajar(1) { for _ in 0..k { let p = e.cuerpo.centro(); e.cuerpo.perder([0.0, 0.0, 1.0], p); } } } } e }
 +                otro => { let premio = match otro { "salud" => Premio::Salud, "rapida" => Premio::Arma(Arma::Rapida), "tridente" => Premio::Arma(Arma::Tridente), _ => Premio::Arma(Arma::Canon) };
 +                    self.ayudas.push(Ayuda { sitio: [x + n(v[1]), z + n(v[2])], premio, color: premio.color(&self.config), abierta: v.len() > 3 }); continue; }
 +            };
@@ -139,8 +139,8 @@ diff -ru '--exclude=target' '--exclude=ultrawing.conf' /mnt/877093c2-af30-45bd-8
          self.alumbrar(segundos);
          self.mover_disparos(segundos);
          for destello in &mut self.destellos {
---- /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/examples/captura.rs	2026-12-28 20:15:29.628907350 +0100
-+++ /tmp/claude-1000/s/079682529310/scratchpad/esc/examples/captura.rs	2026-12-28 21:18:40.017372226 +0100
+--- a/examples/captura.rs
++++ a/examples/captura.rs
 @@ -9,6 +9,7 @@
      Tecla(Key, bool),
      Boton(bool),

@@ -169,6 +169,27 @@ const ATACANTES: Ajuste = barra(
     1.0,
 );
 
+const FRENTE_NAVE: Ajuste = barra(
+    (
+        "frente-nave",
+        "Your front",
+        "degrees",
+        "Enemies only shoot at you when they are inside this angle in front of your ship. At 360 they shoot from anywhere.",
+    ),
+    [20.0, 360.0],
+    5.0,
+);
+const FRENTE_ENEMIGOS: Ajuste = barra(
+    (
+        "frente-enemigos",
+        "Their front",
+        "degrees",
+        "Enemies only shoot at you when you are inside this angle in front of them. At 360 it doesn't matter where they face.",
+    ),
+    [20.0, 360.0],
+    5.0,
+);
+
 const MULTIPLICADOR: &str = "Multiplies the number of them in every level: at 200 % there are twice as many. The levels keep getting harder.";
 const CUANTOS: &str = "How many there are when the level doesn't say. To change the game's levels, use the multiplier.";
 const DUREZA: &str =
@@ -302,6 +323,8 @@ pub const SECCIONES: &[Seccion] = &[
                 nombre: "Game",
                 foto: None,
                 ajustes: &[
+                    FRENTE_NAVE,
+                    FRENTE_ENEMIGOS,
                     barra(
                         (
                             "radar",

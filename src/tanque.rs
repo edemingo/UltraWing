@@ -1,6 +1,7 @@
 //! Los tanques: van por el suelo sobre orugas, y giran la torreta aparte para apuntar.
 
 use crate::mates::*;
+use crate::nave::direccion;
 use crate::solido::{Forma, abanico, media};
 use std::f32::consts::{FRAC_PI_3, PI, TAU};
 
@@ -128,6 +129,11 @@ impl Tanque {
             alza: modelo.medidas().reposo,
             lado: 1.0,
         }
+    }
+
+    /// Hacia dónde mira, sin contar lo que sube o baja.
+    pub fn frente(&self) -> V3 {
+        direccion(self.rumbo, 0.0)
     }
 
     pub fn giro(&self) -> Giro {

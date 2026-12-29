@@ -6,7 +6,7 @@ use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, repartir_turnos, se_ven};
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
-use crate::nave::{CASCO, Nave, TAMANO, piezas};
+use crate::nave::{CASCO, Nave, TAMANO, direccion, piezas};
 use crate::solido::{Forma, Solido};
 use crate::sonido::{Sonido, Suceso};
 use crate::tablero::{CUERPO, Tablero};
@@ -961,6 +961,8 @@ impl Mundo {
             sitio: self.cuerpo.sitio,
             centro: self.centro(),
             velocidad: self.nave.velocidad,
+            frente: direccion(self.nave.rumbo, self.nave.alza),
+            frentes: [self.config.frente_nave, self.config.frente_enemigos],
         });
         let atacantes = [self.config.atacantes, self.config.atacantes_helicopteros];
         repartir_turnos(&mut self.enemigos, atacantes, jugador);
@@ -1402,6 +1404,8 @@ mod tests {
     fn parada(mut m: Mundo) -> Mundo {
         (m.velocidad, m.nave) = (0.0, Nave::new(0.0));
         (m.config.empuje, m.config.dano_choque) = (0.0, 0);
+        // Y que le disparen desde cualquier lado.
+        (m.config.frente_nave, m.config.frente_enemigos) = (360.0, 360.0);
         let sitio = m.cuerpo.sitio;
         colocar(&mut m, sitio);
         m
@@ -1684,6 +1688,118 @@ mod tests {
         config.clases[tipo as usize].vision = vision;
         m.enemigos = vec![Enemigo::new(tipo, sitio, &config)];
         m
+    }
+
+    /// Si un enemigo a unos huecos de la nave le dispara en unos segundos, con la nave girada y con
+    /// lo que abarca el frente de cada uno.
+    fn le_tira(tipo: Tipo, rumbo: f32, frentes: [f32; 2]) -> bool {
+        let mut m = con_enemigo("", tipo, [5.5, 2.5]);
+        colocar(&mut m, [5.5, 8.5]);
+        (m.config.frente_nave, m.config.frente_enemigos) = (frentes[0], frentes[1]);
+        m.config.sin_dano = true;
+        if tipo.vigila() {
+            m.enemigos = vec![Enemigo::torre(0, 0.5, &Config::default(), &m.tablero)];
+        }
+        m.nave.rumbo = rumbo;
+        let quieta = Ordenes {
+            frente: rumbo,
+            ..Ordenes::default()
+        };
+        (0..600).any(|_| {
+            m.sucesos.clear();
+            m.avanzar(DT, &quieta);
+            m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo)
+        })
+    }
+
+    #[test]
+    fn solo_disparan_a_quien_los_tiene_delante() {
+        use std::f32::consts::PI;
+        for tipo in TIPOS.into_iter().filter(|t| *t != Tipo::Caza) {
+            // El enemigo está hacia el fondo, que es el rumbo 0.
+            for rumbo in [0.0, 0.5, -0.5] {
+                assert!(le_tira(tipo, rumbo, [100.0, 360.0]), "{tipo:?} {rumbo}");
+            }
+            assert!(!le_tira(tipo, PI, [100.0, 360.0]), "{tipo:?}");
+            assert!(le_tira(tipo, PI, [360.0, 360.0]), "{tipo:?}");
+        }
+    }
+
+    #[test]
+    fn solo_disparan_a_quien_tienen_delante() {
+        for tipo in TIPOS {
+            let mut m = con_enemigo("", tipo, [5.5, 5.5]);
+            if tipo.vigila() {
+                m.enemigos = vec![Enemigo::torre(0, 0.5, &Config::default(), &m.tablero)];
+            }
+            let e = &m.enemigos[0];
+            let centro = e.cuerpo.centro();
+            let frente = match (&e.caza, &e.helicoptero, &e.cuerpo.tanque) {
+                (Some(caza), ..) => caza.frente(),
+                (_, Some(h), _) => h.frente(),
+                (.., Some(tanque)) => tanque.frente(),
+                _ => [0.0, 0.0, 1.0],
+            };
+            let ve = |angulo: f32, frentes: [f32; 2]| {
+                let hacia = Giro::new([0.0, 1.0, 0.0], angulo.to_radians()).girar(frente);
+                e.cara_a_cara(Jugador {
+                    sitio: [0.0; 2],
+                    centro: suma(centro, por(hacia, 4.0)),
+                    velocidad: [0.0; 3],
+                    frente: por(hacia, -1.0),
+                    frentes,
+                })
+            };
+            for angulo in [0.0, 45.0, -45.0] {
+                assert!(ve(angulo, [100.0; 2]), "{tipo:?} {angulo}");
+            }
+            for angulo in [55.0, -55.0, 180.0] {
+                assert!(!ve(angulo, [100.0; 2]), "{tipo:?} {angulo}");
+                assert!(ve(angulo, [100.0, 360.0]), "{tipo:?} {angulo}");
+            }
+        }
+    }
+
+    #[test]
+    fn quien_no_esta_de_frente_no_quita_el_turno_a_los_demas() {
+        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 9.5]);
+        let config = Config::default();
+        // Uno detrás, más cerca, y otro delante.
+        (m.enemigos).push(Enemigo::new(Tipo::Tanque, [5.5, 2.5], &config));
+        colocar(&mut m, [5.5, 7.5]);
+        (m.config.frente_nave, m.config.atacantes) = (100.0, 1);
+        m.config.sin_dano = true;
+        let mut tiros = Vec::new();
+        for _ in 0..600 {
+            m.sucesos.clear();
+            m.avanzar(DT, &Ordenes::default());
+            let suyos = m.sucesos.iter().filter(|s| s.sonido == Sonido::TiroEnemigo);
+            tiros.extend(suyos.map(|s| s.sitio[2]));
+        }
+        assert!(
+            tiros.len() >= 2 && tiros.iter().all(|z| *z < 7.5),
+            "{tiros:?}"
+        );
+    }
+
+    #[test]
+    fn al_ponerse_de_frente_tarda_en_disparar_lo_mismo_que_al_descubrir() {
+        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+        colocar(&mut m, [5.5, 8.5]);
+        (m.config.frente_nave, m.config.sin_dano) = (100.0, true);
+        let espalda = Ordenes {
+            frente: std::f32::consts::PI,
+            ..Ordenes::default()
+        };
+        m.nave.rumbo = espalda.frente;
+        pasar(&mut m, 5.0, espalda);
+        m.sucesos.clear();
+        m.nave.rumbo = 0.0;
+        let tira = |m: &Mundo| m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo);
+        pasar(&mut m, 0.5, Ordenes::default());
+        assert!(!tira(&m));
+        pasar(&mut m, 1.5, Ordenes::default());
+        assert!(tira(&m));
     }
 
     #[test]
@@ -3030,6 +3146,8 @@ mod tests {
             sitio: [0.0; 2],
             centro: [0.0, 5.0, 0.0],
             velocidad: [5.0, 0.0, 0.0],
+            frente: [1.0, 0.0, 0.0],
+            frentes: [360.0; 2],
         };
         let desde = [0.0, 0.0, 12.0];
         let blanco = jugador.donde_estara(desde);

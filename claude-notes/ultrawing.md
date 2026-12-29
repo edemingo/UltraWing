@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-`lab/UltraWing` (crate `ultrawing`, v1.2.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP), la v1.1.0 (bombas) y la v1.2.0 (aristas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
+`lab/UltraWing` (crate `ultrawing`, v1.3.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP), la v1.1.0 (bombas) y la v1.2.0 (aristas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
 
 **Lo que pidió:** una nave libre en todas direcciones que avanza siempre y no sube más que las Torres; los laberintos de siempre con paredes ×3, edificios ×4 y túneles; se gana al acabar con todos los enemigos. Las figuras geométricas pasan a ser vehículos.
 
@@ -16,11 +16,13 @@ metadata:
 - `modelo-cazas = Daga|Tenaza|Aguijon`, antes dodecaedros (`src/caza.rs`): vuelan con `Nave` y un piloto. Tenaza por defecto, sin confirmar.
 - Torres: como en ICO Adventures (en el `.conf`, `ortoedros`).
 
-**Falta:** que lo juegue y ajustar la dificultad (probar `atacantes` y `lentitud-persecucion`); que oiga los sonidos nuevos de tanques y cazas, que no se han podido escuchar; logo definitivo.
+**Dónde quedó (sesión guardada el 2026-12-28):** v1.2.0 publicada. El 2026-12-29 pidió bajar la dificultad y se publicó la v1.3.0 (cara a cara, al final): preguntarle si 100 grados se le queda fácil.
+
+**Falta, de su parte:** que vuelva a poner en SETUP lo que se perdió de `dist/` (ver bombas); que pruebe las bombas (caída, sonido, daño) y diga si el rojo de las aristas se confunde con los cazas y las señales de ataque; que lo juegue y ajustar la dificultad (probar `atacantes` y `lentitud-persecucion`); que oiga los sonidos nuevos de tanques y cazas, que no se han podido escuchar; logo definitivo.
 
 **Decidido por mí, sin confirmar:** sin jefe, octaedros ni estrellados; escudo de 3 s al aparecer en vez de zona segura; chocar quita 1 placa y rebota; el freno es del 30 % y como mucho del 70; se cura sin quedarse quieta; los enemigos apuntan a donde estará la nave.
 
-**Trucos:** pidió activar los tres en su `ultrawing.conf` (a 1). No quitárselos. Por eso git lo muestra siempre modificado y falla `lo_que_trae_el_programa_es_valido`, y solo esa, de 123: es lo esperado.
+**Trucos:** pidió activar los tres en su `ultrawing.conf` (a 1). No quitárselos. Por eso git lo muestra siempre modificado y falla `lo_que_trae_el_programa_es_valido`, y solo esa, de 142: es lo esperado.
 
 **Al hacer commit:** no usar `git add -A` ni `commit -a` sin más: el `ultrawing.conf` se sube con los trucos a 0. Si cambia, meter en el índice una copia corregida con `git hash-object -w` y `git update-index --cacheinfo`, y probar lo que entra con `git checkout-index -a --prefix=`. Copiar antes estas notas a `claude-notes/`. El repositorio es SHA-256 (identificadores de 64 letras): se creó así en GitHub y el local se convirtió.
 
@@ -28,12 +30,12 @@ metadata:
 
 **How to apply:** no tocar `icosaedro` al trabajar aquí; valen [[juego-forma-de-trabajo]] y [[icosaedro-progreso-en-vivo]]. Diseños: lámina antes de tocar el juego, en una copia. Capturas: `GUION=fichero CAPTURAS=dir …/examples/captura`; en `herramientas/ultrawing-*` están los guiones, los mapas de prueba, las láminas y el código de los modelos.
 
-**Capturas del manual:** en una copia temporal, `patch -p1` con `herramientas/ultrawing-escenas.patch` (revisar rutas), compilar `captura` y usar `ultrawing-escenas.sh` y `ultrawing-foto.sh`: variables `ESCENA`, `YO`, `RETRATO`, `QUIETOS`, `PARADA`, `SINNAVE`, `SINMARCA`. Si cambia el aspecto o las reglas de un enemigo, rehacer su foto y su apartado.
+**Capturas del manual:** en una copia temporal, `patch -p1` -N con `herramientas/ultrawing-escenas.patch` (al día en la v1.2.0; el trozo de `config.rs` sale rechazado y no importa), compilar `captura` y usar `ultrawing-escenas.sh` y `ultrawing-foto.sh`: variables `ESCENA`, `YO`, `RETRATO`, `QUIETOS`, `PARADA`, `SINNAVE`, `SINMARCA`. Si cambia el aspecto o las reglas de un enemigo, rehacer su foto y su apartado.
 
 **Publicar:** como [[icosaedro-publicar]], con `./empaquetar.sh`, `dist/UltraWing-X-x86_64.tar.gz`, etiqueta `vX` y `gh release create -R edemingo/UltraWing`. Probar antes el `.tar.gz` extraído. Si cambia el número, rehacer `portada.jpg` y `series.jpg`, que lo llevan.
 
 **Hecho y subido a GitHub (2026-12-28), en la v1.0.0: pantalla SETUP** (botón en la portada; eligió el diseño B, textos en inglés). `src/ajustes.rs` es la tabla de parámetros y la escritura del fichero conservando comentarios; `src/configurador.rs`, la pantalla. OPEN solo carga en memoria, SAVE escribe el fichero abierto, SAVE AS pide confirmar al pisar; BACK juega con lo que haya aunque no se guarde. Decisiones suyas: multiplicador de enemigos por tipo para todos los niveles, y edificios con túnel solo en laberintos al azar («Random maze», también en LEVELS). Parámetros nuevos: `edificios`, `blindaje`, `multiplicador-*`, `dureza-*`, `vision-*`, `espera-*` por enemigo. Falta que lo pruebe (ojo al hacer commit: los trucos de `ultrawing.conf` están a 1).
-START está ahora en centro−308 en la portada; LEVELS en 486,576, SETUP en 794,576. El parche `ultrawing-escenas.patch` es anterior a esto y puede no entrar limpio.
+START está ahora en centro−308 en la portada; LEVELS en 486,576, SETUP en 794,576. Los clics para recorrer SETUP en las capturas se escriben con `herramientas/ultrawing-clics.py`.
 
 **Quinta arma, bombas (2026-12-28): publicada en la v1.1.0.** Pidió daño 5, 5 bombas, una por segundo, recarga sola de 1 cada 1,5 s, chispas y rayos, y efecto de 1,5 veces un tanque. Eligió en la lámina (`herramientas/ultrawing-bombas.png`): B, visor de bombardero; rayos azules; alcance medido desde el centro (1,86 huecos).
 - Decisiones mías, sin confirmar: se tienen desde el principio; la recarga cuenta desde la última que se tira (si no, tirando sin parar saldrían más de cinco); no dañan a la nave; los muros protegen; salen con impulso hacia delante, porque si no estallaban debajo de la nave, fuera de la vista.
@@ -44,3 +46,6 @@ START está ahora en centro−308 en la portada; LEVELS en 486,576, SETUP en 794
 
 **Aristas de muros y edificios (2026-12-28): publicadas en la v1.2.0.** Color (`color-aristas`, rojo «por ahora»), intensidad (`intensidad-aristas`, 0-100) y ancho (`ancho-aristas`, centésimas de hueco) configurables, también en SETUP, GENERAL > Colours, como pidió. Eligió la A, línea fina, en `herramientas/ultrawing-aristas.png`. Los obstáculos bajos no llevan. Salen de `Tablero::aristas()`.
 - Para rehacer todas las capturas del manual con muros: `herramientas/ultrawing-capturas-muros.sh` y luego `ultrawing-capturas-recorta.sh`, con la copia y el parche de escenas.
+
+**Ataque solo cara a cara (2026-12-29): publicado en la v1.3.0.** Lo pidió porque era demasiado difícil. Eligió: que él los tenga delante y además ellos a él; 100 grados; también las Torres. Parámetros `frente-nave` y `frente-enemigos` (20-360, 360 = como antes), en SETUP, GENERAL > Game (en las páginas de ENEMIES no caben). El frente del tanque es el casco; el de la Torre, el lado que da al tablero.
+- Medido con un piloto automático que no dispara (`herramientas/ultrawing-simulador.patch`; variables `NIVEL`, `PILOTO`, `GRADOS`), impactos con daño por minuto con los dos frentes iguales: 360, 15; 180, 13; 140, 7; 100, 2. Si le parece demasiado fácil, proponer 140.

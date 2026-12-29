@@ -1,0 +1,92 @@
+--- src/mundo.rs	2026-12-29 06:24:18.098592822 +0100
++++ /tmp/claude-1000/s/079682529310/scratchpad/sim/src/mundo.rs	2026-12-29 06:27:50.363431904 +0100
+@@ -1713,6 +1713,80 @@
+     }
+ 
+     #[test]
++    #[ignore]
++    fn simula() {
++        let nivel: usize = std::env::var("NIVEL").unwrap().parse().unwrap();
++        let caza = std::env::var("PILOTO").unwrap() == "busca";
++        let mut config = Config::default();
++        config.aplicar_fichero(include_str!("../ultrawing.conf")).unwrap();
++        config.aplicar("plantilla", &format!("levels/default/mapa{nivel}.txt")).unwrap();
++        let texto = std::fs::read_to_string(format!("levels/default/mapa{nivel}.txt")).unwrap();
++        for grados in [std::env::var("GRADOS").unwrap().parse::<f32>().unwrap()] {
++            let (mut tiros, mut dan, mut frenan) = ([0; 4], 0, 0);
++            let (mut detras, mut minutos) = (0, 0.0);
++            for _ in 0..3 {
++                let mut c = config.clone();
++                (c.frente_nave, c.frente_enemigos, c.blindaje) = (grados, grados, 1_000_000); c.dano_choque = 0;
++                for l in texto.lines() {
++                    if let Some((n, v)) = l.split_once('=') {
++                        let _ = c.aplicar(n.trim(), v.split('#').next().unwrap().trim());
++                    }
++                }
++                let tablero = Tablero::new(&c, Some(&format!("levels/default/mapa{nivel}.txt")))
++                    .or_else(|_| Tablero::new(&c, Some(&texto))).unwrap();
++                let mut m = Mundo::new(&c, tablero);
++                let (mut frente, mut destino) = (0.0f32, [0.0; 2]);
++                for i in 0..60 * 60 {
++                    let yo = m.cuerpo.sitio;
++                    if i % 20 == 0 {
++                        if caza {
++                            let e = m.enemigos.iter().filter(|e| !e.tipo.vigila())
++                                .min_by(|a, b| separacion(a.cuerpo.sitio, yo).total_cmp(&separacion(b.cuerpo.sitio, yo)));
++                            if let Some(e) = e { destino = e.cuerpo.sitio; }
++                        } else if i % 480 == 0 || separacion(yo, destino) < 2.0 {
++                            destino = [m.azar.parte() * m.tablero.columnas as f32, m.azar.parte() * m.tablero.filas as f32];
++                        }
++                        let a = if m.tablero.recto(yo, destino) { destino } else {
++                            m.tablero.camino(yo, destino, |_| true).first().copied().unwrap_or(destino)
++                        };
++                        let quiere = (a[0] - yo[0]).atan2(-(a[1] - yo[1]));
++                        let mut d = (quiere - frente) % std::f32::consts::TAU;
++                        if d > std::f32::consts::PI { d -= std::f32::consts::TAU }
++                        if d < -std::f32::consts::PI { d += std::f32::consts::TAU }
++                        frente += d;
++                    }
++                    let alza = ((2.5 - m.centro()[1]) * 0.3).clamp(-0.5, 0.5);
++                    m.sucesos.clear();
++                    m.avanzar(DT, &Ordenes { frente, alza, ..Ordenes::default() });
++                    let morro = direccion(m.nave.rumbo, m.nave.alza);
++                    for s in &m.sucesos {
++                        match s.sonido {
++                            Sonido::TiroEnemigo => {
++                                let t = TIPOS.iter().position(|t| t.tono() == s.tono).unwrap();
++                                tiros[t] += 1;
++                                detras += !dentro_del_cono(morro, resta(s.sitio, m.centro()), 104.0) as usize;
++                                let e = m.enemigos.iter().filter(|e| e.tipo.tono() == s.tono)
++                                    .min_by(|a, b| largo(resta(a.boca(), s.sitio)).total_cmp(&largo(resta(b.boca(), s.sitio)))).unwrap();
++                                let h = resta(e.cuerpo.centro(), m.centro());
++                                let g = escalar(unitario(h), morro).acos().to_degrees();
++                                if grados < 101.0 && g > 50.0 { println!("CASO {t} a {:.1} huecos, {g:.0} grados", largo(h)); }
++
++                            }
++                            Sonido::HierePropio => dan += 1,
++                            Sonido::Frena => frenan += 1,
++                            _ => {}
++                        }
++                    }
++                }
++                minutos += 1.0;
++            }
++            let por = |n: usize| n as f32 / minutos;
++            println!("SIM {nivel} {} {grados} | heli {:.1} tanque {:.1} caza {:.1} torre {:.1} | fuera de la vista {:.1} | danan {:.1} frenan {:.1}",
++                if caza { "busca" } else { "pasea" }, por(tiros[0]), por(tiros[1]), por(tiros[2]), por(tiros[3]), por(detras), por(dan), por(frenan));
++        }
++    }
++
++    #[test]
+     fn solo_disparan_a_quien_los_tiene_delante() {
+         use std::f32::consts::PI;
+         for tipo in TIPOS.into_iter().filter(|t| *t != Tipo::Caza) {
+@@ -2621,7 +2695,7 @@
+         // Al irse se apaga poco a poco.
+         m.enemigos.clear();
+         let mut antes = hay(&m, sitio);
+-        for _ in 0..6 {
++        for _ in 0..3 {
+             pasar(&mut m, 0.25, Ordenes::default());
+             assert!(hay(&m, sitio) < antes);
+             antes = hay(&m, sitio);

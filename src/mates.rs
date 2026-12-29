@@ -37,6 +37,12 @@ pub fn unitario(a: V3) -> V3 {
 }
 
 /// Orientación en el espacio, como cuaternión (x, y, z, w).
+/// Si una dirección cae dentro de un cono de tantos grados de lado a lado, abierto hacia el frente.
+pub fn dentro_del_cono(frente: V3, hacia: V3, grados: f32) -> bool {
+    let desvio = escalar(unitario(frente), unitario(hacia)).clamp(-1.0, 1.0);
+    grados >= 360.0 || desvio.acos() <= (grados / 2.0).to_radians()
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Giro([f32; 4]);
 
