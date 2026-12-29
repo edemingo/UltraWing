@@ -2501,7 +2501,7 @@ mod tests {
         pulsar(&ctx, &mut j, &PORTADA, 3);
         assert!(j.configurando);
         // Un truco, y el multiplicador de los tanques al 200 %.
-        en_setup(&ctx, &mut j, 149.0, 359.0);
+        en_setup(&ctx, &mut j, 149.0, 409.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 149.0, 265.0);
         en_setup(&ctx, &mut j, 160.0, 366.0);

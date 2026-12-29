@@ -6,7 +6,7 @@ use crate::casco::{self, Casco};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
-use crate::flota::{self, Flota, Postura, Rota};
+use crate::flota::{self, Flota, Postura, Rota, Rotor};
 use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
@@ -462,11 +462,8 @@ fn poner_casco(malla: &mut Malla, config: &Config, tablero: &Tablero) {
     let color = rgb(config.color_casco);
     let casco = Casco::new(tablero.columnas as f32, tablero.filas as f32);
     for (cara, tono) in &casco.caras {
-        let (color, extra) = match *tono {
-            casco::Tono::Casco => (por(color, 0.75), LISA),
-            casco::Tono::Oscuro => (por(color, 0.45), LISA),
-            casco::Tono::Luz(suya) => (suya, PROPIA),
-        };
+        let (color, propia) = tono.pintar(color, config.fuego());
+        let extra = if propia { PROPIA } else { LISA };
         for i in 1..cara.len() - 1 {
             malla.triangulo([cara[0], cara[i], cara[i + 1]], color, 1.0, [extra; 3]);
         }
@@ -475,9 +472,12 @@ fn poner_casco(malla: &mut Malla, config: &Config, tablero: &Tablero) {
 
 /// Los filos del casco, y una línea de luz en el borde del tablero: hasta ahí se puede volar.
 fn poner_filos(malla: &mut Malla, config: &Config, tablero: &Tablero) {
+    let largo_de = largo;
     let (ancho, largo) = (tablero.columnas as f32, tablero.filas as f32);
     for filo in Casco::new(ancho, largo).filos {
-        malla.cinta(filo, rgb(config.color_casco), 1.0, 0.06);
+        // No se ven de cerca: valen trozos más largos que los de los muros.
+        let trozos = (largo_de(resta(filo[1], filo[0])) / 5.0).ceil().max(1.0) as usize;
+        malla.cinta_en(trozos, filo, rgb(config.color_casco), 1.0, 0.06);
     }
     let esquinas = [[0.0, 0.0], [ancho, 0.0], [ancho, largo], [0.0, largo]];
     for i in 0..4 {
@@ -532,6 +532,68 @@ fn mallas_de_la_flota(flota: &Flota) -> [Malla; 2] {
         filos.cinta_en(1, *filo, *color, 0.7, 0.06);
     }
     [solido, filos]
+}
+
+/// De vueltas por minuto a radianes por segundo.
+fn por_segundo(vueltas: f32) -> f32 {
+    vueltas * TAU / 60.0
+}
+
+/// Las palas de una turbina con el giro que llevan, y sus filos. De las rotas no sale luz.
+fn poner_palas(
+    [solido, filos]: &mut [Malla; 2],
+    palas: &Casco,
+    rotor: &Rotor,
+    angulo: f32,
+    [casco, fuego]: [V3; 2],
+) {
+    let ejes = rotor.girado(angulo);
+    let en = |p: V3| (0..3).fold(rotor.centro, |s, i| suma(s, por(ejes[i], p[i])));
+    let apagado = if rotor.roto { 0.45 } else { 1.0 };
+    for (cara, tono) in &palas.caras {
+        let (color, extra) = match tono.pintar(por(casco, apagado), fuego) {
+            (_, true) if rotor.roto => ([0.04; 3], LISA),
+            (color, true) => (color, PROPIA),
+            (color, false) => (color, LISA),
+        };
+        let t = [cara[0], cara[1], cara[2]].map(en);
+        solido.triangulo(t, color, 1.0, [extra; 3]);
+    }
+    for filo in &palas.filos {
+        filos.cinta_en(1, filo.map(en), por(casco, 1.1 * apagado), 0.9, 0.06);
+    }
+}
+
+/// La combustión de una turbina: el fuego que se ve entre las palas y lo que alumbra por delante. Son tres cuadros
+/// de luz que tiemblan, sin ninguna luz de verdad: apenas cuestan.
+fn poner_combustion(malla: &mut Malla, rotor: &Rotor, reloj: f32, fuego: V3) {
+    let [x, y, z] = rotor.girado(0.0);
+    // Cada nave, a su aire.
+    let fase = rotor.centro[0] * 0.7 + rotor.centro[2] * 0.3;
+    let late = 0.82 + 0.12 * (reloj * 7.0 + fase).sin() + 0.08 * (reloj * 17.3 + fase * 1.7).sin();
+    let claro = [
+        fuego[0],
+        fuego[1] + 0.45 * fuego[0],
+        fuego[2] + 0.08 * fuego[0],
+    ];
+    for (delante, radio, color, fuerza) in [
+        (0.09, 1.2, fuego, 2.6),
+        (0.10, 0.85, claro, 1.6),
+        (0.45, 1.2, fuego, 0.55),
+    ] {
+        let centro = suma(rotor.centro, por(z, -delante));
+        for [a, b] in [
+            [-1.0, -1.0],
+            [1.0, -1.0],
+            [1.0, 1.0],
+            [-1.0, -1.0],
+            [1.0, 1.0],
+            [-1.0, 1.0],
+        ] {
+            let sitio = suma(centro, suma(por(x, a * radio), por(y, b * radio)));
+            malla.vertice(sitio, z, color, fuerza * late, [a, b, 0.0]);
+        }
+    }
 }
 
 /// Los fuegos de las naves destruidas, que tiemblan, y los motores de las otras.
@@ -2009,6 +2071,8 @@ struct Imagen {
     /// Para las naves lejanas, y sus fuegos y motores.
     matriz_del_fondo: [f32; 16],
     fuegos: Malla,
+    /// Las palas de las turbinas y sus filos: las de la nave del nivel y las de las lejanas.
+    palas: [[Malla; 2]; 2],
     /// Si la nave del nivel ya no se ve entera, dónde está cada uno de sus trozos.
     trozos: Option<[[f32; 16]; 3]>,
     ojo: V3,
@@ -2170,6 +2234,12 @@ impl Pintor {
                 }
                 matriz(&imagen.matriz_del_fondo);
                 self.flota[0].dibujar(gl);
+                let [palas, filos_palas] = &imagen.palas[1];
+                // Las palas tienen dos caras: solo la que se ve.
+                gl.enable(glow::CULL_FACE);
+                self.movil.cargar(gl, palas);
+                self.movil.dibujar(gl);
+                gl.disable(glow::CULL_FACE);
                 gl.depth_mask(false);
                 gl.enable(glow::BLEND);
                 gl.blend_equation(glow::FUNC_ADD);
@@ -2181,6 +2251,8 @@ impl Pintor {
                 );
                 modo(4);
                 self.flota[1].dibujar(gl);
+                self.movil.cargar(gl, filos_palas);
+                self.movil.dibujar(gl);
                 for (suya, [_, filos]) in trozos {
                     matriz(suya);
                     filos.dibujar(gl);
@@ -2216,11 +2288,16 @@ impl Pintor {
                     glow::ONE,
                 );
                 self.aristas.dibujar(gl);
+                let [palas, filos_palas] = &imagen.palas[0];
+                self.movil.cargar(gl, filos_palas);
+                self.movil.dibujar(gl);
                 gl.disable(glow::BLEND);
                 gl.enable(glow::CULL_FACE);
                 modo(0);
-                self.movil.cargar(gl, &imagen.dianas);
-                self.movil.dibujar(gl);
+                for malla in [palas, &imagen.dianas] {
+                    self.movil.cargar(gl, malla);
+                    self.movil.dibujar(gl);
+                }
             }
 
             // Las torres: transparentes, pero de ellas solo se ve lo de delante.
@@ -2277,6 +2354,13 @@ pub struct Escena {
     color_dianas: V3,
     color_objetivos: V3,
     luces_de_la_flota: Vec<flota::Luz>,
+    /// Las turbinas de la flota, sus palas, el color del casco y los radianes que giran por segundo.
+    rotores: Vec<Rotor>,
+    palas: Casco,
+    color_casco: V3,
+    /// El color de lo que arde en las turbinas.
+    fuego: V3,
+    turbinas: f32,
     /// Los trozos de la nave que está reventando.
     rota: Option<Rota>,
 }
@@ -2316,6 +2400,11 @@ impl Escena {
             color_dianas: rgb(config.color_dianas),
             color_objetivos: rgb(config.color_objetivos),
             luces_de_la_flota: flota.luces,
+            rotores: flota.rotores,
+            palas: casco::palas(),
+            color_casco: rgb(config.color_casco),
+            fuego: config.fuego(),
+            turbinas: por_segundo(config.giro_turbinas),
             rota: None,
         })
     }
@@ -2327,6 +2416,10 @@ impl Escena {
         let mut pintor = self.pintor.lock().unwrap_or_else(|e| e.into_inner());
         pintor.nuevo = Some(mallas_fijas(config, tablero, &flota));
         self.luces_de_la_flota = flota.luces;
+        self.rotores = flota.rotores;
+        self.color_casco = rgb(config.color_casco);
+        self.fuego = config.fuego();
+        self.turbinas = por_segundo(config.giro_turbinas);
         self.rota = None;
         pintor.cielo = rgb(config.color_cielo);
         pintor.cuadritos = config.cuadritos as f32;
@@ -2392,6 +2485,30 @@ impl Escena {
         let mut fuegos = malla_fuegos(&self.luces_de_la_flota, camara, mundo.reloj);
         let mut luz = malla_luz(mundo, camara, self.color, self.color_objetivos);
         let mut trozos = None;
+        // La de debajo gira igual que las otras mientras está entera.
+        let mut palas = [(); 2].map(|_| [(); 2].map(|_| Malla::default()));
+        let mut arden = [Malla::default(), Malla::default()];
+        let gira = self.turbinas * mundo.reloj;
+        let mut girar = |cual: usize, rotor: &Rotor, angulo: f32| {
+            if rotor.se_ve(camara.ojo) {
+                poner_palas(
+                    &mut palas[cual],
+                    &self.palas,
+                    rotor,
+                    angulo,
+                    [self.color_casco, self.fuego],
+                );
+                if !rotor.roto {
+                    poner_combustion(&mut arden[cual], rotor, mundo.reloj, self.fuego);
+                }
+            }
+        };
+        for rotor in &self.rotores {
+            girar(1, rotor, if rotor.roto { 0.0 } else { gira });
+        }
+        if !viaje.is_some_and(Viaje::ha_reventado) {
+            girar(0, &Rotor::new(&mundo.tablero), gira);
+        }
         if let Some(viaje) = viaje {
             poner_final(&mut luz, viaje, camara);
             if let (true, Some(rota)) = (viaje.ha_reventado(), &self.rota) {
@@ -2408,6 +2525,14 @@ impl Escena {
                 }
                 for (pieza, postura) in &rota.piezas {
                     let postura = postura.parte(parte);
+                    for rotor in &pieza.rotores {
+                        // Se va frenando desde que revienta.
+                        let mut rotor = rotor.clone();
+                        rotor.mover(&postura);
+                        let sigue = viaje.inercia();
+                        let hasta = mundo.reloj - viaje.tras_reventar() + sigue;
+                        girar(1, &rotor, self.turbinas * hasta);
+                    }
                     let suyas = pieza.luces.iter().map(|l| flota::Luz {
                         sitio: postura.poner(l.sitio),
                         ..*l
@@ -2417,12 +2542,16 @@ impl Escena {
                 }
             }
         }
+        let [esta, lejanas] = arden;
+        luz.0.extend(esta.0);
+        fuegos.0.extend(lejanas.0);
         let imagen = Imagen {
             huellas: [&mundo.huella, &mundo.huella_enemigos].map(|h| h.ventana()),
             matriz: camara.matriz(aspecto, LEJOS),
             matriz_del_fondo: fondo,
             fuegos,
             trozos,
+            palas,
             ojo: camara.ojo,
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
             descarga: malla_descarga(mundo, camara, self.color),

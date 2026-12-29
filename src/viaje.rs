@@ -24,6 +24,8 @@ pub const APERTURA: f32 = 58.0;
 const IMPULSO: f32 = 0.35;
 /// Los grados del centro de la imagen a los que puede quedar la nave, como mucho.
 const SE_VE: f32 = 23.0;
+/// Segundos que tarda en frenarse la turbina de la nave que revienta.
+const FRENA: f32 = 1.4;
 /// Las explosiones de antes de la grande, y las de después.
 const ANTES: usize = 26;
 const DESPUES: usize = 16;
@@ -264,6 +266,16 @@ impl Viaje {
         [ancho / 2.0, 0.0, largo * 0.55]
     }
 
+    /// Segundos desde que ha reventado.
+    pub fn tras_reventar(&self) -> f32 {
+        (self.hace - REVIENTA).max(0.0)
+    }
+
+    /// Los que habría girado en ese tiempo la turbina, que se va parando.
+    pub fn inercia(&self) -> f32 {
+        FRENA * (1.0 - (-self.tras_reventar() / FRENA).exp())
+    }
+
     /// Lo separados que están los trozos, de 0 a 1: salen deprisa y se van parando.
     pub fn separados(&self) -> f32 {
         1.0 - (-(self.hace - REVIENTA).max(0.0) * 0.75).exp()
@@ -447,6 +459,9 @@ mod tests {
                             let dentro = (0..3).all(|i| sitio[i] > min[i] && sitio[i] < max[i]);
                             assert!(!dentro, "{ancho} {nivel}: {sitio:?}");
                         }
+                        // Por fuera del tablero va por encima de lo que hay en la cubierta.
+                        let fuera = sitio[0] < 0.0 || sitio[0] > w || sitio[2] < 0.0;
+                        assert!(!fuera || sitio[1] > 10.5 * w / 60.0, "{sitio:?}");
                         // Ni un salto: cada fotograma avanza casi lo mismo que el anterior.
                         let paso = largo(resta(sitio, antes));
                         let salto = (paso - paso_antes).abs();

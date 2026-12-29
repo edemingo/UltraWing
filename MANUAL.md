@@ -95,22 +95,29 @@ ni los disparos ni los choques le hacen daño. Desde dentro se puede disparar.
 
 ## La cubierta
 
-![La nave que lleva el tablero, con la proa delante y el puente a popa](capturas/cubierta.jpg)
+![La nave que lleva el tablero, con la turbina a proa y el puente a popa](capturas/cubierta.jpg)
 
-Se juega sobre la cubierta de una nave enorme, cuatro veces más larga que ancha. Delante tiene la proa, en
-punta, y detrás el puente de mando y los tres motores. Una línea azul marca el borde: por fuera no se puede volar.
+Se juega sobre la cubierta de una nave enorme, la Daga, que se ensancha hacia popa. Detrás tiene el puente de mando,
+entre dos antenas, y cinco motores. La proa está cortada, y en el corte lleva la turbina por la que tragan. Una línea
+azul marca el borde del tablero, cuatro veces más largo que ancho: por fuera no se puede volar.
+
+![La turbina de proa, con las tomas de aire a los lados](capturas/turbina.jpg)
+
+La turbina gira a 20 vueltas por minuto. Lo cambia `giro-turbinas`, de 0, parada, a 120. Dentro arde en rojo:
+`color-turbinas` cambia el color, y `fuego-turbinas`, lo que brilla, de 0, apagado, a 100. Al reventar la nave se va
+frenando, y en las destruidas está quieta.
 
 En los niveles del juego la cubierta son cuatro tramos seguidos del mismo estilo, girados o en espejo.
 
-El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Colours, o con
-`color-casco` y `estrellas`.
+El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con
+`color-casco` y `estrellas`. La velocidad y el fuego de la turbina, también ahí.
 
 ### La flota
 
 ![Las naves de los demás niveles: enteras las que quedan, y rotas las que ya han caído](capturas/flota.jpg)
 
 Alrededor, a 2.000 metros, se ven las naves de los demás niveles de la serie, con sus edificios de verdad en la
-cubierta. Las que quedan por atacar tienen el puente iluminado y los motores encendidos. Las que ya has
+cubierta. Las que quedan por atacar tienen el puente iluminado, los motores encendidos y la turbina en marcha. Las que ya has
 destruido están partidas en dos, a oscuras, con el puente caído y ardiendo.
 
 - La siguiente queda delante a la derecha al empezar, y la que acabas de destruir, delante a la izquierda.
@@ -655,7 +662,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas |
 | CHEATS | Los tres [trucos](#trucos) |
 | SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance. **Slowdown**: disparos, recarga, cadencia, lo que frenan, cuánto dura y color |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
@@ -706,6 +713,9 @@ guiones delante. Los que más se suelen cambiar:
 | `color` | El color de la nave y de su luz | verde |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
+| `giro-turbinas` | Las vueltas por minuto de las turbinas de proa, de 0 a 120 | 20 |
+| `color-turbinas` | El color de lo que arde dentro de ellas | `FF2A12` |
+| `fuego-turbinas` | Lo que brilla ese fuego, de 0 (apagado) a 100 | 100 |
 | `estrellas` | Las estrellas que hay en el cielo, de 0 a 5000 | 1500 |
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |

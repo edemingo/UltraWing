@@ -1,7 +1,7 @@
 //! Las demás naves del juego de niveles, a lo lejos alrededor de la que se ataca: enteras las que quedan, y
 //! medio destruidas las que ya han caído. Solo son decorado: ni se tocan ni se llega a ellas.
 
-use crate::casco::{self, Casco, Tono};
+use crate::casco::{self, Casco};
 use crate::config::Config;
 use crate::escena::rgb;
 use crate::mates::*;
@@ -35,11 +35,50 @@ pub struct Luz {
     pub tiembla: bool,
 }
 
+/// Lo que gira de una turbina: su centro y hacia dónde caen sus lados y su frente, tan largos como su radio.
+#[derive(Clone)]
+pub struct Rotor {
+    pub centro: V3,
+    ejes: [V3; 3],
+    /// Si es de una nave destruida: ni gira ni da luz.
+    pub roto: bool,
+}
+
+impl Rotor {
+    /// El de la nave de un tablero, en su sitio.
+    pub fn new(tablero: &Tablero) -> Self {
+        let (centro, radio) = casco::turbina(tablero.columnas as f32);
+        let ejes = [[radio, 0.0, 0.0], [0.0, radio, 0.0], [0.0, 0.0, radio]];
+        Self {
+            centro,
+            ejes,
+            roto: false,
+        }
+    }
+
+    pub fn mover(&mut self, postura: &Postura) {
+        self.centro = postura.poner(self.centro);
+        self.ejes = self.ejes.map(|e| postura.giro.girar(e));
+    }
+
+    /// Los ejes, con el giro que lleva.
+    pub fn girado(&self, angulo: f32) -> [V3; 3] {
+        let ([x, y, z], (s, c)) = (self.ejes, angulo.sin_cos());
+        [suma(por(x, c), por(y, s)), suma(por(y, c), por(x, -s)), z]
+    }
+
+    /// Si se le ve algo desde un sitio: solo desde delante.
+    pub fn se_ve(&self, ojo: V3) -> bool {
+        escalar(self.ejes[2], resta(ojo, self.centro)) < 0.0
+    }
+}
+
 #[derive(Default)]
 pub struct Flota {
     pub caras: Vec<Cara>,
     pub filos: Vec<([V3; 2], V3)>,
     pub luces: Vec<Luz>,
+    pub rotores: Vec<Rotor>,
 }
 
 /// Un trozo de una nave: gira alrededor de un punto y se aparta.
@@ -62,7 +101,7 @@ impl Postura {
 
     /// Las esquinas de lo que ocupa así una nave vista desde arriba.
     fn planta(&self, ancho: f32, largo: f32) -> [[f32; 2]; 4] {
-        planta(ancho, largo).map(|[x, z]| {
+        casco::planta(ancho, largo).map(|[x, z]| {
             let [x, _, z] = self.poner([x, 0.0, z]);
             [x, z]
         })
@@ -125,7 +164,7 @@ impl Camino {
             [p[0], p[2]]
         };
         let [ancho, largo] = medidas(&niveles[nivel].1);
-        let (esta, otra) = (planta(ancho, largo), postura.planta(w, l));
+        let (esta, otra) = (casco::planta(ancho, largo), postura.planta(w, l));
         let a = |i: Option<usize>| lejos * i.unwrap_or(0) as f32 / 1000.0;
         Some(Self {
             rumbo: hasta[0].atan2(-hasta[2]),
@@ -148,7 +187,7 @@ fn dentro(planta: &[[f32; 2]; 4], [x, z]: [f32; 2]) -> bool {
 fn colocar(niveles: &[(Config, Tablero)], nivel: usize, nave: usize, parte: f32) -> Postura {
     let (config, tablero) = &niveles[nivel];
     let [ancho, largo] = medidas(tablero);
-    let esta = planta(ancho, largo);
+    let esta = casco::planta(ancho, largo);
     let [w, l] = medidas(&niveles[nave].1);
     // Van todas hacia el mismo lado, más o menos.
     let vira = (azar(nave, 1) - 0.5) * 0.9;
@@ -195,12 +234,6 @@ fn recortar(puntas: &[V3], normal: V3, desde: f32) -> Vec<V3> {
         }
     }
     quedan
-}
-
-/// Las esquinas de lo que ocupa una nave vista desde arriba.
-fn planta(ancho: f32, largo: f32) -> [[f32; 2]; 4] {
-    let ([x0, z0], [x1, z1]) = casco::planta(ancho, largo);
-    [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]
 }
 
 /// Lo que separa a dos figuras convexas que no se tocan.
@@ -275,6 +308,7 @@ impl Flota {
         self.caras.append(&mut maqueta.caras);
         self.filos.append(&mut maqueta.filos);
         self.luces.append(&mut maqueta.luces);
+        self.rotores.append(&mut maqueta.rotores);
     }
 
     fn mover(&mut self, postura: &Postura) {
@@ -286,6 +320,9 @@ impl Flota {
         }
         for luz in &mut self.luces {
             luz.sitio = postura.poner(luz.sitio);
+        }
+        for rotor in &mut self.rotores {
+            rotor.mover(postura);
         }
     }
 
@@ -302,10 +339,12 @@ impl Flota {
             let b = *(quedan.iter()).max_by(|p, q| lejos(p).total_cmp(&lejos(q)))?;
             (largo(resta(b, a)) > 0.1).then_some(([a, b], *color))
         });
+        let esta = |r: &&Rotor| escalar(normal, r.centro) >= desde;
         Self {
             caras: caras.collect(),
             filos: filos.collect(),
             luces: Vec::new(),
+            rotores: self.rotores.iter().filter(esta).cloned().collect(),
         }
     }
 
@@ -313,6 +352,7 @@ impl Flota {
         self.caras.append(&mut otra.caras);
         self.filos.append(&mut otra.filos);
         self.luces.append(&mut otra.luces);
+        self.rotores.append(&mut otra.rotores);
     }
 
     /// Medio destruida: partida en dos y con los trozos ya separados.
@@ -343,6 +383,9 @@ impl Flota {
         for (_, color) in &mut self.filos {
             *color = por(*color, 0.5);
         }
+        for rotor in &mut self.rotores {
+            rotor.roto = true;
+        }
 
         let corte = entre(2, 0.3, 0.62) * largo;
         let centro = [ancho / 2.0, -10.0 * k, corte];
@@ -364,7 +407,8 @@ impl Flota {
             aparta: [0.0; 3],
         };
         let [mut delante, mut detras] = [Self::default(), Self::default()];
-        let ([x0, _], [x1, _]) = casco::planta(ancho, largo);
+        let manga = casco::manga(ancho, largo, corte);
+        let [x0, x1] = [-manga, manga].map(|x| ancho / 2.0 + x);
         for i in 0..TIRAS {
             let paso = (x1 - x0) / TIRAS as f32;
             let desde = x0 + i as f32 * paso;
@@ -512,14 +556,10 @@ fn medidas(tablero: &Tablero) -> [f32; 2] {
 fn maqueta(config: &Config, tablero: &Tablero) -> Flota {
     let mut nave = Flota::default();
     let [ancho, largo] = medidas(tablero);
-    let (k, color) = (casco::escala(ancho), rgb(config.color_casco));
+    let (color, fuego) = (rgb(config.color_casco), config.fuego());
     let casco = Casco::new(ancho, largo);
     for (puntas, tono) in casco.caras {
-        let (color, propia) = match tono {
-            Tono::Casco => (por(color, 0.75), false),
-            Tono::Oscuro => (por(color, 0.45), false),
-            Tono::Luz(suya) => (suya, true),
-        };
+        let (color, propia) = tono.pintar(color, fuego);
         nave.caras.push(Cara {
             puntas,
             color,
@@ -567,10 +607,11 @@ fn maqueta(config: &Config, tablero: &Tablero) -> Flota {
             propia: true,
         });
     }
-    for sitio in casco::motores(ancho, largo) {
+    nave.rotores.push(Rotor::new(tablero));
+    for (sitio, radio) in casco::motores(ancho, largo) {
         nave.luces.push(Luz {
             sitio,
-            radio: 17.0 * k,
+            radio: 2.2 * radio,
             color: casco::MOTOR,
             tiembla: false,
         });
@@ -623,8 +664,11 @@ mod tests {
             // Los motores de las que quedan, y los fuegos de las que no.
             let fuegos = flota.luces.iter().filter(|l| l.tiembla).count();
             let motores = flota.luces.len() - fuegos;
-            assert_eq!((fuegos, motores), (nivel * 19, (5 - nivel) * 3));
-            let [[x0, z0], _, [x1, z1], _] = planta(20.0, 80.0);
+            assert_eq!((fuegos, motores), (nivel * 19, (5 - nivel) * 5));
+            // Una turbina en cada una.
+            assert_eq!(flota.rotores.len(), 5);
+            assert_eq!(flota.rotores.iter().filter(|r| r.roto).count(), nivel);
+            let [[_, z0], _, [x1, z1], [x0, _]] = casco::planta(20.0, 80.0);
             let lejos = |[x, _, z]: &V3| {
                 let fuera = |n: f32, a: f32, b: f32| (a - n).max(n - b).max(0.0);
                 fuera(*x, x0, x1).hypot(fuera(*z, z0, z1)) * METROS

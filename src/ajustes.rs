@@ -554,7 +554,37 @@ pub const SECCIONES: &[Seccion] = &[
                         [1.0, 30.0],
                         1.0,
                     ),
+                    color("color-objetivos", "Strategic points and bridge"),
+                    color("color-obstaculos", "Low obstacles"),
+                    color("color-dianas", "Targets"),
+                ],
+            },
+            Pagina {
+                nombre: "Space",
+                foto: None,
+                ajustes: &[
                     color("color-casco", "Ship under the deck"),
+                    barra(
+                        (
+                            "giro-turbinas",
+                            "Ship turbine speed",
+                            "turns per minute",
+                            "How fast the intake at the bow of the big ships spins. At 0 it stands still.",
+                        ),
+                        [0.0, 120.0],
+                        1.0,
+                    ),
+                    color("color-turbinas", "Ship turbine fire"),
+                    barra(
+                        (
+                            "fuego-turbinas",
+                            "Turbine fire intensity",
+                            "%",
+                            "How bright the fire inside the turbine is. At 0 it is out.",
+                        ),
+                        [0.0, 100.0],
+                        5.0,
+                    ),
                     barra(
                         (
                             "estrellas",
@@ -584,9 +614,6 @@ pub const SECCIONES: &[Seccion] = &[
                         [500.0, 10000.0],
                         100.0,
                     ),
-                    color("color-objetivos", "Strategic points and bridge"),
-                    color("color-obstaculos", "Low obstacles"),
-                    color("color-dianas", "Targets"),
                 ],
             },
         ],

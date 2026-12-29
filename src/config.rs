@@ -121,6 +121,11 @@ pub struct Config {
     /// Si se ven a lo lejos las naves de los demás niveles, y a cuántos metros están.
     pub flota: bool,
     pub distancia_flota: f32,
+    /// Las vueltas por minuto que dan las turbinas de proa de las naves.
+    pub giro_turbinas: f32,
+    /// El color de lo que arde dentro, y lo que brilla, en tanto por ciento.
+    pub color_turbinas: u32,
+    pub fuego_turbinas: f32,
     /// Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, hay una cuenta atrás.
     pub secuencia: bool,
     /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
@@ -260,6 +265,9 @@ impl Default for Config {
             estrellas: 1500,
             flota: true,
             distancia_flota: 2000.0,
+            giro_turbinas: 20.0,
+            color_turbinas: 0xFF2A12,
+            fuego_turbinas: 100.0,
             secuencia: true,
             intensidad_aristas: 100.0,
             ancho_aristas: 4.0,
@@ -338,6 +346,11 @@ impl Default for Config {
 }
 
 impl Config {
+    /// La luz de lo que arde dentro de las turbinas.
+    pub fn fuego(&self) -> [f32; 3] {
+        crate::escena::rgb(self.color_turbinas).map(|c| c * self.fuego_turbinas / 100.0)
+    }
+
     #[cfg(test)]
     pub fn sin_enemigos(mut self) -> Self {
         self.clases.iter_mut().for_each(|c| c.cuantos = 0);
@@ -403,6 +416,9 @@ impl Config {
             "trozos-canones" => self.trozos_canones = numero(nombre, valor, 0..=200)?,
             "estrellas" => self.estrellas = numero(nombre, valor, 0..=5000)?,
             "secuencia" => self.secuencia = numero(nombre, valor, 0..=1)? == 1,
+            "color-turbinas" => self.color_turbinas = color(valor)?,
+            "fuego-turbinas" => self.fuego_turbinas = numero(nombre, valor, 0.0..=100.0)?,
+            "giro-turbinas" => self.giro_turbinas = numero(nombre, valor, 0.0..=120.0)?,
             "flota" => self.flota = numero(nombre, valor, 0..=1)? == 1,
             "distancia-flota" => {
                 self.distancia_flota = numero(nombre, valor, 500.0..=10000.0)?;
@@ -560,6 +576,9 @@ impl Config {
             "trozos-canones" => self.trozos_canones.to_string(),
             "estrellas" => self.estrellas.to_string(),
             "secuencia" => (self.secuencia as u8).to_string(),
+            "giro-turbinas" => self.giro_turbinas.to_string(),
+            "color-turbinas" => nombre_de_color(self.color_turbinas),
+            "fuego-turbinas" => self.fuego_turbinas.to_string(),
             "flota" => (self.flota as u8).to_string(),
             "distancia-flota" => self.distancia_flota.to_string(),
             "intensidad-aristas" => self.intensidad_aristas.to_string(),
