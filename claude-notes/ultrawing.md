@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**Manual repasado entero (2026-12-29, después de la 1.21.1):** capturas nuevas de `persecucion`, `tanque` (se ven los láseres) y `portada`; el paquete 1.21.1 lleva todavía el manual anterior. Para cazar un disparo: ráfaga de fotos cada 0,06 s, con `--escudo-flecha 1 --regeneracion-flecha 0`. Lo rojo detrás del caza es su motor.
+
 **v1.21.1 PUBLICADA (2026-12-29), nada a medias; `dist/UltraWing` ya la tiene:** disparos que suenan a láser. Los de la 1.21.0 no le convencían nada («parece que está sonando un tambor»: era el golpe grave de cada uno) y pidió los de Star Wars; como las grabaciones tienen derechos y el repositorio es público, son propios, con el principio del cable de acero (`Onda::toque` + `cable`, pasa-todos en cadena). **Elegido por el usuario: limpios (A) los de su nave, sucios (B) todos los de los enemigos**, también su rompescudos y su ralentizador (`RompescudosEnemigo`, `RalentizadorEnemigo`). El ruido de `toque` va con semilla fija: cambia mucho el sonido. Prueba `ningun_disparo_suena_a_tambor`. `fabricar_todos` usa 4 hilos (0,7 s). Prototipos: `herramientas/ultrawing-sonidos-laser*`.
 
 **DÓNDE QUEDÓ (sesión guardada el 2026-12-29):** nada a medias. v1.21.0 publicada: commit `edbbe22` = `origin/main` = etiqueta, sha256 del paquete `a3ce32f4…` comprobado al descargarlo. Solo `ultrawing.conf` sale modificado, por los trucos del usuario (`godMode`, `noReload` = 1): ni quitarlos ni meterlos en un commit. `dist/UltraWing` ya es la 1.21.0; su `mapa1.txt` tiene cambios del usuario. Siguiente: 1.21.1 si es un retoque, 1.22.0 si es algo nuevo.

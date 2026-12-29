@@ -563,6 +563,7 @@ de [cada nave](#los-parámetros-de-una-nave).
   las dianas. Los muros protegen de ella, y a tu nave no le hace nada.
 - Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
+
 ### Las armas auxiliares
 
 Cada nave lleva dos, además de las principales, y no hay que recogerlas:
@@ -749,14 +750,14 @@ una punta con tres aletas.
 - **Si te pierde,** vuela hacia donde te vio por última vez.
 - **Si le disparas sin que te vea,** no se esconde: va a buscarte al sitio desde el que has disparado.
 
-![Un caza dispara a la nave en un pasillo](capturas/persecucion.jpg)
+![Un caza dispara el rompescudos a la nave, en un pasillo](capturas/persecucion.jpg)
 
 **Cómo vencerlo:** gira más despacio que tú, y acelerando lo dejas atrás. El Bastión no lo deja atrás sin acelerar. Dobla una esquina o da media vuelta, y
 dispárale cuando se aparte para alejarse.
 
 ### Torres
 
-![Una Torre dispara a la nave desde fuera del laberinto](capturas/torre.jpg)
+![Una Torre apunta a la nave desde fuera del laberinto](capturas/torre.jpg)
 
 Son bloques de más de 11 huecos de alto que flotan de pie, por fuera del laberinto. Salen siempre, en todos los
 niveles y mapas: diez, cinco en cada costado, a la misma distancia unas de otras (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.

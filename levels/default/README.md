@@ -57,7 +57,7 @@ Todos llevan además un escudo de 10 puntos, que hay que gastar antes: son 5 imp
 
 | Enemigo | Color | Disparos para eliminarlo, sin escudo | Placas que quita | Qué hace |
 |---|---|---|---|---|
-| Helicóptero | Azul | 3 | 1 | Sin hélices: vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Primero frena, y cuando ya vas lento cambia de arma y quita placas. Si le disparas, huye y se esconde |
+| Helicóptero | Azul | 3 | 1 | Sin hélices: vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas. Si le disparas, huye y se esconde |
 | Tanque | Naranja | 4 | 1 | Va por el suelo: patrulla sin parar una zona, gira la torreta hacia la nave y le dispara si la tiene delante. No alcanza a quien tiene justo encima |
 | Caza | Rojo | 7 | 2 | Vuela alrededor de lo que defiende. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
 | Torre | Gris azulado | 43 | 2 | Una torre enorme que vigila desde fuera del laberinto: hay cinco en cada costado, quietas. Cada 1,2 segundos dispara a quien tiene delante. Con 5 disparos se le rompe el cañón y deja de hacerlo |
