@@ -6,10 +6,6 @@ Se elige en la portada, con LEVELS, o al arrancar:
 
     cargo run -- --plantilla levels/theHunt
 
-Para compensar, se empieza con el Rapid fire (tecla 2) y 2000 disparos, que tienen que durar los seis
-niveles. Se cambian en [serie.conf](serie.conf), la configuración propia de esta serie.
-Solo los reciben las naves con Rapid fire en un hueco: de serie, la Flecha, la Garra y la Kross.
-
 El objetivo es el mismo: los cuatro puntos estratégicos y el puente de mando de cada uno.
 
 ## Características

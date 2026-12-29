@@ -1,6 +1,6 @@
 //! La ventana: teclado, ratón, marcadores y pausa.
 
-use crate::armas::{Arma, Arsenal, Auxiliar, Premio};
+use crate::armas::{Arma, Auxiliar, Premio};
 use crate::capitales::CAPITALES;
 use crate::config::{self, Config, Eleccion};
 use crate::configurador::{Configurador, Orden};
@@ -37,7 +37,7 @@ struct Juego {
     llegada: f32,
     mundo: Mundo,
     /// Las armas con las que se empezó el nivel: al repetirlo se vuelve a tener esas.
-    al_entrar: Arsenal,
+    al_entrar: Arma,
     camara: Camara,
     escena: Option<Escena>,
     altavoz: Altavoz,
@@ -154,7 +154,7 @@ impl Juego {
             cuenta: None,
             viaje: None,
             llegada: f32::INFINITY,
-            al_entrar: mundo.arsenal.clone(),
+            al_entrar: mundo.arsenal.actual,
             mundo,
             camara,
             escena: None,
@@ -202,7 +202,7 @@ impl Juego {
         (self.viaje, self.llegada) = (None, f32::INFINITY);
         self.gatillo_derecho = false;
         self.mundo = Mundo::new(&config, tablero);
-        self.mundo.arsenal = self.al_entrar.clone();
+        self.mundo.arsenal.elegir(self.al_entrar);
         self.config = config;
         // La cámara se queda como la haya dejado la rueda.
         self.camara = Camara::new(self.camara.apertura_pedida());
@@ -270,8 +270,8 @@ impl Juego {
             .collect();
         self.altavoz.sonar(&sucesos, yo, 0.0);
         if acabado && !self.es_el_ultimo() {
-            // Las armas pasan de un nivel a otro.
-            self.al_entrar = self.para_el_siguiente();
+            // Se sigue con el arma que se llevaba, y con todas las barras llenas.
+            self.al_entrar = self.mundo.arsenal.actual;
             self.empezar(self.nivel + 1);
             self.llegada = 0.0;
         }
@@ -297,8 +297,8 @@ impl Juego {
             }
         }
         if self.cuenta.is_some_and(|falta| falta <= 0.0) {
-            // Las armas pasan de un nivel a otro.
-            self.al_entrar = self.para_el_siguiente();
+            // Se sigue con el arma que se llevaba, y con todas las barras llenas.
+            self.al_entrar = self.mundo.arsenal.actual;
             self.empezar(self.nivel + 1);
         }
     }
@@ -314,28 +314,12 @@ impl Juego {
         self.altavoz.sonar(&[suceso], sitio, 0.0);
     }
 
-    /// Las armas con las que se entra en el nivel siguiente: las de ahora. Si es de otra carpeta,
-    /// también las que dé al empezar.
-    fn para_el_siguiente(&self) -> Arsenal {
-        let carpeta = |mapa: &str| mapa.rsplit_once('/').map(|(c, _)| c.to_owned());
-        let siguiente = &self.niveles[self.nivel + 1].0;
-        let mut arsenal = self.mundo.arsenal.clone();
-        if carpeta(&siguiente.mapa) != carpeta(&self.config.mapa) {
-            arsenal.asegurar(siguiente);
-        }
-        arsenal
-    }
-
     /// Lo que se guardaría ahora: el nivel, desde el principio. Si ya se ha superado, el
     /// siguiente.
     fn por_guardar(&self) -> Partida {
-        let (nivel, arsenal) =
-            if self.cuenta.is_some() || self.viaje.is_some() && !self.es_el_ultimo() {
-                (self.nivel + 1, self.para_el_siguiente())
-            } else {
-                (self.nivel, self.al_entrar.clone())
-            };
-        let mut partida = Partida::new(nivel, &self.niveles[nivel].0.mapa, &arsenal);
+        let superado = self.cuenta.is_some() || self.viaje.is_some() && !self.es_el_ultimo();
+        let nivel = self.nivel + superado as usize;
+        let mut partida = Partida::new(nivel, &self.niveles[nivel].0.mapa);
         let al_azar = |c: &Config| c.nave_capital == Eleccion::Aleatoria;
         if self.niveles.iter().any(|(c, _)| al_azar(c)) {
             let cual = |c: &Config| CAPITALES.iter().position(|n| *n == c.capital);
@@ -370,7 +354,7 @@ impl Juego {
             eprintln!("aviso: {e}");
         }
         self.poner_nave(nave);
-        self.al_entrar = Arsenal::inicial(&self.niveles[0].0);
+        self.al_entrar = Arma::Normal;
         self.empezar(0);
         self.jugar(ui.ctx(), true);
         ui.ctx().request_repaint();
@@ -438,11 +422,15 @@ impl Juego {
     }
 
     fn pantalla_configuracion(&mut self, ui: &mut egui::Ui, zona: Rect) {
-        let (color, serie) = (self.config.color, self.serie);
+        let (color, serie) = (self.config.color_menus, self.serie);
         let antes = self.configurador.pantalla_completa();
         let hablaba = self.configurador.idioma();
+        let menus = self.configurador.color_menus();
         let orden = (self.configurador).mostrar(ui, zona, color, &self.series, serie);
         // Esto se ve en el momento, sin esperar a volver.
+        if self.configurador.color_menus() != menus {
+            self.config.color_menus = self.configurador.color_menus();
+        }
         let completa = self.configurador.pantalla_completa();
         if completa != antes {
             (ui.ctx()).send_viewport_cmd(ViewportCommand::Fullscreen(completa));
@@ -478,7 +466,7 @@ impl Juego {
         // En cada partida, otro reparto.
         self.sorteada |=
             config::sortear(self.niveles.iter_mut().map(|n| &mut n.0), &mut Azar::new());
-        self.al_entrar = Arsenal::inicial(&self.niveles[0].0);
+        self.al_entrar = Arma::Normal;
         self.empezar(0);
     }
 
@@ -523,8 +511,7 @@ impl Juego {
                 }
             }
             self.poner_nave(partida.nave.unwrap_or(self.configurada));
-            self.al_entrar = partida.arsenal();
-            self.al_entrar.completar(&self.niveles[nivel].0);
+            self.al_entrar = Arma::Normal;
             self.empezar(nivel);
             self.jugar(ctx, true);
             return;
@@ -917,23 +904,28 @@ impl Juego {
         );
     }
 
-    /// La energía, partida en los disparos que caben.
+    /// La barra del arma que se lleva, de su color y partida en sus disparos, si no son demasiados.
     fn barra(&self, pintor: &egui::Painter, zona: Rect) {
-        let verde = opaco(self.config.color);
+        let (arsenal, config) = (&self.mundo.arsenal, &self.config);
+        let arma = arsenal.actual;
         let barra =
             Rect::from_center_size(zona.center_bottom() - vec2(0.0, 78.0), vec2(300.0, 14.0));
         pintor.rect_filled(barra.expand(3.0), 3.0, Color32::from_black_alpha(190));
         // Sobre el cielo negro, sin borde no se vería lo que falta por llenar.
         let borde = Stroke::new(1.0, Color32::from_gray(110));
         pintor.rect_stroke(barra.expand(3.0), 3.0, borde, egui::StrokeKind::Outside);
-        let ancho = barra.width() * self.mundo.brillo();
+        let ancho = barra.width() * arsenal.parte(arma, config);
         pintor.rect_filled(
             Rect::from_min_size(barra.min, vec2(ancho, barra.height())),
             1.0,
-            verde,
+            opaco(arma.color(config)),
         );
-        for i in 1..self.config.disparos {
-            let x = barra.left() + barra.width() * i as f32 / self.config.disparos as f32;
+        let caben = arma.capacidad(config);
+        if caben > 30.0 {
+            return;
+        }
+        for i in 1..caben as usize {
+            let x = barra.left() + barra.width() * i as f32 / caben;
             pintor.vline(
                 x,
                 barra.y_range(),
@@ -952,58 +944,32 @@ impl Juego {
             .collect();
         for (hueco, (i, arma)) in suyas.iter().copied().enumerate() {
             let sitio = hueco_arma(zona, hueco, suyas.len());
-            let (tiene, actual) = (arsenal.tiene(arma), arsenal.actual == arma);
+            let (puede, actual) = (!arsenal.agotada(arma), arsenal.actual == arma);
             let color = opaco(arma.color(&self.config));
             pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
-            let borde = match (actual, tiene) {
-                (true, _) => Stroke::new(3.0, color),
-                (_, true) => Stroke::new(1.0, Color32::from_gray(150)),
-                _ => Stroke::new(1.0, Color32::from_gray(70)),
+            let borde = match actual {
+                true => Stroke::new(3.0, color),
+                false => Stroke::new(1.0, Color32::from_gray(150)),
             };
             pintor.rect_stroke(sitio, 5.0, borde, egui::StrokeKind::Inside);
-            let tinta = if tiene { color } else { Color32::from_gray(75) };
+            let tinta = if puede { color } else { Color32::from_gray(75) };
             icono(
                 pintor,
-                sitio.center() + vec2(0.0, -2.0),
+                sitio.center() + vec2(0.0, -5.0),
                 Premio::Arma(arma),
                 tinta,
             );
-            let letras = if tiene {
-                Color32::WHITE
-            } else {
-                Color32::from_gray(110)
-            };
             let numero = sitio.left_top() + vec2(6.0, 3.0);
             let letra = FontId::proportional(13.0);
-            pintor.text(numero, Align2::LEFT_TOP, i + 1, letra.clone(), letras);
-            let esquina = sitio.right_bottom() - vec2(6.0, 3.0);
-            if arma == Arma::Bombas {
-                let quedan = self.mundo.quedan_bombas;
-                pintor.text(esquina, Align2::RIGHT_BOTTOM, quedan, letra, letras);
-                // Lo que le falta a la siguiente para volver.
-                let lleva = self.mundo.recarga_de_bombas();
-                if lleva < 1.0 {
-                    let desde = sitio.left_bottom() + vec2(7.0, -8.0);
-                    let hasta = desde + vec2(34.0 * lleva, 0.0);
-                    pintor.line_segment([desde, hasta], Stroke::new(3.0, color));
-                }
-            } else if arma != Arma::Normal && tiene {
-                let quedan = arsenal.quedan(arma);
-                pintor.text(esquina, Align2::RIGHT_BOTTOM, quedan, letra, letras);
-            } else if tiene {
-                // Un infinito.
-                for lado in [-3.5, 3.5] {
-                    let centro = esquina + vec2(-7.0 + lado, -5.0);
-                    pintor.circle_stroke(centro, 3.0, Stroke::new(1.3, letras));
-                }
-            }
+            pintor.text(numero, Align2::LEFT_TOP, i + 1, letra, Color32::WHITE);
+            barra_del_hueco(pintor, sitio, arsenal.parte(arma, &self.config), color);
         }
         if let Some((premio, cuanto, hace)) = self.mundo.recogido
             && hace < 2.0
         {
             let linea = match premio {
                 Premio::Salud => con("+{} life", &[&cuanto]),
-                Premio::Arma(a) => format!("{} +{cuanto}", t(a.nombre())),
+                Premio::Arma(a) => con("{}: full bar", &[&t(a.nombre())]),
             };
             let centro = zona.center_bottom() - vec2(0.0, 122.0);
             texto(pintor, centro, Align2::CENTER_CENTER, 18.0, &linea);
@@ -1023,14 +989,12 @@ impl Juego {
         }
     }
 
-    /// Una: un punto por disparo, o cuántos quedan si no caben, y lo que lleva el siguiente.
+    /// Una, con su barra.
     fn auxiliar(&self, pintor: &egui::Painter, sitio: Rect, tecla: usize, cual: Auxiliar) {
-        const PUNTOS: usize = 10;
         let cargador = self.mundo.cargador(cual);
-        let (quedan, (caben, ..)) = (cargador.quedan, cual.numeros(&self.config));
         let apagado = Color32::from_gray(75);
         let color = opaco(cual.color(&self.config));
-        let tinta = if quedan > 0 { color } else { apagado };
+        let tinta = if cargador.agotado() { apagado } else { color };
         pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
         pintor.rect_stroke(
             sitio,
@@ -1052,24 +1016,7 @@ impl Juego {
             );
         }
         icono_auxiliar(pintor, sitio.center() + vec2(8.0, -5.0), cual, tinta, 1.0);
-        let abajo = sitio.bottom() - 11.0;
-        if caben <= PUNTOS {
-            let cada = (60.0 / caben as f32).min(9.0);
-            for i in 0..caben {
-                let x = sitio.center().x + (i as f32 - (caben - 1) as f32 / 2.0) * cada;
-                let color = if i < quedan { color } else { apagado };
-                pintor.circle_filled(egui::pos2(x, abajo), cada / 3.0, color);
-            }
-        } else {
-            let letra = FontId::proportional(13.0);
-            let punto = egui::pos2(sitio.right() - 6.0, sitio.bottom() - 5.0);
-            pintor.text(punto, Align2::RIGHT_BOTTOM, quedan, letra, Color32::WHITE);
-        }
-        if quedan < caben {
-            let desde = sitio.left_bottom() + vec2(7.0, -4.0);
-            let hasta = desde + vec2(56.0 * cargador.recarga(&self.config), 0.0);
-            pintor.line_segment([desde, hasta], Stroke::new(2.0, color));
-        }
+        barra_del_hueco(pintor, sitio, cargador.parte(&self.config), color);
     }
 
     /// El escudo de la nave, encima de la energía: partido en sus puntos, si no son demasiados.
@@ -1256,7 +1203,7 @@ impl Juego {
 
     /// Una fila de botones. Devuelve lo que se elige, si se pulsa alguno.
     fn botones(&self, ui: &egui::Ui, zona: Rect, fila: &Fila, activos: bool) -> Option<Opcion> {
-        let (pintor, verde) = (ui.painter(), opaco(self.config.color));
+        let (pintor, verde) = (ui.painter(), opaco(self.config.color_menus));
         let mut elegida = None;
         for (i, (nombre, opcion)) in fila.botones.iter().enumerate() {
             let sitio = fila.sitio(zona, i);
@@ -1413,7 +1360,7 @@ impl Juego {
         lleno: bool,
         vale: bool,
     ) -> bool {
-        let (pintor, verde) = (ui.painter(), opaco(self.config.color));
+        let (pintor, verde) = (ui.painter(), opaco(self.config.color_menus));
         let sentido = if vale { Sense::click() } else { Sense::hover() };
         let id = ui.scope_id().with(("casilla", numero, sitio.min.x as i32));
         let boton = ui.interact(sitio, id, sentido);
@@ -1661,6 +1608,17 @@ fn velo(pintor: &egui::Painter, zona: Rect, color: Color32, fuerza: f32) {
 fn hueco_arma(zona: Rect, i: usize, cuantas: usize) -> Rect {
     let centro = zona.center_bottom() + vec2((i as f32 - (cuantas - 1) as f32 / 2.0) * 76.0, -36.0);
     Rect::from_center_size(centro, vec2(70.0, 46.0))
+}
+
+/// Lo llena que está la barra de un arma, al pie de su hueco.
+fn barra_del_hueco(pintor: &egui::Painter, sitio: Rect, parte: f32, color: Color32) {
+    let barra = Rect::from_min_max(
+        sitio.left_bottom() + vec2(7.0, -11.0),
+        sitio.right_bottom() - vec2(7.0, 6.0),
+    );
+    pintor.rect_filled(barra, 1.0, Color32::from_gray(70));
+    let llena = vec2(barra.width() * parte, barra.height());
+    pintor.rect_filled(Rect::from_min_size(barra.min, llena), 1.0, color);
 }
 
 /// Los de las auxiliares, algo separados de los demás: no se eligen.
@@ -2231,7 +2189,8 @@ mod tests {
         despegar(&ctx, &mut j);
         let suena = |j: &Juego, s| j.altavoz.historia.iter().filter(|h| **h == s).count();
         j.mundo.enemigos.clear();
-        j.mundo.arsenal.recoger(Arma::Canon, 10);
+        j.mundo.arsenal.elegir(Arma::Canon);
+        j.mundo.arsenal.gastar();
         pasar(&ctx, &mut j, 2, vec![]);
         assert!(j.viaje.is_some() && j.cuenta.is_none() && j.fin().is_none());
         // La pausa la detiene.
@@ -2252,7 +2211,9 @@ mod tests {
         assert!(j.mundo.disparos.is_empty() && suena(&j, Sonido::TiroNormal) == 0);
         pasar(&ctx, &mut j, 60 * 13, vec![tecla(Key::W, false)]);
         assert!(j.nivel == 1 && j.viaje.is_none() && j.jugando);
-        assert_eq!(j.mundo.arsenal.quedan(Arma::Canon), 10);
+        // Con el arma que se llevaba, y su barra llena.
+        assert_eq!(j.mundo.arsenal.actual, Arma::Canon);
+        assert_eq!(j.mundo.arsenal.queda(Arma::Canon), 20.0);
         assert_eq!(
             [Sonido::Acelera, Sonido::EstallaNave].map(|s| suena(&j, s)),
             [1, 1]
@@ -2299,7 +2260,7 @@ mod tests {
             assert_eq!((j.mundo.total_enemigos, j.cuenta), (lado - 10, None));
             j.mundo.vidas = 1;
             j.mundo.enemigos.clear();
-            j.mundo.arsenal.recoger(Arma::Canon, 10);
+            j.mundo.arsenal.elegir(Arma::Canon);
             pasar(&ctx, &mut j, 1, vec![]);
             assert_eq!((j.cuenta, j.fin()), (Some(CUENTA), None));
             assert!(j.altavoz.historia.contains(&Sonido::Superado));
@@ -2321,7 +2282,7 @@ mod tests {
             let suena = |s| j.altavoz.historia.iter().filter(|h| **h == s).count();
             assert_eq!([suena(Sonido::Cuenta), suena(Sonido::Salida)], [4, 1]);
             // Las armas se conservan.
-            assert_eq!(j.mundo.arsenal.quedan(Arma::Canon), 10 * (i + 1));
+            assert_eq!(j.mundo.arsenal.actual, Arma::Canon);
         }
         // Al perder se repite el nivel; el último acaba la partida, y se vuelve al primero.
         j.empezar(1);
@@ -2368,9 +2329,8 @@ mod tests {
         };
         let (ctx, mut j) = (egui::Context::default(), nuevo());
         despegar(&ctx, &mut j);
-        // En la cuenta atrás se guarda el nivel siguiente, con las armas de ahora.
+        // En la cuenta atrás se guarda el nivel siguiente.
         j.mundo.enemigos.clear();
-        j.mundo.arsenal.recoger(Arma::Canon, 7);
         pasar(&ctx, &mut j, 5, vec![]);
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, true)]);
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, false)]);
@@ -2387,8 +2347,7 @@ mod tests {
         assert_eq!(lleno(&j, 9), Some(1));
         ranura(&ctx, &mut j, 9);
         assert_eq!(lleno(&j, 9), Some(0));
-        (j.nivel, j.al_entrar) = (1, j.mundo.arsenal.clone());
-        j.al_entrar.recoger(Arma::Canon, 7);
+        j.nivel = 1;
         ranura(&ctx, &mut j, 3);
         assert_eq!(lleno(&j, 3), Some(1));
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, true)]);
@@ -2405,7 +2364,7 @@ mod tests {
         ranura(&ctx, &mut j, 3);
         assert!(j.jugando && j.ranuras.is_none() && j.nivel == 1);
         pasar(&ctx, &mut j, 3, vec![]);
-        assert!(j.mundo.arsenal.quedan(Arma::Canon) == 7 && j.mundo.disparos.is_empty());
+        assert!(j.mundo.arsenal.queda(Arma::Canon) == 20.0 && j.mundo.disparos.is_empty());
         std::fs::remove_file(fichero).unwrap();
         // Todo cabe en una ventana pequeña.
         let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
@@ -2474,41 +2433,77 @@ mod tests {
     }
 
     #[test]
-    fn cada_serie_da_sus_armas_al_empezar_y_solo_entonces() {
-        let nivel = |mapa: &str, rapida: usize| {
+    fn cada_nivel_empieza_con_las_barras_llenas_y_el_arma_que_se_llevaba() {
+        let nivel = |mapa: &str| {
             let (mut config, tablero) = nivel_de(mapa).unwrap();
-            config.inicio = [rapida, 0, 0];
             config.secuencia = false;
             (config, tablero)
         };
-        let niveles = vec![
-            nivel("una/1", 0),
-            nivel("otra/1", 2000),
-            nivel("otra/2", 2000),
-        ];
         let ctx = egui::Context::default();
         let mut j = Juego::new(
-            niveles,
+            ["una/1", "otra/1"].map(nivel).into(),
             inventadas(&[]),
             None,
             sin_partidas(),
             sin_configurar(),
         );
         despegar(&ctx, &mut j);
-        for (nivel, quedan, gasta) in [(0, 0, 0), (1, 2000, 500), (2, 1500, 0)] {
-            assert_eq!(
-                (j.nivel, j.mundo.arsenal.quedan(Arma::Rapida)),
-                (nivel, quedan)
-            );
-            j.mundo.arsenal.elegir(Arma::Rapida);
-            (0..gasta).for_each(|_| j.mundo.arsenal.gastar());
-            j.mundo.enemigos.clear();
-            pasar(&ctx, &mut j, 330, vec![]);
+        assert_eq!(j.mundo.arsenal.actual, Arma::Normal);
+        j.mundo.arsenal.elegir(Arma::Rapida);
+        (0..150).for_each(|_| j.mundo.arsenal.gastar());
+        j.mundo.enemigos.clear();
+        pasar(&ctx, &mut j, 330, vec![]);
+        for _ in 0..2 {
+            assert_eq!((j.nivel, j.mundo.arsenal.actual), (1, Arma::Rapida));
+            assert_eq!(j.mundo.arsenal.queda(Arma::Rapida), 200.0);
+            // También al repetirlo.
+            j.mundo.arsenal.gastar();
+            j.empezar(1);
         }
-        // Al repetir el nivel se tienen las que había al entrar.
-        j.empezar(1);
-        assert_eq!(j.mundo.arsenal.quedan(Arma::Rapida), 1500);
-        assert_eq!(Arsenal::inicial(&j.niveles[1].0).quedan(Arma::Rapida), 2000);
+    }
+
+    #[test]
+    fn los_menus_tienen_su_color_y_la_nave_el_suyo() {
+        let (ctx, mut j) = (egui::Context::default(), juego());
+        let color = |c: u32| opaco(c);
+        for (config, _) in &mut j.niveles {
+            (config.color, config.color_menus) = (0x123456, 0x654321);
+        }
+        j.config = j.niveles[0].0.clone();
+        let formas = |j: &mut Juego| {
+            pasar(&ctx, j, 2, vec![]);
+            let entrada = RawInput {
+                screen_rect: Some(Rect::from_min_size(Default::default(), vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut salida = ctx.run_ui(entrada, |ui| j.mostrar(ui));
+            salida.textures_delta.clear();
+            format!("{:?}", salida.shapes)
+        };
+        // La portada, el hangar y la pausa.
+        for pantalla in 0..3 {
+            match pantalla {
+                1 => {
+                    pulsar(&ctx, &mut j, &PORTADA, 0);
+                }
+                2 => {
+                    pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, true)]);
+                    pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, false)]);
+                    despegar(&ctx, &mut j);
+                    pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, true)]);
+                    pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, false)]);
+                    assert!(!j.jugando && j.empezada);
+                }
+                _ => {}
+            }
+            let salen = formas(&mut j);
+            assert!(
+                salen.contains(&format!("{:?}", color(0x654321))),
+                "{pantalla}"
+            );
+            let de_la_nave = salen.contains(&format!("{:?}", color(0x123456)));
+            assert!(!de_la_nave || pantalla == 2, "{pantalla}");
+        }
     }
 
     #[test]
@@ -2545,20 +2540,15 @@ mod tests {
             config.fichas[0].principales = [Arma::Canon, Arma::Bombas, Arma::Normal].map(Some);
         }
         j.config = j.niveles[0].0.clone();
-        j.al_entrar = Arsenal::inicial(&j.config);
         despegar(&ctx, &mut j);
         let pulsa = |j: &mut Juego, key| {
             pasar(&ctx, j, 1, vec![tecla(key, true)]);
             pasar(&ctx, j, 1, vec![tecla(key, false)]);
             j.mundo.arsenal.actual
         };
-        // Las que no se tienen no se pueden elegir.
-        assert_eq!(pulsa(&mut j, Key::Num1), Arma::Normal);
-        // Las bombas se tienen siempre, y ya no hay más teclas que huecos.
+        // No hay más teclas que huecos.
         assert_eq!(pulsa(&mut j, Key::Num2), Arma::Bombas);
         assert_eq!(pulsa(&mut j, Key::Num4), Arma::Bombas);
-        j.mundo.arsenal.recoger(Arma::Tridente, 50);
-        j.mundo.arsenal.recoger(Arma::Canon, 10);
         assert_eq!(pulsa(&mut j, Key::Num1), Arma::Canon);
         // En el orden de los huecos, y sin las que no se llevan.
         assert_eq!(pulsa(&mut j, Key::Tab), Arma::Bombas);
@@ -2569,9 +2559,9 @@ mod tests {
         pulsa(&mut j, Key::Tab);
         pulsa(&mut j, Key::Escape);
         assert!(!j.jugando && ctx.memory(|m| m.focused()).is_none());
-        // Al empezar de nuevo se tienen las armas con las que se entró.
+        // Al empezar de nuevo se lleva el arma con la que se entró.
         pulsar(&ctx, &mut j, &PAUSA, 1);
-        assert!(j.jugando && !j.mundo.arsenal.tiene(Arma::Canon));
+        assert!(j.jugando && j.mundo.arsenal.actual == Arma::Normal);
     }
 
     #[test]
@@ -2756,6 +2746,27 @@ mod tests {
         assert_eq!(pide(&mut j, 1166.0, 670.0), []);
         assert!(!j.configurando && j.config.pantalla_completa);
         std::fs::remove_dir_all(&carpeta).unwrap();
+    }
+
+    #[test]
+    fn el_color_de_los_menus_se_ve_al_cambiarlo_en_general_y_no_toca_la_nave() {
+        let conf = "plantilla = levels/default\ncolor = azul\n";
+        let (mut j, carpeta) = con_setup("menus", conf);
+        let ctx = egui::Context::default();
+        let azul = j.config.color;
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        en_setup(&ctx, &mut j, 116.0, 281.0);
+        en_setup(&ctx, &mut j, 624.0, 84.0);
+        let rojo = j.configurador.color_menus();
+        assert_ne!(rojo, Config::default().color_menus);
+        assert_eq!((j.config.color_menus, j.config.color), (rojo, azul));
+        en_setup(&ctx, &mut j, 512.0, 670.0);
+        en_setup(&ctx, &mut j, 1166.0, 670.0);
+        assert!(!j.configurando);
+        assert_eq!((j.config.color_menus, j.config.color), (rojo, azul));
+        let escrito = crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
+        assert!(escrito.contains("color-menus = rojo\n") && escrito.contains("color = azul\n"));
+        std::fs::remove_dir_all(carpeta).unwrap();
     }
 
     #[test]
@@ -3202,7 +3213,7 @@ mod tests {
         assert!(j.jugando && j.hangar.is_none());
         assert!(j.niveles.iter().all(|(c, _)| c.nave == Modelo::Garra));
         assert_eq!(j.mundo.modelo(), Modelo::Garra);
-        assert_eq!(j.mundo.arsenal.quedan(Arma::Rapida), 100);
+        assert_eq!(j.mundo.arsenal.queda(Arma::Rapida), 300.0);
         // Se guarda con la partida, y al cargarla vuelve aunque se haya elegido otra.
         let partida = j.por_guardar();
         assert_eq!(partida.nave, Some(Modelo::Garra));
@@ -3258,11 +3269,13 @@ mod tests {
         arrastra(&mut j, [394.0, 393.0], [719.0, 296.0]);
         arrastra(&mut j, [394.0, 393.0], [600.0, 560.0]);
         assert_eq!(ve(&j), "Bombas, Tridente, Blaster");
-        // Con la cruz se vacía, pero siempre queda el Blaster o las bombas.
+        // Con la cruz se vacía, pero siempre queda alguna.
         en_setup(&ctx, &mut j, 387.0, 266.0);
         assert_eq!(ve(&j), "Ninguna, Tridente, Blaster");
         en_setup(&ctx, &mut j, 623.0, 266.0);
-        assert_eq!(ve(&j), "Ninguna, Tridente, Blaster");
+        assert_eq!(ve(&j), "Ninguna, Tridente, Ninguna");
+        en_setup(&ctx, &mut j, 505.0, 266.0);
+        assert_eq!(ve(&j), "Ninguna, Tridente, Ninguna");
         // Las auxiliares se cambian de sitio entre ellas, y se pueden quitar.
         let otras = |j: &Juego| j.configurador.valor("auxiliares-garra");
         assert_eq!(otras(&j), "Rompescudos, Ralentizador");
@@ -3273,12 +3286,12 @@ mod tests {
         // Se guarda, y se juega con ellas.
         en_setup(&ctx, &mut j, 512.0, 670.0);
         let escrito = crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
-        assert!(escrito.contains("armas-garra = Ninguna, Tridente, Blaster\n"));
+        assert!(escrito.contains("armas-garra = Ninguna, Tridente, Ninguna\n"));
         assert!(escrito.contains("auxiliares-garra = Ninguna, Rompescudos\n"));
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         despegar(&ctx, &mut j);
         let ficha = j.config.ficha();
-        assert_eq!(ficha.llevadas(), [Arma::Tridente, Arma::Normal]);
+        assert_eq!(ficha.llevadas(), [Arma::Tridente]);
         assert_eq!(ficha.auxiliares, [None, Some(Auxiliar::Rompescudos)]);
         std::fs::remove_dir_all(carpeta).unwrap();
     }

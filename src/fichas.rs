@@ -4,15 +4,13 @@ use crate::armas::{ARMAS, AUXILIARES, Arma, Auxiliar};
 use crate::config::{llano, numero};
 use crate::nave::Modelo;
 
-/// Un arma de las que gastan munición.
+/// Lo que hace un arma de las que no son el Blaster ni las bombas.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Dotacion {
     /// El de cada proyectil.
     pub dano: usize,
-    /// Los disparos que le caben.
+    /// Los disparos que caben en su barra.
     pub maximo: usize,
-    /// Los que tiene al empezar la partida.
-    pub inicio: usize,
 }
 
 /// El arma auxiliar que gasta los escudos.
@@ -21,9 +19,8 @@ pub struct Rompescudos {
     /// Los puntos de escudo que quita cada impacto.
     pub dano: usize,
     pub cadencia: f32,
-    /// Los disparos que caben, y los segundos que tarda en volver cada uno.
+    /// Los disparos que caben en su barra.
     pub maximo: usize,
-    pub recarga: f32,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -77,17 +74,13 @@ pub const DE_TODAS: [&str; 7] = [
 impl Ficha {
     /// Con la que viene el juego.
     pub const fn de_fabrica(modelo: Modelo) -> Self {
-        const fn arma([dano, maximo, inicio]: [usize; 3]) -> Dotacion {
-            Dotacion {
-                dano,
-                maximo,
-                inicio,
-            }
+        const fn arma([dano, maximo]: [usize; 2]) -> Dotacion {
+            Dotacion { dano, maximo }
         }
         // Las de las que no la llevan de serie, para cuando se les ponga en un hueco.
-        const RAPIDA: [usize; 3] = [2, 200, 0];
-        const TRIDENTE: [usize; 3] = [2, 100, 0];
-        const CANON: [usize; 3] = [20, 20, 0];
+        const RAPIDA: [usize; 2] = [2, 200];
+        const TRIDENTE: [usize; 2] = [2, 100];
+        const CANON: [usize; 2] = [20, 20];
         let otras = match modelo {
             Modelo::Flecha => [Arma::Rapida, Arma::Canon],
             Modelo::Garra => [Arma::Rapida, Arma::Bombas],
@@ -102,49 +95,49 @@ impl Ficha {
                     [5.0, 0.0],
                     20,
                     (2, 3.0),
-                    [[2, 200, 0], [2, 100, 0], [20, 20, 0]],
+                    [[2, 200], [2, 100], [20, 20]],
                     [5, 5],
                 ),
                 Modelo::Garra => (
                     [5.25, 20.0],
                     24,
                     (2, 5.0),
-                    [[2, 300, 100], [2, 60, 0], CANON],
+                    [[2, 300], [2, 60], CANON],
                     [3, 5],
                 ),
                 Modelo::Bastion => (
                     [4.0, 25.0],
                     26,
                     (2, 2.5),
-                    [RAPIDA, [2, 120, 30], [30, 40, 10]],
+                    [RAPIDA, [2, 120], [30, 40]],
                     [10, 6],
                 ),
                 Modelo::Arpon => (
                     [6.25, 0.0],
                     14,
                     (4, 2.5),
-                    [RAPIDA, TRIDENTE, [25, 25, 5]],
+                    [RAPIDA, TRIDENTE, [25, 25]],
                     [2, 5],
                 ),
                 Modelo::Halcon => (
                     [4.5, 40.0],
                     30,
                     (2, 3.0),
-                    [[2, 150, 0], [2, 80, 20], CANON],
+                    [[2, 150], [2, 80], CANON],
                     [6, 5],
                 ),
                 Modelo::Kross => (
                     [5.25, 10.0],
                     18,
                     (2, 3.5),
-                    [[2, 200, 0], [3, 150, 50], CANON],
+                    [[2, 200], [3, 150], CANON],
                     [4, 5],
                 ),
                 Modelo::FlatWing => (
                     [5.5, 0.0],
                     16,
                     (2, 3.0),
-                    [[2, 150, 0], TRIDENTE, [20, 10, 0]],
+                    [[2, 150], TRIDENTE, [20, 10]],
                     [12, 7],
                 ),
             };
@@ -163,7 +156,6 @@ impl Ficha {
                 dano: 2,
                 cadencia: 3.0,
                 maximo: 10,
-                recarga: 0.8,
             },
             armas: [arma(rapida), arma(tridente), arma(canon)],
             bombas,
@@ -208,7 +200,6 @@ impl Ficha {
             "dano-rompescudos" => self.rompescudos.dano.to_string(),
             "cadencia-rompescudos" => self.rompescudos.cadencia.to_string(),
             "maximo-rompescudos" => self.rompescudos.maximo.to_string(),
-            "recarga-rompescudos" => self.rompescudos.recarga.to_string(),
             "bombas" => self.bombas.to_string(),
             "dano-bombas" => self.dano_bombas.to_string(),
             _ => {
@@ -217,7 +208,6 @@ impl Ficha {
                 match prefijo {
                     "dano" => arma.dano.to_string(),
                     "maximo" => arma.maximo.to_string(),
-                    "inicio" => arma.inicio.to_string(),
                     _ => return None,
                 }
             }
@@ -241,9 +231,6 @@ impl Ficha {
                 self.rompescudos.cadencia = numero(nombre, valor, 0.2..=20.0)?;
             }
             "maximo-rompescudos" => self.rompescudos.maximo = numero(nombre, valor, 1..=99)?,
-            "recarga-rompescudos" => {
-                self.rompescudos.recarga = numero(nombre, valor, 0.1..=60.0)?;
-            }
             // Cuando solo había un hueco: el segundo.
             "auxiliar" => {
                 let suyas = leer_auxiliares(nombre, valor)?;
@@ -263,7 +250,6 @@ impl Ficha {
                 match prefijo {
                     "dano" => arma.dano = numero(nombre, valor, 1..=mayor)?,
                     "maximo" => arma.maximo = numero(nombre, valor, 1..=999)?,
-                    "inicio" => arma.inicio = numero(nombre, valor, 0..=999)?,
                     _ => return Ok(false),
                 }
             }
@@ -298,11 +284,6 @@ impl Ficha {
     }
 }
 
-/// Con lo que nunca se queda sin nada que disparar: se recargan solas.
-pub fn se_recarga(arma: Arma) -> bool {
-    matches!(arma, Arma::Normal | Arma::Bombas)
-}
-
 /// Los huecos, como van en el fichero: "Blaster, Rapida, Ninguna".
 pub fn escribir_armas(huecos: &[Option<Arma>; HUECOS]) -> String {
     huecos.map(|h| h.map_or(NADA, Arma::en_fichero)).join(", ")
@@ -326,10 +307,8 @@ fn leer_armas(nombre: &str, valor: &str) -> Result<[Option<Arma>; HUECOS], Strin
         }
         huecos[i] = Some(arma);
     }
-    if !huecos.into_iter().flatten().any(se_recarga) {
-        return Err(format!(
-            "'{nombre}' necesita Blaster o Bombas, que se recargan solas: '{valor}'"
-        ));
+    if huecos == [None; HUECOS] {
+        return Err(format!("'{nombre}' necesita alguna arma: '{valor}'"));
     }
     Ok(huecos)
 }

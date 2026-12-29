@@ -379,7 +379,7 @@ mod tests {
         let (mut caza, mut sitio) = (Caza::new(0.0, 5.0), [0.5, 0.0, 0.5]);
         let (mut vistos, mut golpes) = (std::collections::HashSet::new(), 0);
         let mut altos = (f32::MAX, 0f32);
-        for i in 0..14400 {
+        for i in 0..28800 {
             sitio = caza.volar(DT, sitio, None, None, 2.4, &t, &[], &mut azar);
             assert!(!t.choca_bola(sitio, CASCO - 1e-3), "{sitio:?}");
             vistos.insert([sitio[0] as i32, sitio[2] as i32]);
@@ -390,7 +390,7 @@ mod tests {
         }
         assert!(vistos.len() > 40, "{}", vistos.len());
         assert!(altos.0 < 4.0 && altos.1 > 7.0, "{altos:?}");
-        assert!(golpes < 1440, "parado {golpes} de 14400");
+        assert!(golpes < 2880, "parado {golpes} de 28800");
     }
 
     #[test]

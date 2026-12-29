@@ -391,6 +391,10 @@ impl Configurador {
         ajustes::valor(&self.config, "plantilla")
     }
 
+    pub fn color_menus(&self) -> u32 {
+        self.config.color_menus
+    }
+
     /// Si se ha elegido jugar a pantalla completa.
     pub fn pantalla_completa(&self) -> bool {
         self.config.pantalla_completa

@@ -61,7 +61,7 @@ impl Hangar {
         config: &Config,
         fotos: &Configurador,
     ) -> Option<Salida> {
-        let l = Lienzo::new(zona, opaco(config.color));
+        let l = Lienzo::new(zona, opaco(config.color_menus));
         ui.painter()
             .rect_filled(zona, 0.0, Color32::from_black_alpha(242));
         ui.painter().text(
@@ -181,7 +181,7 @@ impl Hangar {
 
         // Las armas, con una columna para cada cosa.
         const COLUMNAS: [f32; 4] = [580.0, 760.0, 900.0, 1076.0];
-        let titulos = ["Weapon", "Damage", "Shots per second", "Ammo"];
+        let titulos = ["Weapon", "Damage", "Shots per second", "Full bar"];
         for (x, titulo) in COLUMNAS.into_iter().zip(titulos) {
             l.escribe(ui, (x, 474.0), 13.0, SUAVE, t(titulo));
         }
@@ -209,16 +209,12 @@ impl Hangar {
                 Arma::Normal => ficha.cadencia,
                 _ => arma.cadencia(config),
             };
-            let municion = match ficha.de(arma) {
-                Some(suya) => con("{} of {}", &[&suya.inicio.min(suya.maximo), &suya.maximo]),
-                None if arma == Arma::Bombas => con("{}, they reload", &[&ficha.bombas]),
-                None => t("Energy bar").to_owned(),
+            let barra = match arma {
+                Arma::Bombas => con("{} bombs", &[&ficha.bombas]),
+                _ => con("{} shots", &[&arma.caben_en(ficha, config)]),
             };
             let nombre = t(arma.nombre()).to_owned();
-            for (x, valor) in COLUMNAS
-                .iter()
-                .zip([nombre, dano, corto(cadencia), municion])
-            {
+            for (x, valor) in COLUMNAS.iter().zip([nombre, dano, corto(cadencia), barra]) {
                 l.escribe(ui, (*x, y), 16.0, Color32::WHITE, &valor);
             }
         }
@@ -240,13 +236,13 @@ impl Hangar {
                     t(auxiliar.nombre()).to_owned(),
                     con("{} to shields", &[&ficha.rompescudos.dano]),
                     corto(ficha.rompescudos.cadencia),
-                    con("{}, they reload", &[&ficha.rompescudos.maximo]),
+                    con("{} shots", &[&ficha.rompescudos.maximo]),
                 ],
                 Auxiliar::Ralentizador => [
                     t(auxiliar.nombre()).to_owned(),
                     t("Slows down").to_owned(),
                     corto(config.cadencia_ralentizador),
-                    con("{}, they reload", &[&config.ralentizadores]),
+                    con("{} shots", &[&config.ralentizadores]),
                 ],
             };
             for (x, valor) in COLUMNAS.iter().zip(suyo) {

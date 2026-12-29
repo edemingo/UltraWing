@@ -15,7 +15,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Muros, edificios y túneles](#muros-edificios-y-túneles)
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
-- [Ayudas y armas](#ayudas-y-armas) y [energía](#energía)
+- [Ayudas y armas](#ayudas-y-armas) y [las barras de las armas](#las-barras-de-las-armas)
 - [Enemigos](#enemigos): [helicópteros](#helicópteros), [tanques](#tanques), [cazas](#cazas),
   [Torres](#torres) y [cómo reaccionan](#qué-ven-y-cómo-reaccionan)
 - [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y
@@ -26,15 +26,15 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 | Control | Qué hace |
 |---|---|
 | Ratón | Dirige la nave y mueve la mira; arriba y abajo llega casi a la vertical |
-| Botón izquierdo | Dispara; apretado, dispara sin parar hasta soltarlo o quedarse sin energía |
+| Botón izquierdo | Dispara; apretado, dispara sin parar hasta soltarlo o vaciar la [barra](#las-barras-de-las-armas) del arma |
 | Botón derecho | Dispara el [rompescudos](#rompescudos), que gasta los escudos |
 | E | Dispara el [ralentizador](#ralentizador), que frena a los enemigos |
 | Rueda del ratón | Hacia abajo abre la cámara y se ve más; hacia arriba la cierra |
 | ↑ o W | Acelera |
 | ↓ o S | Frena, sin llegar a pararse |
 | ← → o A D | Se desliza a los lados |
-| Tabulador | Pasa a la siguiente arma que se tenga |
-| 1, 2 y 3 | Elige el arma de ese [hueco](#los-huecos-de-las-armas), si le queda munición |
+| Tabulador | Pasa a la siguiente arma de la nave |
+| 1, 2 y 3 | Elige el arma de ese [hueco](#los-huecos-de-las-armas) |
 | Esc | Pausa y suelta el ratón; con sus botones se sigue, se empieza de nuevo, se guarda, se carga, se vuelve a la portada (MENU) o se cierra |
 
 ![El menú de pausa](capturas/pausa.jpg)
@@ -49,7 +49,7 @@ aguanta y dispara a su manera:
 | Nave | Velocidad | Vida | Blindaje | Cómo es |
 |---|---|---|---|---|
 | **Flecha** | 5 | 20 | 0 % | La de siempre: equilibrada, con fuego rápido y cañón |
-| **Garra** | 5,25 | 24 | 20 % | El Blaster más rápido, y mucha munición de Rapid fire |
+| **Garra** | 5,25 | 24 | 20 % | El Blaster más rápido, y la barra de Rapid fire más grande |
 | **Bastión** | 4 | 26 | 25 % | Lenta y dura: misiles en sus cajas y un triGun bien cargado |
 | **Arpón** | 6,25 | 14 | 0 % | La más rápida y la más frágil. Cada disparo pega el doble |
 | **Halcón** | 4,5 | 30 | 40 % | La que más aguanta |
@@ -64,14 +64,14 @@ botón derecho, y el [ralentizador](#ralentizador), con la E. Entre paréntesis,
 | Nave | 1 | 2 | 3 |
 |---|---|---|---|
 | **Flecha** | Blaster (2), 3 por segundo | Rapid fire (2): caben 200 | Cannon (20): caben 20 |
-| **Garra** | Blaster (2), 5 por segundo | Rapid fire (2): caben 300, empieza con 100 | Bombs (5): 3 |
-| **Bastión** | Blaster (2), 2,5 por segundo | triGun (3 × 2): caben 120, empieza con 30 | Cannon (30): caben 40, empieza con 10 |
-| **Arpón** | Blaster (4), 2,5 por segundo | Cannon (25): caben 25, empieza con 5 | Bombs (5): 2 |
-| **Halcón** | Blaster (2), 3 por segundo | triGun (3 × 2): caben 80, empieza con 20 | Bombs (5): 6 |
-| **Kross** | Blaster (2), 3,5 por segundo | Rapid fire (2): caben 200 | triGun (3 × 3): caben 150, empieza con 50 |
-| **FlatWing** | Blaster (2), 3 por segundo | Cannon (20): caben 10 | Bombs (7): 12 |
+| **Garra** | Blaster (2), 5 por segundo | Rapid fire (2): caben 300 | Bombs (5): caben 3 |
+| **Bastión** | Blaster (2), 2,5 por segundo | triGun (3 × 2): caben 120 | Cannon (30): caben 40 |
+| **Arpón** | Blaster (4), 2,5 por segundo | Cannon (25): caben 25 | Bombs (5): caben 2 |
+| **Halcón** | Blaster (2), 3 por segundo | triGun (3 × 2): caben 80 | Bombs (5): caben 6 |
+| **Kross** | Blaster (2), 3,5 por segundo | Rapid fire (2): caben 200 | triGun (3 × 3): caben 150 |
+| **FlatWing** | Blaster (2), 3 por segundo | Cannon (20): caben 10 | Bombs (7): caben 12 |
 
-- Las bombas vuelven solas, y el Blaster tira de la barra de energía.
+- Todas las armas empiezan con su [barra](#las-barras-de-las-armas) llena y se recargan solas.
 - El Arpón dispara el Blaster por las puntas de los brazos, una vez por cada lado. Los brazos no atraviesan las
   paredes.
 - El Cannon del Bastión son misiles, que salen por turnos de sus dos cajas.
@@ -104,12 +104,12 @@ el del botón derecho y el de la tecla E. Se rellenan con los iconos de debajo:
 - **La ×** de un hueco lo vacía. Se puede jugar con menos de tres armas, y sin auxiliares.
 - Cada arma se pone una sola vez. Las que ya están puestas salen apagadas, con el número de su hueco. Las auxiliares solo van en
   los suyos, en el orden que se quiera.
-- Siempre tiene que quedar el Blaster o las Bombs: son las que se recargan solas.
+- Siempre tiene que quedar al menos una.
 
 ![El triGun, arrastrado al tercer hueco](capturas/huecos.jpg)
 
-Debajo salen los números del arma del hueco elegido: el daño, los disparos que caben y con cuántos empieza. Los del
-rompescudos son de cada nave: lo que quita, los que dispara por segundo, los que caben y lo que tarda cada uno en volver. Los del
+Debajo salen los números del arma del hueco elegido: el daño, y los disparos que caben en su barra. Los del
+rompescudos son de cada nave: lo que quita, los que dispara por segundo y los que caben. Los del
 ralentizador son los mismos en todas las naves, y están en SETUP › ALL SHIPS › Slowdown. Con SAVE se guarda todo, y con
 DEFAULTS vuelve lo de serie de esa nave.
 
@@ -125,19 +125,18 @@ acentos: `-flecha`, `-garra`, `-bastion`, `-arpon`, `-halcon`, `-kross` o `-flat
 | `blindaje-garra` | Lo que para de cada golpe, en tanto por ciento | 0 a 90 |
 | `escudo-garra` | Los puntos que aguanta su [escudo](#el-escudo). Con 0 no lleva | 0 a 200 |
 | `regeneracion-garra` | Los puntos de escudo que recupera por segundo. Con 0, no vuelve hasta la vida siguiente | 0 a 50 |
-| `armas-garra` | Las de los tres huecos, por orden: `Blaster`, `Rapida`, `Tridente`, `Canon`, `Bombas` o `Ninguna`. Por ejemplo, `Blaster, Rapida, Bombas` | Tres, sin repetir, y con Blaster o Bombas |
+| `armas-garra` | Las de los tres huecos, por orden: `Blaster`, `Rapida`, `Tridente`, `Canon`, `Bombas` o `Ninguna`. Por ejemplo, `Blaster, Rapida, Bombas` | Tres, sin repetir, y al menos una |
 | `auxiliares-garra` | La del botón derecho y la de la E: `Rompescudos`, `Ralentizador` o `Ninguna`. Por ejemplo, `Rompescudos, Ralentizador` | Dos, sin repetir |
 | `dano-rompescudos-garra` | Los puntos de escudo que quita cada impacto del rompescudos | 1 a 50 |
 | `cadencia-rompescudos-garra` | Los que dispara por segundo | 0,2 a 20 |
-| `maximo-rompescudos-garra` y `recarga-rompescudos-garra` | Los que caben, y los segundos que tarda en volver cada uno | 1 a 99, y 0,1 a 60 |
+| `maximo-rompescudos-garra` | Los que caben en su barra | 1 a 99 |
 | `dano-garra` y `cadencia-garra` | El daño de cada disparo del Blaster, y los que hace por segundo | 1 a 20, y 0,5 a 20 |
 | `dano-rapida-garra`, `dano-tridente-garra` | El daño de cada proyectil de Rapid fire y del triGun | 1 a 20 |
 | `dano-canon-garra` | El de cada disparo del Cannon | 1 a 200 |
-| `maximo-rapida-garra`... | Los disparos que caben. Igual con `-tridente` y `-canon` | 1 a 999 |
-| `inicio-rapida-garra`... | Los que tiene al empezar la partida | 0 a 999 |
+| `maximo-rapida-garra`... | Los disparos que caben en su barra. Igual con `-tridente` y `-canon` | 1 a 999 |
 | `bombas-garra` y `dano-bombas-garra` | Las bombas que caben, y el daño de cada una | 1 a 99, y 1 a 100 |
 
-Lo común a todas, como la energía, la protección de la salida o la cadencia de cada arma, está en SETUP › ALL SHIPS.
+Lo común a todas, como la recarga de las armas, la protección de la salida o la cadencia de cada arma, está en SETUP › ALL SHIPS.
 
 ### Volar
 
@@ -194,7 +193,7 @@ el escudo:
   (`desgaste-escudo`), y uno del rompescudos de un enemigo, 2 (`dano-rompescudos-tanques`...).
 - **Se regenera solo,** medio punto por segundo (`regeneracion-garra`...), también mientras te disparan. Si se gasta del
   todo no protege hasta que recupera un punto entero. Entero tarda 20 segundos. Al empezar otra vida vuelve completo.
-- **Cómo se ve:** la barra azul de encima de la energía enseña lo que le queda, partida en puntos, y la burbuja se va
+- **Cómo se ve:** la barra azul de encima de la del arma enseña lo que le queda, partida en puntos, y la burbuja se va
   rompiendo a trozos. Con cada impacto brilla en blanco.
 - Los disparos del [ralentizador](#ralentizador) de un enemigo no lo gastan: frenan igual.
 
@@ -369,10 +368,8 @@ con las armas del principio.
 Están en `levels/default`, y su ficha, con los enemigos y las características de cada uno, en
 [levels/default/README.md](levels/default/README.md).
 
-Hay otra serie, **theHunt**: seis niveles más duros, del estilo de los 6 a 11, en los que se empieza con 2000
-disparos de Rapid fire. Su ficha está en [levels/theHunt/README.md](levels/theHunt/README.md). Esos
-disparos solo los reciben las naves con Rapid fire en un hueco: de serie, la Flecha, la Garra y la Kross. Con las demás es más
-difícil.
+Hay otra serie, **theHunt**: seis niveles más duros, del estilo de los 6 a 11. Su ficha está en
+[levels/theHunt/README.md](levels/theHunt/README.md).
 
 ### La destrucción y el rumbo a la siguiente
 
@@ -452,14 +449,11 @@ en la terminal se dice qué línea falla. Cómo se escribe un mapa está en [Map
 El fichero `serie.conf` de la carpeta de una serie manda sobre la [configuración](#configuración), pero solo en sus
 niveles. Se escribe igual, y basta con poner lo que cambia:
 
-    # Se empieza con el arma automática y 2000 disparos
-    inicio-rapida = 2000
+    # Las armas se recargan el doble de rápido que de serie
+    recarga-lenta-armas = 80
 
 - Vale cualquier parámetro menos `plantilla`, `bloqueados`, `obstaculos`, `edificios`, `ancho`,
   `alto`, `pantalla-completa`, `idioma` y `volumen`, que solo van en la configuración.
-- `inicio-rapida`, `inicio-tridente` e `inicio-canon` son los disparos con los que se empieza. Se dan
-  una vez, en el primer nivel, y tienen que durar toda la serie, con los que se recojan. Solo se dan los de las armas
-  que lleva la nave, aunque sean más de los que le caben. Si la nave ya empieza con más, se quedan los suyos.
 - `velocidad`, `dano`, `cadencia`, `blindaje`, `potencia-canon`, `bombas` y `dano-bombas`, sin el nombre de una nave,
   valen para todas.
   `velocidad` cambia además la de los enemigos. Aquí `blindaje` se escribe como antes: el daño que hace falta para
@@ -473,7 +467,7 @@ que se elija.
 
 - Se guarda la nave, el nivel y las armas con las que se entró en él. Al cargarla, el nivel empieza desde el
   principio, con todas las vidas: no se guarda por dónde iba.
-- Durante la escena del final de un nivel, o la cuenta atrás, se guarda ya el nivel siguiente, con las armas que se tengan.
+- Durante la escena del final de un nivel, o la cuenta atrás, se guarda ya el nivel siguiente.
 - Las partidas están en `partidas.txt`, en la carpeta del juego. No se suben al repositorio.
 - Se puede cargar una partida de cualquier serie, aunque no sea la elegida. Si se ha borrado su
   mapa, no.
@@ -495,34 +489,64 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 - La salud, rosa, devuelve 5 puntos de vida (`caras-salud`). Con la vida entera no se recoge: se queda ahí para
   cuando haga falta.
 
-| Arma | Color | Lo que da cada ayuda | Por segundo | Qué hace |
-|---|---|---|---|---|
-| Blaster | Verde | Sin límite | Según la nave | La de siempre, con la barra de energía |
-| Rapid fire | Turquesa | 100 | 10 | Dispara muy rápido mientras se aprieta |
-| triGun | Lima | 50 | 3 | Tres proyectiles juntos, en triángulo alrededor de la mira |
-| Cannon | Blanco | 10 | 1 | De uno o dos disparos cae casi cualquiera |
-| Bombs | Amarillo | Vuelven solas | 1 | Caen al suelo y dañan a todos los enemigos que tienen cerca |
+| Arma | Color | Por segundo | Qué hace |
+|---|---|---|---|
+| Blaster | Verde, el de la nave | Según la nave | La de siempre: su barra es la que antes se recarga |
+| Rapid fire | Turquesa | 10 | Dispara muy rápido mientras se aprieta |
+| triGun | Lima | 3 | Tres proyectiles juntos, en triángulo alrededor de la mira |
+| Cannon | Blanco | 1 | De uno o dos disparos cae casi cualquiera |
+| Bombs | Amarillo | 1 | Caen al suelo y dañan a todos los enemigos que tienen cerca |
 
 - Cada nave lleva [tres](#los-huecos-de-las-armas), y el daño y los disparos que caben dependen de ella.
-- Abajo se ven las que lleva, con su tecla y lo que les queda. El del borde grueso es
-  la que está en uso. Recoger un arma no cambia a ella, y repetida suma sus disparos, hasta los que quepan. Si no
-  cabe ni uno, la ayuda se queda donde está.
+- Abajo se ven las que lleva, con su tecla y su barra. El del borde grueso es la que está en uso.
+- La ayuda de un arma le llena la barra de golpe, y no cambia a ella. Si ya está llena, se queda donde está.
 - Un disparo de triGun gasta uno, aunque salgan tres, y bien apuntados aciertan los tres.
 - El cañón elimina de un disparo a cualquier enemigo sin escudo menos a la Torre, a la que la Flecha le quita 3 caras. Si le da en el cañón, se lo rompe.
-- Al acabarse un arma se vuelve al Blaster o, si la nave no lo lleva, a las Bombs. Al perder una vida no se pierden las armas.
-- Cada arma tiene su punto de mira, de su color. El del Blaster es blanco, y se pone rojo cuando no queda
-  energía para disparar.
+- Cada arma tiene su punto de mira, de su color. El del Blaster es blanco, y todos se ponen rojos cuando en la barra no queda
+  para un disparo.
 
 ![Los puntos de mira de Blaster, Rapid fire, triGun, Cannon y Bombs](capturas/miras.jpg)
+
+### Las barras de las armas
+
+![Rapid fire se recarga en su hueco mientras se dispara con el Blaster](capturas/barras.jpg)
+
+Las armas no se acaban: cada una tiene su barra, que se gasta al disparar y se recarga sola. Todas empiezan llenas en cada
+nivel y en cada vida.
+
+- La barra grande es la del arma que se lleva, de su color. Debajo, cada hueco enseña la de la suya. Si caben 30 disparos o
+  menos, la grande va partida en ellos.
+- **Se recargan todas a la vez,** también mientras se dispara con otra. La que se está disparando no se recarga hasta que
+  se suelta el botón o se vacía.
+- **La recarga va un 90 % más despacio que el gasto** (`recarga-lenta-armas`, de 0 a 99), con todas menos el Blaster:
+  una barra vacía tarda en llenarse diez veces lo que se tarda en gastarla.
+- **La del Blaster, solo un 20 %** (`recarga-lenta`), para tener siempre con qué disparar. Caben cinco disparos
+  (`disparos`), y vuelve a estar llena en unos 2 segundos.
+- Si se vacía con el botón apretado, hay que soltarlo y volver a apretar. No se cambia sola a otra arma.
+- La nave brilla en proporción a la barra del Blaster: con la mitad, la mitad de luz.
+
+Lo que tarda cada una, de serie:
+
+| Arma | Se vacía en | Se llena en |
+|---|---|---|
+| Blaster de la Flecha, 5 disparos | 1,7 s | 2,1 s |
+| Rapid fire de la Flecha, 200 | 20 s | 200 s |
+| triGun del Bastión, 120 | 40 s | 400 s |
+| Cannon de la Flecha, 20 | 20 s | 200 s |
+| Bombs de la Garra, 3 | 3 s | 30 s |
+| Rompescudos, 10 | 3,3 s | 33 s |
+| Ralentizador, 5 | 1,7 s | 17 s |
+
+Las dos últimas columnas se cambian con la cadencia y la recarga, en SETUP › ALL SHIPS › Weapons. Los disparos que caben son
+de [cada nave](#los-parámetros-de-una-nave).
 
 ### Bombas
 
 ![El visor sobre los tanques, y la explosión](capturas/bombas.jpg)
 
-- Si la nave las lleva, se tienen desde el principio y no hay que recogerlas. En la Halcón caben seis y se tira una por segundo
+- No salen ayudas de bombas. En la Halcón caben seis y se tira una por segundo
   (`cadencia-bombas`).
-- Vuelven solas, una por cada segundo y medio sin tirar (`recarga-bombas`), aunque se lleve otra arma. La raya
-  de su hueco enseña lo que lleva la siguiente. Al empezar otra vida están todas.
+- Tienen su [barra](#las-barras-de-las-armas), como las demás, y vuelve una cada 10 segundos.
 - A un enemigo con el escudo en pie, una bomba solo le gasta 1 punto, como cualquier otro golpe.
 - Su visor no está en el centro: marca el sitio del suelo, o del tejado, en el que caería la bomba si se
   soltara en ese momento. La cámara se inclina hacia abajo para que se vea. Se pone rojo cuando no quedan.
@@ -537,12 +561,13 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 ### Rompescudos
 
 Es la primera arma auxiliar, rosa (`color-rompescudos`). Se dispara con el botón derecho, sin dejar la que se lleve, y no hay
-que recogerla ni gasta munición.
+que recogerla.
 
 - Cada impacto quita 2 puntos del escudo de un enemigo, y las demás armas, 1. Con el suyo de 10, bastan cinco.
 - No quita vida: a un enemigo sin escudo, a los puntos estratégicos, a las luces y a las dianas no les hace nada.
-- Tiene diez disparos, que vuelven solos, uno cada 0,8 segundos. Con el botón apretado salen tres por segundo.
-- Lo que quita, el ritmo, los que caben y la recarga son [de cada nave](#los-parámetros-de-una-nave).
+- En su [barra](#las-barras-de-las-armas) caben diez disparos, y vuelve uno cada 3,3 segundos. Con el botón apretado salen
+  tres por segundo.
+- Lo que quita, el ritmo y los que caben son [de cada nave](#los-parámetros-de-una-nave).
 - **Lo más rápido** es usarlo a la vez que el Blaster, apretando los dos botones: uno gasta el escudo y el otro ayuda, y en
   cuanto cae empieza a quitar placas.
 
@@ -550,28 +575,18 @@ que recogerla ni gasta munición.
 
 ![Dos enemigos ralentizados, rodeados de rayos](capturas/ralentizador.jpg)
 
-Es la segunda arma auxiliar: se dispara con la tecla E, sin dejar la que se lleve, y no hay que recogerla ni gasta
-munición. Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-armas). Hace a los enemigos lo que los helicópteros a tu nave, lleven escudo o no.
+Es la segunda arma auxiliar: se dispara con la tecla E, sin dejar la que se lleve, y no hay que recogerla.
+Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-armas). Hace a los enemigos lo que los helicópteros a tu nave, lleven escudo o no.
 
-- Tiene cinco disparos (`ralentizadores`), que vuelven solos, uno cada 1,2 segundos (`recarga-ralentizador`),
-  también mientras se dispara. Con el botón apretado salen tres por segundo (`cadencia-ralentizador`) y, al
-  acabarse, uno cada vez que vuelve.
+- En su [barra](#las-barras-de-las-armas) caben cinco disparos (`ralentizadores`), y vuelve uno cada 3,3 segundos. Con el
+  botón apretado salen tres por segundo (`cadencia-ralentizador`).
 - El enemigo se mueve, gira y dispara un 30 % más despacio (`freno-enemigos`) durante 3,5 segundos
   (`tiempo-freno-enemigos`). Varios seguidos frenan más, hasta un 70 %, y se pasan de uno en uno. Mientras dura,
   lo rodean unos rayos violetas (`color-ralentizador`).
 - No quita placas, y pone en alerta al enemigo como cualquier disparo. Las Torres no se mueven, pero apuntan y
   disparan más despacio. A los puntos estratégicos, a las luces y a las dianas no les hace nada.
-- Los huecos de las dos auxiliares están a la derecha de los de las armas: un punto por disparo, o el número si no caben, y una
-  raya con lo que lleva el siguiente. Van a donde señala la mira. Con las bombas, que llevan la suya en el suelo, sale otra pequeña al frente.
-
-## Energía
-
-- La barra da para cinco disparos seguidos del Blaster (`disparos`). Si se vacía con el botón apretado, hay
-  que soltarlo y volver a apretar.
-- La recarga es automática y un 20 % más lenta que los disparos: la Flecha dispara a 3 por segundo
-  y recupera 2,4 por segundo.
-- Solo el Blaster gasta energía: con las demás armas, la barra se va llenando. Si la nave no lo lleva, no hay barra.
-- La nave brilla en proporción a la barra: con la mitad de energía, la mitad de luz.
+- Los huecos de las dos auxiliares están a la derecha de los de las armas, con su barra. Van a donde señala la mira. Con
+  las bombas, que llevan la suya en el suelo, sale otra pequeña al frente.
 
 ## Enemigos
 
@@ -901,8 +916,8 @@ Se activan en CHEATS, dentro de [SETUP](#la-pantalla-setup). Los que estén acti
 | Truco | Qué hace |
 |---|---|
 | `godMode` | Nada te quita escudo, placas ni vidas. Los helicópteros sí te frenan y los choques te apartan |
-| `AllWeapons` | Empiezas la partida con todas las armas que lleva la nave y su munición, que se gasta como siempre |
-| `noReload` | No se gastan ni la munición, ni la barra de energía, ni las auxiliares. No da armas: hay que tenerlas |
+| `AllWeapons` | Ya no hace falta: todas las naves empiezan con sus armas y con las barras llenas |
+| `noReload` | Disparar no gasta la barra de ningún arma, tampoco la de las auxiliares |
 
 También valen al arrancar: `cargo run -- --godMode 1 --AllWeapons 1 --noReload 1`.
 
@@ -916,10 +931,10 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: el de los menús y los del laberinto. **Space**: el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
 | CHEATS | Los tres [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
-| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, energía y color. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: lo que da cada ayuda, cadencia, y disparos con los que empiezan todas. **Bombs**: cadencia, recarga y alcance. **Slowdown**: disparos, recarga, cadencia, lo que frenan, cuánto dura y color. **Shields**: lo que gasta en un escudo cada golpe, y el color del rompescudos |
+| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, y la cadencia de cada una. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: lo que gasta en un escudo cada golpe, y el color del rompescudos |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
@@ -1006,7 +1021,10 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `color-rompescudos` | El color del rompescudos | `FF5FA8` |
 | `dano-choque` | La vida que se pierde al chocar. Con 0, chocar no hace daño | 1 |
 | `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar vida, y los que tarda cada punto | 5 y 2 |
-| `color` | El color de la nave y de su luz | verde |
+| `color` | El color de la nave, de su luz y del Blaster. No cambia el de los menús | verde |
+| `color-menus` | El color de los bordes, los títulos y los botones de los menús. En SETUP, en GENERAL › Colours | verde |
+| `recarga-lenta` | Cuánto más despacio se recarga el Blaster que se dispara, en tanto por ciento, de 0 a 95 | 20 |
+| `recarga-lenta-armas` | Lo mismo, con todas las demás armas y las auxiliares, de 0 a 99 | 90 |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
 | `giro-turbinas` | Las vueltas por minuto de las turbinas de la Daga y del Tridente, de 0 a 120 | 20 |

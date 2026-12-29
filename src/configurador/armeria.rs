@@ -5,7 +5,7 @@ use crate::ajustes::{self, Pagina};
 use crate::armas::{ARMAS, AUXILIARES, Arma, Auxiliar, Pieza, Premio};
 use crate::config::Config;
 use crate::enemigos::{TIPOS, Tipo};
-use crate::fichas::{self, Auxiliares, HUECOS, HUECOS_AUXILIARES, se_recarga};
+use crate::fichas::{self, Auxiliares, HUECOS, HUECOS_AUXILIARES};
 use crate::idioma::{con, t};
 use crate::juego::{icono_auxiliar, icono_de, opaco, titular};
 use crate::nave::{MODELOS, Modelo};
@@ -89,16 +89,16 @@ impl Pieza {
     fn para_que(self) -> &'static str {
         match self {
             Self::Principal(Arma::Normal) => {
-                "It never runs out: it uses the energy bar, which refills on its own."
+                "The all-round weapon. Its bar refills much faster than the others."
             }
             Self::Principal(Arma::Rapida) => {
-                "It shoots very fast. The power-ups of each level bring more ammo."
+                "It shoots very fast. The power-ups of each level fill its bar."
             }
             Self::Principal(Arma::Tridente) => {
-                "Three shots at once, in a triangle. The power-ups bring more ammo."
+                "Three shots at once, in a triangle. The power-ups fill its bar."
             }
             Self::Principal(Arma::Canon) => {
-                "Slow, but every shot hits very hard. The power-ups bring more ammo."
+                "Slow, but every shot hits very hard. The power-ups fill its bar."
             }
             Self::Principal(Arma::Bombas) => {
                 "They fall to the ground and hurt every enemy near. They come back on their own."
@@ -524,13 +524,13 @@ impl Configurador {
         self.mensaje.clear();
     }
 
-    /// Cambia los huecos, si le queda algo que se recargue solo.
+    /// Cambia los huecos, si le queda alguna arma.
     fn poner_armas(&mut self, nave: Modelo, hueco: usize, huecos: [Option<Arma>; HUECOS]) {
-        if huecos.into_iter().flatten().any(se_recarga) {
+        if huecos != [None; HUECOS] {
             self.config.fichas[nave as usize].principales = huecos;
             self.elegir_hueco(hueco);
         } else {
-            self.mensaje = t("Keep the Blaster or the Bombs: they are the ones that reload").into();
+            self.mensaje = t("Leave at least one weapon").into();
         }
     }
 

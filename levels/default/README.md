@@ -6,7 +6,7 @@ El objetivo es siempre el mismo: destruir los cuatro puntos estratégicos de la 
 su puente de mando. Se pierde al quedarse sin las 3 vidas.
 
 - Al superar un nivel hay 5 segundos de cuenta atrás y se pasa al siguiente, con todas las vidas y las
-  placas, y con las armas recogidas. Al perder, se repite.
+  placas, y con las barras de las armas llenas. Al perder, se repite.
 - Cada uno es la cubierta de una nave, cuatro veces más larga que ancha: cuatro tramos del mismo estilo, girados
   o en espejo.
 - La nave capital cambia de un nivel a otro: Daga, Martillo, Tridente, Manta, Lanza, y vuelta a empezar.

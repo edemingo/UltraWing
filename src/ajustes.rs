@@ -340,8 +340,7 @@ const NAVE: Ajuste = con(
 );
 
 const DANO_ARMA: &str = "Damage of each projectile. A triGun shot fires three.";
-const MAXIMO: &str = "Shots of this weapon that fit in the ship.";
-const INICIO: &str = "Shots you start the game with.";
+const MAXIMO: &str = "Shots in a full bar.";
 
 /// El escudo y las armas de un enemigo, por como se llama en el fichero. Lo del ralentizador es de todos.
 macro_rules! combate {
@@ -540,20 +539,10 @@ macro_rules! nave {
                 ),
                 barra(
                     (
-                        concat!("recarga-rompescudos-", $clave),
-                        "Reload time",
-                        "seconds",
-                        "For each shot to come back. They always do, on their own.",
-                    ),
-                    [0.1, 60.0],
-                    0.1,
-                ),
-                barra(
-                    (
                         concat!("dano-", $clave),
                         "Damage",
                         "per shot",
-                        "Damage of each shot of the normal weapon, the one that uses the energy bar.",
+                        "Damage of each shot of the normal weapon, the Blaster.",
                     ),
                     [1.0, 20.0],
                     1.0,
@@ -563,7 +552,7 @@ macro_rules! nave {
                         concat!("cadencia-", $clave),
                         "Fire rate",
                         "per second",
-                        "With the normal weapon, while there is energy.",
+                        "With the normal weapon, while its bar lasts.",
                     ),
                     [0.5, 20.0],
                     0.5,
@@ -590,16 +579,6 @@ macro_rules! nave {
                 ),
                 barra(
                     (
-                        concat!("inicio-rapida-", $clave),
-                        "At the start",
-                        "shots",
-                        INICIO,
-                    ),
-                    [0.0, 999.0],
-                    1.0,
-                ),
-                barra(
-                    (
                         concat!("dano-tridente-", $clave),
                         "Damage",
                         "each of the three",
@@ -620,16 +599,6 @@ macro_rules! nave {
                 ),
                 barra(
                     (
-                        concat!("inicio-tridente-", $clave),
-                        "At the start",
-                        "shots",
-                        INICIO,
-                    ),
-                    [0.0, 999.0],
-                    1.0,
-                ),
-                barra(
-                    (
                         concat!("dano-canon-", $clave),
                         "Damage",
                         "per shot",
@@ -646,16 +615,6 @@ macro_rules! nave {
                         MAXIMO,
                     ),
                     [1.0, 999.0],
-                    1.0,
-                ),
-                barra(
-                    (
-                        concat!("inicio-canon-", $clave),
-                        "At the start",
-                        "shots",
-                        INICIO,
-                    ),
-                    [0.0, 999.0],
                     1.0,
                 ),
                 barra(
@@ -1024,6 +983,7 @@ pub const SECCIONES: &[Seccion] = &[
                 nombre: "Colours",
                 foto: None,
                 ajustes: &[
+                    color("color-menus", "Menus"),
                     color("color-suelo", "Floor"),
                     color("color-cielo", "Sky"),
                     color("color-muros", "Walls"),
@@ -1147,7 +1107,7 @@ pub const SECCIONES: &[Seccion] = &[
                         "AllWeapons",
                         "All weapons",
                         "",
-                        "You start with the four weapons loaded. Their ammo runs out as usual.",
+                        "Not needed any more: every ship starts with all its weapons, and their bars full.",
                     ),
                     Control::Interruptor,
                 ),
@@ -1156,7 +1116,7 @@ pub const SECCIONES: &[Seccion] = &[
                         "noReload",
                         "No reload",
                         "",
-                        "Neither the ammo nor the energy bar runs out. It doesn't give you weapons.",
+                        "Shooting doesn't use up the bar of any weapon.",
                     ),
                     Control::Interruptor,
                 ),
@@ -1186,9 +1146,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "disparos",
-                            "Energy bar",
+                            "Blaster: capacity",
                             "shots",
-                            "Shots in a full energy bar.",
+                            "Shots in a full bar.",
                         ),
                         [1.0, 20.0],
                         1.0,
@@ -1196,9 +1156,9 @@ pub const SECCIONES: &[Seccion] = &[
                     rapidez(
                         (
                             "recarga-lenta",
-                            "Recharge speed",
+                            "Blaster: recharge",
                             "% of the fire rate",
-                            "How fast the energy bar fills up again.",
+                            "How fast its bar fills up again.",
                         ),
                         95.0,
                     ),
@@ -1270,15 +1230,14 @@ pub const SECCIONES: &[Seccion] = &[
                 nombre: "Weapons",
                 foto: Some("nave"),
                 ajustes: &[
-                    barra(
+                    rapidez(
                         (
-                            "municion-rapida",
-                            "Rapid: ammo",
-                            "shots",
-                            "Shots in each rapid fire power-up.",
+                            "recarga-lenta-armas",
+                            "Recharge speed",
+                            "% of the fire rate",
+                            "How fast the bars of all the weapons but the Blaster fill up again.",
                         ),
-                        [1.0, 999.0],
-                        1.0,
+                        99.0,
                     ),
                     barra(
                         (
@@ -1292,26 +1251,6 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     barra(
                         (
-                            "inicio-rapida",
-                            "Rapid: at the start",
-                            "shots",
-                            "At least, whatever your ship says, if it carries this weapon.",
-                        ),
-                        [0.0, 9999.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "municion-tridente",
-                            "triGun: ammo",
-                            "shots",
-                            "Shots in each trident power-up.",
-                        ),
-                        [1.0, 999.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
                             "cadencia-tridente",
                             "triGun: fire rate",
                             "per second",
@@ -1322,26 +1261,6 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     barra(
                         (
-                            "inicio-tridente",
-                            "triGun: at the start",
-                            "shots",
-                            "At least, whatever your ship says, if it carries this weapon.",
-                        ),
-                        [0.0, 9999.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "municion-canon",
-                            "Cannon: ammo",
-                            "shots",
-                            "Shots in each cannon power-up.",
-                        ),
-                        [1.0, 999.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
                             "cadencia-canon",
                             "Cannon: fire rate",
                             "per second",
@@ -1349,16 +1268,6 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [0.2, 20.0],
                         0.2,
-                    ),
-                    barra(
-                        (
-                            "inicio-canon",
-                            "Cannon: at the start",
-                            "shots",
-                            "At least, whatever your ship says, if it carries this weapon.",
-                        ),
-                        [0.0, 9999.0],
-                        1.0,
                     ),
                 ],
             },
@@ -1375,16 +1284,6 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [0.2, 20.0],
                         0.2,
-                    ),
-                    barra(
-                        (
-                            "recarga-bombas",
-                            "Reload time",
-                            "seconds",
-                            "Without dropping any, for each bomb to come back.",
-                        ),
-                        [0.1, 60.0],
-                        0.1,
                     ),
                     barra(
                         (
@@ -1411,16 +1310,6 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [1.0, 99.0],
                         1.0,
-                    ),
-                    barra(
-                        (
-                            "recarga-ralentizador",
-                            "Reload time",
-                            "seconds",
-                            "For each shot to come back. They always do, on their own.",
-                        ),
-                        [0.1, 60.0],
-                        0.1,
                     ),
                     barra(
                         (

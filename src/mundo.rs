@@ -1,6 +1,6 @@
 //! Lo que pasa en la partida: el jugador, los disparos, los impactos y las vidas. Sin gráficos.
 
-use crate::armas::{AUXILIARES, Arma, Arsenal, Auxiliar, Ayuda, PREMIOS, Premio};
+use crate::armas::{AUXILIARES, Arma, Arsenal, Auxiliar, Ayuda, PREMIOS, Premio, UN_DISPARO};
 use crate::casco::{self, Plano};
 use crate::config::{Clase, Config};
 use crate::cuerpo::Cuerpo;
@@ -283,12 +283,11 @@ impl Particula {
     }
 }
 
-/// Lo que le queda a un arma auxiliar: no gasta munición, sino unos disparos que vuelven solos de uno en uno.
+/// La barra de un arma auxiliar.
 pub struct Cargador {
     cual: Auxiliar,
-    pub quedan: usize,
-    /// Segundos que lleva recuperándose el siguiente.
-    lleva: f32,
+    /// Los disparos que hay en ella, con la parte que lleve del siguiente.
+    pub queda: f32,
     /// Segundos que faltan para poder disparar otra vez, y que se recuerda que se ha apretado.
     espera: f32,
     quiere: f32,
@@ -298,8 +297,7 @@ impl Cargador {
     fn new(cual: Auxiliar, config: &Config) -> Self {
         Self {
             cual,
-            quedan: cual.numeros(config).0,
-            lleva: 0.0,
+            queda: cual.numeros(config).0 as f32,
             espera: 0.0,
             quiere: 0.0,
         }
@@ -307,35 +305,35 @@ impl Cargador {
 
     /// Devuelve si sale un disparo.
     fn avanzar(&mut self, segundos: f32, apretado: bool, config: &Config) -> bool {
-        let (caben, recarga, cadencia) = self.cual.numeros(config);
+        let (caben, cadencia) = self.cual.numeros(config);
+        // Como las principales: solo se recarga cuando ya podría disparar.
+        let parada = (segundos - self.espera).max(0.0);
         self.espera = (self.espera - segundos).max(0.0);
-        if self.quedan < caben {
-            self.lleva += segundos;
-            if self.lleva >= recarga {
-                self.lleva -= recarga;
-                self.quedan += 1;
-            }
-        }
-        if self.quedan >= caben {
-            self.lleva = 0.0;
-        }
+        self.queda = (self.queda + self.cual.recarga(config) * parada).min(caben as f32);
         self.quiere = if apretado {
             RECORDAR
         } else {
             self.quiere - segundos
         };
-        let sale = self.quiere > 0.0 && self.espera == 0.0 && self.quedan > 0;
+        let sale = self.quiere > 0.0 && self.espera == 0.0 && !self.agotado();
         if sale {
             self.quiere = 0.0;
             self.espera = 1.0 / cadencia;
-            self.quedan -= !config.sin_gasto as usize;
+            if !config.sin_gasto {
+                self.queda = (self.queda - 1.0).max(0.0);
+            }
         }
         sale
     }
 
-    /// Lo que lleva de recuperarse el siguiente, de 0 a 1.
-    pub fn recarga(&self, config: &Config) -> f32 {
-        self.lleva / self.cual.numeros(config).1
+    /// Si no le llega para un disparo.
+    pub fn agotado(&self) -> bool {
+        self.queda < UN_DISPARO
+    }
+
+    /// Lo llena que está, de 0 a 1.
+    pub fn parte(&self, config: &Config) -> f32 {
+        (self.queda / self.cual.numeros(config).0 as f32).min(1.0)
     }
 }
 
@@ -420,11 +418,8 @@ pub struct Mundo {
     /// El daño que aguanta todavía, y el que ha parado a medias el blindaje.
     vida: usize,
     mella: f32,
-    /// Disparos que quedan, con decimales.
-    energia: f32,
-    capacidad: f32,
+    /// Los disparos por segundo del Blaster.
     cadencia: f32,
-    recarga: f32,
     /// Segundos que faltan para poder disparar otra vez.
     espera: f32,
     pub vidas: usize,
@@ -450,11 +445,8 @@ pub struct Mundo {
     /// Y para el del motor.
     motor: f32,
     pub disparos: Vec<Disparo>,
-    /// Las bombas que le quedan, y los segundos que lleva sin tirar o sin recuperar una.
-    pub quedan_bombas: usize,
-    /// Lo que les queda a las auxiliares, en el orden de `AUXILIARES`.
+    /// Las barras de las auxiliares, en el orden de `AUXILIARES`.
     cargadores: [Cargador; AUXILIARES.len()],
-    sin_tirar: f32,
     /// Las que están cayendo, y las que han estallado.
     pub bombas: Vec<Bomba>,
     pub explosiones: Vec<Explosion>,
@@ -465,7 +457,7 @@ pub struct Mundo {
     /// Lo que queda por salir, y los segundos que faltan para lo siguiente.
     premios: Vec<Premio>,
     espera_ayuda: f32,
-    /// Lo último que se ha recogido, cuánto traía, y los segundos que hace.
+    /// Lo último que se ha recogido, la vida que ha dado, y los segundos que hace.
     pub recogido: Option<(Premio, usize, f32)>,
     config: Config,
     color_dianas: u32,
@@ -566,7 +558,6 @@ impl Mundo {
             let sitios = coger(&mut sitios, todos - puestos, lejos, &tablero, tipo.nombre());
             enemigos.extend((sitios.into_iter()).map(|sitio| Enemigo::new(tipo, sitio, config)));
         }
-        let capacidad = config.disparos as f32;
         let ficha = *config.ficha();
         Self {
             cuerpo: entera(config, &tablero),
@@ -589,10 +580,7 @@ impl Mundo {
             escudo: config.escudo,
             vida: ficha.vida,
             mella: 0.0,
-            energia: capacidad,
-            capacidad,
             cadencia: ficha.cadencia,
-            recarga: ficha.cadencia * (1.0 - config.recarga_lenta / 100.0),
             espera: 0.0,
             vidas: config.vidas,
             eliminado: None,
@@ -605,12 +593,10 @@ impl Mundo {
             motor: 0.0,
             enemigos,
             disparos: Vec::new(),
-            quedan_bombas: ficha.bombas,
-            sin_tirar: 0.0,
             bombas: Vec::new(),
             explosiones: Vec::new(),
             total_dianas: dianas.len(),
-            arsenal: Arsenal::inicial(config),
+            arsenal: Arsenal::new(config),
             ayudas: Vec::new(),
             premios: repartir_premios(config, &mut azar),
             espera_ayuda: config.espera_ayudas * (0.5 + azar.parte()),
@@ -628,27 +614,14 @@ impl Mundo {
         }
     }
 
-    /// Parte de la barra de energía que está llena, de 0 a 1. Es también el brillo.
+    /// Lo que brilla la nave, de 0 a 1: la parte de la barra del Blaster que está llena.
     pub fn brillo(&self) -> f32 {
-        self.energia / self.capacidad
+        self.arsenal.parte(Arma::Normal, &self.config)
     }
 
-    /// Si no le queda energía para un disparo, o ninguna bomba. Las demás armas se pierden al acabarse.
+    /// Si en la barra del arma que se lleva no queda para un disparo.
     pub fn agotado(&self) -> bool {
-        match self.arsenal.actual {
-            // El margen perdona los errores de redondeo de la recarga.
-            Arma::Normal => self.energia <= 0.999,
-            Arma::Bombas => self.quedan_bombas == 0,
-            _ => false,
-        }
-    }
-
-    /// Lo que lleva de recuperarse la siguiente bomba, de 0 a 1.
-    pub fn recarga_de_bombas(&self) -> f32 {
-        if self.quedan_bombas == self.config.ficha().bombas {
-            return 1.0;
-        }
-        self.sin_tirar / self.config.recarga_bombas
+        self.arsenal.agotada(self.arsenal.actual)
     }
 
     /// Hasta dónde llega una bomba, en huecos.
@@ -902,8 +875,7 @@ impl Mundo {
         (self.vida, self.mella) = (self.config.ficha().vida, 0.0);
         self.eliminado = None;
         self.tranquilo = 0.0;
-        self.energia = self.capacidad;
-        self.quedan_bombas = self.config.ficha().bombas;
+        self.arsenal.llenar(&self.config);
         self.cargadores = AUXILIARES.map(|a| Cargador::new(a, &self.config));
         self.barrera = self.config.ficha().escudo as f32;
         (self.espera, self.quiere_disparar) = (0.0, 0.0);
@@ -944,28 +916,11 @@ impl Mundo {
     }
 
     fn disparar(&mut self, segundos: f32, ordenes: &Ordenes) {
-        // La recarga empieza cuando ya se podría disparar otra vez: así, disparando sin
-        // parar, la barra da justo para los disparos que caben en ella.
         let arma = self.arsenal.actual;
-        let recargando = if arma == Arma::Normal {
-            (segundos - self.espera).max(0.0)
-        } else {
-            segundos
-        };
-        let sobra = if self.espera > 0.0 {
-            (segundos - self.espera).max(0.0)
-        } else {
-            0.0
-        };
+        let parada = (segundos - self.espera).max(0.0);
+        let sobra = if self.espera > 0.0 { parada } else { 0.0 };
         self.espera = (self.espera - segundos).max(0.0);
-        self.energia = (self.energia + self.recarga * recargando).min(self.capacidad);
-        self.sin_tirar += segundos;
-        if self.quedan_bombas == self.config.ficha().bombas {
-            self.sin_tirar = 0.0;
-        } else if self.sin_tirar >= self.config.recarga_bombas {
-            self.sin_tirar -= self.config.recarga_bombas;
-            self.quedan_bombas += 1;
-        }
+        self.arsenal.recargar(segundos, parada, &self.config);
 
         self.quiere_disparar = if ordenes.disparar {
             RECORDAR
@@ -977,9 +932,6 @@ impl Mundo {
         };
         if self.quiere_disparar > 0.0 && self.espera == 0.0 && self.puede_disparar() {
             self.quiere_disparar = 0.0;
-            if arma == Arma::Normal && !self.config.sin_gasto {
-                self.energia = (self.energia - 1.0).max(0.0);
-            }
             // Lo que sobró del fotograma cuenta para el siguiente: si no, el tiro rápido iría más
             // despacio de lo que dice su cadencia.
             let sobra = if arma == Arma::Normal { 0.0 } else { sobra };
@@ -994,9 +946,6 @@ impl Mundo {
             self.suena(tiro, self.centro(), 1.0);
             if arma == Arma::Bombas {
                 self.bombas.push(self.bomba());
-                // Mientras se tiran no vuelve ninguna.
-                self.sin_tirar = 0.0;
-                self.quedan_bombas -= !self.config.sin_gasto as usize;
             } else {
                 self.soltar(arma, &ordenes.mira);
             }
@@ -1256,7 +1205,7 @@ impl Mundo {
     }
 
     /// Coge las ayudas por las que pasa. Las que no hacen falta se quedan ahí: la salud si está entera, y un arma
-    /// si no le cabe ni un disparo más.
+    /// si tiene la barra llena.
     fn recoger(&mut self) {
         while let Some(i) = self.ayudas.iter().position(|a| self.la_coge(a)) {
             let ayuda = self.ayudas.remove(i);
@@ -1268,7 +1217,10 @@ impl Mundo {
                     self.reponer();
                     cura
                 }
-                Premio::Arma(arma) => self.arsenal.coger(arma, &self.config),
+                Premio::Arma(arma) => {
+                    self.arsenal.coger(arma, &self.config);
+                    0
+                }
             };
             self.recogido = Some((ayuda.premio, cuanto, 0.0));
             self.destello(self.centro(), ayuda.color, 1.2);
@@ -1284,7 +1236,7 @@ impl Mundo {
         let [x, z] = ayuda.sitio;
         let falta = match ayuda.premio {
             Premio::Salud => self.vida < self.config.ficha().vida,
-            Premio::Arma(arma) => self.arsenal.caben(arma, &self.config) > 0,
+            Premio::Arma(arma) => self.arsenal.le_falta(arma, &self.config),
         };
         falta && largo(resta([x, ALTURA_DIANA, z], self.centro())) < RECOGER
     }
@@ -2185,9 +2137,9 @@ mod tests {
         };
         let mut veces = Vec::new();
         for i in 0..150 {
-            let antes = m.energia;
+            let antes = m.arsenal.queda(Arma::Normal);
             m.avanzar(DT, &dispara);
-            if m.energia < antes - 0.5 {
+            if m.arsenal.queda(Arma::Normal) < antes - 0.5 {
                 veces.push((i as f32 * DT, m.brillo()));
             }
         }
@@ -2201,7 +2153,7 @@ mod tests {
 
         // Sin disparar, se llena en 5 / (3 * 0.8) segundos.
         let mut m = mundo("");
-        m.energia = 0.0;
+        m.arsenal.poner(Arma::Normal, 0.0);
         pasar(&mut m, 2.0, Ordenes::default());
         assert!(m.brillo() < 0.98);
         pasar(&mut m, 0.1, Ordenes::default());
@@ -2910,6 +2862,7 @@ mod tests {
             (Premio::Arma(Arma::Canon), Sonido::RecogeArma),
         ] {
             let mut m = mundo("");
+            m.arsenal.poner(Arma::Canon, 0.0);
             (m.vida, _) = (m.vida - 1, m.cuerpo.solido.perder([0.0, 1.0, 0.0]));
             let aqui = ayuda(&m, premio, m.cuerpo.sitio);
             m.ayudas.push(aqui);
@@ -2989,7 +2942,7 @@ mod tests {
     /// Le pone a la nave otras armas en los huecos, y la deja como al empezar.
     fn armar(m: &mut Mundo, armas: [Arma; 3]) {
         m.config.fichas[m.config.nave as usize].principales = armas.map(Some);
-        m.arsenal = Arsenal::inicial(&m.config);
+        m.arsenal = Arsenal::new(&m.config);
     }
 
     const SIN_BOMBAS: [Arma; 3] = [Arma::Rapida, Arma::Normal, Arma::Tridente];
@@ -3042,6 +2995,7 @@ mod tests {
     fn la_diana_se_rompe_de_un_disparo_y_al_pasar_da_su_premio() {
         let mut m = mundo("");
         m.ayudas = vec![ayuda(&m, Premio::Arma(Arma::Canon), [5.5, 2.5])];
+        m.arsenal.poner(Arma::Canon, 2.0);
         let mira = apunta(&m, [5.5, ALTURA_DIANA, 2.5]);
         m.avanzar(
             DT,
@@ -3052,11 +3006,15 @@ mod tests {
             },
         );
         pasar(&mut m, 0.5, Ordenes::default());
-        assert!(m.ayudas[0].abierta && !m.arsenal.tiene(Arma::Canon));
+        assert!(m.ayudas[0].abierta && m.arsenal.queda(Arma::Canon) < 3.0);
         let sitio = m.ayudas[0].sitio;
         colocar(&mut m, sitio);
         pasar(&mut m, 0.1, Ordenes::default());
-        assert!(m.ayudas.is_empty() && m.arsenal.quedan(Arma::Canon) == 10);
+        assert!(m.ayudas.is_empty() && m.arsenal.queda(Arma::Canon) == 20.0);
+        // Con la barra llena, se queda en el sitio.
+        m.ayudas = vec![ayuda(&m, Premio::Arma(Arma::Canon), m.cuerpo.sitio)];
+        pasar(&mut m, 0.1, Ordenes::default());
+        assert_eq!(m.ayudas.len(), 1);
         // La salud devuelve cinco caras; entero, se queda en el sitio.
         m.ayudas = vec![ayuda(&m, Premio::Salud, m.cuerpo.sitio)];
         pasar(&mut m, 0.1, Ordenes::default());
@@ -3070,7 +3028,7 @@ mod tests {
     }
 
     #[test]
-    fn cada_arma_tiene_su_municion_y_no_gasta_energia() {
+    fn cada_arma_gasta_su_barra_y_no_la_del_blaster() {
         // Contra el muro de al lado, para que no se acumulen.
         for (arma, segundos, tiros) in [
             (Arma::Rapida, 2.0, 20),
@@ -3079,8 +3037,7 @@ mod tests {
         ] {
             let mut m = mundo("");
             armar(&mut m, [Arma::Normal, arma, Arma::Bombas]);
-            m.arsenal.recoger(arma, arma.municion(&m.config));
-            let antes = m.arsenal.quedan(arma);
+            let antes = m.arsenal.queda(arma);
             let mira = apunta(&m, [5.5, 40.0, 5.4]);
             m.avanzar(
                 DT,
@@ -3100,15 +3057,15 @@ mod tests {
                     ..Default::default()
                 },
             );
-            let gastados = antes - m.arsenal.quedan(arma);
+            let gastados = (antes - m.arsenal.queda(arma)).round() as usize;
             assert!(gastados.abs_diff(tiros) <= 1, "{arma:?} {gastados}");
             let cada = if arma == Arma::Tridente { 3 } else { 1 };
             assert_eq!(m.disparos.len(), gastados * cada, "{arma:?}");
             assert_eq!(m.brillo(), 1.0);
         }
-        // Al acabarse sigue la normal, que sí la gasta.
+        // Al vaciarse se sigue con la misma, que tarda en recuperar cada disparo.
         let mut m = mundo("");
-        m.arsenal.recoger(Arma::Rapida, 3);
+        m.arsenal.poner(Arma::Rapida, 3.0);
         let mira = apunta(&m, [5.5, 40.0, 5.4]);
         let tira = Ordenes {
             arma: Some(Arma::Rapida),
@@ -3117,7 +3074,13 @@ mod tests {
             ..Default::default()
         };
         pasar(&mut m, 1.0, tira);
-        assert!(m.arsenal.actual == Arma::Normal && m.brillo() < 1.0);
+        assert!(m.arsenal.actual == Arma::Rapida && m.agotado());
+        assert_eq!((m.disparos.len(), m.brillo()), (3, 1.0));
+        // A un disparo por segundo: el 90 % más despacio.
+        pasar(&mut m, 1.0, tira);
+        assert!(m.arsenal.queda(Arma::Rapida) < 1.0);
+        pasar(&mut m, 5.0, Ordenes::default());
+        assert!((m.arsenal.queda(Arma::Rapida) - 5.4).abs() < 0.5);
     }
 
     #[test]
@@ -3126,7 +3089,6 @@ mod tests {
         for blanco in [[5.5, 0.3, 0.5], [5.5, 6.0, 0.5]] {
             let mut m = mundo("");
             armar(&mut m, SIN_BOMBAS);
-            m.arsenal.recoger(Arma::Tridente, 1);
             let mira = apunta(&m, blanco);
             let tira = Ordenes {
                 arma: Some(Arma::Tridente),
@@ -3167,7 +3129,6 @@ mod tests {
         for z in [3.5, 0.5] {
             let mut m = con_enemigo("", Tipo::Tanque, [5.5, z]);
             armar(&mut m, SIN_BOMBAS);
-            m.arsenal.recoger(Arma::Tridente, 1);
             let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
             let tira = Ordenes {
                 arma: Some(Arma::Tridente),
@@ -3192,7 +3153,6 @@ mod tests {
         // El tanque cae con cuatro normales: diez de golpe lo eliminan.
         for (arma, queda) in [(Arma::Normal, 1), (Arma::Canon, 0)] {
             let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
-            m.arsenal.recoger(Arma::Canon, 1);
             let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
             m.avanzar(
                 DT,
@@ -3225,8 +3185,12 @@ mod tests {
             ..m.config.clone()
         };
         let mut m = Mundo::new(&config, Tablero::new(&config, Some("")).unwrap());
-        // Solo las que lleva la nave.
-        assert_eq!(ARMAS.map(|a| m.arsenal.quedan(a)), [0, 100, 0, 10, 0]);
+        // Solo las que lleva la nave, que ya empiezan llenas.
+        assert!(!m.arsenal.tiene(Arma::Tridente));
+        assert_eq!(
+            ARMAS.map(|a| m.arsenal.queda(a)),
+            [5.0, 200.0, 100.0, 20.0, 5.0]
+        );
         let mira = apunta(&m, [5.5, 40.0, 5.4]);
         let tira = |arma| Ordenes {
             arma: Some(arma),
@@ -3234,9 +3198,9 @@ mod tests {
             mira,
             ..Default::default()
         };
-        // Con todas las armas, la munición se gasta igual.
+        // Las barras se gastan igual.
         pasar(&mut m, 1.5, tira(Arma::Canon));
-        assert_eq!(m.arsenal.quedan(Arma::Canon), 8);
+        assert!((m.arsenal.queda(Arma::Canon) - 18.0).abs() < 0.05);
         m.config.sin_gasto = true;
         for arma in ARMAS {
             armar(
@@ -3262,11 +3226,11 @@ mod tests {
                 pasar(&mut m, 8.5, tira(arma));
                 let sueltas = |s: &&Suceso| s.sonido == Sonido::TiroBomba;
                 assert_eq!(m.sucesos.iter().filter(sueltas).count(), 9);
-                assert_eq!(m.quedan_bombas, 5);
+                assert_eq!(m.arsenal.queda(arma), 5.0);
                 continue;
             }
             pasar(&mut m, 3.0, tira(arma));
-            assert_eq!(m.arsenal.quedan(arma), antes.quedan(arma));
+            assert_eq!(m.arsenal.queda(arma), antes.queda(arma));
             assert!(m.disparos.len() >= 3 && m.brillo() == 1.0, "{arma:?}");
         }
     }
@@ -3280,7 +3244,7 @@ mod tests {
     }
 
     #[test]
-    fn salen_cinco_bombas_una_por_segundo_y_vuelven_una_cada_segundo_y_medio() {
+    fn salen_cinco_bombas_una_por_segundo_y_vuelven_una_cada_diez_segundos() {
         let mut m = parada(mundo(""));
         armar(&mut m, [Arma::Normal, Arma::Canon, Arma::Bombas]);
         let sueltas = |m: &Mundo| {
@@ -3289,23 +3253,24 @@ mod tests {
         };
         for i in 1..=5 {
             pasar(&mut m, if i == 1 { 0.5 } else { 1.0 }, tira_bombas());
-            assert_eq!((sueltas(&m), m.quedan_bombas), (i, 5 - i));
+            let queda = m.arsenal.queda(Arma::Bombas).round() as usize;
+            assert_eq!((sueltas(&m), queda), (i, 5 - i));
         }
         // No quedan: no sale otra, pero siguen siendo el arma que se lleva.
         assert!(m.agotado() && m.arsenal.actual == Arma::Bombas);
-        // Ha pasado medio segundo desde la última. Se recuperan aunque se lleve otra arma.
+        // Se recuperan aunque se lleve otra arma.
         let otra = Ordenes {
             arma: Some(Arma::Normal),
             ..Default::default()
         };
-        pasar(&mut m, 0.9, otra);
-        assert_eq!(m.quedan_bombas, 0);
-        for quedan in 1..=5 {
-            pasar(&mut m, if quedan == 1 { 0.2 } else { 1.5 }, otra);
-            assert_eq!(m.quedan_bombas, quedan);
-        }
-        pasar(&mut m, 4.0, otra);
-        assert!(m.quedan_bombas == 5 && m.recarga_de_bombas() == 1.0);
+        pasar(&mut m, 9.8, otra);
+        assert!(m.arsenal.agotada(Arma::Bombas));
+        pasar(&mut m, 0.4, otra);
+        assert!(!m.arsenal.agotada(Arma::Bombas));
+        pasar(&mut m, 38.0, otra);
+        assert!(m.arsenal.parte(Arma::Bombas, &m.config) < 1.0);
+        pasar(&mut m, 2.0, otra);
+        assert_eq!(m.arsenal.queda(Arma::Bombas), 5.0);
     }
 
     #[test]
@@ -3407,7 +3372,6 @@ mod tests {
             if arma == Arma::Tridente {
                 armar(&mut m, SIN_BOMBAS);
             }
-            m.arsenal.recoger(arma, 1);
             let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
             m.avanzar(
                 DT,
@@ -4124,7 +4088,7 @@ mod tests {
     }
 
     #[test]
-    fn el_ralentizador_da_cinco_disparos_y_recupera_uno_cada_1_2_segundos() {
+    fn el_ralentizador_da_cinco_disparos_y_los_recupera_un_90_por_ciento_mas_despacio() {
         let mut m = en_vuelo("");
         let dispara = Ordenes {
             auxiliares: [false, true],
@@ -4135,26 +4099,22 @@ mod tests {
             let suyos = m.sucesos.iter().filter(|s| s.sonido == Sonido::TiroEnemigo);
             suyos.count()
         };
-        let energia = m.energia;
-        // Cinco en 1,4 segundos, y en ese rato vuelve uno, que también sale.
+        let queda = |m: &Mundo| m.cargador(Auxiliar::Ralentizador).queda;
+        // Cinco en 1,4 segundos, y ni uno más.
         pasar(&mut m, 1.9, dispara);
-        assert_eq!(
-            (tiros(&m), m.cargador(Auxiliar::Ralentizador).quedan),
-            (6, 0)
-        );
-        // Apretado sin parar, sale uno cada 1,2 segundos.
+        assert!(tiros(&m) == 5 && m.cargador(Auxiliar::Ralentizador).agotado());
+        // Apretado sin parar, sale uno cada 3,7 segundos: lo que tarda en volver, y la espera.
         pasar(&mut m, 12.0, dispara);
-        assert_eq!(tiros(&m), 16);
-        assert_eq!(m.energia, energia, "no gasta la del Blaster");
+        assert_eq!(tiros(&m), 8);
+        assert_eq!(m.brillo(), 1.0, "no gasta la del Blaster");
         // Sin apretar vuelven los cinco, y no más.
-        pasar(&mut m, 4.9, Ordenes::default());
-        assert_eq!(m.cargador(Auxiliar::Ralentizador).quedan, 4);
+        pasar(&mut m, 14.0, Ordenes::default());
+        assert!(queda(&m) > 4.0 && queda(&m) < 5.0);
         pasar(&mut m, 5.0, Ordenes::default());
-        assert_eq!(m.cargador(Auxiliar::Ralentizador).quedan, 5);
-        assert_eq!(m.cargador(Auxiliar::Ralentizador).recarga(&m.config), 0.0);
+        assert_eq!(queda(&m), 5.0);
         m.config.sin_gasto = true;
         pasar(&mut m, 3.0, dispara);
-        assert_eq!(m.cargador(Auxiliar::Ralentizador).quedan, 5);
+        assert_eq!(queda(&m), 5.0);
     }
 
     #[test]
@@ -4476,11 +4436,11 @@ mod tests {
     }
 
     #[test]
-    fn sin_blaster_se_vuelve_a_las_bombas_y_nunca_a_un_arma_que_no_se_lleva() {
+    fn sin_blaster_se_empieza_con_la_primera_y_nunca_con_un_arma_que_no_se_lleva() {
         let mut m = parada(mundo(""));
         armar(&mut m, [Arma::Canon, Arma::Bombas, Arma::Tridente]);
-        assert_eq!(m.arsenal.actual, Arma::Bombas);
-        m.arsenal.recoger(Arma::Canon, 1);
+        assert_eq!(m.arsenal.actual, Arma::Canon);
+        m.arsenal.poner(Arma::Canon, 1.0);
         let mira = apunta(&m, [5.5, 40.0, 5.4]);
         let tira = Ordenes {
             arma: Some(Arma::Canon),
@@ -4489,7 +4449,8 @@ mod tests {
             ..Default::default()
         };
         m.avanzar(DT, &tira);
-        assert_eq!((m.disparos.len(), m.arsenal.actual), (1, Arma::Bombas));
+        assert_eq!((m.disparos.len(), m.arsenal.actual), (1, Arma::Canon));
+        assert!(m.agotado());
         // Ni pidiéndolo, ni con el tabulador.
         let pide = Ordenes {
             arma: Some(Arma::Normal),
@@ -4603,8 +4564,8 @@ mod tests {
         m.avanzar(DT, &con([true, false]));
         assert_eq!(m.disparos.len(), 1);
         assert!(m.disparos[0].rompe == 2 && !m.disparos[0].frena && m.disparos[0].dano.is_none());
-        assert_eq!(m.cargador(Auxiliar::Rompescudos).quedan, 9);
-        assert_eq!(m.cargador(Auxiliar::Ralentizador).quedan, 5);
+        assert_eq!(m.cargador(Auxiliar::Rompescudos).queda, 9.0);
+        assert_eq!(m.cargador(Auxiliar::Ralentizador).queda, 5.0);
         // En el otro hueco sale con la E, y si se quita, no sale.
         let cambia = |m: &mut Mundo, huecos| {
             m.config = m.config.clone().con_ficha(|f| f.auxiliares = huecos);

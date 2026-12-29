@@ -151,6 +151,8 @@ pub struct Config {
     pub disparos: usize,
     /// Cuánto más lenta que la cadencia es la recarga, en tanto por ciento.
     pub recarga_lenta: f32,
+    /// Lo mismo, con todas las demás armas.
+    pub recarga_lenta_armas: f32,
     pub sensibilidad: f32,
     /// Del sonido, de 0 a 100.
     pub volumen: f32,
@@ -159,6 +161,8 @@ pub struct Config {
     pub ancho: f32,
     pub alto: f32,
     pub color: u32,
+    /// El de los bordes, los títulos y los botones de los menús.
+    pub color_menus: u32,
     pub color_suelo: u32,
     pub color_cielo: u32,
     pub color_muros: u32,
@@ -235,22 +239,14 @@ pub struct Config {
     pub espera_ayudas: f32,
     /// Caras que devuelve la salud.
     pub caras_salud: usize,
-    /// Disparos que trae cada arma y los que hace por segundo.
-    pub municion_rapida: usize,
-    pub municion_tridente: usize,
-    pub municion_canon: usize,
-    /// Disparos de las armas 2 a 4 con los que se empieza al menos la partida, si la nave las lleva.
-    pub inicio: [usize; 3],
+    /// Los disparos por segundo de cada arma.
     pub cadencia_rapida: f32,
     pub cadencia_tridente: f32,
     pub cadencia_canon: f32,
-    /// Las bombas que se tiran por segundo y los segundos que tarda en volver cada una.
+    /// Las bombas que se tiran por segundo.
     pub cadencia_bombas: f32,
-    pub recarga_bombas: f32,
-    /// El ralentizador: los disparos que caben, los segundos que tarda en volver cada uno, los que hace por
-    /// segundo, lo que frena cada uno a un enemigo, en tanto por ciento, lo que dura y su color.
+    /// El ralentizador: los disparos que caben, los que hace por segundo, lo que frena cada uno a un enemigo, en tanto por ciento, lo que dura y su color.
     pub ralentizadores: usize,
-    pub recarga_ralentizador: f32,
     pub cadencia_ralentizador: f32,
     pub freno_enemigos: f32,
     pub tiempo_freno_enemigos: f32,
@@ -310,12 +306,14 @@ impl Default for Config {
             velocidad_enemigos: 5.0,
             disparos: 5,
             recarga_lenta: 20.0,
+            recarga_lenta_armas: 90.0,
             sensibilidad: 1.0,
             volumen: 70.0,
             apertura: 75.0,
             ancho: 1280.0,
             alto: 720.0,
             color: 0x35E07A,
+            color_menus: 0x35E07A,
             color_suelo: 0x9A9DA6,
             color_cielo: 0x000000,
             color_muros: 0xD9A3AE,
@@ -355,17 +353,11 @@ impl Default for Config {
             ayudas_a_la_vez: 2,
             espera_ayudas: 15.0,
             caras_salud: 5,
-            municion_rapida: 100,
-            municion_tridente: 50,
-            municion_canon: 10,
-            inicio: [0; 3],
             cadencia_rapida: 10.0,
             cadencia_tridente: 3.0,
             cadencia_canon: 1.0,
             cadencia_bombas: 1.0,
-            recarga_bombas: 1.5,
             ralentizadores: 5,
-            recarga_ralentizador: 1.2,
             cadencia_ralentizador: 3.0,
             freno_enemigos: 30.0,
             tiempo_freno_enemigos: 3.5,
@@ -461,6 +453,10 @@ impl Config {
     }
 
     pub fn aplicar(&mut self, nombre: &str, valor: &str) -> Result<(), String> {
+        // Los mapas y las series de antes pueden llevarlos: no son un error.
+        if retirado(nombre) {
+            return Ok(());
+        }
         match nombre {
             "horizontales" => self.columnas = numero(nombre, valor, 3..=100)?,
             "verticales" => self.filas = numero(nombre, valor, 3..=400)?,
@@ -488,6 +484,9 @@ impl Config {
             }
             "disparos" => self.disparos = numero(nombre, valor, 1..=20)?,
             "recarga-lenta" => self.recarga_lenta = numero(nombre, valor, 0.0..=95.0)?,
+            "recarga-lenta-armas" => {
+                self.recarga_lenta_armas = numero(nombre, valor, 0.0..=99.0)?;
+            }
             "apertura" => self.apertura = numero(nombre, valor, APERTURA_MIN..=APERTURA_MAX)?,
             "sensibilidad" => self.sensibilidad = numero(nombre, valor, 0.1..=10.0)?,
             "volumen" => self.volumen = numero(nombre, valor, 0.0..=100.0)?,
@@ -496,6 +495,7 @@ impl Config {
             "pantalla-completa" => self.pantalla_completa = numero(nombre, valor, 0..=1)? == 1,
             "idioma" => self.idioma = modelo("idioma", &IDIOMAS, Idioma::nombre, valor)?,
             "color" => self.color = color(valor)?,
+            "color-menus" => self.color_menus = color(valor)?,
             "color-suelo" => self.color_suelo = color(valor)?,
             // El suelo ya no tiene líneas, pero los ficheros de antes lo dicen: no es un error.
             "color-lineas" => drop(color(valor)?),
@@ -541,21 +541,11 @@ impl Config {
             "ayudas-a-la-vez" => self.ayudas_a_la_vez = numero(nombre, valor, 1..=20)?,
             "espera-ayudas" => self.espera_ayudas = numero(nombre, valor, 1.0..=600.0)?,
             "caras-salud" => self.caras_salud = numero(nombre, valor, 1..=20)?,
-            "inicio-rapida" => self.inicio[0] = numero(nombre, valor, 0..=9999)?,
-            "inicio-tridente" => self.inicio[1] = numero(nombre, valor, 0..=9999)?,
-            "inicio-canon" => self.inicio[2] = numero(nombre, valor, 0..=9999)?,
-            "municion-rapida" => self.municion_rapida = numero(nombre, valor, 1..=999)?,
-            "municion-tridente" => self.municion_tridente = numero(nombre, valor, 1..=999)?,
-            "municion-canon" => self.municion_canon = numero(nombre, valor, 1..=999)?,
             "cadencia-rapida" => self.cadencia_rapida = numero(nombre, valor, 0.5..=20.0)?,
             "cadencia-tridente" => self.cadencia_tridente = numero(nombre, valor, 0.5..=20.0)?,
             "cadencia-canon" => self.cadencia_canon = numero(nombre, valor, 0.2..=20.0)?,
             "cadencia-bombas" => self.cadencia_bombas = numero(nombre, valor, 0.2..=20.0)?,
-            "recarga-bombas" => self.recarga_bombas = numero(nombre, valor, 0.1..=60.0)?,
             "ralentizadores" => self.ralentizadores = numero(nombre, valor, 1..=99)?,
-            "recarga-ralentizador" => {
-                self.recarga_ralentizador = numero(nombre, valor, 0.1..=60.0)?;
-            }
             "cadencia-ralentizador" => {
                 self.cadencia_ralentizador = numero(nombre, valor, 0.2..=20.0)?;
             }
@@ -662,6 +652,7 @@ impl Config {
             "velocidad-enemigos" => self.velocidad_enemigos.to_string(),
             "disparos" => self.disparos.to_string(),
             "recarga-lenta" => self.recarga_lenta.to_string(),
+            "recarga-lenta-armas" => self.recarga_lenta_armas.to_string(),
             "apertura" => self.apertura.to_string(),
             "sensibilidad" => self.sensibilidad.to_string(),
             "volumen" => self.volumen.to_string(),
@@ -670,6 +661,7 @@ impl Config {
             "pantalla-completa" => (self.pantalla_completa as u8).to_string(),
             "idioma" => self.idioma.nombre().to_owned(),
             "color" => nombre_de_color(self.color),
+            "color-menus" => nombre_de_color(self.color_menus),
             "color-suelo" => nombre_de_color(self.color_suelo),
             "color-cielo" => nombre_de_color(self.color_cielo),
             "color-bloques" => nombre_de_color(self.color_bloques),
@@ -704,19 +696,11 @@ impl Config {
             "ayudas-a-la-vez" => self.ayudas_a_la_vez.to_string(),
             "espera-ayudas" => self.espera_ayudas.to_string(),
             "caras-salud" => self.caras_salud.to_string(),
-            "inicio-rapida" => self.inicio[0].to_string(),
-            "inicio-tridente" => self.inicio[1].to_string(),
-            "inicio-canon" => self.inicio[2].to_string(),
-            "municion-rapida" => self.municion_rapida.to_string(),
-            "municion-tridente" => self.municion_tridente.to_string(),
-            "municion-canon" => self.municion_canon.to_string(),
             "cadencia-rapida" => self.cadencia_rapida.to_string(),
             "cadencia-tridente" => self.cadencia_tridente.to_string(),
             "cadencia-canon" => self.cadencia_canon.to_string(),
             "cadencia-bombas" => self.cadencia_bombas.to_string(),
-            "recarga-bombas" => self.recarga_bombas.to_string(),
             "ralentizadores" => self.ralentizadores.to_string(),
-            "recarga-ralentizador" => self.recarga_ralentizador.to_string(),
             "cadencia-ralentizador" => self.cadencia_ralentizador.to_string(),
             "freno-enemigos" => self.freno_enemigos.to_string(),
             "tiempo-freno-enemigos" => self.tiempo_freno_enemigos.to_string(),
@@ -1093,9 +1077,57 @@ const DE_LOS_ESCUDOS: &str = "# ===== LOS ESCUDOS";
 
 /// Una configuración de otra versión, puesta al día. Nada, si ya lo está.
 pub fn al_dia(texto: &str) -> Option<String> {
-    let con_escudos = escudos_al_dia(texto);
-    let naves = naves_al_dia(con_escudos.as_deref().unwrap_or(texto));
-    naves.or(con_escudos)
+    let pasos = [escudos_al_dia, naves_al_dia, barras_al_dia];
+    pasos.into_iter().fold(None, |nuevo, paso| {
+        paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
+    })
+}
+
+/// Los de cuando las armas tenían munición, o tardaban unos segundos en recuperar cada disparo.
+fn retirado(nombre: &str) -> bool {
+    let sin_nave = (MODELOS.iter())
+        .find_map(|m| nombre.strip_suffix(m.clave()))
+        .unwrap_or(nombre);
+    let de_un_arma = |prefijo: &str| {
+        (sin_nave.strip_prefix(prefijo)).is_some_and(|clave| CLAVES.contains(&clave))
+    };
+    de_un_arma("inicio-")
+        || de_un_arma("municion-")
+        || [
+            "recarga-bombas",
+            "recarga-ralentizador",
+            "recarga-rompescudos",
+        ]
+        .contains(&sin_nave)
+}
+
+/// Lo de cuando no todas las armas tenían su barra, ni los menús su color.
+fn barras_al_dia(texto: &str) -> Option<String> {
+    let nombre_de = |linea: &str| {
+        let (nombre, _) = linea.split_once('=')?;
+        (!linea.trim_start().starts_with('#')).then(|| nombre.trim().to_owned())
+    };
+    let suyos: Vec<_> = texto.lines().filter_map(nombre_de).collect();
+    let entera = texto.contains(DE_LAS_NAVES) && suyos.iter().any(|n| n == "recarga-lenta");
+    let al_dia = !entera || suyos.iter().any(|n| n == "recarga-lenta-armas");
+    if al_dia && !suyos.iter().any(|n| retirado(n)) {
+        return None;
+    }
+    if al_dia {
+        // Unas líneas sueltas: se quitan las que sobran.
+        let quedan: Vec<_> = (texto.lines())
+            .filter(|l| !nombre_de(l).is_some_and(|n| retirado(&n)))
+            .collect();
+        return Some(quedan.join("\n") + "\n");
+    }
+    // La de ahora, con lo que decía la de antes.
+    let fabrica = de_fabrica();
+    let cambia = |n: &&String| !retirado(n) && en_mapa(texto, n) != en_mapa(&fabrica, n);
+    Some(
+        (suyos.iter().filter(cambia)).fold(fabrica.clone(), |nuevo, nombre| {
+            escribir_en_mapa(&nuevo, nombre, en_mapa(texto, nombre))
+        }),
+    )
 }
 
 /// Lo de cuando los enemigos no tenían escudo ni armas para elegir.
@@ -1726,8 +1758,11 @@ mod tests {
             let mapa = |_: &str| Ok("cadencia = 9".to_owned());
             Config::leer(&fichero, &["--dano=4".into()], mapa)
         };
-        let niveles =
-            con("# Nada\nvelocidad = 3\ndano = 3\ncadencia = 3\ninicio-canon = 7").unwrap();
+        let niveles = con(
+            "# Nada\nvelocidad = 3\ndano = 3\ncadencia = 3\nrecarga-lenta-armas = 40\n\
+                 inicio-canon = 7",
+        )
+        .unwrap();
         // Manda sobre el fichero, pero no sobre el mapa ni la línea de comandos.
         let c = &niveles[0].0;
         assert_eq!(
@@ -1735,13 +1770,13 @@ mod tests {
                 c.ficha().velocidad,
                 c.ficha().dano,
                 c.ficha().cadencia,
-                c.inicio
+                c.recarga_lenta_armas
             ),
-            (3.0, 4, 9.0, [0, 0, 7])
+            (3.0, 4, 9.0, 40.0)
         );
         // Y solo en su carpeta.
         let c = &niveles[1].0;
-        assert_eq!((c.ficha().velocidad, c.inicio), (2.0, [0; 3]));
+        assert_eq!((c.ficha().velocidad, c.recarga_lenta_armas), (2.0, 90.0));
         let errores = ["volumen = 3", "jefes = 1", "velocidad = 99"].map(|s| con(s).unwrap_err());
         std::fs::remove_dir_all(&carpeta).unwrap();
         assert!(errores[0].contains("serie.conf, línea 1") && errores[0].contains("solo se puede"));
@@ -1908,7 +1943,7 @@ mod tests {
         );
         for mala in [
             "armas-garra = Blaster, Blaster",
-            "armas-garra = Rapida, Canon",
+            "armas-garra = Ninguna, Ninguna",
             "armas-garra = Blaster, Rapida, Canon, Bombas",
             "armas-garra = Blaster, Laser",
             "auxiliares-garra = Canon",
@@ -2046,6 +2081,45 @@ mod tests {
         let mut fabrica = Config::default();
         fabrica.aplicar_fichero(&de_fabrica()).unwrap();
         assert_eq!(format!("{c:?}"), format!("{fabrica:?}"));
+    }
+
+    #[test]
+    fn una_configuracion_con_municion_se_pone_al_dia() {
+        // Como la de la 1.18.0.
+        let vieja: String = (de_fabrica().lines())
+            .filter(|l| !l.starts_with("recarga-lenta-armas") && !l.starts_with("color-menus"))
+            .map(|l| match l {
+                "cadencia-rapida = 10" => "municion-rapida = 100\ncadencia-rapida = 12\n".into(),
+                "color = verde" => "color = rojo\n".into(),
+                "cadencia-bombas = 1" => format!("{l}\nrecarga-bombas = 1.5\n"),
+                "maximo-rapida-garra = 300" => {
+                    "maximo-rapida-garra = 250\ninicio-rapida-garra = 100\n\
+                     recarga-rompescudos-garra = 0.8\n"
+                        .into()
+                }
+                l => format!("{l}\n"),
+            })
+            .collect();
+        let nueva = al_dia(&vieja).unwrap();
+        assert_eq!(al_dia(&nueva), None);
+        assert!(
+            !nueva
+                .lines()
+                .any(|l| { l.split_once(" = ").is_some_and(|(n, _)| retirado(n)) })
+        );
+        assert_eq!(linea_mala(&nueva), None);
+        let mut c = Config::default();
+        c.aplicar_fichero(&nueva).unwrap();
+        // Lo suyo sigue. Los menús dejan de ir con la nave.
+        assert_eq!(c.fichas[Modelo::Garra as usize].armas[0].maximo, 250);
+        assert_eq!((c.cadencia_rapida, c.recarga_lenta_armas), (12.0, 90.0));
+        assert_eq!(
+            (c.color, c.color_menus),
+            (color("rojo").unwrap(), color("verde").unwrap())
+        );
+        // De unas líneas sueltas solo se quita lo que sobra.
+        let suelta = "# Mía\nvidas = 7\ninicio-canon = 3\nrecarga-ralentizador = 2\n";
+        assert_eq!(al_dia(suelta).unwrap(), "# Mía\nvidas = 7\n");
     }
 
     #[test]

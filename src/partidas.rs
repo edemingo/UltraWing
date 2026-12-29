@@ -1,6 +1,5 @@
 //! Las partidas guardadas: diez huecos en un fichero de texto, una línea cada uno.
 
-use crate::armas::{ARMAS, Arsenal};
 use crate::capitales::CAPITALES;
 use crate::idioma::{con, t};
 use crate::nave::{MODELOS, Modelo};
@@ -12,7 +11,7 @@ pub const HUECOS: usize = 10;
 pub const FICHERO: &str = "partidas.txt";
 const CABECERA: &str = "\
 # Partidas guardadas de UltraWing. Las escribe el juego.
-# hueco = nivel | disparos de las armas 2 a 4 | cuándo, las naves capitales si se sortearon, y la nave | mapa
+# hueco = nivel | 0 0 0 (de cuando se gastaba la munición) | cuándo, las naves capitales si se sortearon, y la nave | mapa
 # serie = la última elegida | la plantilla que había entonces en la configuración
 # nave = la última elegida | la que había entonces en la configuración
 ";
@@ -23,7 +22,6 @@ pub struct Partida {
     /// Desde 1.
     nivel: usize,
     mapa: String,
-    municion: [usize; 3],
     /// Segundos desde 1970.
     cuando: u64,
     /// Si se sortearon, la nave capital de cada nivel, por su puesto en `CAPITALES`.
@@ -56,11 +54,10 @@ fn ahora() -> u64 {
 }
 
 impl Partida {
-    pub fn new(nivel: usize, mapa: &str, arsenal: &Arsenal) -> Self {
+    pub fn new(nivel: usize, mapa: &str) -> Self {
         Self {
             nivel: nivel + 1,
             mapa: mapa.to_owned(),
-            municion: [1, 2, 3].map(|i| arsenal.quedan(ARMAS[i])),
             cuando: ahora(),
             naves: Vec::new(),
             nave: None,
@@ -70,9 +67,12 @@ impl Partida {
     fn leer(texto: &str) -> Option<Self> {
         let mut partes = texto.splitn(4, '|').map(str::trim);
         let nivel = partes.next()?.parse().ok().filter(|n| *n > 0)?;
-        let municion: Vec<usize> = (partes.next()?.split_whitespace())
-            .map(|n| n.parse().ok().filter(|n| *n < 1_000_000))
-            .collect::<Option<_>>()?;
+        // La munición de las versiones de antes: ya no cuenta, pero tiene que estar.
+        let cifras = |n: &str| n.parse::<u32>().is_ok();
+        let municion = partes.next()?;
+        if municion.split_whitespace().count() != 3 || !municion.split_whitespace().all(cifras) {
+            return None;
+        }
         let mut cuando = partes.next()?.split_whitespace().peekable();
         let suya = |c: char| c.to_digit(10).map(|n| n as usize);
         let hora = cuando.next()?.parse().ok()?;
@@ -84,7 +84,6 @@ impl Partida {
         };
         Some(Self {
             nivel,
-            municion: municion.try_into().ok()?,
             cuando: hora,
             naves: (capitales.unwrap_or_default().chars())
                 .map(|c| suya(c).filter(|n| *n < CAPITALES.len()))
@@ -95,7 +94,6 @@ impl Partida {
     }
 
     fn escribir(&self) -> String {
-        let [a, b, c] = self.municion;
         let (nivel, cuando, mapa) = (self.nivel, self.cuando, &self.mapa);
         let naves: String = self.naves.iter().map(usize::to_string).collect();
         let nave = self.nave.map_or("", Modelo::nombre);
@@ -104,7 +102,7 @@ impl Partida {
             .filter(|t| !t.is_empty())
             .map(str::to_owned)
             .collect();
-        format!("{nivel} | {a} {b} {c} | {} | {mapa}", cuando.join(" "))
+        format!("{nivel} | 0 0 0 | {} | {mapa}", cuando.join(" "))
     }
 
     /// En qué serie está y qué nivel es, los dos desde 0: la lista de mapas puede haber cambiado.
@@ -117,14 +115,6 @@ impl Partida {
             Some((serie, nivel.or_else(|| (0..mapas.len()).find(es))?))
         };
         en(actual).or_else(|| (0..series.len()).find_map(en))
-    }
-
-    pub fn arsenal(&self) -> Arsenal {
-        let mut arsenal = Arsenal::new();
-        for (arma, disparos) in ARMAS[1..].iter().zip(self.municion) {
-            arsenal.recoger(*arma, disparos);
-        }
-        arsenal
     }
 
     /// Dos líneas para la pantalla.
@@ -141,13 +131,9 @@ impl Partida {
                 con("{} is not in this game", &[&nombre])
             }
         };
-        let arsenal = self.arsenal();
-        let armas = (ARMAS.iter())
-            .filter(|a| arsenal.quedan(**a) > 0)
-            .map(|a| format!("{} {}", t(a.nombre()), arsenal.quedan(*a)));
         let serie = donde.map(|(serie, _)| recortado(t(&series[serie].nombre), 20));
         let nave = self.nave.map(|m| m.nombre().to_owned());
-        let detalles: Vec<_> = serie.into_iter().chain(nave).chain(armas).collect();
+        let detalles: Vec<_> = serie.into_iter().chain(nave).collect();
         [nivel, recortado(&detalles.join("  ·  "), 54)]
     }
 }
@@ -288,7 +274,6 @@ impl Partidas {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::armas::Arma;
     use crate::series::tests::inventadas;
 
     /// Un fichero que no existe todavía, distinto cada vez.
@@ -305,15 +290,12 @@ pub mod tests {
         let fichero = fichero_de_prueba();
         let mut partidas = Partidas::leer(fichero.clone());
         assert!(partidas.huecos() == vec![Hueco::Vacio; HUECOS]);
-        let mut arsenal = Arsenal::new();
-        arsenal.recoger(Arma::Rapida, 100);
-        arsenal.recoger(Arma::Canon, 7);
         let (una, otra) = (
             Partida {
                 naves: vec![3, 0, 4],
-                ..Partida::new(2, "mapa3.txt", &arsenal)
+                ..Partida::new(2, "mapa3.txt")
             },
-            Partida::new(0, "", &Arsenal::new()),
+            Partida::new(0, ""),
         );
         partidas.guardar(9, una.clone()).unwrap();
         partidas.guardar(0, otra.clone()).unwrap();
@@ -331,7 +313,6 @@ pub mod tests {
         );
         assert_eq!(hueco(3), Hueco::Ilegible("a saber".into()));
         assert_eq!(hueco(2), Hueco::Vacio);
-        assert_eq!(una.arsenal(), arsenal);
         // Si no se puede escribir, se dice y no se cambia nada.
         let mut mala = Partidas::leer("/no/existe/partidas.txt".into());
         assert!(mala.guardar(0, una).is_err() && mala.huecos()[0] == Hueco::Vacio);
@@ -349,7 +330,7 @@ pub mod tests {
         assert_eq!(partidas.ultima_serie(), None);
         partidas.recordar("levels/theHunt").unwrap();
         // Guardar una partida no la olvida, ni al revés.
-        let partida = Partida::new(0, "a", &Arsenal::new());
+        let partida = Partida::new(0, "a");
         partidas.guardar(4, partida.clone()).unwrap();
         partidas.recordar("levels/mios").unwrap();
         let igual = leer("levels/default");
@@ -362,7 +343,7 @@ pub mod tests {
 
     #[test]
     fn encuentra_su_nivel_aunque_cambie_la_lista() {
-        let partida = Partida::new(1, "b", &Arsenal::new());
+        let partida = Partida::new(1, "b");
         let donde =
             |series: &[(&str, &[&str])], actual| partida.donde(inventadas(series).lista(), actual);
         assert_eq!(donde(&[("una", &["a", "b", "b"])], 0), Some((0, 1)));
@@ -394,13 +375,14 @@ pub mod tests {
                 let partida = Partida {
                     nave: Some(nave),
                     naves,
-                    ..Partida::new(3, "levels/a|b.txt", &Arsenal::new())
+                    ..Partida::new(3, "levels/a|b.txt")
                 };
                 assert_eq!(Partida::leer(&partida.escribir()), Some(partida));
             }
         }
         let antes = Partida::leer("3 | 1 2 3 | 1700000000 0421 | levels/x.txt").unwrap();
         assert_eq!((antes.nave, antes.naves.len()), (None, 4));
+        assert_eq!(Partida::leer("3 | 1 x 3 | 1700000000 | x"), None);
         assert_eq!(Partida::leer("3 | 1 2 3 | 1700000000 Nadie | x"), None);
         // La última elegida, hasta que se cambia la de la configuración.
         let fichero = fichero_de_prueba();
