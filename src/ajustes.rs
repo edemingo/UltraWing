@@ -503,7 +503,7 @@ macro_rules! nave {
                         concat!("auxiliares-", $clave),
                         "Auxiliaries",
                         "",
-                        "They are fired with the right button and the E key, without putting the others away.",
+                        "Pick one with 7 or 8, and fire it with the right button, without putting the main weapon away.",
                     ),
                     Control::Auxiliares,
                 ),

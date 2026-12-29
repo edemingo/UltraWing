@@ -27,8 +27,8 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 |---|---|
 | Ratón | Dirige la nave y mueve la mira; arriba y abajo llega casi a la vertical |
 | Botón izquierdo | Dispara; apretado, dispara sin parar hasta soltarlo o vaciar la [barra](#las-barras-de-las-armas) del arma |
-| Botón derecho | Dispara el [rompescudos](#rompescudos), que gasta los escudos |
-| E | Dispara el [ralentizador](#ralentizador), que frena a los enemigos |
+| Botón derecho | Dispara el arma auxiliar elegida |
+| 7 y 8 | Elige la [auxiliar](#las-armas-auxiliares) de ese hueco: de serie, el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador) |
 | Rueda del ratón | Hacia abajo abre la cámara y se ve más; hacia arriba la cierra |
 | ↑ o W | Acelera |
 | ↓ o S | Frena, sin llegar a pararse |
@@ -58,8 +58,8 @@ aguanta y dispara a su manera:
 
 Todas llevan además un [escudo](#el-escudo) de 10 puntos, que se regenera solo.
 
-Cada una lleva tres armas principales, con las teclas 1, 2 y 3, y dos auxiliares: el [rompescudos](#rompescudos), con el
-botón derecho, y el [ralentizador](#ralentizador), con la E. Entre paréntesis, el daño de cada disparo de las principales:
+Cada una lleva tres armas principales, con las teclas 1, 2 y 3, y dos [auxiliares](#las-armas-auxiliares), que se
+eligen con el 7 y el 8: el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador). Entre paréntesis, el daño de cada disparo de las principales:
 
 | Nave | 1 | 2 | 3 |
 |---|---|---|---|
@@ -96,13 +96,13 @@ en ella despega. BACK o Esc vuelve a la portada.
 
 ![La página de la Garra, en SETUP › SHIPS, con su escudo, sus tres armas y las dos auxiliares](capturas/setup-nave.jpg)
 
-En SETUP › SHIPS, la página de cada nave tiene tres huecos para las armas principales y dos para las auxiliares:
-el del botón derecho y el de la tecla E. Se rellenan con los iconos de debajo:
+En SETUP › SHIPS, la página de cada nave tiene tres huecos para las armas principales y dos para las auxiliares,
+las de las teclas 7 y 8. Se rellenan con los iconos de debajo:
 
 - **Con clics:** se elige un hueco y después el arma. Entra en él, y la que hubiera sale.
 - **Arrastrando** el icono hasta un hueco. También de un hueco a otro: las dos armas se cambian de sitio, y de tecla.
 - **La ×** de un hueco lo vacía. Se puede jugar con menos de tres armas, y sin auxiliares.
-- Cada arma se pone una sola vez. Las que ya están puestas salen apagadas, con el número de su hueco. Las auxiliares solo van en
+- Cada arma se pone una sola vez. Las que ya están puestas salen apagadas, con la tecla de su hueco. Las auxiliares solo van en
   los suyos, en el orden que se quiera.
 - Siempre tiene que quedar al menos una.
 
@@ -126,7 +126,7 @@ acentos: `-flecha`, `-garra`, `-bastion`, `-arpon`, `-halcon`, `-kross` o `-flat
 | `escudo-garra` | Los puntos que aguanta su [escudo](#el-escudo). Con 0 no lleva | 0 a 200 |
 | `regeneracion-garra` | Los puntos de escudo que recupera por segundo. Con 0, no vuelve hasta la vida siguiente | 0 a 50 |
 | `armas-garra` | Las de los tres huecos, por orden: `Blaster`, `Rapida`, `Tridente`, `Canon`, `Bombas` o `Ninguna`. Por ejemplo, `Blaster, Rapida, Bombas` | Tres, sin repetir, y al menos una |
-| `auxiliares-garra` | La del botón derecho y la de la E: `Rompescudos`, `Ralentizador` o `Ninguna`. Por ejemplo, `Rompescudos, Ralentizador` | Dos, sin repetir |
+| `auxiliares-garra` | La de la tecla 7 y la de la 8: `Rompescudos`, `Ralentizador` o `Ninguna`. Por ejemplo, `Rompescudos, Ralentizador` | Dos, sin repetir |
 | `dano-rompescudos-garra` | Los puntos de escudo que quita cada impacto del rompescudos | 1 a 50 |
 | `cadencia-rompescudos-garra` | Los que dispara por segundo | 0,2 a 20 |
 | `maximo-rompescudos-garra` | Los que caben en su barra | 1 a 99 |
@@ -514,7 +514,7 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 Las armas no se acaban: cada una tiene su barra, que se gasta al disparar y se recarga sola. Todas empiezan llenas en cada
 nivel y en cada vida.
 
-- La barra grande es la del arma que se lleva, de su color. Debajo, cada hueco enseña la de la suya. Si caben 30 disparos o
+- La barra grande es la del arma principal que se lleva, de su color. Debajo, cada hueco enseña la de la suya. Si caben 30 disparos o
   menos, la grande va partida en ellos.
 - **Se recargan todas a la vez,** también mientras se dispara con otra. La que se está disparando no se recarga hasta que
   se suelta el botón o se vacía.
@@ -557,11 +557,22 @@ de [cada nave](#los-parámetros-de-una-nave).
   las dianas. Los muros protegen de ella, y a tu nave no le hace nada.
 - Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
+### Las armas auxiliares
+
+Cada nave lleva dos, además de las principales, y no hay que recogerlas:
+
+- **Con el 7 y el 8** se elige la de cada hueco, y **el botón derecho** dispara la elegida. No hace falta dejar el arma principal:
+  se puede disparar con los dos botones a la vez.
+- Sus huecos están a la derecha de los de las armas, cada uno con su tecla y su [barra](#las-barras-de-las-armas). La elegida
+  lleva el borde grueso y un ratón pequeño. La otra se sigue recargando.
+- Al empezar está elegida la primera. Se conserva al perder una vida y al pasar de nivel.
+- Van a donde señala la mira. Con las bombas, que llevan la suya en el suelo, sale otra pequeña al frente, del color
+  de la auxiliar elegida.
+- Cuál va en cada tecla se cambia en [los huecos](#los-huecos-de-las-armas) de la nave.
 
 ### Rompescudos
 
-Es la primera arma auxiliar, rosa (`color-rompescudos`). Se dispara con el botón derecho, sin dejar la que se lleve, y no hay
-que recogerla.
+Es una de las auxiliares, rosa (`color-rompescudos`). De serie va en la tecla 7.
 
 - Cada impacto quita 2 puntos del escudo de un enemigo, y las demás armas, 1. Con el suyo de 10, bastan cinco.
 - No quita vida: a un enemigo sin escudo, a los puntos estratégicos, a las luces y a las dianas no les hace nada.
@@ -575,7 +586,7 @@ que recogerla.
 
 ![Dos enemigos ralentizados, rodeados de rayos](capturas/ralentizador.jpg)
 
-Es la segunda arma auxiliar: se dispara con la tecla E, sin dejar la que se lleve, y no hay que recogerla.
+Es la otra auxiliar, violeta. De serie va en la tecla 8.
 Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-armas). Hace a los enemigos lo que los helicópteros a tu nave, lleven escudo o no.
 
 - En su [barra](#las-barras-de-las-armas) caben cinco disparos (`ralentizadores`), y vuelve uno cada 3,3 segundos. Con el
@@ -585,8 +596,6 @@ Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-
   lo rodean unos rayos violetas (`color-ralentizador`).
 - No quita placas, y pone en alerta al enemigo como cualquier disparo. Las Torres no se mueven, pero apuntan y
   disparan más despacio. A los puntos estratégicos, a las luces y a las dianas no les hace nada.
-- Los huecos de las dos auxiliares están a la derecha de los de las armas, con su barra. Van a donde señala la mira. Con
-  las bombas, que llevan la suya en el suelo, sale otra pequeña al frente.
 
 ## Enemigos
 
@@ -991,8 +1000,8 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
   con IMPORT, y con SAVE AS se guardan sellados.
 - **Si es anterior a que cada nave tuviera lo suyo**, lo que hubieras cambiado de la velocidad, el blindaje, el daño,
   la cadencia o las bombas pasa a la nave que tenías elegida. Las demás empiezan con lo suyo, de serie.
-- **Si es de la 1.17.0 o anterior**, las naves reciben su escudo y el rompescudos en el botón derecho, y el ralentizador
-  pasa a la E, salvo en las que se lo hubieras quitado. Los enemigos reciben su escudo y sus armas de serie, y los
+- **Si es de la 1.17.0 o anterior**, las naves reciben su escudo y el rompescudos en la tecla 7, y el ralentizador
+  pasa a la 8, salvo en las que se lo hubieras quitado. Los enemigos reciben su escudo y sus armas de serie, y los
   helicópteros, 1 de daño si tenían 0. Lo demás que hubieras cambiado sigue igual.
 - **Si es de la 1.16.0**, cuando las naves llevaban hasta cinco armas, cada una pasa a tener las tres de serie. Los números que
   hubieras cambiado se quedan.

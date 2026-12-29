@@ -5,7 +5,7 @@ use crate::config::Config;
 use crate::configurador::{Configurador, Lienzo, pintar};
 use crate::fichas::Ficha;
 use crate::idioma::{con, t};
-use crate::juego::{icono, icono_auxiliar, icono_raton, opaco, titular};
+use crate::juego::{icono, icono_auxiliar, opaco, titular};
 use crate::nave::{MODELOS, Modelo};
 use eframe::egui::{self, Align2, Color32, Key, Rect, Stroke, StrokeKind};
 
@@ -221,14 +221,9 @@ impl Hangar {
         let auxiliares = ficha.auxiliares.into_iter().enumerate();
         for (i, auxiliar) in auxiliares.filter_map(|(i, a)| Some((i, a?))) {
             let y = 506.0 + (3 + i) as f32 * 31.0;
-            if i == 1 {
-                l.escribe(ui, (X, y), 14.0, SUAVE, "E");
-            }
+            l.escribe(ui, (X, y), 14.0, SUAVE, crate::juego::TECLAS_AUXILIARES[i]);
             if con_iconos {
                 let tinta = opaco(auxiliar.color(config));
-                if i == 0 {
-                    icono_raton(pintor, l.punto(X + 5.0, y), tinta);
-                }
                 icono_auxiliar(pintor, l.punto(X + 32.0, y), auxiliar, tinta, 0.9);
             }
             let suyo = match auxiliar {

@@ -37,7 +37,7 @@ struct Juego {
     llegada: f32,
     mundo: Mundo,
     /// Las armas con las que se empezó el nivel: al repetirlo se vuelve a tener esas.
-    al_entrar: Arma,
+    al_entrar: Option<(Arma, usize)>,
     camara: Camara,
     escena: Option<Escena>,
     altavoz: Altavoz,
@@ -48,7 +48,7 @@ struct Juego {
     jugando: bool,
     /// Si el botón se apretó jugando: el clic que quita la pausa no dispara.
     gatillo: bool,
-    /// El del ralentizador, con el botón derecho.
+    /// El de la auxiliar elegida, con el botón derecho.
     gatillo_derecho: bool,
     /// Segundos que lleva parado el juego.
     parado: f32,
@@ -128,10 +128,13 @@ const OBJETIVO_PUENTE: &str =
 /// Los segundos que se avisa de que ha caído el escudo del puente.
 const AVISO: f32 = 5.0;
 
+/// Las teclas que eligen las auxiliares, por sus huecos.
+pub const TECLAS_AUXILIARES: [&str; 2] = ["7", "8"];
+
 const AYUDA: &str = "\
-Mouse: steer and aim      Left button: shoot      Right button: break shields      E: slow enemies down
+Mouse: steer and aim      Left button: shoot      Right button: auxiliary weapon
 Arrows or W A S D: speed up, slow down or slide sideways
-Tab or 1 - 3: change weapon      Wheel: zoom      Esc: pause";
+Tab or 1 - 3: change weapon      7 or 8: change auxiliary      Wheel: zoom      Esc: pause";
 
 impl Juego {
     fn new(
@@ -154,7 +157,7 @@ impl Juego {
             cuenta: None,
             viaje: None,
             llegada: f32::INFINITY,
-            al_entrar: mundo.arsenal.actual,
+            al_entrar: None,
             mundo,
             camara,
             escena: None,
@@ -202,7 +205,10 @@ impl Juego {
         (self.viaje, self.llegada) = (None, f32::INFINITY);
         self.gatillo_derecho = false;
         self.mundo = Mundo::new(&config, tablero);
-        self.mundo.arsenal.elegir(self.al_entrar);
+        if let Some((arma, auxiliar)) = self.al_entrar {
+            self.mundo.arsenal.elegir(arma);
+            self.mundo.elegir_auxiliar(auxiliar);
+        }
         self.config = config;
         // La cámara se queda como la haya dejado la rueda.
         self.camara = Camara::new(self.camara.apertura_pedida());
@@ -271,7 +277,7 @@ impl Juego {
         self.altavoz.sonar(&sucesos, yo, 0.0);
         if acabado && !self.es_el_ultimo() {
             // Se sigue con el arma que se llevaba, y con todas las barras llenas.
-            self.al_entrar = self.mundo.arsenal.actual;
+            self.al_entrar = Some((self.mundo.arsenal.actual, self.mundo.auxiliar()));
             self.empezar(self.nivel + 1);
             self.llegada = 0.0;
         }
@@ -298,7 +304,7 @@ impl Juego {
         }
         if self.cuenta.is_some_and(|falta| falta <= 0.0) {
             // Se sigue con el arma que se llevaba, y con todas las barras llenas.
-            self.al_entrar = self.mundo.arsenal.actual;
+            self.al_entrar = Some((self.mundo.arsenal.actual, self.mundo.auxiliar()));
             self.empezar(self.nivel + 1);
         }
     }
@@ -354,7 +360,7 @@ impl Juego {
             eprintln!("aviso: {e}");
         }
         self.poner_nave(nave);
-        self.al_entrar = Arma::Normal;
+        self.al_entrar = None;
         self.empezar(0);
         self.jugar(ui.ctx(), true);
         ui.ctx().request_repaint();
@@ -466,7 +472,7 @@ impl Juego {
         // En cada partida, otro reparto.
         self.sorteada |=
             config::sortear(self.niveles.iter_mut().map(|n| &mut n.0), &mut Azar::new());
-        self.al_entrar = Arma::Normal;
+        self.al_entrar = None;
         self.empezar(0);
     }
 
@@ -511,7 +517,7 @@ impl Juego {
                 }
             }
             self.poner_nave(partida.nave.unwrap_or(self.configurada));
-            self.al_entrar = Arma::Normal;
+            self.al_entrar = None;
             self.empezar(nivel);
             self.jugar(ctx, true);
             return;
@@ -572,7 +578,7 @@ impl Juego {
                 boton(PointerButton::Secondary),
             )
         });
-        let (otra_arma, arma) = ui.input(|i| {
+        let (otra_arma, arma, auxiliar) = ui.input(|i| {
             let pulsada = |tecla: Key| {
                 (i.events.iter()).any(|e| {
                     matches!(e, Event::Key { key, pressed: true, repeat: false, .. } if *key == tecla)
@@ -581,9 +587,9 @@ impl Juego {
             let numeros = [Key::Num1, Key::Num2, Key::Num3];
             let huecos = self.config.ficha().principales.into_iter().zip(numeros);
             let arma = huecos.filter(|(_, n)| pulsada(*n)).find_map(|(arma, _)| arma);
-            (pulsada(Key::Tab), arma)
+            let auxiliar = [Key::Num7, Key::Num8].into_iter().position(pulsada);
+            (pulsada(Key::Tab), arma, auxiliar)
         });
-        let tecla_e = ui.input(|i| i.key_down(Key::E));
         if otra_arma {
             // En egui el tabulador pasa de un botón a otro: que no quede uno elegido en la pausa.
             ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
@@ -597,7 +603,8 @@ impl Juego {
         Ordenes {
             mover,
             disparar: self.gatillo,
-            auxiliares: [self.gatillo_derecho, tecla_e],
+            disparar_auxiliar: self.gatillo_derecho,
+            auxiliar,
             otra_arma,
             arma,
             frente: self.camara.frente,
@@ -760,16 +767,12 @@ impl Juego {
                 visor(pintor, self.camara.proyectar(zona, cae), color);
             }
             // Las auxiliares no van a donde caen las bombas, sino al frente.
-            let auxiliares = self.config.ficha().auxiliares;
-            if let Some(cual) = auxiliares.into_iter().flatten().next() {
+            if let Some(cual) = self.config.ficha().auxiliares[self.mundo.auxiliar()] {
                 mira_auxiliar(pintor, mira, opaco(cual.color(&self.config)));
             }
         }
 
-        // Sin Blaster no hay nada que la gaste.
-        if self.config.ficha().lleva(Arma::Normal) {
-            self.barra(pintor, zona);
-        }
+        self.barra(pintor, zona);
         self.armas(pintor, zona);
         self.barra_de_escudo(pintor, zona);
         self.auxiliares(pintor, zona);
@@ -988,33 +991,27 @@ impl Juego {
         }
     }
 
-    /// Una, con su barra.
+    /// Una, con su tecla y su barra. La elegida lleva el borde grueso y el botón con el que se dispara.
     fn auxiliar(&self, pintor: &egui::Painter, sitio: Rect, tecla: usize, cual: Auxiliar) {
         let cargador = self.mundo.cargador(cual);
         let apagado = Color32::from_gray(75);
         let color = opaco(cual.color(&self.config));
         let tinta = if cargador.agotado() { apagado } else { color };
         pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
-        pintor.rect_stroke(
-            sitio,
-            5.0,
-            Stroke::new(1.0, tinta),
-            egui::StrokeKind::Inside,
-        );
-        let gris = Color32::from_gray(200);
-        if tecla == 0 {
-            icono_raton(pintor, sitio.left_top() + vec2(13.0, 14.0), tinta);
-        } else {
-            let punto = sitio.left_top() + vec2(7.0, 5.0);
-            pintor.text(
-                punto,
-                Align2::LEFT_TOP,
-                "E",
-                FontId::proportional(12.0),
-                gris,
-            );
+        let elegida = self.mundo.auxiliar() == tecla;
+        let borde = match elegida {
+            true => Stroke::new(3.0, color),
+            false => Stroke::new(1.0, Color32::from_gray(150)),
+        };
+        pintor.rect_stroke(sitio, 5.0, borde, egui::StrokeKind::Inside);
+        let numero = sitio.left_top() + vec2(6.0, 3.0);
+        let letra = FontId::proportional(13.0);
+        let cual_es = TECLAS_AUXILIARES[tecla];
+        pintor.text(numero, Align2::LEFT_TOP, cual_es, letra, Color32::WHITE);
+        if elegida {
+            icono_raton(pintor, sitio.right_top() + vec2(-12.0, 14.0), tinta);
         }
-        icono_auxiliar(pintor, sitio.center() + vec2(8.0, -5.0), cual, tinta, 1.0);
+        icono_auxiliar(pintor, sitio.center() + vec2(0.0, -5.0), cual, tinta, 1.0);
         barra_del_hueco(pintor, sitio, cargador.parte(&self.config), color);
     }
 
@@ -1620,7 +1617,7 @@ fn barra_del_hueco(pintor: &egui::Painter, sitio: Rect, parte: f32, color: Color
     pintor.rect_filled(Rect::from_min_size(barra.min, llena), 1.0, color);
 }
 
-/// Los de las auxiliares, algo separados de los demás: no se eligen.
+/// Los de las auxiliares, algo separados de los demás: se eligen aparte.
 fn hueco_auxiliar(zona: Rect, cuantas: usize, i: usize) -> Rect {
     hueco_arma(zona, cuantas + i, cuantas).translate(vec2(12.0, 0.0))
 }
@@ -2450,10 +2447,12 @@ mod tests {
         assert_eq!(j.mundo.arsenal.actual, Arma::Normal);
         j.mundo.arsenal.elegir(Arma::Rapida);
         (0..150).for_each(|_| j.mundo.arsenal.gastar());
+        j.mundo.elegir_auxiliar(1);
         j.mundo.enemigos.clear();
         pasar(&ctx, &mut j, 330, vec![]);
         for _ in 0..2 {
             assert_eq!((j.nivel, j.mundo.arsenal.actual), (1, Arma::Rapida));
+            assert_eq!(j.mundo.auxiliar(), 1);
             assert_eq!(j.mundo.arsenal.queda(Arma::Rapida), 200.0);
             // También al repetirlo.
             j.mundo.arsenal.gastar();
@@ -2554,6 +2553,12 @@ mod tests {
         assert_eq!(pulsa(&mut j, Key::Tab), Arma::Normal);
         assert_eq!(pulsa(&mut j, Key::Tab), Arma::Canon);
         assert_eq!(pulsa(&mut j, Key::Num3), Arma::Normal);
+        // Las auxiliares, con el 7 y el 8, sin dejar la principal.
+        assert_eq!(j.mundo.auxiliar(), 0);
+        assert_eq!(pulsa(&mut j, Key::Num8), Arma::Normal);
+        assert_eq!(j.mundo.auxiliar(), 1);
+        pulsa(&mut j, Key::Num7);
+        assert_eq!(j.mundo.auxiliar(), 0);
         // El tabulador no deja elegido ningún botón de la pausa.
         pulsa(&mut j, Key::Tab);
         pulsa(&mut j, Key::Escape);
@@ -3062,8 +3067,6 @@ mod tests {
             ".dat",
             "ultrawing",
             "ultrawing.dat",
-            // Las teclas.
-            "E",
         ];
         iguales.retain(|t| {
             !nombres.contains(&t.as_str())

@@ -278,8 +278,7 @@ impl Configurador {
         let auxiliar = hueco.checked_sub(dueno.principales());
         let tecla = match (dueno, auxiliar) {
             (Dueno::Nave(_), None) => (hueco + 1).to_string(),
-            (Dueno::Nave(_), Some(0)) => t("Right button").to_owned(),
-            (Dueno::Nave(_), Some(_)) => t("E key").to_owned(),
+            (Dueno::Nave(_), Some(i)) => crate::juego::TECLAS_AUXILIARES[i].to_owned(),
             (Dueno::Enemigo(_), None) => String::new(),
             (Dueno::Enemigo(_), Some(i)) => t(["First", "Second"][i]).to_owned(),
         };
@@ -407,8 +406,11 @@ impl Configurador {
                 let raya = Stroke::new(2.0 * l.escala, Color32::BLACK);
                 pintor.add(egui::Shape::line(puntos.to_vec(), raya));
             } else {
-                // Las auxiliares se cuentan aparte.
-                let numero = hueco.checked_sub(principales).unwrap_or(hueco) + 1;
+                // Las auxiliares de una nave, con su tecla; las de los enemigos, contadas aparte.
+                let numero = match (dueno, hueco.checked_sub(principales)) {
+                    (Dueno::Nave(_), Some(i)) => crate::juego::TECLAS_AUXILIARES[i].to_owned(),
+                    (_, auxiliar) => (auxiliar.unwrap_or(hueco) + 1).to_string(),
+                };
                 pintor.text(c, Align2::CENTER_CENTER, numero, letra, Color32::BLACK);
             }
         }

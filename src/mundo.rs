@@ -5,7 +5,7 @@ use crate::casco::{self, Plano};
 use crate::config::{Clase, Config};
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, repartir_turnos, se_ven};
-use crate::fichas::{HUECOS_AUXILIARES, repartido};
+use crate::fichas::repartido;
 use crate::freno::{Frenazo, Freno};
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
@@ -89,8 +89,9 @@ pub struct Ordenes {
     /// Deslizarse hacia la derecha y acelerar, de -1 a 1.
     pub mover: [f32; 2],
     pub disparar: bool,
-    /// Disparar las auxiliares de cada hueco, sin dejar el arma que se lleva.
-    pub auxiliares: [bool; HUECOS_AUXILIARES],
+    /// Disparar la auxiliar elegida, sin dejar el arma que se lleva, y elegir la de un hueco.
+    pub disparar_auxiliar: bool,
+    pub auxiliar: Option<usize>,
     /// Pasar a la siguiente arma, o a una.
     pub otra_arma: bool,
     pub arma: Option<Arma>,
@@ -445,6 +446,8 @@ pub struct Mundo {
     /// Y para el del motor.
     motor: f32,
     pub disparos: Vec<Disparo>,
+    /// El hueco de la auxiliar elegida.
+    auxiliar: usize,
     /// Las barras de las auxiliares, en el orden de `AUXILIARES`.
     cargadores: [Cargador; AUXILIARES.len()],
     /// Las que están cayendo, y las que han estallado.
@@ -574,6 +577,8 @@ impl Mundo {
             turno: 0,
             velocidad: ficha.velocidad,
             freno: Freno::default(),
+            // La primera que lleve.
+            auxiliar: (ficha.auxiliares.iter().position(Option::is_some)).unwrap_or(0),
             cargadores: AUXILIARES.map(|a| Cargador::new(a, config)),
             barrera: ficha.escudo as f32,
             tocada: f32::INFINITY,
@@ -712,6 +717,18 @@ impl Mundo {
     }
 
     /// Lo que le queda a un arma auxiliar.
+    /// El hueco de la auxiliar elegida, que es la que se dispara.
+    pub fn auxiliar(&self) -> usize {
+        self.auxiliar
+    }
+
+    /// Elige la de un hueco, si no está vacío.
+    pub fn elegir_auxiliar(&mut self, hueco: usize) {
+        if let Some(Some(_)) = self.config.ficha().auxiliares.get(hueco) {
+            self.auxiliar = hueco;
+        }
+    }
+
     pub fn cargador(&self, cual: Auxiliar) -> &Cargador {
         &self.cargadores[cual as usize]
     }
@@ -957,10 +974,12 @@ impl Mundo {
 
     /// Las auxiliares, que van aparte del arma que se lleve. Se recargan solas, también mientras disparan.
     fn disparar_auxiliares(&mut self, segundos: f32, ordenes: &Ordenes) {
+        if let Some(hueco) = ordenes.auxiliar {
+            self.elegir_auxiliar(hueco);
+        }
+        let elegida = self.config.ficha().auxiliares[self.auxiliar];
         for (i, cual) in AUXILIARES.into_iter().enumerate() {
-            let huecos = self.config.ficha().auxiliares.into_iter();
-            let aprieta =
-                (huecos.zip(ordenes.auxiliares)).any(|(h, aprieta)| aprieta && h == Some(cual));
+            let aprieta = ordenes.disparar_auxiliar && elegida == Some(cual);
             if !self.cargadores[i].avanzar(segundos, aprieta, &self.config) {
                 continue;
             }
@@ -4087,7 +4106,8 @@ mod tests {
     fn el_ralentizador_da_cinco_disparos_y_los_recupera_un_90_por_ciento_mas_despacio() {
         let mut m = en_vuelo("");
         let dispara = Ordenes {
-            auxiliares: [false, true],
+            disparar_auxiliar: true,
+            auxiliar: Some(1),
             mira: apunta(&m, [15.5, 60.0, 15.5]),
             ..Default::default()
         };
@@ -4417,7 +4437,7 @@ mod tests {
     #[test]
     fn sin_auxiliar_el_boton_derecho_no_hace_nada() {
         let aprieta = Ordenes {
-            auxiliares: [false, true],
+            disparar_auxiliar: true,
             ..Default::default()
         };
         for lleva in [true, false] {
@@ -4552,29 +4572,41 @@ mod tests {
     fn el_rompescudos_da_diez_disparos_y_se_dispara_con_su_boton() {
         let mut m = en_vuelo("");
         let mira = apunta(&m, [15.5, 60.0, 15.5]);
-        let con = |auxiliares| Ordenes {
-            auxiliares,
+        // Con el botón, y después de elegir un hueco.
+        let con = |auxiliar| Ordenes {
+            disparar_auxiliar: true,
+            auxiliar,
             mira,
             ..Default::default()
         };
-        m.avanzar(DT, &con([true, false]));
+        m.avanzar(DT, &con(None));
         assert_eq!(m.disparos.len(), 1);
         assert!(m.disparos[0].rompe == 2 && !m.disparos[0].frena && m.disparos[0].dano.is_none());
         assert_eq!(m.cargador(Auxiliar::Rompescudos).queda, 9.0);
         assert_eq!(m.cargador(Auxiliar::Ralentizador).queda, 5.0);
-        // En el otro hueco sale con la E, y si se quita, no sale.
+        // Al elegir la otra, el mismo botón dispara esa, y el rompescudos se va recargando.
+        pasar(&mut m, 0.5, con(Some(1)));
+        assert_eq!(m.auxiliar(), 1);
+        assert!(m.disparos.iter().any(|d| d.frena));
+        assert!(m.cargador(Auxiliar::Ralentizador).queda < 5.0);
+        assert!(m.cargador(Auxiliar::Rompescudos).queda > 9.0);
+        // Un hueco vacío no se puede elegir, y si no se lleva ninguna, no sale nada.
+        m.elegir_auxiliar(0);
         let cambia = |m: &mut Mundo, huecos| {
             m.config = m.config.clone().con_ficha(|f| f.auxiliares = huecos);
             pasar(m, 1.0, Ordenes::default());
             m.disparos.clear();
         };
         cambia(&mut m, [None, Some(Auxiliar::Rompescudos)]);
-        m.avanzar(DT, &con([true, false]));
-        assert!(m.disparos.is_empty());
-        m.avanzar(DT, &con([false, true]));
+        m.avanzar(DT, &con(Some(1)));
         assert_eq!(m.disparos[0].rompe, 2);
+        m.elegir_auxiliar(0);
+        assert_eq!(m.auxiliar(), 1);
+        // Al empezar está elegida la primera que haya.
+        let otro = Mundo::new(&m.config, Tablero::new(&m.config, Some("")).unwrap());
+        assert_eq!(otro.auxiliar(), 1);
         cambia(&mut m, [None; 2]);
-        m.avanzar(DT, &con([true, true]));
+        m.avanzar(DT, &con(Some(0)));
         assert!(m.disparos.is_empty());
     }
 

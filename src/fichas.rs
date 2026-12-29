@@ -37,7 +37,7 @@ pub struct Ficha {
     /// El daño de cada disparo normal, y los que hace por segundo mientras haya energía.
     pub dano: usize,
     pub cadencia: f32,
-    /// Las que lleva, en el orden de sus teclas, y las que dispara con el botón derecho y con la tecla E.
+    /// Las que lleva, en el orden de sus teclas, y las auxiliares, que dispara con el botón derecho.
     pub principales: [Option<Arma>; HUECOS],
     pub auxiliares: Auxiliares,
     pub rompescudos: Rompescudos,
