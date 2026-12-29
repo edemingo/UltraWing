@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-`lab/UltraWing` (crate `ultrawing`, v1.3.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** La altura de los helicópteros (al final) está en `main`, pero no en una versión publicada. El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP), la v1.1.0 (bombas) y la v1.2.0 (aristas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
+`lab/UltraWing` (crate `ultrawing`, v1.4.0, `ultrawing.conf`), creado el 2026-12-28 desde ICO Adventures 1.8.10. En GitHub, público: github.com/edemingo/UltraWing, rama `main`. **Todo está subido; nada a medias.** El manual completo (`MANUAL.md`, `capturas/`, `README.md`, y `empaquetar.sh`, que ya copia las capturas) se subió el 2026-12-28. **Publicadas la v0.1.0, la v1.0.0 (SETUP), la v1.1.0 (bombas) y la v1.2.0 (aristas)** el 2026-12-28. Quitó de `LICENSE` la frase de la licencia MIT, que era de ICO Adventures: todos los derechos reservados.
 
 **Lo que pidió:** una nave libre en todas direcciones que avanza siempre y no sube más que las Torres; los laberintos de siempre con paredes ×3, edificios ×4 y túneles; se gana al acabar con todos los enemigos. Las figuras geométricas pasan a ser vehículos.
 
@@ -16,7 +16,7 @@ metadata:
 - `modelo-cazas = Daga|Tenaza|Aguijon`, antes dodecaedros (`src/caza.rs`): vuelan con `Nave` y un piloto. Tenaza por defecto, sin confirmar.
 - Torres: como en ICO Adventures (en el `.conf`, `ortoedros`).
 
-**Dónde quedó (sesión guardada el 2026-12-28):** v1.2.0 publicada. El 2026-12-29 pidió bajar la dificultad y se publicó la v1.3.0 (cara a cara, al final): preguntarle si 100 grados se le queda fácil.
+**Dónde quedó (sesión guardada el 2026-12-28):** v1.2.0 publicada. El 2026-12-29 pidió bajar la dificultad y se publicó la v1.3.0 (cara a cara, al final); luego, la v1.4.0 (helicópteros hasta el techo): preguntarle si 100 grados se le queda fácil.
 
 **Falta, de su parte:** que vuelva a poner en SETUP lo que se perdió de `dist/` (ver bombas); que pruebe las bombas (caída, sonido, daño) y diga si el rojo de las aristas se confunde con los cazas y las señales de ataque; que lo juegue y ajustar la dificultad (probar `atacantes` y `lentitud-persecucion`); que oiga los sonidos nuevos de tanques y cazas, que no se han podido escuchar; logo definitivo.
 
@@ -50,4 +50,4 @@ START está ahora en centro−308 en la portada; LEVELS en 486,576, SETUP en 794
 **Ataque solo cara a cara (2026-12-29): publicado en la v1.3.0.** Lo pidió porque era demasiado difícil. Eligió: que él los tenga delante y además ellos a él; 100 grados; también las Torres. Parámetros `frente-nave` y `frente-enemigos` (20-360, 360 = como antes), en SETUP, GENERAL > Game (en las páginas de ENEMIES no caben). El frente del tanque es el casco; el de la Torre, el lado que da al tablero.
 - Medido con un piloto automático que no dispara (`herramientas/ultrawing-simulador.patch`; variables `NIVEL`, `PILOTO` busca o pasea, `GRADOS` y `ALTO`, la altura del piloto), impactos con daño por minuto con los dos frentes iguales: 360, 15; 180, 13; 140, 7; 100, 2. Si le parece demasiado fácil, proponer 140.
 
-**Helicópteros hasta el techo (2026-12-29): subido a `main`, sin publicar en una versión.** Pidió que puedan subir hasta la altura tope del juego (`tablero.techo`, 16,56): patrullan de 1,8 al techo y siguen a la nave a cualquier altura (antes, hasta 5 y 6). Siguen yendo por los pasillos aunque vuelen por encima de los muros, y suben a 2,5 huecos por segundo, como antes: decisiones mías, sin confirmar. En el simulador la dificultad casi no cambia: son lentos y solo tiran de frente.
+**Helicópteros hasta el techo (2026-12-29): publicado en la v1.4.0.** Pidió que puedan subir hasta la altura tope del juego (`tablero.techo`, 16,56): patrullan de 1,8 al techo y siguen a la nave a cualquier altura (antes, hasta 5 y 6). Siguen yendo por los pasillos aunque vuelen por encima de los muros, y suben a 2,5 huecos por segundo, como antes: decisiones mías, sin confirmar. En el simulador la dificultad casi no cambia: son lentos y solo tiran de frente.
