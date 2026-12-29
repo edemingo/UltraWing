@@ -6,6 +6,7 @@ use crate::config::{self, ALEATORIA, COLORES, Config, FICHERO, en_mapa, escribir
 use crate::idioma::{Idioma, con, t};
 use crate::juego::{opaco, placa, rotulo, titular};
 use crate::partidas::recortado;
+use crate::sellado::{self, EXTENSION, Fallo, TEXTO};
 use crate::series::{Retoques, Series};
 use eframe::egui::text::{CCursor, CCursorRange};
 use eframe::egui::text_edit::TextEditState;
@@ -102,10 +103,28 @@ pub enum Orden {
     Guardada,
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Ventana {
     Abrir,
     Guardar,
+    /// De un fichero de texto, y a uno.
+    Importar,
+    Exportar,
+}
+
+impl Ventana {
+    /// Cómo acaban los ficheros que enseña.
+    fn extension(self) -> &'static str {
+        match self {
+            Self::Abrir | Self::Guardar => EXTENSION,
+            Self::Importar | Self::Exportar => TEXTO,
+        }
+    }
+
+    /// Si en ella se escribe un nombre.
+    fn escribe(self) -> bool {
+        matches!(self, Self::Guardar | Self::Exportar)
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -114,15 +133,19 @@ enum Boton {
     Guardar,
     GuardarComo,
     DeSerie,
+    Importar,
+    Exportar,
     Volver,
 }
 
-const BOTONES: [(&str, Boton, f32); 5] = [
+const BOTONES: [(&str, Boton, f32); 7] = [
     ("OPEN", Boton::Abrir, 290.0),
-    ("SAVE", Boton::Guardar, 442.0),
-    ("SAVE AS", Boton::GuardarComo, 594.0),
-    ("DEFAULTS", Boton::DeSerie, 746.0),
-    ("BACK", Boton::Volver, 1096.0),
+    ("SAVE", Boton::Guardar, 425.0),
+    ("SAVE AS", Boton::GuardarComo, 560.0),
+    ("DEFAULTS", Boton::DeSerie, 695.0),
+    ("IMPORT", Boton::Importar, 830.0),
+    ("EXPORT", Boton::Exportar, 965.0),
+    ("BACK", Boton::Volver, 1100.0),
 ];
 
 pub struct Configurador {
@@ -355,6 +378,16 @@ impl Configurador {
         self.mirado = mirado;
     }
 
+    /// Abre una de las ventanas, o cierra la que haya.
+    #[cfg(test)]
+    pub fn ir_a_ventana(&mut self, cual: Option<usize>) {
+        use Ventana::*;
+        self.ventana = None;
+        if let Some(i) = cual {
+            self.abrir_ventana([Abrir, Guardar, Importar, Exportar][i]);
+        }
+    }
+
     pub fn avisar(&mut self, mensaje: &str) {
         self.mensaje = mensaje.into();
     }
@@ -369,29 +402,75 @@ impl Configurador {
 
     /// Lee otro fichero. Lo que hubiera sin guardar se pierde; si está mal, no cambia nada.
     fn leer(&mut self, fichero: &str, series: &Series) {
-        let leido = std::fs::read_to_string(self.carpeta.join(fichero))
-            .map_err(|e| format!(": {e}"))
-            .and_then(|texto| Ok((ajustes::leer(&texto)?, texto)));
+        let leido = sellado::leer(&self.carpeta.join(fichero)).and_then(|texto| {
+            let (texto, _) = config::sin_lineas_malas(&texto);
+            Ok((ajustes::leer(&texto).map_err(Fallo::Otro)?, texto))
+        });
         self.mensaje = match leido {
             Ok((config, texto)) => {
-                // Si pide otros niveles, se cambia a ellos.
-                let plantilla = ajustes::valor(&config, "plantilla");
-                if plantilla != ajustes::valor(&self.config, "plantilla") {
-                    let lista = series.lista().iter();
-                    self.serie = lista.clone().position(|s| s.plantilla == plantilla);
-                }
-                (self.guardada, self.config, self.texto) = (config.clone(), config, texto);
+                self.cambiar_a(config.clone(), series);
+                (self.guardada, self.texto) = (config, texto);
                 self.fichero = fichero.into();
-                self.ventana = None;
                 con("{} is loaded", &[&fichero])
             }
             Err(e) => {
-                // El lector de la configuración solo conoce el nombre del de siempre.
-                let e = e.strip_prefix(FICHERO).unwrap_or(&e);
-                eprintln!("aviso: {fichero}{e}");
-                t("This file has a mistake: see the terminal").into()
+                eprintln!("aviso: {fichero}: {e:?}");
+                t("This file is damaged: nothing has changed").into()
             }
         };
+    }
+
+    /// Pone lo que dice un fichero de texto, sin guardarlo. Si algo está mal, dice dónde y no cambia nada.
+    fn importar(&mut self, fichero: &str, series: &Series) {
+        let texto = match std::fs::read_to_string(self.carpeta.join(fichero)) {
+            Ok(texto) => texto,
+            Err(e) => {
+                eprintln!("aviso: no se puede leer {fichero}: {e}");
+                self.mensaje = t("This file can't be read: nothing has changed").into();
+                return;
+            }
+        };
+        if let Some((numero, linea, error)) = config::linea_mala(&texto) {
+            eprintln!("aviso: {fichero}, línea {numero}: {error}");
+            self.mensaje = con(
+                "Nothing has changed. There is a mistake in line {}: {}",
+                &[&numero, &recortado(linea, 40)],
+            );
+            return;
+        }
+        match ajustes::leer(&texto) {
+            Ok(config) => {
+                self.cambiar_a(config, series);
+                self.mensaje = con("{} is imported: SAVE keeps it", &[&recortado(fichero, 24)]);
+            }
+            Err(e) => eprintln!("aviso: {fichero}: {e}"),
+        }
+    }
+
+    /// Escribe en un fichero de texto lo que hay ahora, guardado o no.
+    fn exportar(&mut self, fichero: &str) {
+        let escrito = (self.texto_nuevo())
+            .and_then(|texto| sellado::escribir(&self.carpeta.join(fichero), texto.as_bytes()));
+        self.mensaje = match escrito {
+            Ok(()) => {
+                self.ventana = None;
+                con("Exported to {}", &[&fichero])
+            }
+            Err(e) => {
+                eprintln!("aviso: {e}");
+                t("It could not be saved: see the terminal").into()
+            }
+        };
+    }
+
+    /// Pone otra configuración, y cierra la ventana.
+    fn cambiar_a(&mut self, config: Config, series: &Series) {
+        // Si pide otros niveles, se cambia a ellos.
+        let plantilla = ajustes::valor(&config, "plantilla");
+        if plantilla != self.plantilla() {
+            self.serie = (series.lista().iter()).position(|s| s.plantilla == plantilla);
+        }
+        (self.config, self.ventana) = (config, None);
     }
 
     /// Escribe la configuración en un fichero, que pasa a ser el que se está cambiando.
@@ -403,17 +482,13 @@ impl Configurador {
         }
         let sitio = self.carpeta.join(fichero);
         // Si es el mismo, se respeta lo que se le haya cambiado por fuera.
-        let texto = match std::fs::read_to_string(&sitio) {
+        let texto = match sellado::leer(&sitio) {
             Ok(texto) if fichero == self.fichero => texto,
             _ => self.texto.clone(),
         };
         let escrito = ajustes::escribir(&texto, &self.cambios()).and_then(|texto| {
             let config = ajustes::leer(&texto)?;
-            // Primero en otro: si algo falla a medias, no se pierde el que había.
-            let nuevo = sitio.with_extension("conf.tmp");
-            std::fs::write(&nuevo, &texto)
-                .and_then(|()| std::fs::rename(&nuevo, &sitio))
-                .map_err(|e| e.to_string())?;
+            sellado::guardar(&sitio, &texto)?;
             Ok((config, texto))
         });
         match escrito {
@@ -433,9 +508,9 @@ impl Configurador {
         Orden::Nada
     }
 
-    /// Guarda con el nombre escrito. Si ya hay uno que se llama así, hay que pedirlo dos veces.
-    fn guardar_como(&mut self) -> Orden {
-        let Some(fichero) = nombre_de_fichero(&self.nombre) else {
+    /// Guarda, o exporta, con el nombre escrito. Si ya hay uno que se llama así, hay que pedirlo dos veces.
+    fn guardar_como(&mut self, ventana: Ventana) -> Orden {
+        let Some(fichero) = nombre_de_fichero(&self.nombre, ventana.extension()) else {
             self.mensaje = t("Write a name first").into();
             return Orden::Nada;
         };
@@ -448,12 +523,16 @@ impl Configurador {
             return Orden::Nada;
         }
         self.pisar = None;
+        if ventana == Ventana::Exportar {
+            self.exportar(&fichero);
+            return Orden::Nada;
+        }
         self.guardar(&fichero)
     }
 
     fn abrir_ventana(&mut self, ventana: Ventana) {
-        self.ficheros = configuraciones(&self.carpeta);
-        self.nombre = self.fichero.trim_end_matches(".conf").into();
+        self.ficheros = configuraciones(&self.carpeta, ventana.extension());
+        self.nombre = sin_extension(&self.fichero).into();
         (self.ventana, self.hoja, self.pisar) = (Some(ventana), 0, None);
         self.seleccionar = true;
         self.mensaje.clear();
@@ -500,13 +579,13 @@ impl Configurador {
         ui.painter()
             .rect_filled(zona, 0.0, Color32::from_black_alpha(238));
         let escape = ui.input(|i| i.key_pressed(Key::Escape));
-        if self.ventana.is_some() {
+        if let Some(ventana) = self.ventana {
             if escape {
                 self.ventana = None;
                 self.mensaje.clear();
                 return Orden::Nada;
             }
-            return self.elegir_fichero(ui, l, series);
+            return self.elegir_fichero(ui, l, series, ventana);
         }
         self.menu(ui, l);
         let serie = self.serie.unwrap_or(actual);
@@ -1044,7 +1123,7 @@ impl Configurador {
         );
         let mut pulsado = escape.then_some(Boton::Volver);
         for (nombre, boton, x) in BOTONES {
-            if l.boton(ui, l.rect(x, 650.0, 140.0, 40.0), nombre, false) {
+            if l.boton(ui, l.rect(x, 650.0, 128.0, 40.0), nombre, false) {
                 pulsado = Some(boton);
             }
         }
@@ -1054,6 +1133,8 @@ impl Configurador {
             Some(Boton::Guardar) => return self.guardar(&self.fichero.clone()),
             Some(Boton::Abrir) => self.abrir_ventana(Ventana::Abrir),
             Some(Boton::GuardarComo) => self.abrir_ventana(Ventana::Guardar),
+            Some(Boton::Importar) => self.abrir_ventana(Ventana::Importar),
+            Some(Boton::Exportar) => self.abrir_ventana(Ventana::Exportar),
             Some(Boton::DeSerie) => self.de_serie(),
         }
         ui.ctx().request_repaint();
@@ -1061,16 +1142,30 @@ impl Configurador {
     }
 
     /// La ventana para leer otro fichero o para guardar con otro nombre.
-    fn elegir_fichero(&mut self, ui: &mut egui::Ui, l: Lienzo, series: &Series) -> Orden {
-        let guardar = self.ventana == Some(Ventana::Guardar);
+    fn elegir_fichero(
+        &mut self,
+        ui: &mut egui::Ui,
+        l: Lienzo,
+        series: &Series,
+        ventana: Ventana,
+    ) -> Orden {
+        let guardar = ventana.escribe();
         let centrado = |ui: &egui::Ui, y: f32, letra: FontId, color: Color32, texto: &str| {
             let sitio = l.punto(640.0, y);
             (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, letra, color);
         };
-        let titulo = if guardar { t("Save as") } else { t("Open") };
+        let titulo = t(match ventana {
+            Ventana::Abrir => "Open",
+            Ventana::Guardar => "Save as",
+            Ventana::Importar => "Import",
+            Ventana::Exportar => "Export",
+        });
         centrado(ui, 90.0, titular(34.0 * l.escala), Color32::WHITE, titulo);
         let (mensaje, color) = match (self.mensaje.as_str(), guardar) {
             ("", true) => (t("Write a name, or choose a file to replace it"), SUAVE),
+            ("", false) if ventana == Ventana::Importar && self.ficheros.is_empty() => {
+                (t("There are no .conf files next to the game"), AMARILLO)
+            }
             ("", false) if self.cambios().is_empty() => (
                 t("It is only loaded: no file changes until you save"),
                 SUAVE,
@@ -1108,9 +1203,9 @@ impl Configurador {
             if ui.memory(|m| m.focused().is_none()) && !intro {
                 r.request_focus();
             }
-            l.escribe(ui, (770.0, 178.0), 17.0, SUAVE, ".conf");
+            l.escribe(ui, (770.0, 178.0), 17.0, SUAVE, ventana.extension());
             if l.boton(ui, l.rect(420.0, 636.0, 210.0, 42.0), "SAVE", false) || intro {
-                orden = self.guardar_como();
+                orden = self.guardar_como(ventana);
             }
         }
         if self.ventana.is_none() {
@@ -1150,9 +1245,11 @@ impl Configurador {
         }
         if let Some(fichero) = elegido {
             if guardar {
-                self.nombre = fichero.trim_end_matches(".conf").into();
+                self.nombre = sin_extension(&fichero).into();
                 self.pisar = None;
                 self.mensaje.clear();
+            } else if ventana == Ventana::Importar {
+                self.importar(&fichero, series);
             } else {
                 self.leer(&fichero, series);
             }
@@ -1188,25 +1285,29 @@ fn fijados_por(mapas: &[String]) -> HashSet<String> {
 }
 
 /// Los ficheros de configuración de la carpeta del juego: primero, el que se lee al abrirlo.
-fn configuraciones(carpeta: &Path) -> Vec<String> {
+fn configuraciones(carpeta: &Path, extension: &str) -> Vec<String> {
     let mut ficheros: Vec<_> = std::fs::read_dir(carpeta)
         .into_iter()
         .flatten()
         .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .filter(|n| n.ends_with(".conf") && !n.starts_with('.'))
+        .filter(|n| n.ends_with(extension) && !n.starts_with('.'))
         .collect();
     ficheros.sort_by_cached_key(|n| (n != FICHERO, n.to_lowercase()));
     ficheros
 }
 
+fn sin_extension(fichero: &str) -> &str {
+    let sin = |e| fichero.strip_suffix(e);
+    sin(EXTENSION).or_else(|| sin(TEXTO)).unwrap_or(fichero)
+}
+
 /// El fichero que corresponde a lo que se ha escrito, siempre dentro de la carpeta del juego.
-fn nombre_de_fichero(escrito: &str) -> Option<String> {
-    let nombre = escrito.trim();
-    let nombre = nombre.strip_suffix(".conf").unwrap_or(nombre);
+fn nombre_de_fichero(escrito: &str, extension: &str) -> Option<String> {
+    let nombre = sin_extension(escrito.trim());
     let vale = |c: char| c.is_alphanumeric() || " -_.".contains(c);
     let nombre: String = nombre.chars().filter(|c| vale(*c)).collect();
     let nombre = nombre.trim().trim_start_matches('.');
-    (!nombre.is_empty()).then(|| format!("{nombre}.conf"))
+    (!nombre.is_empty()).then(|| format!("{nombre}{extension}"))
 }
 
 /// Una foto que llena su sitio, aunque haya que recortarla.

@@ -49,8 +49,8 @@ El tamaño va en huecos. Los muros miden 7,2 de alto y los edificios, 12,8. Cada
 | 10 | 20 | 32 | 30 | 10 | 92 |
 | 11 | 24 | 32 | 32 | 10 | 98 |
 
-Las Torres salen siempre: son 10 en todos los niveles. No las dicen los mapas, sino `ultrawing.conf`,
-con `ortoedros` y `dureza-ortoedros`.
+Las Torres salen siempre: son 10 en todos los niveles. No las dicen los mapas, sino la
+configuración, con `ortoedros` y `dureza-ortoedros`.
 
 | Enemigo | Color | Disparos para eliminarlo | Placas que quita | Qué hace |
 |---|---|---|---|---|

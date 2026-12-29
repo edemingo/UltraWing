@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prepara la versión para repartir, en dist/: la carpeta UltraWing, con el .AppImage y los
-# niveles y la configuración a su lado, y la misma carpeta comprimida.
+# niveles a su lado, y la misma carpeta comprimida.
 #
 # Vale para Linux de 64 bits con una glibc igual o más nueva que la del equipo donde se compila.
 set -euo pipefail
@@ -42,15 +42,14 @@ ln -s usr/bin/ultrawing $MONTAJE/AppDir/AppRun
 ARCH=x86_64 $HERRAMIENTAS/appimagetool --appimage-extract-and-run --no-appstream \
     --runtime-file $HERRAMIENTAS/runtime $MONTAJE/AppDir $JUEGO/UltraWing.AppImage
 
-# Y lo que va a su lado. Los trucos, siempre apagados.
+# Y lo que va a su lado. La configuración no: la de fábrica va dentro del juego, que la escribe la primera vez.
 cp -r levels MANUAL.md capturas LICENSE $JUEGO/
 python3 empaquetar/licencias.py > $JUEGO/LICENCIAS-DE-TERCEROS.txt
-sed -E 's/^(godMode|AllWeapons|noReload) *=.*/\1 = 0/' ultrawing.conf > $JUEGO/ultrawing.conf
 
 # En dist/ no se borra nada: ahí pueden estar las partidas de quien lo pruebe.
 mkdir -p dist
-# La configuración y los mapas de dist/ se pueden haber cambiado desde SETUP. Los que no son los de ningún
-# paquete son de quien juega: se quedan como están, y los nuevos van a su lado.
+# Los mapas de dist/ se pueden haber cambiado desde SETUP. Los que no son los de ningún paquete son de quien
+# juega: se quedan como están, y los nuevos van a su lado.
 es_de_un_paquete() { # ruta dentro de UltraWing
     cmp -s "$JUEGO/$1" "dist/UltraWing/$1" && return
     local paquete
@@ -64,7 +63,6 @@ while IFS= read -r -d '' ruta; do
     ruta=${ruta#./}
     destino=dist/UltraWing/$ruta
     case $ruta in
-    ultrawing.conf) nuevo=dist/UltraWing/ultrawing.nueva.conf ;;
     # Que no acabe en .txt: el juego lo tomaría por otro nivel.
     levels/*) nuevo=$destino.nuevo ;;
     *) nuevo= ;;

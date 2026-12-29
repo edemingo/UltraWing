@@ -12,7 +12,7 @@ pub const FICHERO: &str = "partidas.txt";
 const CABECERA: &str = "\
 # Partidas guardadas de UltraWing. Las escribe el juego.
 # hueco = nivel | disparos de las armas 2 a 4 | cuándo, y las naves capitales si se sortearon | mapa
-# serie = la última elegida | la plantilla que había entonces en ultrawing.conf
+# serie = la última elegida | la plantilla que había entonces en la configuración
 ";
 
 /// Un nivel, que se juega desde el principio, y las armas con las que se entra en él.

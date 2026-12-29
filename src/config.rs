@@ -15,13 +15,16 @@ use std::fmt::Display;
 use std::ops::RangeInclusive;
 use std::str::FromStr;
 
-pub const FICHERO: &str = "ultrawing.conf";
+/// El de la configuración, sellado: lo lee y lo escribe `sellado`.
+pub const FICHERO: &str = "ultrawing.dat";
+/// El mismo como texto, con sus comentarios: de aquí sale la configuración de fábrica.
+const DE_FABRICA: &str = include_str!("../ultrawing.conf");
 /// El de una serie de niveles, dentro de su carpeta.
 const FICHERO_SERIE: &str = "serie.conf";
 
 const USO: &str = "\
 Uso: ultrawing [--nombre valor]...
-Los nombres son los de ultrawing.conf; el manual está en MANUAL.md";
+Los nombres están en el manual, MANUAL.md, y en lo que se exporta desde SETUP";
 
 /// Lo que se escribe para que cada nivel tenga una nave capital distinta.
 pub const VARIADAS: &str = "Variadas";
@@ -877,9 +880,9 @@ impl Config {
         self.aplicar_lineas(&texto, &fichero, |config, nombre, valor| match nombre {
             // Unos eligen los mapas o los hacen al azar, y otros solo cuentan al abrir la ventana.
             "plantilla" | "bloqueados" | "obstaculos" | "edificios" | "ancho" | "alto"
-            | "pantalla-completa" | "idioma" | "volumen" => {
-                Err(format!("'{nombre}' solo se puede usar en {FICHERO}"))
-            }
+            | "pantalla-completa" | "idioma" | "volumen" => Err(format!(
+                "'{nombre}' solo se puede usar en la configuración del juego"
+            )),
             _ => config.aplicar(nombre, valor),
         })
     }
@@ -891,16 +894,24 @@ impl Config {
         aplicar: impl Fn(&mut Self, &str, &str) -> Result<(), String>,
     ) -> Result<(), String> {
         for (i, linea) in texto.lines().enumerate() {
-            let linea = linea.trim();
-            if linea.is_empty() || linea.starts_with('#') {
-                continue;
-            }
-            (linea.split_once('='))
-                .ok_or_else(|| format!("se esperaba 'nombre = valor': '{linea}'"))
-                .and_then(|(nombre, valor)| aplicar(self, nombre.trim(), valor.trim()))
+            self.aplicar_linea(linea, &aplicar)
                 .map_err(|e| format!("{fichero}, línea {}: {e}", i + 1))?;
         }
         Ok(())
+    }
+
+    fn aplicar_linea(
+        &mut self,
+        linea: &str,
+        aplicar: impl Fn(&mut Self, &str, &str) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let linea = linea.trim();
+        if linea.is_empty() || linea.starts_with('#') {
+            return Ok(());
+        }
+        (linea.split_once('='))
+            .ok_or_else(|| format!("se esperaba 'nombre = valor': '{linea}'"))
+            .and_then(|(nombre, valor)| aplicar(self, nombre.trim(), valor.trim()))
     }
 
     /// Aplica las líneas "nombre = valor" de un mapa. Las demás las lee `Tablero`.
@@ -998,6 +1009,44 @@ pub fn sortear<'a>(niveles: impl Iterator<Item = &'a mut Config>, azar: &mut Aza
     alguna
 }
 
+/// La configuración con la que viene el juego. Los trucos, siempre apagados.
+pub fn de_fabrica() -> String {
+    let trucos = ["godMode", "AllWeapons", "noReload"];
+    (trucos.iter()).fold(DE_FABRICA.to_owned(), |texto, truco| {
+        escribir_en_mapa(&texto, truco, Some("0"))
+    })
+}
+
+/// La primera línea de una configuración que no vale: su número, desde 1, lo que dice y por qué.
+pub fn linea_mala(texto: &str) -> Option<(usize, &str, String)> {
+    let mut config = Config::default();
+    (texto.lines().enumerate()).find_map(|(i, linea)| {
+        let error = config.aplicar_linea(linea, Config::aplicar).err()?;
+        Some((i + 1, linea.trim(), error))
+    })
+}
+
+/// Deja como comentarios las líneas que no valen, y dice cuántas eran.
+pub fn sin_lineas_malas(texto: &str) -> (String, usize) {
+    let (mut config, mut malas) = (Config::default(), 0);
+    let lineas: Vec<_> = (texto.lines().enumerate())
+        .map(
+            |(i, linea)| match config.aplicar_linea(linea, Config::aplicar) {
+                Ok(()) => linea.to_owned(),
+                Err(e) => {
+                    eprintln!("aviso: configuración, línea {}: {e}", i + 1);
+                    malas += 1;
+                    format!("# {linea}")
+                }
+            },
+        )
+        .collect();
+    if malas == 0 {
+        return (texto.to_owned(), 0);
+    }
+    (lineas.join("\n") + "\n", malas)
+}
+
 /// Lo que dice un mapa de un parámetro. Si lo dice varias veces, vale la última.
 pub fn en_mapa<'a>(texto: &'a str, nombre: &str) -> Option<&'a str> {
     (texto.lines().rev())
@@ -1085,14 +1134,6 @@ fn por_numeros(nombre: &str) -> Vec<(String, u64)> {
         }
     }
     trozos
-}
-
-/// Lee el fichero de configuración; si no existe, es como si estuviera vacío.
-pub fn leer_fichero() -> Result<String, String> {
-    match std::fs::read_to_string(FICHERO) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        otro => otro.map_err(|e| format!("no se puede leer {FICHERO}: {e}")),
-    }
 }
 
 fn numero<T>(nombre: &str, valor: &str, rango: RangeInclusive<T>) -> Result<T, String>
@@ -1529,9 +1570,8 @@ mod tests {
 
     #[test]
     fn lo_que_trae_el_programa_es_valido() {
-        let fichero = include_str!("../ultrawing.conf");
         let mut solo_fichero = Config::default();
-        solo_fichero.aplicar_fichero(fichero).unwrap();
+        solo_fichero.aplicar_fichero(&de_fabrica()).unwrap();
         // El .conf trae los mismos valores que el programa, salvo los mapas.
         let programa = Config {
             mapas: solo_fichero.mapas.clone(),

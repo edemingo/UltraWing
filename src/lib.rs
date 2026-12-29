@@ -22,6 +22,7 @@ mod mundo;
 mod nave;
 mod objetivos;
 mod partidas;
+mod sellado;
 mod series;
 mod solido;
 mod sonido;
@@ -48,20 +49,35 @@ pub type Guion = Box<dyn FnMut(&egui::Context, &mut egui::RawInput)>;
 /// Lee la configuración y los mapas, abre la ventana y no vuelve hasta que se cierra.
 pub fn jugar(guion: Option<Guion>) -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    ir_a_la_carpeta_del_juego();
-    let fichero = config::leer_fichero()?;
+    // Con `cargo run`, el .conf de al lado es el del repositorio: no se le cambia el nombre.
+    let repartido = ir_a_la_carpeta_del_juego();
+    let (mut fichero, mut aviso) = sellado::al_empezar(Path::new("."), repartido);
     let mut partidas = Partidas::leer(partidas::FICHERO.into());
     partidas.plantilla = Config::plantilla_de(&fichero)?;
     let nada = Retoques::new();
-    let niveles = match partidas.ultima_serie() {
+    let ultima = match partidas.ultima_serie() {
         // Lo que se pida en la línea de comandos va antes que lo de la última vez.
         Some(serie) if !args.iter().any(|a| a.starts_with("--plantilla")) => {
-            leer_niveles(&fichero, &con_plantilla(&args, serie), &nada).or_else(|e| {
-                eprintln!("aviso: no se puede abrir la última serie elegida: {e}");
-                leer_niveles(&fichero, &args, &nada)
-            })?
+            (leer_niveles(&fichero, &con_plantilla(&args, serie), &nada))
+                .map_err(|e| eprintln!("aviso: no se puede abrir la última serie elegida: {e}"))
+                .ok()
         }
-        _ => leer_niveles(&fichero, &args, &nada)?,
+        _ => None,
+    };
+    let niveles = match ultima.map_or_else(|| leer_niveles(&fichero, &args, &nada), Ok) {
+        Ok(niveles) => niveles,
+        Err(e) => {
+            // Si los que dice la configuración no se pueden abrir, los del juego.
+            let suya = Config::plantilla_de(&config::de_fabrica())?;
+            let otro = config::escribir_en_mapa(&fichero, "plantilla", Some(&suya));
+            let Ok(niveles) = leer_niveles(&otro, &args, &nada) else {
+                return Err(e);
+            };
+            eprintln!("aviso: {e}");
+            aviso = Some(sellado::SIN_NIVELES);
+            (fichero, partidas.plantilla) = (otro, suya);
+            niveles
+        }
     };
     // Las demás se leen cuando se eligen: si una está mal, no estropea las otras.
     let configurador = Configurador::new(PathBuf::from("."), fichero.clone())?;
@@ -76,21 +92,25 @@ pub fn jugar(guion: Option<Guion>) -> Result<(), String> {
     // El juego no escribe texto: sin método de entrada (ibus) las teclas no se retrasan.
     // SAFETY: todavía no hay más hilos que puedan leer el entorno.
     unsafe { std::env::set_var("XMODIFIERS", "@im=none") };
-    juego::abrir(niveles, series, partidas, configurador, guion)
+    juego::abrir(niveles, series, partidas, configurador, aviso, guion)
 }
 
 /// Los niveles, la configuración y las partidas están junto al ejecutable, se abra desde donde se
-/// abra. Con `cargo run` no lo están, y valen los de la carpeta actual.
-fn ir_a_la_carpeta_del_juego() {
+/// abra. Con `cargo run` no lo están, y valen los de la carpeta actual. Devuelve si estaban.
+fn ir_a_la_carpeta_del_juego() -> bool {
     let variable = |nombre| std::env::var_os(nombre).map(PathBuf::from);
     let Ok(ejecutable) = std::env::current_exe() else {
-        return;
+        return false;
     };
-    if let Some(carpeta) = carpeta_del_juego(&ejecutable, variable("APPIMAGE"), variable("APPDIR"))
-        && let Err(e) = std::env::set_current_dir(&carpeta)
-    {
+    let carpeta = carpeta_del_juego(&ejecutable, variable("APPIMAGE"), variable("APPDIR"));
+    let Some(carpeta) = carpeta else {
+        return false;
+    };
+    if let Err(e) = std::env::set_current_dir(&carpeta) {
         eprintln!("aviso: no se puede entrar en {}: {e}", carpeta.display());
+        return false;
     }
+    true
 }
 
 /// Un .AppImage se monta en `appdir` para ejecutarse: lo que cuenta es dónde está él.

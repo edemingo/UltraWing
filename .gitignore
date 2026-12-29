@@ -5,5 +5,8 @@ dist/
 # Las partidas guardadas de cada uno.
 partidas.txt
 partidas.tmp
+# La configuración de cada uno, sellada, y su copia.
+*.dat
+*.dat.*
 # Material de fuera, que no es del repositorio.
 /RecursosExternos/

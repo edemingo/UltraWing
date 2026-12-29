@@ -62,6 +62,8 @@ struct Juego {
     configurando: bool,
     /// Si han cambiado las naves capitales desde que se hizo la escena.
     sorteada: bool,
+    /// Lo que ha pasado con la configuración al abrir el juego. Se ve en la portada hasta que se elige algo.
+    aviso: Option<&'static str>,
 }
 
 #[derive(Clone, Default)]
@@ -167,6 +169,7 @@ impl Juego {
             configurador,
             configurando: false,
             sorteada: false,
+            aviso: None,
         }
     }
 
@@ -661,6 +664,7 @@ impl Juego {
     fn elegir(&mut self, ctx: &egui::Context, opcion: Option<Opcion>) {
         match opcion {
             None => return,
+            Some(_) if self.aviso.take().is_some() => return self.elegir(ctx, opcion),
             Some(Opcion::Cerrar) => ctx.send_viewport_cmd(ViewportCommand::Close),
             Some(Opcion::Seguir) => self.jugar(ctx, true),
             Some(o @ (Opcion::Guardar | Opcion::Cargar)) => {
@@ -1096,6 +1100,11 @@ impl Juego {
             let serie = &self.series.lista()[self.serie].nombre;
             let linea = format!("{}  ·  {}", recortado(t(serie), 24), t(self.objetivo()));
             texto(&pintor, sitio, Align2::CENTER_CENTER, 18.0, &linea);
+        }
+        if let Some(aviso) = self.aviso {
+            let (sitio, letra) = (abajo - vec2(0.0, 222.0), FontId::proportional(18.0));
+            let amarillo = Color32::from_rgb(0xFD, 0xD8, 0x35);
+            pintor.text(sitio, Align2::CENTER_CENTER, t(aviso), letra, amarillo);
         }
         let ayuda = abajo - vec2(0.0, 104.0);
         texto(&pintor, ayuda, Align2::CENTER_TOP, 16.0, t(AYUDA));
@@ -1795,6 +1804,7 @@ pub fn abrir(
     series: Series,
     partidas: Partidas,
     configurador: Configurador,
+    aviso: Option<&'static str>,
     guion: Option<Guion>,
 ) -> Result<(), String> {
     let config = &niveles[0].0;
@@ -1809,6 +1819,7 @@ pub fn abrir(
         ..Default::default()
     };
     let mut juego = Juego::new(niveles, series, guion, partidas, configurador);
+    juego.aviso = aviso;
     eframe::run_native(
         NOMBRE,
         opciones,
@@ -2478,7 +2489,7 @@ mod tests {
     fn con_setup_en(raiz: &str, nombre: &str, conf: &str) -> (Juego, std::path::PathBuf) {
         let carpeta = std::env::temp_dir().join(format!("uw-{nombre}-{}", std::process::id()));
         std::fs::create_dir_all(&carpeta).unwrap();
-        std::fs::write(carpeta.join("ultrawing.conf"), conf).unwrap();
+        crate::sellado::guardar(&carpeta.join("ultrawing.dat"), conf).unwrap();
         let leer = |conf: &str, plantilla: &str, retoques: &Retoques| {
             crate::leer_niveles(conf, &crate::con_plantilla(&[], plantilla), retoques)
         };
@@ -2541,7 +2552,7 @@ mod tests {
         let conf = "# Mío\nplantilla = levels/default\nvidas = 3\n";
         let (mut j, carpeta) = con_setup("cambia", conf);
         let ctx = egui::Context::default();
-        let en_disco = |f: &str| std::fs::read_to_string(carpeta.join(f)).unwrap();
+        let en_disco = |f: &str| crate::sellado::leer(&carpeta.join(f)).unwrap();
         let tanques = |j: &Juego| {
             let es = |e: &&crate::enemigos::Enemigo| e.tipo == crate::enemigos::Tipo::Tanque;
             j.mundo.enemigos.iter().filter(es).count()
@@ -2561,11 +2572,11 @@ mod tests {
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         assert!(!j.configurando && j.config.sin_dano);
         assert_eq!(tanques(&j), 2 * antes);
-        assert_eq!(en_disco("ultrawing.conf"), conf);
+        assert_eq!(en_disco("ultrawing.dat"), conf);
         // Al volver a entrar sigue ahí, y SAVE lo escribe sin perder lo demás.
         pulsar(&ctx, &mut j, &PORTADA, 3);
         en_setup(&ctx, &mut j, 512.0, 670.0);
-        let texto = en_disco("ultrawing.conf");
+        let texto = en_disco("ultrawing.dat");
         assert!(texto.starts_with(conf), "{texto}");
         assert!(
             texto.contains("\ngodMode = 1\n") && texto.contains("\nmultiplicador-tanques = 200\n")
@@ -2578,12 +2589,12 @@ mod tests {
         let conf = "plantilla = levels/default\nvidas = 3\n";
         let (mut j, carpeta) = con_setup("lee", conf);
         let otro = "plantilla = ninguna\nvidas = 9\nedificios = 3\n";
-        std::fs::write(carpeta.join("dificil.conf"), otro).unwrap();
-        std::fs::write(carpeta.join("roto.conf"), "vidas = muchas").unwrap();
+        crate::sellado::guardar(&carpeta.join("dificil.dat"), otro).unwrap();
+        std::fs::write(carpeta.join("roto.dat"), "vidas = 1").unwrap();
         let ctx = egui::Context::default();
-        let en_disco = |f: &str| std::fs::read_to_string(carpeta.join(f)).unwrap();
+        let en_disco = |f: &str| crate::sellado::leer(&carpeta.join(f)).unwrap();
         pulsar(&ctx, &mut j, &PORTADA, 3);
-        // OPEN: el primero es ultrawing.conf, luego dificil y roto. El roto no cambia nada.
+        // OPEN: el primero es ultrawing.dat, luego dificil y roto. El roto no cambia nada.
         en_setup(&ctx, &mut j, 360.0, 670.0);
         en_setup(&ctx, &mut j, 430.0, 256.0 + 152.0);
         en_setup(&ctx, &mut j, 430.0, 256.0 + 76.0);
@@ -2595,7 +2606,7 @@ mod tests {
             (9, "", 1)
         );
         assert_eq!(
-            (en_disco("ultrawing.conf"), en_disco("dificil.conf")),
+            (en_disco("ultrawing.dat"), en_disco("dificil.dat")),
             (conf.into(), otro.into())
         );
         // SAVE AS con el nombre del de siempre: a la primera avisa, y a la segunda lo pisa.
@@ -2603,15 +2614,15 @@ mod tests {
         en_setup(&ctx, &mut j, 664.0, 670.0);
         en_setup(&ctx, &mut j, 430.0, 256.0);
         en_setup(&ctx, &mut j, 525.0, 657.0);
-        assert_eq!(en_disco("ultrawing.conf"), conf);
+        assert_eq!(en_disco("ultrawing.dat"), conf);
         en_setup(&ctx, &mut j, 525.0, 657.0);
-        assert_eq!(en_disco("ultrawing.conf"), otro);
+        assert_eq!(en_disco("ultrawing.dat"), otro);
         // Y con otro nombre, escribiéndolo.
         en_setup(&ctx, &mut j, 664.0, 670.0);
         pasar(&ctx, &mut j, 2, vec![]);
         pasar(&ctx, &mut j, 2, vec![Event::Text("mio/2".into())]);
         en_setup(&ctx, &mut j, 525.0, 657.0);
-        assert_eq!(en_disco("mio2.conf"), otro);
+        assert_eq!(en_disco("mio2.dat"), otro);
         // Escape vuelve, y no queda ningún fichero a medias.
         pasar(&ctx, &mut j, 2, vec![tecla(Key::Escape, true)]);
         assert!(!j.configurando && !j.empezada);
@@ -2621,6 +2632,41 @@ mod tests {
                 .flatten()
                 .any(|e| e.file_name().to_string_lossy().ends_with("tmp"))
         );
+        std::fs::remove_dir_all(&carpeta).unwrap();
+    }
+
+    #[test]
+    fn se_exporta_a_texto_y_se_importa_sin_guardar_nada_que_este_mal() {
+        let conf = "# Mío\nplantilla = levels/default\nvidas = 3\n";
+        let (mut j, carpeta) = con_setup("texto", conf);
+        let ctx = egui::Context::default();
+        let texto = |f: &str| std::fs::read_to_string(carpeta.join(f)).unwrap();
+        let sellado = || crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
+        let lee =
+            |j: &mut Juego, algo: &str| letreros(&ctx, j).iter().any(|(t, _)| t.contains(algo));
+        // Un truco sin guardar: se exporta también, con los comentarios.
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        en_setup(&ctx, &mut j, 149.0, 457.0);
+        en_setup(&ctx, &mut j, 864.0, 81.0);
+        en_setup(&ctx, &mut j, 1029.0, 670.0);
+        en_setup(&ctx, &mut j, 525.0, 657.0);
+        assert_eq!(texto("ultrawing.conf"), format!("{conf}godMode = 1\n"));
+        assert_eq!(sellado(), conf);
+        // IMPORT: a-malo no cambia nada y dice la línea; b-bueno se queda puesto, sin guardar.
+        std::fs::write(carpeta.join("a-malo.conf"), "vidas = 8\ncazas = muchos\n").unwrap();
+        std::fs::write(carpeta.join("b-bueno.conf"), "vidas = 9\n").unwrap();
+        en_setup(&ctx, &mut j, 894.0, 670.0);
+        en_setup(&ctx, &mut j, 430.0, 256.0);
+        assert!(lee(&mut j, "line 2: cazas = muchos"));
+        en_setup(&ctx, &mut j, 430.0, 256.0 + 76.0);
+        assert!(lee(&mut j, "b-bueno.conf is imported"));
+        assert_eq!(sellado(), conf);
+        // SAVE lo sella en el de siempre, y también su copia.
+        en_setup(&ctx, &mut j, 489.0, 670.0);
+        assert!(sellado().contains("vidas = 9\n"));
+        let copia = crate::sellado::leer(&carpeta.join("ultrawing.dat.bak")).unwrap();
+        assert_eq!(copia, sellado());
+        assert_eq!(texto("b-bueno.conf"), "vidas = 9\n");
         std::fs::remove_dir_all(&carpeta).unwrap();
     }
 
@@ -2692,6 +2738,11 @@ mod tests {
             };
             (j.empezada, j.configurando) = (false, false);
             ver(&mut j, "portada");
+            for aviso in crate::sellado::tests::AVISOS {
+                j.aviso = Some(aviso);
+                ver(&mut j, aviso);
+            }
+            j.aviso = None;
             for guardar in [true, false] {
                 j.elegir(
                     &ctx,
@@ -2711,6 +2762,11 @@ mod tests {
             ver(&mut j, "pausa");
             j.empezada = false;
             j.configurando = true;
+            for i in 0..4 {
+                j.configurador.ir_a_ventana(Some(i));
+                ver(&mut j, &format!("ventana {i}"));
+            }
+            j.configurador.ir_a_ventana(None);
             for (s, seccion) in SECCIONES.iter().enumerate() {
                 for (p, pagina) in seccion.paginas.iter().enumerate() {
                     if pagina.ajustes.is_empty() {
@@ -2752,6 +2808,10 @@ mod tests {
             "Español",
             "English",
             "theHunt",
+            ".conf",
+            ".dat",
+            "ultrawing",
+            "ultrawing.dat",
         ];
         iguales.retain(|t| {
             !nombres.contains(&t.as_str())
