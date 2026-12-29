@@ -54,6 +54,8 @@ const NUCLEO: V3 = [0.92, 0.98, 1.0];
 /// Las luces de los costados y de la admisión.
 const AZUL: V3 = [0.35, 0.85, 1.0];
 const AMBAR: V3 = [1.0, 0.72, 0.3];
+/// Lo que queda por detrás del corte el centro de una turbina embutida, por cada unidad de su radio.
+pub const AL_RAS: f32 = 0.72;
 /// Las palas de una turbina y los lados de sus círculos.
 const PALAS: usize = 18;
 const LADOS: usize = 32;
@@ -313,6 +315,17 @@ fn normal(cara: &[V3]) -> V3 {
     vectorial(resta(cara[1], cara[0]), resta(cara[2], cara[0]))
 }
 
+/// Los puntos de una sección, en orden, alrededor de una línea a lo largo.
+fn contorno(x: f32, (z, medio): &Seccion) -> Vec<V3> {
+    let lado = |signo: f32| medio.iter().map(move |[w, y]| [x + signo * w, *y, *z]);
+    lado(1.0).chain(lado(-1.0).rev()).collect()
+}
+
+fn centro(anillo: &[V3]) -> V3 {
+    let total = anillo.iter().fold([0.0; 3], |s, p| suma(s, *p));
+    por(total, 1.0 / anillo.len() as f32)
+}
+
 /// Dibuja con las medidas del tablero de 60 x 240 y el centro en x = 0, y lo lleva a las de otro.
 pub struct Obra {
     casco: Casco,
@@ -339,18 +352,20 @@ impl Obra {
     /// Un cuerpo de secciones simétricas alrededor de una línea a lo largo. Los tonos son el de arriba y el de cada
     /// banda de los costados, y el último vale para las que falten.
     pub fn cuerpo(&mut self, x: f32, secciones: &[Seccion], tonos: &[Tono]) {
+        self.cuerpo_abierto(x, secciones, tonos);
+        let tapa = contorno(x, &secciones[0]);
+        self.cara(
+            &tapa,
+            tonos[1.min(tonos.len() - 1)],
+            centro(&contorno(x, &secciones[1])),
+        );
+    }
+
+    /// Un cuerpo sin la tapa de delante.
+    pub fn cuerpo_abierto(&mut self, x: f32, secciones: &[Seccion], tonos: &[Tono]) {
         let n = secciones[0].1.len();
         let tono = |banda: usize| tonos[banda.min(tonos.len() - 1)];
-        let anillos: Vec<Vec<V3>> = (secciones.iter())
-            .map(|(z, medio)| {
-                let lado = |signo: f32| medio.iter().map(move |[w, y]| [x + signo * w, *y, *z]);
-                lado(1.0).chain(lado(-1.0).rev()).collect()
-            })
-            .collect();
-        let centro = |anillo: &[V3]| {
-            let total = anillo.iter().fold([0.0; 3], |s, p| suma(s, *p));
-            por(total, 1.0 / anillo.len() as f32)
-        };
+        let anillos: Vec<Vec<V3>> = secciones.iter().map(|s| contorno(x, s)).collect();
         for par in anillos.windows(2) {
             let (a, b) = (&par[0], &par[1]);
             let dentro = por(suma(centro(a), centro(b)), 0.5);
@@ -367,9 +382,7 @@ impl Obra {
             }
         }
         let fin = anillos.len() - 1;
-        for (tapa, otra) in [(0, 1), (fin, fin - 1)] {
-            self.cara(&anillos[tapa], tono(1), centro(&anillos[otra]));
-        }
+        self.cara(&anillos[fin], tono(1), centro(&anillos[fin - 1]));
         for anillo in &anillos {
             for (i, p) in anillo.iter().enumerate() {
                 self.filo(*p, anillo[(i + 1) % anillo.len()]);
@@ -480,7 +493,7 @@ impl Obra {
         }
     }
 
-    /// La boca de una turbina: el labio y el conducto, con la luz al fondo. Lo que gira va aparte.
+    /// La boca de una turbina que asoma: el labio y su garganta.
     pub fn boca(&mut self, [x, y, proa]: V3, radio: f32) {
         let borde = |r: f32, z: f32| [r * radio, proa + z * radio];
         for (bordes, tono, por_fuera) in [
@@ -488,11 +501,48 @@ impl Obra {
             ([borde(1.25, -0.35), borde(1.2, -0.62)], Tono::Casco, true),
             ([borde(1.2, -0.62), borde(1.1, -0.72)], Tono::Casco, true),
             ([borde(1.1, -0.72), borde(1.0, -0.62)], Tono::Casco, false),
-            ([borde(1.0, -0.62), borde(0.94, -0.05)], Tono::Oscuro, false),
         ] {
             self.aro(x, y, bordes, tono, por_fuera);
         }
-        for [radio, z] in [borde(1.2, -0.62), borde(1.0, -0.62), borde(0.94, -0.05)] {
+        let [fuera, z] = borde(1.2, -0.62);
+        self.ruedo([x, y, z], fuera);
+        self.garganta([x, y, proa], radio, -0.62);
+    }
+
+    /// La boca de una turbina metida en un cuerpo sin tapa: el frente, con su agujero, y la garganta. No asoma nada.
+    pub fn boca_al_ras(&mut self, [x, y, z]: V3, radio: f32, seccion: &Seccion) {
+        let (frente, borde) = (z - AL_RAS * radio, contorno(x, seccion));
+        let aro = corona([x, y, frente], radio);
+        let dentro = [x, y, z + 9.0];
+        // La esquina del cuerpo que queda más lejos hacia un lado del círculo.
+        let esquina = |i: usize| {
+            let (s, c) = ((i as f32 + 0.5) / LADOS as f32 * TAU).sin_cos();
+            let lejos = |p: &V3| p[0] * c + p[1] * s;
+            (0..borde.len())
+                .max_by(|a, b| lejos(&borde[*a]).total_cmp(&lejos(&borde[*b])))
+                .unwrap_or(0)
+        };
+        for i in 0..LADOS {
+            let (a, b) = (esquina(i), esquina((i + 1) % LADOS));
+            let p = aro[(i + 1) % LADOS];
+            self.cara(&[aro[i], p, borde[a]], Tono::Casco, dentro);
+            // El contorno va al revés que el círculo.
+            let mut de = a;
+            while de != b {
+                let a = (de + borde.len() - 1) % borde.len();
+                self.cara(&[p, borde[de], borde[a]], Tono::Casco, dentro);
+                de = a;
+            }
+        }
+        self.garganta([x, y, z], radio, -AL_RAS);
+    }
+
+    /// El conducto de una turbina desde su boca, con la luz al fondo. Lo que gira va aparte.
+    fn garganta(&mut self, [x, y, proa]: V3, radio: f32, desde: f32) {
+        let borde = |r: f32, z: f32| [r * radio, proa + z * radio];
+        let bordes = [borde(1.0, desde), borde(0.94, -0.05)];
+        self.aro(x, y, bordes, Tono::Oscuro, false);
+        for [radio, z] in bordes {
             self.ruedo([x, y, z], radio);
         }
         // El fondo, y un aro encendido delante.
@@ -731,7 +781,27 @@ mod tests {
         for (x, donde) in [(30.0, 30.0), (-20.0, -23.0), (77.0, 83.0), (200.0, 109.0)] {
             assert!((plano.arrimar(x, 100.0) - donde).abs() < 1.0, "{x}");
         }
-        assert!(plano.turbinas().is_empty());
+        assert_eq!(plano.turbinas().len(), 2);
+    }
+
+    #[test]
+    fn las_turbinas_del_tridente_no_asoman_del_casco() {
+        let plano = (planos().find(|p| p.capital == Capital::Tridente)).expect("está");
+        let casco = Casco::new(plano);
+        let puntas = || casco.caras.iter().flat_map(|(c, _)| c);
+        let proa = puntas().fold(f32::INFINITY, |m, p| m.min(p[2]));
+        for ([x, y, z], radio) in plano.turbinas() {
+            // Las palas llegan a 0.66 por delante del centro.
+            assert!(z - 0.66 * radio > proa);
+            // Lo que hay en el corte: el casco rodea la boca por todos los lados.
+            let corte = || puntas().filter(|p| p[2] < proa + 1e-3 && (p[0] - x).abs() < 5.0);
+            for eje in [0, 1] {
+                let medio = [x, y][eje];
+                let lejos = |s: f32| corte().map(|p| (p[eje] - medio) * s).fold(0.0, f32::max);
+                assert!(lejos(1.0) > radio && lejos(-1.0) > radio);
+            }
+            assert!(corte().all(|p| (p[0] - x).hypot(p[1] - y) > radio * 0.99));
+        }
     }
 
     #[test]

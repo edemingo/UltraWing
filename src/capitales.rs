@@ -1,7 +1,7 @@
 //! Las naves capitales que se atacan, una distinta en cada nivel: cuáles hay y cómo es cada una. La Daga, que es
 //! la primera que se hizo, está en `casco`.
 
-use crate::casco::{MOTOR, Obra, PROA, Seccion, Tono};
+use crate::casco::{AL_RAS, MOTOR, Obra, PROA, Seccion, Tono};
 use crate::flota::azar;
 use crate::mates::*;
 use std::f32::consts::TAU;
@@ -116,7 +116,6 @@ impl Capital {
                     [270.0, 0.0, 27.0],
                 ],
                 &[
-                    [-165.0, 65.2, 66.8],
                     [-90.0, 59.0, 73.0],
                     [20.0, 54.0, 78.0],
                     [215.0, 52.0, 80.0],
@@ -175,6 +174,11 @@ impl Capital {
     pub fn turbinas(self) -> &'static [(V3, f32)] {
         match self {
             Self::Daga => &[([0.0, -21.0, PROA], 17.0)],
+            // Metidas en el corte de los cascos, que está en -90.
+            Self::Tridente => &[
+                ([-66.0, -10.0, -90.0 + AL_RAS * 6.4], 6.4),
+                ([66.0, -10.0, -90.0 + AL_RAS * 6.4], 6.4),
+            ],
             _ => &[],
         }
     }
@@ -349,7 +353,7 @@ impl Obra {
         self.bultos([8.0, 34.0], 0.5, [-22.0, -17.0], [6, 12], 5.0);
     }
 
-    /// Dos cascos largos y afilados a los lados del que lleva el tablero, unidos a él por brazos.
+    /// Dos cascos largos a los lados del que lleva el tablero, unidos a él por brazos, con una turbina en cada proa.
     pub fn tridente(&mut self) {
         let (c, n) = (Tono::Casco, Tono::Oscuro);
         let centro = |w: f32, a: f32, b: f32| vec![[w, a], [w + 1.0, a - 5.0], [w * 0.5, b]];
@@ -369,7 +373,6 @@ impl Obra {
             ]
         };
         let secciones = [
-            (-165.0, casco(0.8, -9.0, -18.0)),
             (-90.0, casco(7.0, -1.0, -20.0)),
             (20.0, casco(12.0, 5.0, -24.0)),
             (215.0, casco(14.0, 7.0, -28.0)),
@@ -381,8 +384,11 @@ impl Obra {
             (262.0, vec![[0.4, 36.0], [1.2, 3.0]]),
         ];
         for x in [66.0, -66.0] {
-            self.cuerpo(x, &secciones, &[MARINO, c, n]);
+            self.cuerpo_abierto(x, &secciones, &[MARINO, c, n]);
             self.cuerpo(x, &aleta, &[n]);
+        }
+        for (centro, radio) in Capital::Tridente.turbinas() {
+            self.boca_al_ras(*centro, *radio, &secciones[0]);
         }
         for z in [10.0, 78.0, 146.0, 214.0] {
             self.cajas([32.0, -12.0, z], [56.0, -5.0, z + 14.0], n);
@@ -396,7 +402,7 @@ impl Obra {
         self.bultos([60.0, 72.0], 5.0, [40.0, 190.0], [14, 21], 3.0);
     }
 
-    /// Un ala viva, con venas de luz, dos cuernos por delante y las puntas levantadas.
+    /// Un ala viva, con venas de luz y las puntas levantadas.
     pub fn manta(&mut self) {
         let (c, n) = (Tono::Casco, Tono::Oscuro);
         let secciones = ALA.map(|[z, w, y, h]| -> Seccion {

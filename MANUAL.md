@@ -105,14 +105,16 @@ azul marca el borde del tablero, cuatro veces más largo que ancho: por fuera no
 
 ![La turbina de proa, con las tomas de aire a los lados](capturas/turbina.jpg)
 
-La turbina gira a 20 vueltas por minuto. Lo cambia `giro-turbinas`, de 0, parada, a 120. Dentro arde en rojo:
-`color-turbinas` cambia el color, y `fuego-turbinas`, lo que brilla, de 0, apagado, a 100. Al reventar la nave se va
-frenando, y en las destruidas está quieta.
+El Tridente también lleva turbinas, una en cada casco lateral, metidas en el corte sin asomar.
+
+Las turbinas giran a 20 vueltas por minuto. Lo cambia `giro-turbinas`, de 0, paradas, a 120. Dentro arde en rojo:
+`color-turbinas` cambia el color, y `fuego-turbinas`, lo que brilla, de 0, apagado, a 100. Al reventar la nave se van
+frenando, y en las destruidas están quietas.
 
 En los niveles del juego la cubierta son cuatro tramos seguidos del mismo estilo, girados o en espejo.
 
 El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con
-`color-casco` y `estrellas`. La velocidad y el fuego de la turbina, también ahí.
+`color-casco` y `estrellas`. La velocidad y el fuego de las turbinas, también ahí.
 
 ### Las naves capitales
 
@@ -122,7 +124,7 @@ El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), e
 |---|---|---|
 | **Daga** | 1, 6 y 11 | Ancha a popa, con la proa cortada y una turbina en ella |
 | **Martillo** | 2 y 7 | Cabeza corta con una ranura roja, pegada al cuerpo, hangares a los lados y ocho motores |
-| **Tridente** | 3 y 8 | Dos cascos largos y afilados a los lados, con aletas |
+| **Tridente** | 3 y 8 | Dos cascos largos a los lados, con aletas y una turbina embutida en la proa de cada uno |
 | **Manta** | 4 y 9 | Un ala alienígena con venas de luz |
 | **Lanza** | 5 y 10 | Un cañón gigante a lo largo, con anillos de blindaje y baterías a los costados |
 
@@ -162,7 +164,7 @@ vida-luces-manta = 40
 ![Las naves de los demás niveles: enteras las que quedan, y rotas las que ya han caído](capturas/flota.jpg)
 
 Alrededor, a 2.000 metros, se ven las naves de los demás niveles de la serie, con sus edificios de verdad en la
-cubierta. Las que quedan por atacar tienen el puente iluminado, los motores encendidos y la turbina en marcha. Las que ya has
+cubierta. Las que quedan por atacar tienen el puente iluminado, los motores encendidos y las turbinas en marcha. Las que ya has
 destruido están partidas en dos, a oscuras, con el puente caído y ardiendo.
 
 - La siguiente queda delante a la derecha al empezar, y la que acabas de destruir, delante a la izquierda.
@@ -794,7 +796,7 @@ guiones delante. Los que más se suelen cambiar:
 | `color` | El color de la nave y de su luz | verde |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
-| `giro-turbinas` | Las vueltas por minuto de las turbinas de proa, de 0 a 120 | 20 |
+| `giro-turbinas` | Las vueltas por minuto de las turbinas de la Daga y del Tridente, de 0 a 120 | 20 |
 | `color-turbinas` | El color de lo que arde dentro de ellas | `FF2A12` |
 | `fuego-turbinas` | Lo que brilla ese fuego, de 0 (apagado) a 100 | 100 |
 | `estrellas` | Las estrellas que hay en el cielo, de 0 a 5000 | 1500 |
