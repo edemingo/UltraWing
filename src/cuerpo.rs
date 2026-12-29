@@ -3,7 +3,7 @@
 use crate::mates::*;
 use crate::solido::{Solido, Triangulo};
 use crate::tanque::{self, Tanque};
-use crate::torre::{ALTO, ALTURA, CABEZA, CANON, Torre};
+use crate::torre::{ALTO, ALTURA, CABEZA, CANON, GRUESO, Torre};
 
 /// Altura del salto, en huecos, y segundos que dura.
 const ALTURA_SALTO: f32 = 0.6;
@@ -85,9 +85,8 @@ impl Cuerpo {
 
     /// Una torre que flota de pie.
     pub fn vigilante(mut solido: Solido, torre: Torre, sitio: [f32; 2]) -> Self {
-        if torre.eje() == 1 {
-            solido.girar([0.0, 1.0, 0.0], std::f32::consts::FRAC_PI_2);
-        }
+        // De lado: mira a lo ancho del tablero.
+        solido.girar([0.0, 1.0, 0.0], std::f32::consts::FRAC_PI_2);
         Self {
             pies: ALTURA - FLOTA,
             flota: Some(sitio[0] * 1.7 + sitio[1] * 2.3),
@@ -149,7 +148,18 @@ impl Cuerpo {
             let d = resta(punto, centro);
             (0..3).all(|i| d[i].abs() < medios[i] + margen)
         };
-        dentro(self.centro(), torre.medios()) || dentro(self.cabeza(), CABEZA)
+        dentro(self.centro(), torre.medios()) || self.toca_canon(punto, margen)
+    }
+
+    /// Si algo que está en un punto toca el cañón de una torre, o la cabeza en la que gira.
+    pub fn toca_canon(&self, punto: V3, margen: f32) -> bool {
+        let Some(torre) = &self.torre else {
+            return false;
+        };
+        let d = resta(punto, self.cabeza());
+        let a_lo_largo = escalar(d, torre.canon).clamp(0.0, CANON);
+        largo(resta(d, por(torre.canon, a_lo_largo))) < GRUESO + margen
+            || (0..3).all(|i| d[i].abs() < CABEZA[i] + margen)
     }
 
     /// Pierde la cara que recibe un impacto: viene de una dirección y le ha dado en un punto.

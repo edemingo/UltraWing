@@ -4,7 +4,9 @@ use crate::armas::{ARMAS, Arma, Arsenal, Premio};
 use crate::config::Config;
 use crate::configurador::{Configurador, Orden};
 use crate::escena::{Camara, Escena};
+use crate::mates::{largo, resta, suma};
 use crate::mundo::{self, Final, Mundo, Ordenes};
+use crate::objetivos::{Meta, Objetivo};
 use crate::partidas::{self, HUECOS, Hueco, Partida, Partidas, recortado};
 use crate::series::Series;
 use crate::sonido::{Altavoz, Sonido, Suceso};
@@ -101,6 +103,10 @@ const INCLINA: f32 = 0.2;
 const ESQUINA: f32 = 11.0;
 
 const OBJETIVO: &str = "Objective: destroy all the enemies on the deck";
+const OBJETIVO_PUENTE: &str =
+    "Objective: destroy the four strategic points, and then the lights of the bridge";
+/// Los segundos que se avisa de que ha caído el escudo del puente.
+const AVISO: f32 = 5.0;
 
 const AYUDA: &str = "\
 Mouse: steer and aim      Left button: shoot      Wheel: zoom
@@ -119,6 +125,7 @@ impl Juego {
         let mundo = Mundo::new(&config, tablero);
         let serie = series.la_de(&niveles);
         let mut camara = Camara::new(config.apertura);
+        camara.mirar(mundo.tablero.rumbo());
         camara.seguir(mundo.centro(), &mundo.tablero, 0.0);
         Self {
             niveles,
@@ -146,6 +153,14 @@ impl Juego {
         }
     }
 
+    fn objetivo(&self) -> &'static str {
+        if self.mundo.hay_objetivos() {
+            OBJETIVO_PUENTE
+        } else {
+            OBJETIVO
+        }
+    }
+
     /// Empieza un nivel desde el principio, con todas las vidas y las caras.
     fn empezar(&mut self, nivel: usize) {
         let (config, tablero) = self.niveles[nivel].clone();
@@ -160,6 +175,7 @@ impl Juego {
         self.config = config;
         // La cámara se queda como la haya dejado la rueda.
         self.camara = Camara::new(self.camara.apertura_pedida());
+        self.camara.mirar(self.mundo.tablero.rumbo());
     }
 
     /// Cómo ha acabado la partida. Superar un nivel no la acaba si queda otro.
@@ -457,7 +473,12 @@ impl Juego {
             }
         } else {
             let ordenes = self.ordenes(ui);
+            let estaba = self.mundo.vivo();
             self.mundo.avanzar(segundos, &ordenes);
+            if !estaba && self.mundo.vivo() {
+                // Vuelve a salir: mira hacia donde sale la nave.
+                self.camara.mirar(self.mundo.tablero.rumbo());
+            }
             let sucesos = std::mem::take(&mut self.mundo.sucesos);
             let yo = self.mundo.centro();
             self.altavoz.sonar(&sucesos, yo, self.camara.frente);
@@ -602,6 +623,16 @@ impl Juego {
         lineas.push(format!("Lives: {}", mundo.vidas));
         let solido = &mundo.cuerpo.solido;
         lineas.push(format!("Hull: {} of {}", solido.quedan(), solido.total()));
+        if mundo.hay_objetivos() {
+            let [quedan, habia] = mundo.quedan(Meta::Punto);
+            lineas.push(format!("Strategic points: {quedan} of {habia}"));
+            let [quedan, habia] = mundo.quedan(Meta::Luz);
+            lineas.push(if mundo.puente_protegido() {
+                "Bridge: shielded".to_owned()
+            } else {
+                format!("Bridge lights: {quedan} of {habia}")
+            });
+        }
         if mundo.total_enemigos > 0 {
             lineas.push(format!(
                 "Enemies: {} of {}",
@@ -624,6 +655,9 @@ impl Juego {
         let esquina = zona.left_top() + vec2(16.0, 14.0);
         texto(pintor, esquina, Align2::LEFT_TOP, 20.0, &lineas.join("\n"));
 
+        if self.jugando {
+            self.senalar_objetivos(pintor, zona);
+        }
         if self.config.radar > 0.0 {
             self.radar(pintor, zona);
         }
@@ -635,6 +669,82 @@ impl Juego {
             let trazo = Stroke::new(9.0, rojo);
             pintor.rect_stroke(zona, 0.0, trazo, egui::StrokeKind::Inside);
         }
+    }
+
+    /// Encima del objetivo que toca, lo lejos que está y la vida que le queda. Si el más cercano no sale en la
+    /// imagen, una flecha en el borde hacia él.
+    fn senalar_objetivos(&self, pintor: &egui::Painter, zona: Rect) {
+        let mundo = &self.mundo;
+        let color = opaco(self.config.color_objetivos);
+        let lejos = |o: &Objetivo| largo(resta(o.centro, mundo.centro()));
+        let protegido = mundo.puente_protegido();
+        let ahora = |o: &&Objetivo| o.vivo() && (o.clase == Meta::Punto || !protegido);
+        let cerca = (mundo.objetivos.iter().filter(ahora))
+            .map(lejos)
+            .min_by(f32::total_cmp);
+        for o in mundo.objetivos.iter().filter(ahora) {
+            let encima = suma(o.centro, [0.0, o.medios[1] + 1.6, 0.0]);
+            if !self.camara.delante(encima) {
+                continue;
+            }
+            let sitio = self.camara.proyectar(zona, encima);
+            let luz = o.clase == Meta::Luz;
+            // De los puntos, solo el más cercano; las luces, si ya les han dado: están muy juntas.
+            let sobra = if luz {
+                o.vida == o.total
+            } else {
+                Some(lejos(o)) != cerca
+            };
+            if !zona.contains(sitio) || sobra {
+                continue;
+            }
+            let barra = Rect::from_center_size(sitio, vec2(if luz { 26.0 } else { 54.0 }, 7.0));
+            pintor.rect_filled(barra.expand(2.0), 2.0, Color32::from_black_alpha(200));
+            let mut llena = barra;
+            llena.set_width(barra.width() * o.parte());
+            pintor.rect_filled(llena, 1.0, color);
+            if !luz {
+                let arriba = barra.center_top() - vec2(0.0, 5.0);
+                let linea = format!("{:.0}", lejos(o));
+                texto(pintor, arriba, Align2::CENTER_BOTTOM, 15.0, &linea);
+            }
+        }
+        if let Some(hace) = mundo.sin_escudo
+            && hace < AVISO
+        {
+            let sitio = zona.center_top() + vec2(0.0, 90.0);
+            titulo_en(pintor, sitio, 30.0, "Bridge shield down");
+            let linea = "Destroy the lights of the bridge";
+            let debajo = sitio + vec2(0.0, 34.0);
+            texto(pintor, debajo, Align2::CENTER_CENTER, 18.0, linea);
+        }
+        let quedan = mundo.objetivos.iter().filter(ahora);
+        let Some(o) = quedan.min_by(|a, b| lejos(a).total_cmp(&lejos(b))) else {
+            return;
+        };
+        let delante = self.camara.delante(o.centro);
+        if delante && zona.contains(self.camara.proyectar(zona, o.centro)) {
+            return;
+        }
+        let yo = mundo.cuerpo.sitio;
+        let (hacia, _) = en_radar(yo, self.camara.frente, 1.0, [o.centro[0], o.centro[2]]);
+        // En un óvalo alrededor del centro, con la punta hacia fuera.
+        let punta = zona.center() + hacia * vec2(zona.width() * 0.36, zona.height() * 0.32);
+        let lado = vec2(-hacia.y, hacia.x);
+        let atras = punta - hacia * 22.0;
+        pintor.add(egui::Shape::convex_polygon(
+            vec![punta, atras + lado * 13.0, atras - lado * 13.0],
+            color,
+            Stroke::new(2.0, Color32::BLACK),
+        ));
+        let linea = format!("{:.0}", lejos(o));
+        texto(
+            pintor,
+            atras - hacia * 16.0,
+            Align2::CENTER_CENTER,
+            15.0,
+            &linea,
+        );
     }
 
     /// Los huecos de las armas, y lo último que se ha recogido.
@@ -723,7 +833,13 @@ impl Juego {
             // Las torres, cuadradas.
             if e.tipo.vigila() {
                 let lado = if cerca { 10.0 } else { 7.0 };
-                for (borde, color) in [(2.0, Color32::BLACK), (0.0, opaco(e.color))] {
+                // Sin cañón ya no son un peligro.
+                let suyo = if e.desarmada() {
+                    Color32::from_gray(60)
+                } else {
+                    opaco(e.color)
+                };
+                for (borde, color) in [(2.0, Color32::BLACK), (0.0, suyo)] {
                     let cuadro = Rect::from_center_size(punto, vec2(lado + borde, lado + borde));
                     pintor.rect_filled(cuadro, 0.0, color);
                 }
@@ -732,6 +848,29 @@ impl Juego {
             let radio = if cerca { 4.5 } else { 3.0 };
             pintor.circle_filled(punto, radio + 1.0, Color32::BLACK);
             pintor.circle_filled(punto, radio, opaco(e.color));
+        }
+        // Los puntos estratégicos y el puente, un aro.
+        let color = opaco(self.config.color_objetivos);
+        let puntos = (self.mundo.objetivos.iter()).filter(|o| o.clase == Meta::Punto && o.vivo());
+        let mut aros: Vec<_> = puntos
+            .map(|o| ([o.centro[0], o.centro[2]], color))
+            .collect();
+        if self.mundo.quedan(Meta::Luz)[0] > 0 {
+            let tablero = &self.mundo.tablero;
+            let suyo = if self.mundo.puente_protegido() {
+                opaco(mundo::ESCUDO)
+            } else {
+                color
+            };
+            let [ancho, largo] = [tablero.columnas, tablero.filas].map(|n| n as f32);
+            aros.push(([ancho / 2.0, largo + 8.0], suyo));
+        }
+        for (donde, color) in aros {
+            let yo = self.mundo.cuerpo.sitio;
+            let (sitio, _) = en_radar(yo, self.camara.frente, self.config.radar, donde);
+            let punto = centro + sitio * (RADIO - 8.0);
+            pintor.circle_stroke(punto, 6.5, Stroke::new(6.0, Color32::BLACK));
+            pintor.circle_stroke(punto, 6.5, Stroke::new(3.0, color));
         }
         // Las ayudas, un rombo.
         for a in &self.mundo.ayudas {
@@ -783,7 +922,7 @@ impl Juego {
         if self.mundo.hay_que_eliminar() {
             let sitio = abajo - vec2(0.0, 188.0);
             let serie = &self.series.lista()[self.serie].nombre;
-            let linea = format!("{}  ·  {OBJETIVO}", recortado(serie, 24));
+            let linea = format!("{}  ·  {}", recortado(serie, 24), self.objetivo());
             texto(&pintor, sitio, Align2::CENTER_CENTER, 18.0, &linea);
         }
         let ayuda = abajo - vec2(0.0, 104.0);
@@ -1031,9 +1170,16 @@ impl Juego {
                 Some(Final::Victoria) if self.niveles.len() > 1 => {
                     format!("You completed all {} levels", self.niveles.len())
                 }
-                Some(Final::Victoria) => "You destroyed all the enemies in the maze".into(),
+                Some(Final::Victoria) if self.mundo.hay_objetivos() => {
+                    "You destroyed the command ship".into()
+                }
+                Some(Final::Victoria) => "You destroyed all the enemies on the deck".into(),
+                Some(Final::Derrota) if self.mundo.hay_objetivos() => {
+                    let [puntos, luces] = [Meta::Punto, Meta::Luz].map(|c| self.mundo.quedan(c)[0]);
+                    format!("Strategic points left: {puntos}      Bridge lights left: {luces}")
+                }
                 Some(Final::Derrota) => format!("Enemies left: {}", self.mundo.enemigos.len()),
-                None => OBJETIVO.to_owned(),
+                None => self.objetivo().to_owned(),
             };
             let sitio = centro - vec2(0.0, 20.0);
             texto(pintor, sitio, Align2::CENTER_CENTER, 18.0, &linea);
@@ -1970,7 +2116,8 @@ mod tests {
                 t.map(|t| tecla(t, true)).into_iter().collect(),
             );
             let [x, z] = j.mundo.tablero.inicio();
-            [z - j.mundo.cuerpo.sitio[1], j.mundo.cuerpo.sitio[0] - x]
+            // Sale mirando hacia la popa: la derecha es la x más baja.
+            [j.mundo.cuerpo.sitio[1] - z, x - j.mundo.cuerpo.sitio[0]]
         };
         let [normal, _] = vuela(None);
         assert!(normal > 0.5, "{normal}");

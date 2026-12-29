@@ -11,8 +11,9 @@ use crate::huella::Ventana;
 use crate::mates::*;
 use crate::mundo::{self, ALTURA_DIANA, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
 use crate::nave::TAMANO;
+use crate::objetivos::{self, Meta};
 use crate::tablero::{Cuadro, Tablero};
-use crate::torre::{CABEZA, CANON, Torre};
+use crate::torre::{CABEZA, CANON, GRUESO, Torre};
 use eframe::egui::{self, Pos2, Rect, vec2};
 use eframe::egui_glow::{CallbackFn, ShaderVersion};
 use eframe::glow::{self, HasContext};
@@ -76,6 +77,11 @@ impl Camara {
             distancia: DISTANCIA,
             ojo: [0.0; 3],
         }
+    }
+
+    /// Se pone detrás de una nave que mira hacia un lado.
+    pub fn mirar(&mut self, rumbo: f32) {
+        (self.frente, self.giro, self.alza) = (rumbo, rumbo, 0.0);
     }
 
     /// Mueve la mira con el ratón, en píxeles.
@@ -396,7 +402,7 @@ fn malla_tablero(config: &Config, tablero: &Tablero) -> Malla {
             let libre = |hechos: &[bool], c: usize, f: usize| {
                 tablero.cuadro(c, f) == cuadro && !hechos[f * w + c]
             };
-            if cuadro == Cuadro::Libre || hechos[z * w + x] {
+            if matches!(cuadro, Cuadro::Libre | Cuadro::Pedestal) || hechos[z * w + x] {
                 continue;
             }
             let c = (x..w).find(|c| !libre(&hechos, *c, z)).unwrap_or(w);
@@ -1014,8 +1020,165 @@ fn poner_interrogacion(malla: &mut Malla, centro: V3, ejes: [V3; 3], color: V3) 
     poner_caja(malla, en([0.0, -0.25]), lados, color);
 }
 
-/// Las dianas de práctica y las ayudas, cerradas o abiertas, y las señales.
-fn malla_dianas(mundo: &Mundo, ojo: V3, color: V3) -> Malla {
+/// Un trozo recto entre dos caras iguales, tapado por las dos puntas.
+fn poner_trozo(malla: &mut Malla, a: &[V3], b: &[V3], color: V3, extra: V3) {
+    let n = a.len();
+    let medio = |cara: &[V3]| por(cara.iter().copied().fold([0.0; 3], suma), 1.0 / n as f32);
+    let (medio_a, medio_b) = (medio(a), medio(b));
+    let centro = por(suma(medio_a, medio_b), 0.5);
+    let mut poner = |mut cara: [V3; 3]| {
+        let normal = vectorial(resta(cara[1], cara[0]), resta(cara[2], cara[0]));
+        if escalar(normal, resta(cara[0], centro)) < 0.0 {
+            cara.swap(1, 2);
+        }
+        malla.triangulo(cara, color, 1.0, [extra; 3]);
+    };
+    for i in 0..n {
+        let j = (i + 1) % n;
+        poner([a[i], a[j], b[j]]);
+        poner([a[i], b[j], b[i]]);
+        poner([medio_a, a[i], a[j]]);
+        poner([medio_b, b[i], b[j]]);
+    }
+}
+
+/// Un hexágono tumbado.
+fn hexagono([x, z]: [f32; 2], alto: f32, radio: f32, giro: f32) -> [V3; 6] {
+    std::array::from_fn(|i| {
+        let (s, c) = (giro + i as f32 * TAU / 6.0).sin_cos();
+        [x + c * radio, alto, z + s * radio]
+    })
+}
+
+/// El color de un objetivo según lo que le queda: se va poniendo rojo, y al final parpadea.
+fn brasa(color: V3, parte: f32, reloj: f32) -> V3 {
+    let sano = (parte * 1.3).min(1.0);
+    let mezcla = suma(por(color, sano), por([0.9, 0.16, 0.06], 1.0 - sano));
+    let late = if parte < 0.4 {
+        0.7 + 0.3 * (reloj * 14.0).sin()
+    } else {
+        1.0
+    };
+    por(mezcla, late)
+}
+
+/// Los condensadores y las luces del puente, también los que ya están rotos.
+fn malla_objetivos(malla: &mut Malla, mundo: &Mundo, color: V3) {
+    const GRIS: V3 = [0.36, 0.39, 0.45];
+    const CLARO: V3 = [0.55, 0.6, 0.67];
+    const OSCURO: V3 = [0.2, 0.22, 0.27];
+    const QUEMADO: V3 = [0.09, 0.08, 0.08];
+    for o in &mundo.objetivos {
+        let encendido = if o.vivo() {
+            (brasa(color, o.parte(), mundo.reloj), PROPIA)
+        } else {
+            (QUEMADO, LISA)
+        };
+        if o.clase == Meta::Luz {
+            let [min, max] = [resta(o.centro, o.medios), suma(o.centro, o.medios)];
+            let cara = |z: f32| {
+                [
+                    [min[0], min[1], z],
+                    [max[0], min[1], z],
+                    [max[0], max[1], z],
+                    [min[0], max[1], z],
+                ]
+            };
+            poner_trozo(
+                malla,
+                &cara(min[2]),
+                &cara(max[2]),
+                encendido.0,
+                encendido.1,
+            );
+            continue;
+        }
+        let sitio = [o.centro[0], o.centro[2]];
+        let mut columna =
+            |altos: [f32; 2], radios: [f32; 2], giro: f32, (color, extra): (V3, V3)| {
+                let [a, b] = [0, 1].map(|i| hexagono(sitio, altos[i], radios[i], giro));
+                poner_trozo(malla, &a, &b, color, extra);
+            };
+        let [abajo, arriba] = objetivos::NUCLEO;
+        let alto = objetivos::ALTO;
+        columna([0.0, 0.9], [2.2, 1.9], 0.0, (GRIS, LISA));
+        columna([0.9, abajo], [1.0, 1.0], 0.0, (OSCURO, LISA));
+        columna([abajo, abajo + 0.3], [2.0, 2.0], 0.0, (CLARO, LISA));
+        if o.vivo() {
+            let giro = mundo.reloj * 0.8;
+            columna([abajo + 0.5, arriba - 0.5], [1.05, 1.05], giro, encendido);
+        } else {
+            // Se ha reventado por el medio.
+            columna([abajo + 0.3, abajo + 1.2], [0.7, 0.2], 0.4, (QUEMADO, LISA));
+            columna(
+                [arriba - 1.0, arriba - 0.3],
+                [0.2, 0.7],
+                0.9,
+                (QUEMADO, LISA),
+            );
+        }
+        columna([arriba - 0.3, arriba], [2.0, 2.0], 0.0, (CLARO, LISA));
+        columna([arriba, alto], [1.5, 0.5], 0.0, (GRIS, LISA));
+        // Los tres pilares, con un filo encendido cada uno.
+        for i in 0..3 {
+            let (s, c) = (0.5 + i as f32 * TAU / 3.0).sin_cos();
+            let mut pilar = |lejos: f32, medio: f32, altos: [f32; 2], (color, extra): (V3, V3)| {
+                let [x, z] = [sitio[0] + c * lejos, sitio[1] + s * lejos];
+                let cara = |y: f32| {
+                    [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
+                        .map(|[a, b]| [x + a * medio, y, z + b * medio])
+                };
+                poner_trozo(malla, &cara(altos[0]), &cara(altos[1]), color, extra);
+            };
+            pilar(1.7, 0.27, [0.6, arriba + 0.7], (GRIS, LISA));
+            pilar(1.42, 0.08, [1.4, arriba], encendido);
+        }
+    }
+}
+
+/// El haz que señala cada punto estratégico desde lejos, el resplandor de las luces del puente y el escudo
+/// que lo protege.
+fn luz_de_objetivos(malla: &mut Malla, mundo: &Mundo, camara: &Camara, color: V3) {
+    let protegido = mundo.puente_protegido();
+    for o in mundo.objetivos.iter().filter(|o| o.vivo()) {
+        let suyo = brasa(color, o.parte(), mundo.reloj);
+        if o.clase == Meta::Punto {
+            let lejos = largo(resta(o.centro, camara.ojo));
+            // De lejos, más ancho: así se ve igual de bien.
+            let cielo = |alto: f32| suma(o.centro, [0.0, alto, 0.0]);
+            let blanco = suma(por(suyo, 0.6), [0.4; 3]);
+            malla.estela(
+                camara,
+                cielo(90.0),
+                o.centro,
+                0.7 + lejos * 0.012,
+                suyo,
+                1.3,
+            );
+            malla.estela(
+                camara,
+                cielo(60.0),
+                o.centro,
+                0.2 + lejos * 0.004,
+                blanco,
+                0.9,
+            );
+            malla.halo(camara, o.centro, 4.0, suyo, 0.3);
+            continue;
+        }
+        let ancho = o.medios[0];
+        malla.halo(camara, o.centro, 2.2 * ancho, suyo, 0.45);
+        if protegido {
+            let fase = mundo.reloj * 2.0 + o.centro[0] * 0.3;
+            let delante = suma(o.centro, [0.0, 0.0, -1.5 * ancho]);
+            let fuerza = 0.5 + 0.15 * fase.sin();
+            malla.halo(camara, delante, 4.5 * ancho, rgb(mundo::ESCUDO), fuerza);
+        }
+    }
+}
+
+/// Las dianas de práctica y las ayudas, cerradas o abiertas, las señales y los objetivos.
+fn malla_dianas(mundo: &Mundo, ojo: V3, color: V3, color_objetivos: V3) -> Malla {
     let mut malla = Malla::default();
     for ayuda in mundo.ayudas.iter().filter(|a| a.abierta) {
         let [x, z] = ayuda.sitio;
@@ -1030,6 +1193,7 @@ fn malla_dianas(mundo: &Mundo, ojo: V3, color: V3) -> Malla {
         );
     }
     malla_bombas(&mut malla, mundo);
+    malla_objetivos(&mut malla, mundo, color_objetivos);
     for e in &mundo.enemigos {
         let [x, y, z] = e.cuerpo.cabeza();
         // La de las torres, grande y por encima, que está lejos.
@@ -1082,8 +1246,16 @@ fn poner_cuerpo(malla: &mut Malla, cuerpo: &Cuerpo, color: V3, brillo: f32) {
 }
 
 /// Una torre: un bloque de una pieza, con la cabeza y el cañón, que apunta hacia donde sea.
-fn poner_torre(malla: &mut Malla, cuerpo: &Cuerpo, torre: &Torre, color: V3, dano: f32) {
+fn poner_torre(malla: &mut Malla, cuerpo: &Cuerpo, torre: &Torre, color: V3, e: &Enemigo) {
+    let dano = e.danado();
     poner_bloque(malla, cuerpo.centro(), torre.medios(), color, dano);
+    if e.desarmada() {
+        // Solo queda la mitad de la cabeza, quemada.
+        let [x, y, z] = CABEZA;
+        let resto = suma(cuerpo.cabeza(), [0.0, -y / 2.0, 0.0]);
+        poner_bloque(malla, resto, [x, y / 2.0, z], por(color, 0.35), 1.0);
+        return;
+    }
     poner_bloque(malla, cuerpo.cabeza(), CABEZA, color, dano);
     poner_canon(malla, cuerpo.cabeza(), torre.canon);
 }
@@ -1127,7 +1299,6 @@ fn poner_bloque(malla: &mut Malla, centro: V3, medios: V3, color: V3, dano: f32)
 /// El cañón de una torre.
 fn poner_canon(malla: &mut Malla, centro: V3, hacia: V3) {
     const LADOS: usize = 12;
-    const GRUESO: f32 = 0.42;
     let lado = unitario(vectorial([0.0, 1.0, 0.0], hacia));
     let alto = vectorial(hacia, lado);
     let aro = |lejos: f32, i: usize| {
@@ -1158,7 +1329,7 @@ fn malla_torres(mundo: &Mundo, camara: &Camara) -> Malla {
     torres.sort_by(|(a, _), (b, _)| lejos(b).total_cmp(&lejos(a)));
     let mut malla = Malla::default();
     for (e, torre) in torres {
-        poner_torre(&mut malla, &e.cuerpo, torre, rgb(e.color), e.danado());
+        poner_torre(&mut malla, &e.cuerpo, torre, rgb(e.color), e);
     }
     malla
 }
@@ -1208,8 +1379,9 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
 
 /// Lo que solo es luz: el interior y el halo de los cuerpos, los disparos, los destellos y
 /// los trozos que saltan.
-fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
+fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> Malla {
     let mut malla = Malla::default();
+    luz_de_objetivos(&mut malla, mundo, camara, color_objetivos);
     let blanco = [1.0; 3];
     let cuerpo = |malla: &mut Malla, centro: V3, color: V3, brillo: f32, halo: f32| {
         malla.halo(camara, centro, RADIO * halo, color, 0.45 * brillo);
@@ -1265,7 +1437,9 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
         if se_ven(&mundo.tablero, camara.ojo, centro) {
             if vigila {
                 // Se enciende según se acerca su disparo.
-                bocas.push((centro, e.brillo()));
+                if !e.desarmada() {
+                    bocas.push((centro, e.brillo()));
+                }
             } else {
                 cuerpo(&mut malla, centro, rgb(e.color), 0.7 * e.brillo(), 2.6);
             }
@@ -1834,6 +2008,7 @@ pub struct Escena {
     pintor: Arc<Mutex<Pintor>>,
     color: V3,
     color_dianas: V3,
+    color_objetivos: V3,
 }
 
 impl Escena {
@@ -1855,6 +2030,7 @@ impl Escena {
             pintor: Arc::new(Mutex::new(pintor)),
             color: rgb(config.color),
             color_dianas: rgb(config.color_dianas),
+            color_objetivos: rgb(config.color_objetivos),
         })
     }
 
@@ -1866,6 +2042,7 @@ impl Escena {
         pintor.cuadritos = config.cuadritos as f32;
         self.color = rgb(config.color);
         self.color_dianas = rgb(config.color_dianas);
+        self.color_objetivos = rgb(config.color_objetivos);
     }
 
     pub fn dibujar(&self, ui: &egui::Ui, zona: Rect, mundo: &Mundo, camara: &Camara) {
@@ -1909,11 +2086,11 @@ impl Escena {
             huellas: [&mundo.huella, &mundo.huella_enemigos].map(|h| h.ventana()),
             matriz: camara.matriz(zona.aspect_ratio()),
             ojo: camara.ojo,
-            dianas: malla_dianas(mundo, camara.ojo, self.color_dianas),
+            dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
             descarga: malla_descarga(mundo, camara, self.color),
             torres: malla_torres(mundo, camara),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
-            luz: malla_luz(mundo, camara, self.color),
+            luz: malla_luz(mundo, camara, self.color, self.color_objetivos),
             luces,
             colores,
             sombra: [x, suelo, z, RADIO * 1.1],
@@ -2296,7 +2473,7 @@ mod tests {
         }
         let mut m = mundo("");
         m.dianas = vec![[3.5, 3.5]];
-        for v in malla_dianas(&m, [0.0; 3], [1.0; 3])
+        for v in malla_dianas(&m, [0.0; 3], [1.0; 3], [1.0; 3])
             .0
             .chunks_exact(POR_VERTICE)
         {

@@ -9,7 +9,7 @@ Se elige en la portada, con LEVELS, o al arrancar:
 Para compensar, se empieza con el Rapid fire (tecla 2) y 2000 disparos, que tienen que durar los seis
 niveles. Se cambian en [serie.conf](serie.conf), la configuración propia de esta serie.
 
-El objetivo es el mismo: eliminar a todos los enemigos de cada uno.
+El objetivo es el mismo: los cuatro puntos estratégicos y el puente de mando de cada uno.
 
 ## Características
 
@@ -20,7 +20,7 @@ El tamaño va en huecos. Cada edificio tiene un túnel que lo atraviesa.
 | 1 | [Azoteas](mapa1.txt) | 59 x 236 | 68 | 6 | Ciudad con edificio en dos de cada tres manzanas: se caza por encima de las azoteas |
 | 2 | [La batida](mapa2.txt) | 65 x 260 | 20 | 7 | Avenidas anchas con tres plazas por tramo. Hay pocas esquinas, y te ven venir de lejos |
 | 3 | [La madriguera](mapa3.txt) | 75 x 300 | 20 | 8 | Laberinto cerrado de pasillos estrechos, mayor que el original, con dos plazas grandes por tramo |
-| 4 | [Coto de caza](mapa4.txt) | 83 x 332 | 96 | 9 | Ciudad enorme, de casi 200 manzanas, la mitad con edificio: hay que buscarlos a todos |
+| 4 | [Coto de caza](mapa4.txt) | 83 x 332 | 96 | 9 | Ciudad enorme, de casi 200 manzanas, la mitad con edificio, que tapan los puntos estratégicos |
 | 5 | [Las atalayas](mapa5.txt) | 77 x 308 | 24 | 10 | Avenidas con cinco plazas por tramo fortificadas, cada una con su edificio y sus pilares |
 | 6 | [La presa](mapa6.txt) | 83 x 332 | 24 | 11 | Un laberinto enorme con cuatro plazas por tramo. El que más enemigos tiene |
 

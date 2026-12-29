@@ -1,4 +1,4 @@
-"""Hace de un mapa cuadrado una cubierta cuatro veces más larga: el mapa a popa y tres tramos más, girados o
+"""Hace de un mapa cuadrado una cubierta cuatro veces más larga: el mapa a proa y tres tramos más, girados o
 en espejo. python3 ultrawing-cubiertas.py carpeta_de_mapas_cuadrados carpeta_de_salida"""
 import sys, os, glob
 from ultrawing_mapa_leer import lee, D
@@ -42,23 +42,23 @@ def lineas(ps):
 def cubierta(f):
     n,L=lee(f); P=[p for l in L if isinstance(l,list) for p in l]
     cab=[l for l in L if isinstance(l,str)]; v=lambda k: int(next(l for l in cab if l.startswith(k)).split('=')[1])
-    mitad=(n//2)*D; pista=((mitad-2*D),(mitad+3*D-1),(n-9)*D,n*D-1)
-    # A popa, el mapa de siempre si deja sitio para la pista; si no, el primero que lo deje.
-    popa=next((o for o in ('','x','z','xz','t','tx','tz','txz') if quita(transforma(P,o,n),pista) is not None),None)
-    if popa is None: raise SystemExit(f+': ningún giro deja sitio para la pista')
-    otros=[o for o in ('tx','xz','t','z','tz','x','txz','') if o!=popa]
-    i=v('cazas')%2; ops=[otros[i],otros[i+1],otros[i+2],popa]
-    if popa and '' not in ops: ops[0]=''
+    mitad=(n//2)*D; pista=((mitad-2*D),(mitad+3*D-1),0,9*D-1)
+    # A proa, el mapa de siempre si deja sitio para la pista; si no, el primero que lo deje.
+    proa=next((o for o in ('','x','z','xz','t','tx','tz','txz') if quita(transforma(P,o,n),pista) is not None),None)
+    if proa is None: raise SystemExit(f+': ningún giro deja sitio para la pista')
+    otros=[o for o in ('tx','xz','t','z','tz','x','txz','') if o!=proa]
+    i=v('cazas')%2; ops=[proa,otros[i],otros[i+1],otros[i+2]]
+    if proa and '' not in ops: ops[3]=''
     nombre=cab[0].split(':',1)[1].split('.')[0].strip(); nivel=cab[0].split()[2].rstrip(':')
     o=[f'# Nivel {nivel}: {nombre}. '+('Aquí también valen los parámetros de ultrawing.conf (nombre = valor).' if nivel=='1' and 'default' in f else 'Se lee como '+('mapa1.txt.' if 'default' in f else 'levels/default/mapa1.txt.')),
        f'horizontales = {n}',f'verticales = {4*n}','','# Enemigos de este nivel']+[f'{k} = {2*v(k)}' for k in ('helicopteros','tanques','cazas')]+['']
     if nivel=='1' and 'default' in f:
         a=cab.index(next(l for l in cab if l.startswith('# Muros: columna'))); b=next(i for i in range(a,len(cab)) if cab[i]=='#'); o+=cab[a:b+1]
-    o+=[f'# Es la cubierta de una nave: cuatro tramos de {n} x {n}, de proa a popa. La tuya sale junto a la popa, en',
-        f'# {n//2+1},{4*n-3}, que tiene que quedar libre, y va hacia la proa.']
+    o+=[f'# Es la cubierta de una nave: cuatro tramos de {n} x {n}, de proa a popa. La tuya sale junto a la proa, en',
+        f'# {n//2+1},4, que tiene que quedar libre, y va hacia el puente, a popa.']
     for i,op in enumerate(ops):
         Q=transforma(P,op,n)
-        if i==3: Q=quita(Q,pista)
+        if i==0: Q=quita(Q,pista)
         Q=[(k,a,b,c+i*n*D,d+i*n*D) for k,a,b,c,d in Q]
         o+=['',f'# Tramo {i+1}{["",", la proa"][i==0]}{["",", la popa"][i==3]}: {NOMBRE[op]}. Filas {i*n+1} a {(i+1)*n}']
         ed=[p for p in Q if p[0]=='b']; ac=[p for p in Q if p[0] and p[0] in '<>^v']

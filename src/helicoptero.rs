@@ -474,7 +474,8 @@ mod tests {
     const DT: f32 = 1.0 / 60.0;
 
     fn tablero(mapa: &str) -> Tablero {
-        Tablero::new(&Config::default(), Some(mapa)).unwrap()
+        // Sin los puntos estratégicos, que estorbarían.
+        Tablero::new(&Config::default().sin_enemigos(), Some(mapa)).unwrap()
     }
 
     fn vuela(h: &mut Helicoptero, sitio: V3, plan: &Plan, t: &Tablero, segundos: f32) -> V3 {

@@ -28,7 +28,6 @@ const LADOS: [f32; 2] = [7.0, 16.0];
 
 const MOTOR: V3 = [0.47, 0.78, 1.0];
 const NUCLEO: V3 = [0.92, 0.98, 1.0];
-const VENTANAS: V3 = [1.0, 0.9, 0.6];
 
 /// Una cara plana y convexa, que se ve por el lado al que mira.
 type Cara = (Vec<V3>, Tono);
@@ -38,6 +37,34 @@ pub struct Casco {
     pub caras: Vec<Cara>,
     /// Los filos que se marcan.
     pub filos: Vec<[V3; 2]>,
+}
+
+/// Los tres cuerpos del puente de mando, de abajo arriba: dos esquinas opuestas de cada uno.
+pub fn puente(ancho: f32, largo: f32) -> [[V3; 2]; 3] {
+    let (k, medio) = (ancho / ANCHO, ancho / 2.0);
+    [
+        (18.0, [CUBIERTA, 12.0 * k], [5.0, 24.0]),
+        (9.0, [12.0 * k, 22.0 * k], [8.0, 20.0]),
+        (22.0, [22.0 * k, 28.0 * k], [10.0, 18.0]),
+    ]
+    .map(|(lado, [y0, y1], [z0, z1])| {
+        [
+            [medio - lado * k, y0, largo + z0 * k],
+            [medio + lado * k, y1, largo + z1 * k],
+        ]
+    })
+}
+
+/// Las luces del puente, en la cara que da al tablero.
+pub fn ventanas(ancho: f32, largo: f32) -> [[V3; 2]; 11] {
+    let (k, medio) = (ancho / ANCHO, ancho / 2.0);
+    std::array::from_fn(|i| {
+        let x = medio + (i as f32 - 5.0) * 3.8 * k;
+        [
+            [x - 1.45 * k, 23.7 * k, largo + 9.6 * k],
+            [x + 1.45 * k, 26.5 * k, largo + 10.1 * k],
+        ]
+    })
 }
 
 fn normal(cara: &[V3]) -> V3 {
@@ -104,23 +131,11 @@ impl Casco {
             casco.filos.push([en(-1.0), en(1.0)]);
         }
 
-        // El puente de mando, y sus ventanas, que miran al tablero.
+        // El puente de mando. Sus luces van aparte: se pueden romper.
         let z = |n: f32| largo + n * k;
-        for (lado, [y0, y1], [z0, z1], tono) in [
-            (18.0, [CUBIERTA, 12.0 * k], [5.0, 24.0], Tono::Oscuro),
-            (9.0, [12.0 * k, 22.0 * k], [8.0, 20.0], Tono::Oscuro),
-            (22.0, [22.0 * k, 28.0 * k], [10.0, 18.0], Tono::Casco),
-        ] {
-            let lados = [medio - lado * k, medio + lado * k];
-            casco.caja([lados[0], y0, z(z0)], [lados[1], y1, z(z1)], tono, true);
-        }
-        for i in 0..11 {
-            let x = medio + (i as f32 - 5.0) * 3.8 * k;
-            let (min, max) = (
-                [x - 1.3 * k, 24.4 * k, z(9.8)],
-                [x + 1.3 * k, 25.8 * k, z(10.1)],
-            );
-            casco.caja(min, max, Tono::Luz(VENTANAS), false);
+        let tonos = [Tono::Oscuro, Tono::Oscuro, Tono::Casco];
+        for ([min, max], tono) in puente(ancho, largo).into_iter().zip(tonos) {
+            casco.caja(min, max, tono, true);
         }
 
         // Los motores: un aro oscuro, la llama y su centro.

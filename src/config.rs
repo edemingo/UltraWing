@@ -99,6 +99,13 @@ pub struct Config {
     pub color_aristas: u32,
     /// La nave que lleva el tablero, y las estrellas que hay alrededor.
     pub color_casco: u32,
+    /// Si hay que destruir los puntos estratégicos y el puente, el daño que aguantan y su color.
+    pub objetivos: bool,
+    pub vida_puntos: usize,
+    pub vida_luces: usize,
+    pub color_objetivos: u32,
+    /// El daño que aguanta el cañón de una torre.
+    pub vida_canones: usize,
     pub estrellas: usize,
     /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
     pub intensidad_aristas: f32,
@@ -214,6 +221,11 @@ impl Default for Config {
             color_muros: 0xD9A3AE,
             color_aristas: 0xE53935,
             color_casco: 0x7C8696,
+            objetivos: true,
+            vida_puntos: 25,
+            vida_luces: 20,
+            color_objetivos: 0xFFC72E,
+            vida_canones: 10,
             estrellas: 1500,
             intensidad_aristas: 100.0,
             ancho_aristas: 4.0,
@@ -290,6 +302,7 @@ impl Config {
     pub fn sin_enemigos(mut self) -> Self {
         self.clases.iter_mut().for_each(|c| c.cuantos = 0);
         self.ayudas = 0;
+        self.objetivos = false;
         self
     }
 
@@ -336,6 +349,11 @@ impl Config {
             "color-muros" => self.color_muros = color(valor)?,
             "color-aristas" => self.color_aristas = color(valor)?,
             "color-casco" => self.color_casco = color(valor)?,
+            "objetivos" => self.objetivos = numero(nombre, valor, 0..=1)? == 1,
+            "vida-puntos" => self.vida_puntos = numero(nombre, valor, 1..=500)?,
+            "vida-luces" => self.vida_luces = numero(nombre, valor, 1..=500)?,
+            "color-objetivos" => self.color_objetivos = color(valor)?,
+            "vida-canones" => self.vida_canones = numero(nombre, valor, 1..=500)?,
             "estrellas" => self.estrellas = numero(nombre, valor, 0..=5000)?,
             "intensidad-aristas" => {
                 self.intensidad_aristas = numero(nombre, valor, 0.0..=100.0)?;
@@ -455,6 +473,11 @@ impl Config {
             "color-muros" => nombre_de_color(self.color_muros),
             "color-aristas" => nombre_de_color(self.color_aristas),
             "color-casco" => nombre_de_color(self.color_casco),
+            "objetivos" => (self.objetivos as u8).to_string(),
+            "vida-puntos" => self.vida_puntos.to_string(),
+            "vida-luces" => self.vida_luces.to_string(),
+            "color-objetivos" => nombre_de_color(self.color_objetivos),
+            "vida-canones" => self.vida_canones.to_string(),
             "estrellas" => self.estrellas.to_string(),
             "intensidad-aristas" => self.intensidad_aristas.to_string(),
             "ancho-aristas" => self.ancho_aristas.to_string(),

@@ -2,13 +2,14 @@
 
 Los once niveles que trae UltraWing, con cada vez más enemigos. Se juegan por orden de número.
 
-El objetivo es siempre el mismo: eliminar a todos los enemigos. Se pierde al quedarse sin las 3 vidas.
+El objetivo es siempre el mismo: destruir los cuatro puntos estratégicos de la nave y, después, las luces de
+su puente de mando. Se pierde al quedarse sin las 3 vidas.
 
 - Al superar un nivel hay 5 segundos de cuenta atrás y se pasa al siguiente, con todas las vidas y las
   placas, y con las armas recogidas. Al perder, se repite.
 - Cada uno es la cubierta de una nave, cuatro veces más larga que ancha: cuatro tramos del mismo estilo, girados
   o en espejo.
-- En todos se sale desde la popa, a lo más alto que se puede volar, con 3 segundos de escudo.
+- En todos se sale desde la proa, mirando al puente, a lo más alto que se puede volar, con 3 segundos de escudo.
 - En todos salen cuatro ayudas: salud, Rapid fire, triGun y Cannon.
 
 ## Características
@@ -26,7 +27,7 @@ El tamaño va en huecos. Los muros miden 7,2 de alto y los edificios, 12,8. Cada
 | 6 | [Ciudad alta](mapa6.txt) | 59 x 236 | 60 | Como la ciudad del 3, pero con edificios en más de la mitad de las manzanas |
 | 7 | [Grandes avenidas](mapa7.txt) | 65 x 260 | 20 | Avenidas anchas en un mapa mayor, con dos plazas en cada tramo |
 | 8 | [Laberinto profundo](mapa8.txt) | 67 x 268 | 20 | Laberinto cerrado de pasillos estrechos, con muchas esquinas |
-| 9 | [Metrópolis](mapa9.txt) | 83 x 332 | 88 | La ciudad más grande: casi 200 manzanas y 88 edificios. Lo más difícil es encontrarlos a todos |
+| 9 | [Metrópolis](mapa9.txt) | 83 x 332 | 88 | La ciudad más grande: casi 200 manzanas y 88 edificios. Los edificios tapan los puntos estratégicos |
 | 10 | [Fortalezas](mapa10.txt) | 77 x 308 | 24 | Avenidas con cuatro plazas por tramo fortificadas, cada una con su edificio y sus pilares |
 | 11 | [El gran laberinto](mapa11.txt) | 83 x 332 | 28 | Un laberinto enorme con tres plazas por tramo. El que más enemigos tiene |
 
@@ -53,8 +54,8 @@ con `ortoedros` y `dureza-ortoedros`.
 |---|---|---|---|---|
 | Helicóptero | Azul | 3 | 0 | Sin hélices: vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Sus disparos no quitan placas: frenan. Si le disparas, huye y se esconde |
 | Tanque | Naranja | 4 | 1 | Va por el suelo: patrulla sin parar una zona, gira la torreta hacia la nave y le dispara si la tiene delante. No alcanza a quien tiene justo encima |
-| Caza | Rojo | 7 | 2 | Vuela por todo el mapa. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
-| Torre | Gris azulado | 43 | 2 | Una torre enorme que vigila desde fuera del laberinto: hay una a proa, otra a popa y cuatro en cada costado. Cada 1,2 segundos dispara a quien tiene delante |
+| Caza | Rojo | 7 | 2 | Vuela alrededor de lo que defiende. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
+| Torre | Gris azulado | 43 | 2 | Una torre enorme que vigila desde fuera del laberinto: hay cinco en cada costado, quietas. Cada 1,2 segundos dispara a quien tiene delante. Con 5 disparos se le rompe el cañón y deja de hacerlo |
 
 Cómo reaccionan, y todo lo demás: [MANUAL.md](../../MANUAL.md).
 

@@ -5,6 +5,7 @@
 use crate::config::Config;
 use crate::mates::{Azar, V3};
 use crate::mundo::RADIO;
+use crate::objetivos;
 use crate::torre::TECHO;
 use std::ops::RangeInclusive;
 
@@ -16,6 +17,8 @@ pub enum Cuadro {
     Muro,
     /// Un edificio, más alto que los muros.
     Bloque,
+    /// Un punto estratégico: tapa como un edificio, y su vida se lleva aparte.
+    Pedestal,
     /// Un túnel que atraviesa un muro o, si es verdad, un edificio.
     Tunel(bool),
 }
@@ -44,14 +47,21 @@ pub struct Tablero {
     /// Lo más alto que se puede volar.
     pub techo: f32,
     cuadros: Vec<Cuadro>,
+    /// Dónde están los puntos estratégicos, de proa a popa.
+    pub puntos: Vec<[f32; 2]>,
     /// Altura a la que se está en cada cuadro; infinita si un muro lo impide.
     apoyos: Vec<f32>,
 }
 
-/// Las veces que tiene que ser más larga que ancha una cubierta para salir de la popa, y los huecos que hay
-/// desde ella hasta la salida.
+/// Las veces que tiene que ser más larga que ancha una cubierta para que sea la de una nave, y los huecos
+/// que hay desde la proa hasta la salida.
 const ALARGADA: usize = 2;
-const POPA: usize = 4;
+const PROA: usize = 3;
+/// Los puntos estratégicos que hay, el sitio que se despeja alrededor de cada uno, si cabe, y el que hace falta.
+const PUNTOS: usize = 4;
+const CLAROS: [f32; 2] = [3.2, 2.7];
+/// Lo más cerca de la salida que se pone uno.
+const LEJOS_DE_LA_SALIDA: f32 = 5.0;
 /// Lo que ocupa un enemigo por el suelo alrededor de su centro, en huecos.
 pub const CUERPO: f32 = 0.3;
 /// Lo más que se acerca al peligro quien busca refugio: más cerca, chocaría con él.
@@ -71,13 +81,24 @@ impl Tablero {
             altura_tunel: config.altura_tuneles,
             techo: TECHO,
             cuadros: vec![Cuadro::Libre; config.columnas * config.filas * d * d],
+            puntos: Vec::new(),
             apoyos: Vec::new(),
         };
+        let con_puntos = config.objetivos && tablero.alargado();
         match mapa {
-            Some(texto) => tablero
-                .leer(texto, config.con_obstaculos)
-                .map_err(|e| format!("{}, {e}", config.mapa))?,
+            Some(texto) => {
+                tablero
+                    .leer(texto, config.con_obstaculos)
+                    .map_err(|e| format!("{}, {e}", config.mapa))?;
+                if con_puntos {
+                    tablero.plantar();
+                }
+            }
             None => {
+                // Antes que lo demás: así siempre tienen sitio.
+                if con_puntos {
+                    tablero.plantar();
+                }
                 let obstaculos = if config.con_obstaculos {
                     config.obstaculos
                 } else {
@@ -110,14 +131,126 @@ impl Tablero {
         self.filas * self.divisiones
     }
 
-    /// Centro del hueco del que se sale: en una cubierta alargada, junto a la popa; si no, en medio.
+    /// Centro del hueco del que se sale: en una cubierta alargada, junto a la proa; si no, en medio.
     pub fn inicio(&self) -> [f32; 2] {
-        let fila = if self.filas >= ALARGADA * self.columnas.max(8) {
-            self.filas - POPA
+        let fila = if self.alargado() {
+            PROA
         } else {
             self.filas / 2
         };
         [(self.columnas / 2) as f32 + 0.5, fila as f32 + 0.5]
+    }
+
+    /// Si es la cubierta de una nave, con su proa y su puente, y no un tablero cualquiera.
+    pub fn alargado(&self) -> bool {
+        self.filas >= ALARGADA * self.columnas.max(8)
+    }
+
+    /// Hacia dónde mira la nave al salir: en una cubierta, hacia el puente.
+    pub fn rumbo(&self) -> f32 {
+        if self.alargado() {
+            std::f32::consts::PI
+        } else {
+            0.0
+        }
+    }
+
+    /// Pone un punto estratégico en cada cuarto de la nave, a un lado y a otro, donde menos muros haya que
+    /// quitar. A su alrededor queda sitio para pasar: así no corta el paso a ninguna parte. Los edificios
+    /// no se tocan.
+    fn plantar(&mut self) {
+        let (ancho, largo) = (self.columnas as f32, self.filas as f32);
+        for i in 0..PUNTOS {
+            let lado = if i % 2 == 0 { -0.15 } else { 0.15 };
+            let medio = [
+                ancho * (0.5 + lado),
+                (i as f32 + 0.5) * largo / PUNTOS as f32,
+            ];
+            let trozo = largo / PUNTOS as f32 * 0.4;
+            let mejor = (CLAROS.into_iter())
+                .find_map(|claro| Some((self.mejor_sitio(medio, trozo, claro)?, claro)));
+            let Some((sitio, claro)) = mejor else {
+                eprintln!("aviso: no hay sitio para el punto estratégico {}", i + 1);
+                continue;
+            };
+            for (cual, radio) in [(Cuadro::Libre, claro), (Cuadro::Pedestal, objetivos::RADIO)] {
+                for i in self.en_circulo(sitio, radio) {
+                    self.cuadros[i] = cual;
+                }
+            }
+            self.puntos.push(sitio);
+        }
+    }
+
+    /// El centro de hueco con sitio alrededor que está más cerca de otro, contando los muros que habría que
+    /// quitar, sin irse más de un trozo hacia la proa o la popa.
+    fn mejor_sitio(&self, medio: [f32; 2], trozo: f32, claro: f32) -> Option<[f32; 2]> {
+        let medidas = [self.columnas, self.filas].map(|n| n as f32);
+        let de = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+        let salida = self.inicio();
+        let filas = (medio[1] - trozo) as usize..=(medio[1] + trozo) as usize;
+        let mut sitios: Vec<_> = filas
+            .flat_map(|f| (0..self.columnas).map(move |c| [c as f32 + 0.5, f as f32 + 0.5]))
+            .filter(|s| (0..2).all(|i| s[i] >= claro && s[i] <= medidas[i] - claro))
+            .filter(|s| de(*s, salida) >= LEJOS_DE_LA_SALIDA)
+            .map(|s| (de(s, medio), s))
+            .collect();
+        sitios.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut mejor: Option<(f32, [f32; 2])> = None;
+        for (aparta, sitio) in sitios {
+            // Los que quedan están más lejos: ya no puede haber otro mejor.
+            if mejor.is_some_and(|(menos, _)| aparta >= menos) {
+                break;
+            }
+            if let Some(muros) = self.muros_cerca(sitio, claro) {
+                let cuesta = aparta + 0.4 * muros as f32 / self.divisiones.pow(2) as f32;
+                if mejor.is_none_or(|(menos, _)| cuesta < menos) {
+                    mejor = Some((cuesta, sitio));
+                }
+            }
+        }
+        mejor.map(|(_, sitio)| sitio)
+    }
+
+    /// Lo que hay de un rectángulo de huecos al punto estratégico más cercano.
+    fn a_un_punto(&self, min: [usize; 2], max: [usize; 2]) -> f32 {
+        let lejos = |p: &[f32; 2]| {
+            let [x, z] = [0, 1].map(|i| p[i] - p[i].clamp(min[i] as f32, max[i] as f32));
+            x.hypot(z)
+        };
+        self.puntos.iter().map(lejos).fold(f32::MAX, f32::min)
+    }
+
+    /// Los cuadros que tienen el centro en un círculo.
+    fn en_circulo(&self, [x, z]: [f32; 2], radio: f32) -> Vec<usize> {
+        let d = self.divisiones as f32;
+        let tramo = |n: f32, total: usize| {
+            let hasta = (((n + radio) * d) as usize).min(total - 1);
+            ((n - radio) * d).max(0.0) as usize..=hasta
+        };
+        let mut dentro = Vec::new();
+        for f in tramo(z, self.largo()) {
+            for c in tramo(x, self.ancho()) {
+                let [a, b] = self.centro_de(c, f);
+                if (a - x).hypot(b - z) < radio {
+                    dentro.push(f * self.ancho() + c);
+                }
+            }
+        }
+        dentro
+    }
+
+    /// Los cuadros de muro que hay en un círculo, si no hay nada que no se pueda quitar.
+    fn muros_cerca(&self, sitio: [f32; 2], radio: f32) -> Option<usize> {
+        let mut muros = 0;
+        for i in self.en_circulo(sitio, radio) {
+            match self.cuadros[i] {
+                Cuadro::Bloque | Cuadro::Tunel(_) | Cuadro::Pedestal => return None,
+                Cuadro::Muro => muros += 1,
+                Cuadro::Libre | Cuadro::Obstaculo => {}
+            }
+        }
+        Some(muros)
     }
 
     pub fn cuadro(&self, x: usize, z: usize) -> Cuadro {
@@ -131,6 +264,7 @@ impl Tablero {
             Cuadro::Obstaculo => self.altura_obstaculo,
             Cuadro::Muro => self.altura_muro,
             Cuadro::Bloque => self.altura_bloque,
+            Cuadro::Pedestal => objetivos::ALTO,
             // Por el suelo se pasa.
             Cuadro::Tunel(_) => 0.0,
         }
@@ -250,7 +384,10 @@ impl Tablero {
     pub fn alcanza(&self, desde: V3, rumbo: V3, lejos: f32) -> Option<f32> {
         // El trozo que pasa por encima del tablero, sin subir más que los edificios.
         let (mut t, mut fin) = (0.0f32, lejos);
-        let alto = self.altura_muro.max(self.altura_bloque);
+        let alto = self
+            .altura_muro
+            .max(self.altura_bloque)
+            .max(objetivos::ALTO);
         let lados = [
             (0, self.columnas as f32),
             (1, alto.max(self.altura_obstaculo)),
@@ -375,7 +512,7 @@ impl Tablero {
     /// Altura a la que se está en un sitio; infinita si un muro lo impide.
     fn apoyo(&self, sitio: [f32; 2]) -> f32 {
         match self.lo_mas_alto(sitio, CUERPO) {
-            (_, Cuadro::Muro | Cuadro::Bloque) => f32::INFINITY,
+            (_, Cuadro::Muro | Cuadro::Bloque | Cuadro::Pedestal) => f32::INFINITY,
             (altura, _) => altura,
         }
     }
@@ -578,7 +715,8 @@ impl Tablero {
             let cerca = |(x, z): (usize, usize), margen: usize| {
                 x + margen >= c && x < c + w + margen && z + margen >= f && z < f + h + margen
             };
-            if cerca(inicio, 2) || ocupados.iter().any(|h| cerca(*h, 1)) {
+            let a_un_punto = self.a_un_punto([c, f], [c + w, f + h]);
+            if cerca(inicio, 2) || a_un_punto < CLAROS[0] || ocupados.iter().any(|h| cerca(*h, 1)) {
                 continue;
             }
             for z in f..f + h {
@@ -645,11 +783,17 @@ impl Tablero {
         let mut huecos: Vec<_> = (0..self.columnas * self.filas)
             .map(|i| (i % self.columnas, i / self.columnas))
             .filter(|h| *h != inicio && !ocupados.contains(h) && !bocas.contains(h))
+            .filter(|&(c, f)| self.a_un_punto([c, f], [c + 1, f + 1]) >= CLAROS[0])
             .collect();
         azar.barajar(&mut huecos);
         let mut bloqueados = vec![false; self.columnas * self.filas];
         for (c, f) in ocupados {
             bloqueados[f * self.columnas + c] = true;
+        }
+        for (i, bloqueado) in bloqueados.iter_mut().enumerate() {
+            let [x, z] = [i % self.columnas, i / self.columnas].map(|n| n as f32 + 0.5);
+            let dentro = |p: &[f32; 2]| (p[0] - x).hypot(p[1] - z) < objetivos::RADIO;
+            *bloqueado |= self.puntos.iter().any(dentro);
         }
         let mut puestos = 0;
         huecos.retain(|&(c, f)| {
@@ -1137,6 +1281,7 @@ mod tests {
                     columnas: 60,
                     filas: 240,
                     con_obstaculos,
+                    objetivos: false,
                     ..Config::default()
                 };
                 let t = Tablero::new(&config, mapa).unwrap();
@@ -1175,9 +1320,13 @@ mod tests {
                 // Cada nivel tiene más enemigos que el anterior, y caben todos. El 6 de la
                 // primera serie tiene menos, pero más duros. Las torres salen en todos.
                 assert_eq!(f, 10);
-                // Es una cubierta cuatro veces más larga que ancha, y se sale de la popa.
+                // Es una cubierta cuatro veces más larga que ancha, se sale de la proa y hay un punto en cada tramo.
                 assert_eq!(t.filas, 4 * t.columnas);
-                assert!(t.inicio()[1] > t.filas as f32 - 5.0);
+                assert_eq!(t.inicio()[1], 3.5);
+                let tramos: Vec<_> = (t.puntos.iter())
+                    .map(|p| p[1] as usize / t.columnas)
+                    .collect();
+                assert_eq!(tramos, [0, 1, 2, 3], "{mapa}");
                 assert!(
                     cuantos > antes || mapa == "levels/default/mapa6.txt",
                     "{mapa}"

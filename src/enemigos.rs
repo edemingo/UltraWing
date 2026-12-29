@@ -101,7 +101,7 @@ const REACCION: f32 = 0.6;
 /// instantes seguidos.
 const ACOSO: f32 = 0.3;
 /// Sitios que prueba de una vez al elegir adónde va en su ronda.
-const INTENTOS: usize = 2;
+const INTENTOS: usize = 4;
 /// Lo lejos que puede estar un punto de la ruta para atajar hasta él en línea recta.
 const ATAJO: f32 = 10.0;
 /// Segundos entre dos cálculos del camino en una persecución.
@@ -183,12 +183,24 @@ pub struct Enemigo {
     /// Lo que aguanta cada cara, y lo que lleva encajado la de ahora.
     dureza: usize,
     golpes: usize,
+    /// Lo que defiende: el centro de la zona por la que ronda, y su radio.
+    pub guardia: Option<([f32; 2], f32)>,
+    /// El daño que aún aguanta su cañón, si es una torre.
+    pub canon: usize,
 }
 
 /// Si dos puntos se ven, sin muros de por medio.
 pub fn se_ven(tablero: &Tablero, a: V3, b: V3) -> bool {
     let hasta = resta(b, a);
     (tablero.alcanza(a, unitario(hasta), largo(hasta))).is_none()
+}
+
+/// Un sitio al azar de una zona, sin salir del tablero.
+pub fn rondar((centro, radio): ([f32; 2], f32), medidas: [f32; 2], azar: &mut Azar) -> [f32; 2] {
+    let (s, c) = (azar.parte() * std::f32::consts::TAU).sin_cos();
+    let lejos = radio * azar.parte().sqrt();
+    let sitio = [centro[0] + lejos * c, centro[1] + lejos * s];
+    [0, 1].map(|i| sitio[i].clamp(0.5, medidas[i] - 0.5))
 }
 
 fn separacion(a: [f32; 2], b: [f32; 2]) -> f32 {
@@ -305,15 +317,18 @@ impl Enemigo {
             atascado: 0.0,
             dureza: clase.dureza,
             golpes: 0,
+            guardia: None,
+            canon: 0,
         }
     }
 
-    /// Un ortoedro: el puesto que ocupa y cuántos hay. `parte` es por dónde de su tramo empieza, de 0 a 1.
-    pub fn torre(puesto: [usize; 2], parte: f32, config: &Config, tablero: &Tablero) -> Self {
-        let (torre, sitio) = Torre::new(puesto, parte, tablero);
+    /// Un ortoedro: el puesto que ocupa y cuántos hay.
+    pub fn torre(puesto: [usize; 2], config: &Config, tablero: &Tablero) -> Self {
+        let (torre, sitio) = Torre::new(puesto, tablero);
         let tipo = Tipo::Ortoedro;
         Self {
             cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio),
+            canon: config.vida_canones,
             ..Self::new(tipo, sitio, config)
         }
     }
@@ -346,6 +361,34 @@ impl Enemigo {
         }
         self.atencion.alertar(alerta);
         (self.peligro, self.visto) = (Some(origen), None);
+    }
+
+    /// Si es una torre a la que le han roto el cañón: ya no hace nada.
+    pub fn desarmada(&self) -> bool {
+        self.tipo.vigila() && self.canon == 0
+    }
+
+    /// Le dan en el cañón. Devuelve si se le ha roto.
+    pub fn danar_canon(&mut self, dano: usize) -> bool {
+        self.canon = self.canon.saturating_sub(dano);
+        let roto = self.canon == 0;
+        if roto {
+            self.olvidar();
+            (self.ve, self.turno, self.de_frente) = (false, false, false);
+        }
+        roto
+    }
+
+    /// Han atacado lo que defiende desde un sitio: va a ver, si no tiene nada mejor que hacer.
+    pub fn acudir(&mut self, desde: V3) {
+        if self.ve || self.atencion.en_alerta() || self.tipo.vigila() {
+            return;
+        }
+        if self.visto.is_none() {
+            self.ruta.clear();
+        }
+        self.visto = Some([desde[0], desde[2]]);
+        self.olvido = 2.0 * DUDA;
     }
 
     /// Si algo que está en un punto, o a menos de un margen de él, le da.
@@ -438,6 +481,10 @@ impl Enemigo {
     ) -> bool {
         self.espera = (self.espera - segundos).max(0.0);
         self.agredido = (self.agredido - segundos).max(0.0);
+        if self.desarmada() {
+            self.cuerpo.flotar(segundos);
+            return false;
+        }
         self.mirar(segundos, tablero, jugador);
         // El que huye no ataca, aunque lo vea: sigue en alerta.
         let ataca = self.ve && !self.huyendo();
@@ -566,7 +613,16 @@ impl Enemigo {
         let Some(caza) = &mut self.caza else {
             return false;
         };
-        let queda = caza.volar(segundos, desde, presa, rapidez, tablero, otros, azar);
+        let queda = caza.volar(
+            segundos,
+            desde,
+            presa,
+            self.guardia,
+            rapidez,
+            tablero,
+            otros,
+            azar,
+        );
         self.cuerpo.poner(queda);
         self.cuerpo.solido.orientar(caza.giro());
         self.se_mueve = true;
@@ -574,16 +630,15 @@ impl Enemigo {
         blanco.is_some_and(|j| caza.apunta(queda, j.donde_estara(queda)))
     }
 
-    /// Lo que hace una torre: va y viene por su lado, y si ve al jugador le apunta el cañón. Devuelve si
+    /// Lo que hace una torre: si ve al jugador le apunta el cañón. Devuelve si
     /// dispara.
     fn vigilar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
         let sabe = self.ve || self.atencion.en_alerta();
         let blanco = self.peligro.filter(|_| sabe && jugador.is_some());
-        let (desde, paso) = (self.cuerpo.cabeza(), self.rapidez * segundos);
+        let desde = self.cuerpo.cabeza();
         let Some(torre) = &mut self.cuerpo.torre else {
             return false;
         };
-        torre.patrullar(&mut self.cuerpo.sitio, paso);
         self.se_mueve = true;
         torre.apuntar(desde, blanco, segundos) && self.ve
     }
@@ -798,6 +853,13 @@ impl Enemigo {
         // Si no encuentra adónde ir, lo intenta otra vez al rato: buscar camino es lento.
         for _ in 0..INTENTOS {
             let [ancho, largo] = [tablero.columnas, tablero.filas].map(|t| t as f32);
+            if let Some(guardia) = self.guardia {
+                let destino = rondar(guardia, [ancho, largo], azar);
+                if tablero.cabe_en(destino) {
+                    return tablero.camino(self.cuerpo.sitio, destino, |_| true);
+                }
+                continue;
+            }
             // No va más lejos de lo que mide de ancho el tablero: así no se juntan todos en medio.
             let z = self.cuerpo.sitio[1];
             let (desde, hasta) = ((z - ancho).max(0.0), (z + ancho).min(largo));

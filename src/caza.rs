@@ -1,6 +1,7 @@
 //! Los cazas: vuelan como la nave, y los lleva un piloto que persigue, esquiva y dispara.
 
 use crate::cuerpo::Obstaculos;
+use crate::enemigos::rondar;
 use crate::mates::*;
 use crate::mundo::Ordenes;
 use crate::nave::{CASCO, Nave, direccion, huso, pareja};
@@ -94,7 +95,7 @@ fn recortar(angulo: f32) -> f32 {
 }
 
 /// El ángulo en horizontal y sobre el horizonte de una dirección.
-fn angulos([x, y, z]: V3) -> [f32; 2] {
+pub fn angulos([x, y, z]: V3) -> [f32; 2] {
     [x.atan2(-z), y.atan2(x.hypot(z))]
 }
 
@@ -158,13 +159,15 @@ impl Caza {
         self.huida == 0.0 && escalar(self.frente(), unitario(resta(blanco, desde))) > PUNTERIA.cos()
     }
 
-    /// Vuela un instante desde un sitio, hacia su presa si la tiene. Devuelve dónde queda.
+    /// Vuela un instante desde un sitio, hacia su presa si la tiene; si no, da vueltas por lo que guarda.
+    /// Devuelve dónde queda.
     #[allow(clippy::too_many_arguments)]
     pub fn volar(
         &mut self,
         segundos: f32,
         desde: V3,
         presa: Option<V3>,
+        guardia: Option<([f32; 2], f32)>,
         velocidad: f32,
         tablero: &Tablero,
         otros: &Obstaculos,
@@ -194,7 +197,11 @@ impl Caza {
                     let [ancho, fondo] = [tablero.columnas, tablero.filas].map(|n| n as f32);
                     let [abajo, arriba] = PATRULLA;
                     let alto = abajo + (arriba - abajo) * azar.parte();
-                    self.meta = [azar.parte() * ancho, alto, azar.parte() * fondo];
+                    let [a, b] = match guardia {
+                        Some(zona) => rondar(zona, [ancho, fondo], azar),
+                        None => [azar.parte() * ancho, azar.parte() * fondo],
+                    };
+                    self.meta = [a, alto, b];
                     (self.queda, self.pensar) = (TRAMO, 0.0);
                 }
                 self.meta
@@ -349,7 +356,8 @@ mod tests {
     const DT: f32 = 1.0 / 60.0;
 
     fn tablero(mapa: &str) -> Tablero {
-        Tablero::new(&Config::default(), Some(mapa)).unwrap()
+        // Sin los puntos estratégicos, que estorbarían.
+        Tablero::new(&Config::default().sin_enemigos(), Some(mapa)).unwrap()
     }
 
     #[test]
@@ -371,8 +379,8 @@ mod tests {
         let (mut caza, mut sitio) = (Caza::new(0.0, 5.0), [0.5, 0.0, 0.5]);
         let (mut vistos, mut golpes) = (std::collections::HashSet::new(), 0);
         let mut altos = (f32::MAX, 0f32);
-        for i in 0..7200 {
-            sitio = caza.volar(DT, sitio, None, 2.4, &t, &[], &mut azar);
+        for i in 0..14400 {
+            sitio = caza.volar(DT, sitio, None, None, 2.4, &t, &[], &mut azar);
             assert!(!t.choca_bola(sitio, CASCO - 1e-3), "{sitio:?}");
             vistos.insert([sitio[0] as i32, sitio[2] as i32]);
             if i > 60 {
@@ -382,7 +390,7 @@ mod tests {
         }
         assert!(vistos.len() > 40, "{}", vistos.len());
         assert!(altos.0 < 4.0 && altos.1 > 7.0, "{altos:?}");
-        assert!(golpes < 720, "parado {golpes} de 7200");
+        assert!(golpes < 1440, "parado {golpes} de 14400");
     }
 
     #[test]
@@ -392,7 +400,7 @@ mod tests {
         let (mut caza, mut sitio) = (Caza::new(0.0, 5.0), [5.5, 6.0, 10.0]);
         let (mut pasadas, mut apuntaba, mut cerca) = (0, false, f32::MAX);
         for _ in 0..3600 {
-            sitio = caza.volar(DT, sitio, Some(presa), 4.5, &t, &[], &mut azar);
+            sitio = caza.volar(DT, sitio, Some(presa), None, 4.5, &t, &[], &mut azar);
             let apunta = caza.apunta(sitio, presa);
             pasadas += (apunta && !apuntaba) as usize;
             apuntaba = apunta;

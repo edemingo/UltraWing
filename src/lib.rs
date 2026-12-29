@@ -16,6 +16,7 @@ mod juego;
 mod mates;
 mod mundo;
 mod nave;
+mod objetivos;
 mod partidas;
 mod series;
 mod solido;

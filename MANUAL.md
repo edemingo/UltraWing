@@ -1,7 +1,8 @@
 # UltraWing
 
-Pilotas una nave que nunca se para, por laberintos de muros altísimos y edificios con túneles. El
-objetivo de cada nivel es eliminar a todos los enemigos; se pierde al quedarse sin vidas.
+Pilotas una nave que nunca se para, por la cubierta de una nave enorme, entre muros altísimos y edificios con
+túneles. El objetivo de cada nivel es destruirla: primero sus cuatro puntos estratégicos y después las luces de
+su puente de mando. Se pierde al quedarse sin vidas.
 
 ![Un combate: un helicóptero, un caza y un tanque atacan a la nave](capturas/combate.jpg)
 
@@ -11,6 +12,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 
 - [Controles](#controles)
 - [La nave](#la-nave): modelos, vuelo, choques, placas y vidas
+- [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Muros, edificios y túneles](#muros-edificios-y-túneles)
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas) y [energía](#energía)
@@ -80,8 +82,8 @@ Avanza siempre hacia la mira. No hay forma de pararse: solo de ir más o menos d
 
 ### La salida
 
-Se sale desde la popa, junto a los motores, y a lo más alto que se puede volar: desde ahí se ve la cubierta
-entera, hasta la proa. En un tablero propio que no sea alargado se sale del centro.
+Se sale desde la proa, mirando hacia el puente de mando, y a lo más alto que se puede volar: desde ahí se ve la
+cubierta entera, con la luz de los cuatro puntos estratégicos. En un tablero propio que no sea alargado se sale del centro.
 
 ### El escudo
 
@@ -101,6 +103,38 @@ En los niveles del juego la cubierta son cuatro tramos seguidos del mismo estilo
 
 El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Colours, o con
 `color-casco` y `estrellas`.
+
+## El objetivo
+
+Para superar un nivel hay que destruir cuatro puntos estratégicos y, después, las once luces del puente. No hace
+falta eliminar a los enemigos: al romperse la última luz se gana, queden los que queden.
+
+### Los puntos estratégicos
+
+![Un punto estratégico entero, dañado y destruido](capturas/puntos.jpg)
+
+Son cuatro condensadores, columnas blindadas con un núcleo dorado a la vista. Hay uno en cada cuarto de la nave, a
+un lado y a otro. Un haz de luz dorada sube desde cada uno hasta el cielo: se ven desde cualquier sitio.
+
+- **Dónde se les da:** en el núcleo, a media altura, entre 6 y 10 huecos. La columna de debajo no sufre daño.
+- **Cuánto aguantan:** 25 puntos (`vida-puntos`). Un disparo del Blaster quita 2 (`dano`): son 13 disparos. Uno del
+  Cannon quita 20, y una bomba que estalle cerca, 5.
+- **Cómo se ve su daño:** el núcleo y el haz se van poniendo rojos, y al final parpadean. Al destruirlo se apagan.
+- Encima del más cercano se ve lo lejos que está y la vida que le queda. Si queda fuera de la imagen, una flecha
+  dorada dice hacia dónde está.
+
+### El puente de mando
+
+![El puente con el escudo, y sin él con algunas luces rotas](capturas/puente.jpg)
+
+Los puntos estratégicos alimentan el escudo azul del puente: mientras quede uno, los disparos a sus luces no hacen
+nada. Al caer el cuarto, el escudo se apaga y sale **Bridge shield down**.
+
+Entonces hay que romper las once luces de lo alto. Cada una aguanta 20 puntos (`vida-luces`): 10 disparos del Blaster,
+o uno del Cannon. Al romperse se quedan a oscuras. Están por encima de donde se puede volar: apunta hacia arriba.
+
+Con **Attack the ship** apagado en [SETUP](#la-pantalla-setup), en GENERAL › Game (`objetivos = 0`), el objetivo es
+eliminar a todos los enemigos. También lo es en un tablero propio que no sea alargado.
 
 ## Muros, edificios y túneles
 
@@ -241,7 +275,7 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
   el arma que se lleva. Recoger un arma no cambia a ella, y repetida suma sus disparos.
 - Un disparo de triGun gasta uno de los 50, aunque salgan tres. Cada proyectil hace el mismo daño que
   uno normal, y bien apuntados aciertan los tres.
-- El cañón elimina de un disparo a cualquier enemigo menos a la Torre, a la que le quita 3 caras.
+- El cañón elimina de un disparo a cualquier enemigo menos a la Torre, a la que le quita 3 caras. Si le da en el cañón, se lo rompe.
 - Al acabarse un arma se vuelve a la primera. Al perder una vida no se pierden las armas.
 - Cada arma tiene su punto de mira, de su color. El del Blaster es blanco, y se pone rojo cuando no queda
   energía para disparar.
@@ -263,7 +297,8 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 - La explosión llega a 1,5 veces lo que mide un tanque (`alcance-bombas`): 1,86 huecos en todas las
   direcciones con el modelo Cuña. Le quita 5 placas (`dano-bombas`) a cada enemigo que alcance, y rompe las
   dianas. Los muros protegen de ella, y a tu nave no le hace nada.
-- Una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos.
+- Una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos,
+  y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
 
 ## Energía
 
@@ -285,8 +320,8 @@ laberinto y se ve [más abajo](#torres).
 |---|---|---|---|---|---|---|
 | Helicóptero | Azul | Por el aire, a cualquier altura | 4 | 3 | −55 %; al huir, −25 % | 0: frena |
 | Tanque | Naranja | Por el suelo, en su zona | 6 | 4 | −52 % | 1 |
-| Caza | Rojo | Por el aire, por todo el mapa | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
-| Torre | Gris azulado | Fuera del tablero, en los bordes | 14 | 43 | −30 % | 2 |
+| Caza | Rojo | Por el aire | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
+| Torre | Gris azulado | Fuera del tablero, en los bordes | 14 | 43, y su cañón, 5 | No se mueve | 2 |
 
 - La velocidad es respecto a la tuya sin acelerar ni frenar, y el daño, las placas que quita cada disparo.
 - Los disparos para eliminarlos son del Blaster: cada uno quita 2 placas (`dano`) y, como con tu nave, hace
@@ -295,6 +330,9 @@ laberinto y se ve [más abajo](#torres).
 - Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
   mapa: los de `ultrawing.conf` solo valen para los mapas que no los digan. Las Torres, en cambio, se cambian
   en `ultrawing.conf`, para todos a la vez.
+- **Defienden la nave:** cuatro de cada cinco helicópteros, tanques y cazas vigilan un punto estratégico o la
+  cubierta de delante del puente, a menos de 13 huecos. Los demás andan por toda la nave. Si atacas lo que
+  defienden van hacia ti, y al destruirlo pasan a defender lo más cercano que quede.
 - Para que haya más o menos en todos los niveles, sin tocar sus mapas: `multiplicador-helicopteros`,
   `multiplicador-tanques` y `multiplicador-cazas`, de 0 a 300. Con 200 sale el doble, y con 0, ninguno.
 - Para que aguanten más: `dureza-helicopteros`, `dureza-tanques` y `dureza-cazas`. Con 2, hace falta el doble de
@@ -366,7 +404,7 @@ numeroso en casi todos los niveles.
 De izquierda a derecha: Daga, estrecho y con las alas hacia delante; Tenaza, con dos pinzas curvas; y Aguijón,
 una punta con tres aletas.
 
-- **Cómo se mueve:** vuela como tu nave, por todo el mapa y sin pararse nunca, entre 1,5 y 11 huecos de alto
+- **Cómo se mueve:** vuela como tu nave, alrededor de lo que defiende y sin pararse nunca, entre 1,5 y 11 huecos de alto
   cuando patrulla. Esquiva los muros, y si te sigue puede entrar en un túnel.
 - **Cómo ataca:** si te ve te persigue, casi tan rápido como tú (`lentitud-persecucion`), y te dispara cuando te
   tiene delante del morro. Cada disparo quita 2 placas (`dano-cazas`).
@@ -385,9 +423,9 @@ dispárale cuando se aparte para alejarse.
 ![Una Torre dispara a la nave desde fuera del laberinto](capturas/torre.jpg)
 
 Son bloques de más de 11 huecos de alto que flotan de pie, por fuera del laberinto. Salen siempre, en todos los
-niveles y mapas: diez, una a proa, otra a popa y cuatro en cada costado (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
+niveles y mapas: diez, cinco en cada costado, a la misma distancia unas de otras (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
 
-- **Cómo se mueve:** va y viene por su trozo del borde, y nunca entra en el tablero.
+- **Cómo se mueve:** está quieta, y solo gira el cañón.
 - **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
   1,2 segundos (`espera-ortoedros`), y cada proyectil quita 2 placas (`dano-ortoedros`). No espera turno.
 - **Su frente** es el lado que da al tablero: solo te dispara si estás delante de él y tú vas hacia ella.
@@ -395,15 +433,17 @@ niveles y mapas: diez, una a proa, otra a popa y cuatro en cada costado (`ortoed
   cerca de un costado te pueden ver dos a la vez.
 - **Si le das sin que te vea,** se pone en alerta y ve mucho más lejos.
 - **Cuánto aguanta:** hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`), y no le
-  afecta `dano`. Con sus 14 caras aguanta 42, y cae con uno más. Un disparo del cañón vale por 10. Se le
-  puede dar en cualquier parte, también en su cañón.
+  afecta `dano`. Con sus 14 caras aguanta 42, y cae con uno más. Un disparo del Cannon vale por 10.
+- **Su cañón** tiene su propia vida: 10 puntos (`vida-canones`), 5 disparos del Blaster o uno del Cannon. Cuenta
+  también la cabeza en la que gira. Sin él, la Torre sigue en pie pero ya no te ve ni dispara, y en el radar se
+  queda gris oscuro.
 - **Cómo se ve su daño:** se agrieta entera. Cuantas más grietas naranjas tiene, y más anchas y brillantes,
   menos le queda.
 
 ![Una Torre entera, con un cuarto del daño, a la mitad y a punto de caer](capturas/grietas.jpg)
 
-**Cómo vencerla:** vuela bajo mientras limpias el nivel, porque los muros te tapan, y déjalas para el final.
-Entonces, de una en una, sin dejar de moverte a los lados. Para superar el nivel hay que destruirlas todas.
+**Cómo vencerla:** dispárale al cañón: es mucho más rápido que derribarla, y no hace falta más. Vuela bajo para
+que te tapen los muros, y rómpeselo a las que vigilan el punto estratégico que vas a atacar.
 
 ### Qué ven y cómo reaccionan
 
@@ -461,7 +501,8 @@ Y para que cueste más, que te disparen también desde los lados, o desde cualqu
 Arriba a la derecha se ven los enemigos alrededor de la nave, cada uno de su color. Lo que queda arriba en el
 radar es lo que hay delante, hacia la mira. Alcanza 20 huecos (`radar`): los que están más lejos salen más
 pequeños en el borde, en la dirección en la que están. No enseña los muros ni la altura. Las Torres son
-cuadrados, y las ayudas, rombos.
+cuadrados, y las ayudas, rombos. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
+escudo.
 
 ## Mapas
 
@@ -497,9 +538,12 @@ El acceso es un tramo libre pegado a un edificio. El túnel lo cruza entero, tan
 
 El tablero puede medir de 3 a 100 huecos de ancho y de 3 a 400 de largo. La fila 1 es la proa.
 
-Si es al menos el doble de largo que de ancho, la nave sale junto a la popa, en la cuarta fila desde el final y la
-columna del medio: en un mapa de 60 x 240, el 31,237. Si no, del hueco central: en uno de 60 x 60, el 31,31. Ese hueco
+Si es al menos el doble de largo que de ancho, la nave sale junto a la proa, en la cuarta fila y la
+columna del medio: en un mapa de 60 x 240, el 31,4. Si no, del hueco central: en uno de 60 x 60, el 31,31. Ese hueco
 tiene que quedar libre. La nave ocupa algo menos de un hueco. Si a algún sitio no se puede llegar por el suelo, el juego avisa al empezar.
+
+En esos tableros alargados el juego pone solo los puntos estratégicos: uno en cada cuarto, cerca del centro y donde
+menos muros haya que quitar. Necesitan un círculo de 6 huecos de ancho sin edificios; si no lo hay, avisa y no lo pone.
 
 Sin mapa, con `plantilla = ninguna`, el laberinto sale al azar:
 
@@ -551,7 +595,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto |
 | CHEATS | Los tres [trucos](#trucos) |
 | SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |
@@ -613,7 +657,7 @@ niveles del juego dicen su tamaño y cuántos enemigos tienen: se cambian en su 
 multiplicadores.
 
 Hay también unas dianas de práctica, desactivadas: con `dianas = 8` aparecen ocho. No hay que romperlas para
-ganar, salvo que se juegue sin enemigos.
+ganar, salvo que se juegue sin enemigos ni puntos estratégicos.
 
 ## Versión para repartir
 

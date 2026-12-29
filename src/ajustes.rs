@@ -323,6 +323,35 @@ pub const SECCIONES: &[Seccion] = &[
                 nombre: "Game",
                 foto: None,
                 ajustes: &[
+                    con(
+                        (
+                            "objetivos",
+                            "Attack the ship",
+                            "",
+                            "Win by destroying the strategic points and the bridge. Switched off, by destroying all the enemies.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "vida-puntos",
+                            "Strategic point life",
+                            "points",
+                            "Damage each of the four strategic points takes. They feed the shield of the bridge.",
+                        ),
+                        [1.0, 500.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "vida-luces",
+                            "Bridge light life",
+                            "points",
+                            "Damage each light of the bridge takes, once its shield is down.",
+                        ),
+                        [1.0, 500.0],
+                        1.0,
+                    ),
                     FRENTE_NAVE,
                     FRENTE_ENEMIGOS,
                     barra(
@@ -497,6 +526,7 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.0, 5000.0],
                         100.0,
                     ),
+                    color("color-objetivos", "Strategic points and bridge"),
                     color("color-obstaculos", "Low obstacles"),
                     color("color-dianas", "Targets"),
                 ],
@@ -1044,7 +1074,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "ortoedros",
                             "How many",
                             "in every level",
-                            "They patrol around the deck. The first two go to the bow and the stern, and the others to the sides.",
+                            "They stand still, spread evenly along both sides of the ship.",
                         ),
                         [0.0, 10.0],
                         1.0,
@@ -1069,9 +1099,15 @@ pub const SECCIONES: &[Seccion] = &[
                         [1.0, 50.0],
                         1.0,
                     ),
-                    rapidez(
-                        ("lentitud-ortoedros", "Speed", "% of your ship", RAPIDEZ),
-                        90.0,
+                    barra(
+                        (
+                            "vida-canones",
+                            "Cannon life",
+                            "points",
+                            "Damage their cannon takes before breaking. Without it, the Tower can't do anything.",
+                        ),
+                        [1.0, 500.0],
+                        1.0,
                     ),
                     barra(
                         ("vision-ortoedros", "Sight", "cells", VISION),
