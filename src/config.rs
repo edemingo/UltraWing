@@ -5,6 +5,7 @@ use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
 use crate::helicoptero;
 use crate::nave::{MODELOS, Modelo};
+use crate::tablero::Cuadro;
 use crate::tanque;
 use std::fmt::Display;
 use std::ops::RangeInclusive;
@@ -117,6 +118,9 @@ pub struct Config {
     pub explosion_canones: f32,
     pub trozos_canones: usize,
     pub estrellas: usize,
+    /// Si se ven a lo lejos las naves de los demás niveles, y a cuántos metros están.
+    pub flota: bool,
+    pub distancia_flota: f32,
     /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
     pub intensidad_aristas: f32,
     pub ancho_aristas: f32,
@@ -252,6 +256,8 @@ impl Default for Config {
             explosion_canones: 4.0,
             trozos_canones: 12,
             estrellas: 1500,
+            flota: true,
+            distancia_flota: 2000.0,
             intensidad_aristas: 100.0,
             ancho_aristas: 4.0,
             color_bloques: 0xD9A3AE,
@@ -393,6 +399,10 @@ impl Config {
             "explosion-canones" => self.explosion_canones = numero(nombre, valor, 1.0..=30.0)?,
             "trozos-canones" => self.trozos_canones = numero(nombre, valor, 0..=200)?,
             "estrellas" => self.estrellas = numero(nombre, valor, 0..=5000)?,
+            "flota" => self.flota = numero(nombre, valor, 0..=1)? == 1,
+            "distancia-flota" => {
+                self.distancia_flota = numero(nombre, valor, 500.0..=10000.0)?;
+            }
             "intensidad-aristas" => {
                 self.intensidad_aristas = numero(nombre, valor, 0.0..=100.0)?;
             }
@@ -490,6 +500,15 @@ impl Config {
         Ok(())
     }
 
+    /// El color de lo que hay en un cuadro de la cubierta.
+    pub fn color_de(&self, cuadro: Cuadro) -> u32 {
+        match cuadro {
+            Cuadro::Muro | Cuadro::Tunel(false) => self.color_muros,
+            Cuadro::Bloque | Cuadro::Tunel(true) => self.color_bloques,
+            _ => self.color_obstaculos,
+        }
+    }
+
     /// Lo que hay que escribir en el fichero para que un parámetro valga lo que vale ahora.
     pub fn valor(&self, nombre: &str) -> Option<String> {
         Some(match nombre {
@@ -536,6 +555,8 @@ impl Config {
             "explosion-canones" => self.explosion_canones.to_string(),
             "trozos-canones" => self.trozos_canones.to_string(),
             "estrellas" => self.estrellas.to_string(),
+            "flota" => (self.flota as u8).to_string(),
+            "distancia-flota" => self.distancia_flota.to_string(),
             "intensidad-aristas" => self.intensidad_aristas.to_string(),
             "ancho-aristas" => self.ancho_aristas.to_string(),
             "color-obstaculos" => nombre_de_color(self.color_obstaculos),

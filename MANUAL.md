@@ -105,6 +105,21 @@ En los niveles del juego la cubierta son cuatro tramos seguidos del mismo estilo
 El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Colours, o con
 `color-casco` y `estrellas`.
 
+### La flota
+
+![Las naves de los demás niveles: enteras las que quedan, y rotas las que ya han caído](capturas/flota.jpg)
+
+Alrededor, a 2.000 metros, se ven las naves de los demás niveles de la serie, con sus edificios de verdad en la
+cubierta. Las que quedan por atacar tienen el puente iluminado y los motores encendidos. Las que ya has
+destruido están partidas en dos, a oscuras, con el puente caído y ardiendo.
+
+- La siguiente queda delante a la derecha al empezar, y la que acabas de destruir, delante a la izquierda.
+- Solo son decorado: no disparan, no se llega a ellas y no salen en el radar.
+- Si la serie tiene más de 17 niveles, se ven las 16 más cercanas a la que atacas. En un nivel suelto no hay
+  ninguna.
+- Se quitan con `flota`, y `distancia-flota` cambia los metros de casco a casco. Un hueco son 5 metros: la nave
+  de un nivel mide unos 1.800, y la tuya, unos 6.
+
 ## El objetivo
 
 Para superar un nivel hay que destruir cuatro puntos estratégicos y, después, las once luces del puente. No hace
@@ -672,6 +687,8 @@ guiones delante. Los que más se suelen cambiar:
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
 | `estrellas` | Las estrellas que hay en el cielo, de 0 a 5000 | 1500 |
+| `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
+| `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |
 | `intensidad-aristas` | Lo que se ven, de 0 (nada) a 100 | 100 |
 | `ancho-aristas` | Su ancho, en centésimas de hueco, de 1 a 30 | 4 |
 

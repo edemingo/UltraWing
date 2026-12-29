@@ -170,7 +170,7 @@ impl Juego {
         if let Some(escena) = &mut self.escena
             && (nivel != self.nivel || config.mapa != self.config.mapa)
         {
-            escena.cambiar(&config, &tablero);
+            escena.cambiar(&self.niveles, nivel);
         }
         (self.nivel, self.cuenta, self.gatillo) = (nivel, None, false);
         self.gatillo_derecho = false;
@@ -288,7 +288,7 @@ impl Juego {
         self.al_principio();
         let ahora = &self.config;
         if let Some(escena) = &mut self.escena {
-            escena.cambiar(ahora, &self.mundo.tablero);
+            escena.cambiar(&self.niveles, self.nivel);
             if ahora.volumen != antes.volumen {
                 self.altavoz = Altavoz::new(ahora.volumen / 100.0);
             }
@@ -1642,7 +1642,7 @@ pub fn abrir(
             let gl = cc.gl.as_ref().ok_or("no hay OpenGL")?;
             poner_letras(&cc.egui_ctx);
             juego.altavoz = Altavoz::new(juego.config.volumen / 100.0);
-            juego.escena = Some(Escena::new(gl, &juego.config, &juego.mundo.tablero)?);
+            juego.escena = Some(Escena::new(gl, &juego.niveles, juego.nivel)?);
             let logo = image::load_from_memory(LOGO)?.into_rgba8();
             let tamano = [logo.width() as usize, logo.height() as usize];
             let logo = egui::ColorImage::from_rgba_unmultiplied(tamano, &logo);

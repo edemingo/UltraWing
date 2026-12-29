@@ -556,6 +556,25 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.0, 5000.0],
                         100.0,
                     ),
+                    con(
+                        (
+                            "flota",
+                            "Distant fleet",
+                            "",
+                            "The ships of the other levels, far away. Those you have beaten are wrecked. Only for show.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "distancia-flota",
+                            "Fleet distance",
+                            "metres",
+                            "From your target to each of them. A cell is 5 metres.",
+                        ),
+                        [500.0, 10000.0],
+                        100.0,
+                    ),
                     color("color-objetivos", "Strategic points and bridge"),
                     color("color-obstaculos", "Low obstacles"),
                     color("color-dianas", "Targets"),

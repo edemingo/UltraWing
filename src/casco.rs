@@ -26,7 +26,9 @@ const POPA: f32 = 26.0;
 /// Lo que sobresale a los lados junto a la proa y junto a la popa.
 const LADOS: [f32; 2] = [7.0, 16.0];
 
-const MOTOR: V3 = [0.47, 0.78, 1.0];
+pub const MOTOR: V3 = [0.47, 0.78, 1.0];
+/// Lo que se separa del centro cada motor.
+const MOTORES: [f32; 3] = [-18.0, 0.0, 18.0];
 const NUCLEO: V3 = [0.92, 0.98, 1.0];
 
 /// Una cara plana y convexa, que se ve por el lado al que mira.
@@ -63,6 +65,32 @@ pub fn ventanas(ancho: f32, largo: f32) -> [[V3; 2]; 11] {
         [
             [x - 1.45 * k, 23.7 * k, largo + 9.6 * k],
             [x + 1.45 * k, 26.5 * k, largo + 10.1 * k],
+        ]
+    })
+}
+
+/// Las veces que es mayor que la que está dibujada.
+pub fn escala(ancho: f32) -> f32 {
+    ancho / ANCHO
+}
+
+/// Lo que ocupa vista desde arriba: dos esquinas opuestas.
+pub fn planta(ancho: f32, largo: f32) -> ([f32; 2], [f32; 2]) {
+    let k = escala(ancho);
+    (
+        [-LADOS[1] * k, -PROA * k],
+        [ancho + LADOS[1] * k, largo + POPA * k],
+    )
+}
+
+/// El centro de cada motor.
+pub fn motores(ancho: f32, largo: f32) -> [V3; 3] {
+    let k = escala(ancho);
+    MOTORES.map(|lado| {
+        [
+            ancho / 2.0 + lado * k,
+            CUBIERTA - 11.0 * k,
+            largo + (POPA + 0.3) * k,
         ]
     })
 }
@@ -146,7 +174,7 @@ impl Casco {
         }
 
         // Los motores: un aro oscuro, la llama y su centro.
-        for lado in [-20.0, 0.0, 20.0] {
+        for lado in MOTORES {
             for (i, (radio, tono)) in [
                 (7.5, Tono::Oscuro),
                 (6.0, Tono::Luz(MOTOR)),
@@ -160,7 +188,7 @@ impl Casco {
                     let (s, c) = (p as f32 / PUNTAS as f32 * TAU).sin_cos();
                     let y = CUBIERTA + (-11.0 + s * radio) * k;
                     [
-                        medio + (lado * 0.9 + c * radio) * k,
+                        medio + (lado + c * radio) * k,
                         y,
                         z(POPA + 0.3 + 0.2 * i as f32),
                     ]

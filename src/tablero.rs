@@ -302,6 +302,42 @@ impl Tablero {
         }
     }
 
+    /// Lo que hay en la cubierta, en cajas: junta los cuadros iguales en rectángulos, primero a lo ancho y
+    /// luego hacia abajo. Dos esquinas opuestas de cada una, y qué es.
+    pub fn cajas(&self) -> Vec<(V3, V3, Cuadro)> {
+        let (w, h) = (self.ancho(), self.largo());
+        let mut hechos = vec![false; w * h];
+        let d = self.divisiones as f32;
+        let mut cajas = Vec::new();
+        for z in 0..h {
+            for x in 0..w {
+                let cuadro = self.cuadro(x, z);
+                let libre = |hechos: &[bool], c: usize, f: usize| {
+                    self.cuadro(c, f) == cuadro && !hechos[f * w + c]
+                };
+                if matches!(cuadro, Cuadro::Libre | Cuadro::Pedestal | Cuadro::Tocon)
+                    || hechos[z * w + x]
+                {
+                    continue;
+                }
+                let c = (x..w).find(|c| !libre(&hechos, *c, z)).unwrap_or(w);
+                let f = (z..h)
+                    .find(|f| (x..c).any(|c| !libre(&hechos, c, *f)))
+                    .unwrap_or(h);
+                for fila in z..f {
+                    hechos[fila * w + x..fila * w + c].fill(true);
+                }
+                let [desde, hasta] = self.macizo(cuadro);
+                cajas.push((
+                    [x as f32 / d, desde, z as f32 / d],
+                    [c as f32 / d, hasta, f as f32 / d],
+                    cuadro,
+                ));
+            }
+        }
+        cajas
+    }
+
     /// Las aristas de los muros y de los edificios, también donde tocan el suelo: de un punto a otro. Entre
     /// dos cuadros iguales no hay ninguna.
     pub fn aristas(&self) -> Vec<[V3; 2]> {

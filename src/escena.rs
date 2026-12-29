@@ -6,13 +6,14 @@ use crate::casco::{self, Casco};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
+use crate::flota::{self, Flota};
 use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
 use crate::mundo::{self, ALTURA_DIANA, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
 use crate::nave::TAMANO;
 use crate::objetivos::{self, Meta};
-use crate::tablero::{Cuadro, Tablero};
+use crate::tablero::Tablero;
 use crate::torre::{CABEZA, CANON, GRUESO, Torre};
 use eframe::egui::{self, Pos2, Rect, vec2};
 use eframe::egui_glow::{CallbackFn, ShaderVersion};
@@ -46,7 +47,7 @@ const ABAJO: f32 = 0.61;
 /// Huecos hasta los que se busca lo que hay en la mira, y hasta los que se ve: de punta a punta de la nave
 /// más larga.
 const APUNTA: f32 = 200.0;
-const LEJOS: f32 = 800.0;
+const LEJOS: [f32; 2] = [0.03, 800.0];
 
 /// La mira y la cámara que la sigue por detrás de la nave.
 pub struct Camara {
@@ -218,12 +219,12 @@ impl Camara {
     }
 
     /// Matriz por columnas, como la espera OpenGL.
-    fn matriz(&self, aspecto: f32) -> [f32; 16] {
+    /// `[cerca, lejos]` es lo que se ve: con la vista muy abierta, las esquinas llegan casi a los muros de al
+    /// lado.
+    fn matriz(&self, aspecto: f32, [cerca, lejos]: [f32; 2]) -> [f32; 16] {
         let [derecha, arriba, adelante] = self.ejes();
-        // Con la vista muy abierta, las esquinas llegan casi a los muros de al lado.
-        let cerca = 0.03;
-        let a = (LEJOS + cerca) / (LEJOS - cerca);
-        let b = -2.0 * LEJOS * cerca / (LEJOS - cerca);
+        let a = (lejos + cerca) / (lejos - cerca);
+        let b = -2.0 * lejos * cerca / (lejos - cerca);
         let filas = [
             (por(derecha, 1.0 / self.tangente() / aspecto), 0.0),
             (por(arriba, 1.0 / self.tangente()), 0.0),
@@ -274,7 +275,7 @@ const BORDE_DE_LUZ: V3 = [0.47, 0.78, 1.0];
 /// Los rayos que echan las bombas al estallar.
 const COLOR_RAYOS: V3 = [0.35, 0.75, 1.0];
 
-fn rgb(color: u32) -> V3 {
+pub fn rgb(color: u32) -> V3 {
     let [_, r, g, b] = color.to_be_bytes().map(|c| c as f32 / 255.0);
     [r, g, b]
 }
@@ -328,10 +329,14 @@ impl Malla {
     /// Una línea entre dos puntos, que el shader pone de cara a la cámara: la mitad de su ancho va en el
     /// extra.
     fn cinta(&mut self, [a, b]: [V3; 2], color: V3, opacidad: f32, medio: f32) {
+        // En trozos cortos: así cada uno mira bien a la cámara.
+        let trozos = largo(resta(b, a)).ceil().max(1.0) as usize;
+        self.cinta_en(trozos, [a, b], color, opacidad, medio);
+    }
+
+    fn cinta_en(&mut self, trozos: usize, [a, b]: [V3; 2], color: V3, opacidad: f32, medio: f32) {
         let hasta = resta(b, a);
         let rumbo = unitario(hasta);
-        // En trozos cortos: así cada uno mira bien a la cámara.
-        let trozos = largo(hasta).ceil().max(1.0) as usize;
         for i in 0..trozos {
             let en = |i: usize| suma(a, por(hasta, i as f32 / trozos as f32));
             let punta = |i: usize| (i == trozos) as i32 as f32 - (i == 0) as i32 as f32;
@@ -392,42 +397,11 @@ fn malla_tablero(config: &Config, tablero: &Tablero) -> Malla {
         Some(SUELO),
     );
 
-    // Junta los cuadros iguales en rectángulos: primero a lo ancho y luego hacia abajo.
-    let (w, h) = (tablero.ancho(), tablero.largo());
-    let mut hechos = vec![false; w * h];
-    let d = tablero.divisiones as f32;
-    for z in 0..h {
-        for x in 0..w {
-            let cuadro = tablero.cuadro(x, z);
-            let libre = |hechos: &[bool], c: usize, f: usize| {
-                tablero.cuadro(c, f) == cuadro && !hechos[f * w + c]
-            };
-            if matches!(cuadro, Cuadro::Libre | Cuadro::Pedestal | Cuadro::Tocon)
-                || hechos[z * w + x]
-            {
-                continue;
-            }
-            let c = (x..w).find(|c| !libre(&hechos, *c, z)).unwrap_or(w);
-            let f = (z..h)
-                .find(|f| (x..c).any(|c| !libre(&hechos, c, *f)))
-                .unwrap_or(h);
-            for fila in z..f {
-                hechos[fila * w + x..fila * w + c].fill(true);
-            }
-            let color = match cuadro {
-                Cuadro::Muro | Cuadro::Tunel(false) => config.color_muros,
-                Cuadro::Bloque | Cuadro::Tunel(true) => config.color_bloques,
-                _ => config.color_obstaculos,
-            };
-            let [desde, hasta] = tablero.macizo(cuadro);
-            let (min, max) = (
-                [x as f32 / d, desde, z as f32 / d],
-                [c as f32 / d, hasta, f as f32 / d],
-            );
-            malla.caja(min, max, rgb(color), Some(LISA));
-            if desde > 0.0 {
-                malla.techo(min, [max[0], desde, max[2]], rgb(color));
-            }
+    for (min, max, cuadro) in tablero.cajas() {
+        let color = rgb(config.color_de(cuadro));
+        malla.caja(min, max, color, Some(LISA));
+        if min[1] > 0.0 {
+            malla.techo(min, [max[0], min[1], max[2]], color);
         }
     }
     malla
@@ -504,6 +478,43 @@ fn malla_estrellas(cuantas: usize) -> Malla {
         for [x, y] in LADOS {
             let sitio = suma(hacia, suma(por(u, x * radio), por(v, y * radio)));
             malla.vertice(sitio, hacia, color, 0.35 + 0.65 * brilla, LISA);
+        }
+    }
+    malla
+}
+
+/// Las naves lejanas y sus filos. Se hacen una vez en cada nivel.
+fn mallas_de_la_flota(flota: &Flota) -> [Malla; 2] {
+    let (mut solido, mut filos) = (Malla::default(), Malla::default());
+    for cara in &flota.caras {
+        let extra = if cara.propia { PROPIA } else { LISA };
+        let p = &cara.puntas;
+        for i in 1..p.len() - 1 {
+            let trozo = [p[0], p[i], p[i + 1]];
+            solido.triangulo(trozo, cara.color, 1.0, [extra; 3]);
+        }
+    }
+    for (filo, color) in &flota.filos {
+        // De lejos basta con un trozo.
+        filos.cinta_en(1, *filo, *color, 0.7, 0.06);
+    }
+    [solido, filos]
+}
+
+/// Los fuegos de las naves destruidas, que tiemblan, y los motores de las otras.
+fn malla_fuegos(luces: &[flota::Luz], camara: &Camara, reloj: f32) -> Malla {
+    let mut malla = Malla::default();
+    for (i, luz) in luces.iter().enumerate() {
+        let fase = i as f32 * 2.4;
+        let late = if luz.tiembla {
+            0.75 + 0.15 * (reloj * 5.0 + fase).sin() + 0.1 * (reloj * 11.3 + fase * 1.7).sin()
+        } else {
+            0.8
+        };
+        malla.halo(camara, luz.sitio, luz.radio, luz.color, 0.8 * late);
+        if luz.tiembla {
+            let claro = [1.0, 0.85, 0.55];
+            malla.halo(camara, luz.sitio, 0.35 * luz.radio, claro, late);
         }
     }
     malla
@@ -1745,6 +1756,22 @@ void main() {
         f_color = v_color;
         return;
     }
+    if (u_modo == 7) {
+        // Las naves lejanas: sin las luces del juego, y algo apagadas para que no distraigan.
+        if (v_extra.y > 0.5) {
+            f_color = vec4(v_color.rgb, 1.0);
+            return;
+        }
+        if (!gl_FrontFacing) {
+            // Por dentro de una rota: hueca, con brasas.
+            float brasa = 0.5 + 0.5 * sin(v_sitio.x * 0.31) * sin(v_sitio.y * 0.47) * sin(v_sitio.z * 0.23);
+            f_color = vec4(mix(vec3(0.03, 0.025, 0.03), vec3(0.75, 0.24, 0.05), brasa * brasa * 0.7), 1.0);
+            return;
+        }
+        float claro = 0.5 + 0.5 * dot(normalize(v_normal), normalize(vec3(0.35, 1.0, 0.55)));
+        f_color = vec4(v_color.rgb * (0.34 + 0.56 * claro), 1.0);
+        return;
+    }
     vec3 normal = normalize(v_normal);
     vec3 mirada = normalize(u_ojo - v_sitio);
     if (u_modo == 3) {
@@ -1903,6 +1930,9 @@ fn compilar(gl: &glow::Context) -> Result<glow::Program, String> {
 /// Lo que hay que dibujar en un fotograma.
 struct Imagen {
     matriz: [f32; 16],
+    /// Para las naves lejanas, y sus fuegos y motores.
+    matriz_del_fondo: [f32; 16],
+    fuegos: Malla,
     ojo: V3,
     dianas: Malla,
     descarga: Malla,
@@ -1955,24 +1985,29 @@ fn cargar_textura(
     }
 }
 
-/// Lo que solo cambia de un nivel a otro: el tablero, con la nave que lo lleva, sus aristas y las estrellas.
-fn mallas_fijas(config: &Config, tablero: &Tablero) -> [Malla; 3] {
+/// Lo que solo cambia de un nivel a otro: el tablero, con la nave que lo lleva, sus aristas, las estrellas y
+/// las naves lejanas.
+fn mallas_fijas(config: &Config, tablero: &Tablero, flota: &Flota) -> [Malla; 5] {
     let (mut solido, mut lineas) = (
         malla_tablero(config, tablero),
         malla_aristas(config, tablero),
     );
     poner_casco(&mut solido, config, tablero);
     poner_filos(&mut lineas, config, tablero);
-    [solido, lineas, malla_estrellas(config.estrellas)]
+    let [naves, filos] = mallas_de_la_flota(flota);
+    let estrellas = malla_estrellas(config.estrellas);
+    [solido, lineas, estrellas, naves, filos]
 }
 
 struct Pintor {
     programa: glow::Program,
     tablero: Buffer,
     /// El tablero de otro nivel, que todavía no está en la tarjeta gráfica.
-    nuevo: Option<[Malla; 3]>,
+    nuevo: Option<[Malla; 5]>,
     aristas: Buffer,
     estrellas: Buffer,
+    /// Las naves lejanas, y sus filos.
+    flota: [Buffer; 2],
     huellas: [glow::Texture; 2],
     movil: Buffer,
     luz: Buffer,
@@ -1982,7 +2017,9 @@ struct Pintor {
 
 impl Pintor {
     fn pintar(&mut self, gl: &glow::Context, imagen: &Imagen) {
-        if let Some([tablero, aristas, estrellas]) = self.nuevo.take() {
+        if let Some([tablero, aristas, estrellas, naves, filos]) = self.nuevo.take() {
+            self.flota[0].cargar(gl, &naves);
+            self.flota[1].cargar(gl, &filos);
             self.estrellas.cargar(gl, &estrellas);
             self.tablero.cargar(gl, &tablero);
             self.aristas.cargar(gl, &aristas);
@@ -2030,6 +2067,35 @@ impl Pintor {
             modo(5);
             self.estrellas.dibujar(gl);
             gl.depth_mask(true);
+            if self.flota[0].vertices > 0 {
+                // Las naves lejanas, con su propia profundidad, que después se borra: todo lo demás va
+                // delante.
+                let matriz = |m: &[f32; 16]| {
+                    gl.uniform_matrix_4_f32_slice(u("u_matriz").as_ref(), false, m);
+                };
+                matriz(&imagen.matriz_del_fondo);
+                modo(7);
+                self.flota[0].dibujar(gl);
+                gl.depth_mask(false);
+                gl.enable(glow::BLEND);
+                gl.blend_equation(glow::FUNC_ADD);
+                gl.blend_func_separate(
+                    glow::SRC_ALPHA,
+                    glow::ONE_MINUS_SRC_ALPHA,
+                    glow::ZERO,
+                    glow::ONE,
+                );
+                modo(4);
+                self.flota[1].dibujar(gl);
+                gl.blend_func(glow::ONE, glow::ONE);
+                modo(2);
+                self.luz.cargar(gl, &imagen.fuegos);
+                self.luz.dibujar(gl);
+                gl.disable(glow::BLEND);
+                gl.depth_mask(true);
+                gl.clear(glow::DEPTH_BUFFER_BIT);
+                matriz(&imagen.matriz);
+            }
             gl.enable(glow::CULL_FACE);
             // Primero solo la profundidad: así, las luces se calculan una vez en cada punto, y no también
             // para lo que después queda tapado.
@@ -2109,16 +2175,25 @@ pub struct Escena {
     color: V3,
     color_dianas: V3,
     color_objetivos: V3,
+    luces_de_la_flota: Vec<flota::Luz>,
 }
 
 impl Escena {
-    pub fn new(gl: &glow::Context, config: &Config, tablero: &Tablero) -> Result<Self, String> {
+    /// La de un nivel de los que se juegan seguidos: los demás se ven a lo lejos.
+    pub fn new(
+        gl: &glow::Context,
+        niveles: &[(Config, Tablero)],
+        nivel: usize,
+    ) -> Result<Self, String> {
+        let (config, tablero) = &niveles[nivel];
+        let flota = Flota::new(niveles, nivel);
         let pintor = Pintor {
             programa: compilar(gl)?,
             tablero: Buffer::new(gl)?,
-            nuevo: Some(mallas_fijas(config, tablero)),
+            nuevo: Some(mallas_fijas(config, tablero, &flota)),
             aristas: Buffer::new(gl)?,
             estrellas: Buffer::new(gl)?,
+            flota: [Buffer::new(gl)?, Buffer::new(gl)?],
             // SAFETY: el contexto está activo.
             huellas: unsafe { [gl.create_texture()?, gl.create_texture()?] },
             movil: Buffer::new(gl)?,
@@ -2131,13 +2206,17 @@ impl Escena {
             color: rgb(config.color),
             color_dianas: rgb(config.color_dianas),
             color_objetivos: rgb(config.color_objetivos),
+            luces_de_la_flota: flota.luces,
         })
     }
 
     /// Pone el tablero y los colores de otro nivel.
-    pub fn cambiar(&mut self, config: &Config, tablero: &Tablero) {
+    pub fn cambiar(&mut self, niveles: &[(Config, Tablero)], nivel: usize) {
+        let (config, tablero) = &niveles[nivel];
+        let flota = Flota::new(niveles, nivel);
         let mut pintor = self.pintor.lock().unwrap_or_else(|e| e.into_inner());
-        pintor.nuevo = Some(mallas_fijas(config, tablero));
+        pintor.nuevo = Some(mallas_fijas(config, tablero, &flota));
+        self.luces_de_la_flota = flota.luces;
         pintor.cielo = rgb(config.color_cielo);
         pintor.cuadritos = config.cuadritos as f32;
         self.color = rgb(config.color);
@@ -2184,7 +2263,9 @@ impl Escena {
         };
         let imagen = Imagen {
             huellas: [&mundo.huella, &mundo.huella_enemigos].map(|h| h.ventana()),
-            matriz: camara.matriz(zona.aspect_ratio()),
+            matriz: camara.matriz(zona.aspect_ratio(), LEJOS),
+            matriz_del_fondo: camara.matriz(zona.aspect_ratio(), flota::FONDO),
+            fuegos: malla_fuegos(&self.luces_de_la_flota, camara, mundo.reloj),
             ojo: camara.ojo,
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
             descarga: malla_descarga(mundo, camara, self.color),
@@ -2519,7 +2600,7 @@ mod tests {
         let mut c = Camara::new(75.0);
         c.apuntar(vec2(300.0, 0.0), 1.0);
         c.seguir(m.centro(), &m.tablero, 0.02);
-        let t = c.matriz(ZONA.aspect_ratio());
+        let t = c.matriz(ZONA.aspect_ratio(), LEJOS);
         let [x, y, z] = [9.0, 0.7, 5.0];
         let fila = |f: usize| t[f] * x + t[4 + f] * y + t[8 + f] * z + t[12 + f];
         let ventana = ZONA.center() + vec2(fila(0) * 640.0, -fila(1) * 360.0) / fila(3);
