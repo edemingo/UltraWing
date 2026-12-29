@@ -67,6 +67,13 @@ pub fn ventanas(ancho: f32, largo: f32) -> [[V3; 2]; 11] {
     })
 }
 
+/// Si debajo de un punto hay nave, y no espacio.
+pub fn debajo(ancho: f32, largo: f32, [x, _, z]: V3) -> bool {
+    let k = ancho / ANCHO;
+    let lado = LADOS[0] + (LADOS[1] - LADOS[0]) * (z / largo).clamp(0.0, 1.0);
+    x > -lado * k && x < ancho + lado * k
+}
+
 fn normal(cara: &[V3]) -> V3 {
     vectorial(resta(cara[1], cara[0]), resta(cara[2], cara[0]))
 }

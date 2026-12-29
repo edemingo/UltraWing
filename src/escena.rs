@@ -402,7 +402,9 @@ fn malla_tablero(config: &Config, tablero: &Tablero) -> Malla {
             let libre = |hechos: &[bool], c: usize, f: usize| {
                 tablero.cuadro(c, f) == cuadro && !hechos[f * w + c]
             };
-            if matches!(cuadro, Cuadro::Libre | Cuadro::Pedestal) || hechos[z * w + x] {
+            if matches!(cuadro, Cuadro::Libre | Cuadro::Pedestal | Cuadro::Tocon)
+                || hechos[z * w + x]
+            {
                 continue;
             }
             let c = (x..w).find(|c| !libre(&hechos, *c, z)).unwrap_or(w);
@@ -1094,12 +1096,22 @@ fn malla_objetivos(malla: &mut Malla, mundo: &Mundo, color: V3) {
             continue;
         }
         let sitio = [o.centro[0], o.centro[2]];
+        let [abajo, arriba] = objetivos::NUCLEO;
+        // De uno roto, solo lo que queda por debajo de un corte.
+        let queda = if o.vivo() {
+            objetivos::ALTO
+        } else {
+            mundo.tablero.altura_tocon
+        };
         let mut columna =
             |altos: [f32; 2], radios: [f32; 2], giro: f32, (color, extra): (V3, V3)| {
+                if altos[0] >= queda {
+                    return;
+                }
+                let altos = [altos[0], altos[1].min(queda)];
                 let [a, b] = [0, 1].map(|i| hexagono(sitio, altos[i], radios[i], giro));
                 poner_trozo(malla, &a, &b, color, extra);
             };
-        let [abajo, arriba] = objetivos::NUCLEO;
         let alto = objetivos::ALTO;
         columna([0.0, 0.9], [2.2, 1.9], 0.0, (GRIS, LISA));
         columna([0.9, abajo], [1.0, 1.0], 0.0, (OSCURO, LISA));
@@ -1119,6 +1131,13 @@ fn malla_objetivos(malla: &mut Malla, mundo: &Mundo, color: V3) {
         }
         columna([arriba - 0.3, arriba], [2.0, 2.0], 0.0, (CLARO, LISA));
         columna([arriba, alto], [1.5, 0.5], 0.0, (GRIS, LISA));
+        if queda < alto {
+            // La punta astillada de la columna, quemada.
+            let radio = if queda > 0.9 { 0.95 } else { 1.8 };
+            let [a, b] = [(queda, radio), (queda + 0.7, 0.15)]
+                .map(|(alto, radio)| hexagono(sitio, alto, radio, 0.3));
+            poner_trozo(malla, &a, &b, QUEMADO, LISA);
+        }
         // Los tres pilares, con un filo encendido cada uno.
         for i in 0..3 {
             let (s, c) = (0.5 + i as f32 * TAU / 3.0).sin_cos();
@@ -1128,11 +1147,24 @@ fn malla_objetivos(malla: &mut Malla, mundo: &Mundo, color: V3) {
                     [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]]
                         .map(|[a, b]| [x + a * medio, y, z + b * medio])
                 };
-                poner_trozo(malla, &cara(altos[0]), &cara(altos[1]), color, extra);
+                // Cada uno se parte por un sitio.
+                let corte = if queda < alto {
+                    queda * [0.7, 1.0, 0.85][i]
+                } else {
+                    alto
+                };
+                if altos[0] < corte {
+                    let alto = altos[1].min(corte);
+                    poner_trozo(malla, &cara(altos[0]), &cara(alto), color, extra);
+                }
             };
             pilar(1.7, 0.27, [0.6, arriba + 0.7], (GRIS, LISA));
             pilar(1.42, 0.08, [1.4, arriba], encendido);
         }
+    }
+    for c in &mundo.cascotes {
+        let [a, b] = c.caras();
+        poner_trozo(malla, &a, &b, rgb(c.color), LISA);
     }
 }
 
@@ -1377,6 +1409,9 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
     Malla(cosas.into_iter().flat_map(|(_, malla)| malla.0).collect())
 }
 
+/// Un resplandor que mide más que esto es el de algo grande: un objetivo, una torre o su cañón.
+const GRANDE: f32 = 3.0;
+
 /// Lo que solo es luz: el interior y el halo de los cuerpos, los disparos, los destellos y
 /// los trozos que saltan.
 fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> Malla {
@@ -1492,14 +1527,29 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     for d in &mundo.destellos {
         let parte = d.parte();
         let radio = d.radio * (0.3 + 0.7 * parte);
-        malla.halo(camara, d.sitio, radio, rgb(d.color), 1.0 - parte);
+        // Va por delante de lo que estalla, que si no lo taparía.
+        let sitio = if d.radio > GRANDE {
+            let hacia = resta(camara.ojo, d.sitio);
+            let delante = (objetivos::RADIO + 0.3).min(0.5 * largo(hacia));
+            suma(d.sitio, por(unitario(hacia), delante))
+        } else {
+            d.sitio
+        };
+        malla.halo(camara, sitio, radio, rgb(d.color), 1.0 - parte);
         let nucleo = (1.0 - 2.0 * parte).max(0.0);
-        malla.halo(camara, d.sitio, d.radio * 0.4, blanco, nucleo);
+        malla.halo(camara, sitio, d.radio * 0.4, blanco, nucleo);
     }
     for p in &mundo.particulas {
-        let cola = suma(p.sitio, por(p.velocidad, -0.07));
+        let cola = suma(p.sitio, por(p.velocidad, -0.07 * p.tamano.sqrt()));
         let color = suma(por(rgb(p.color), 0.8), por(blanco, 0.2));
-        malla.estela(camara, cola, p.sitio, 0.022, color, 1.6 * p.resto());
+        malla.estela(
+            camara,
+            cola,
+            p.sitio,
+            0.022 * p.tamano,
+            color,
+            1.6 * p.resto(),
+        );
     }
     malla
 }

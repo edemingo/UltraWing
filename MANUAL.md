@@ -119,7 +119,10 @@ un lado y a otro. Un haz de luz dorada sube desde cada uno hasta el cielo: se ve
 - **Dónde se les da:** en el núcleo, a media altura, entre 6 y 10 huecos. La columna de debajo no sufre daño.
 - **Cuánto aguantan:** 25 puntos (`vida-puntos`). Un disparo del Blaster quita 2 (`dano`): son 13 disparos. Uno del
   Cannon quita 20, y una bomba que estalle cerca, 5.
-- **Cómo se ve su daño:** el núcleo y el haz se van poniendo rojos, y al final parpadean. Al destruirlo se apagan.
+- **Cómo se ve su daño:** el núcleo y el haz se van poniendo rojos, y al final parpadean.
+- **Al destruirlo** revienta con una explosión doce veces mayor que la de un tanque (`explosion-puntos`). Se rompe
+  el 60 % de la columna, desde arriba (`rotura-puntos`), y salen volando 40 trozos (`trozos-puntos`). Por encima de
+  lo que queda ya se puede pasar. La explosión no te hace daño. Todo se cambia también en SETUP, en GENERAL › Game.
 - Encima del más cercano se ve lo lejos que está y la vida que le queda. Si queda fuera de la imagen, una flecha
   dorada dice hacia dónde está.
 
@@ -437,6 +440,9 @@ niveles y mapas: diez, cinco en cada costado, a la misma distancia unas de otras
 - **Su cañón** tiene su propia vida: 10 puntos (`vida-canones`), 5 disparos del Blaster o uno del Cannon. Cuenta
   también la cabeza en la que gira. Sin él, la Torre sigue en pie pero ya no te ve ni dispara, y en el radar se
   queda gris oscuro.
+- **Al romperse** revientan según lo que miden: el cañón, con una explosión 4 veces mayor que la de un tanque y 12
+  trozos (`explosion-canones` y `trozos-canones`); la Torre entera, 9 veces mayor y con 30 trozos más grandes
+  (`explosion-torres` y `trozos-torres`). No te hacen daño.
 - **Cómo se ve su daño:** se agrieta entera. Cuantas más grietas naranjas tiene, y más anchas y brillantes,
   menos le queda.
 
@@ -595,7 +601,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa y ventana. **Colours**: los del laberinto |
 | CHEATS | Los tres [trucos](#trucos) |
 | SHIP | **Attack**: modelo, velocidad, daño, energía y color. **Defence**: vidas, blindaje, escudo, choques y curación. **Weapons**: munición, cadencia y potencia de las armas. **Bombs**: cuántas, cadencia, recarga, daño y alcance |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página: cuántos, daño, dureza, velocidad, vista, ritmo de disparo, color y modelo |

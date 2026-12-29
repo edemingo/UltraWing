@@ -12,7 +12,7 @@ use crate::objetivos::{self, Meta, Objetivo};
 use crate::solido::{Forma, Solido};
 use crate::sonido::{Sonido, Suceso};
 use crate::tablero::{CUERPO, Tablero};
-use crate::torre::PUESTOS;
+use crate::torre::{CABEZA, PUESTOS};
 
 /// Distancia del centro de la nave a sus vértices, en huecos.
 pub const RADIO: f32 = 0.4;
@@ -23,7 +23,13 @@ const ELIMINADO: f32 = 1.8;
 /// Lo que se alejan los enemigos de lo que defienden, y cada cuántos hay uno que no defiende nada.
 const GUARDIA: f32 = 13.0;
 const SUELTOS: usize = 5;
-/// Lo que se espera, como mucho, a que se vea la explosión del último objetivo.
+/// Lo que está quemado, y el cañón de las torres.
+const QUEMADO: u32 = 0x171414;
+const ROJO_CANON: u32 = 0xF25940;
+/// Lo que pesan los trozos de lo que revienta, y los segundos que tardan en deshacerse al final.
+const PESO_CASCOTE: f32 = 9.0;
+const DESHACERSE: f32 = 0.6;
+/// Lo que se espera, como mucho, a que se vea la explosión del último objetivo o enemigo.
 const ULTIMA: f32 = 2.0;
 /// Lo más cerca de la salida que aparece un enemigo.
 const LEJOS_DE_LA_SALIDA: f32 = 5.5;
@@ -241,12 +247,13 @@ pub struct Destello {
     pub color: u32,
     pub radio: f32,
     edad: f32,
+    dura: f32,
 }
 
 impl Destello {
     /// Parte de su tiempo que lleva, de 0 a 1.
     pub fn parte(&self) -> f32 {
-        self.edad / TIEMPO_DESTELLO
+        self.edad / self.dura
     }
 }
 
@@ -255,6 +262,8 @@ pub struct Particula {
     pub sitio: V3,
     pub velocidad: V3,
     pub color: u32,
+    /// Las veces que es mayor que uno normal.
+    pub tamano: f32,
     edad: f32,
     vida: f32,
 }
@@ -263,6 +272,50 @@ impl Particula {
     /// Lo que le queda, de 1 a 0.
     pub fn resto(&self) -> f32 {
         1.0 - self.edad / self.vida
+    }
+}
+
+/// Algo que salta en trozos: lo que mide, cuántos son, lo grande que es la explosión y sus colores.
+struct Rotura {
+    centro: V3,
+    medios: V3,
+    trozos: usize,
+    veces: f32,
+    colores: [u32; 4],
+}
+
+/// El mismo color, más oscuro.
+fn oscuro(color: u32, parte: f32) -> u32 {
+    let tono = |bits: u32| (((color >> bits & 0xFF) as f32 * parte) as u32) << bits;
+    tono(16) | tono(8) | tono(0)
+}
+
+/// Un trozo de un punto estratégico, de una torre o de su cañón, que sale volando y cae.
+pub struct Cascote {
+    pub sitio: V3,
+    velocidad: V3,
+    medios: V3,
+    pub color: u32,
+    eje: V3,
+    /// Lo que gira por segundo, y lo que lleva girado.
+    gira: f32,
+    angulo: f32,
+    /// Segundos que faltan para que desaparezca.
+    queda: f32,
+}
+
+impl Cascote {
+    /// Sus ocho esquinas: las cuatro de una cara y las cuatro de la otra. Al final va menguando.
+    pub fn caras(&self) -> [[V3; 4]; 2] {
+        let giro = Giro::new(self.eje, self.angulo);
+        let mengua = (self.queda / DESHACERSE).min(1.0);
+        [-1.0, 1.0].map(|y| {
+            [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, z]| {
+                let [a, b, c] = self.medios;
+                let esquina = por([x * a, y * b, z * c], mengua);
+                suma(self.sitio, giro.girar(esquina))
+            })
+        })
     }
 }
 
@@ -319,7 +372,7 @@ pub struct Mundo {
     puente: Vec<[V3; 2]>,
     /// Segundos desde que cayó el escudo del puente.
     pub sin_escudo: Option<f32>,
-    /// Segundos desde que se destruyó el último objetivo.
+    /// Segundos desde que se destruyó el último objetivo o enemigo.
     tras_ganar: f32,
     pub enemigos: Vec<Enemigo>,
     pub total_enemigos: usize,
@@ -349,6 +402,7 @@ pub struct Mundo {
     color_dianas: u32,
     pub destellos: Vec<Destello>,
     pub particulas: Vec<Particula>,
+    pub cascotes: Vec<Cascote>,
     /// Lo que ha sonado desde la última vez que se escuchó.
     pub sucesos: Vec<Suceso>,
     pub reloj: f32,
@@ -490,6 +544,7 @@ impl Mundo {
             color_dianas: config.color_dianas,
             destellos: Vec::new(),
             particulas: Vec::new(),
+            cascotes: Vec::new(),
             sucesos: Vec::new(),
             reloj: 0.0,
             azar,
@@ -656,7 +711,7 @@ impl Mundo {
         if let Some(hace) = &mut self.sin_escudo {
             *hace += segundos;
         }
-        if self.hay_objetivos() && self.ganada() {
+        if self.hay_que_eliminar() && self.ganada() {
             self.tras_ganar += segundos;
         }
         self.sacar_ayudas(segundos);
@@ -671,7 +726,7 @@ impl Mundo {
         for destello in &mut self.destellos {
             destello.edad += segundos;
         }
-        self.destellos.retain(|d| d.edad < TIEMPO_DESTELLO);
+        self.destellos.retain(|d| d.edad < d.dura);
         for p in &mut self.particulas {
             p.edad += segundos;
             p.velocidad[1] -= 5.0 * segundos;
@@ -682,6 +737,7 @@ impl Mundo {
             p.sitio[1] = p.sitio[1].max(suelo + 0.02);
         }
         self.particulas.retain(|p| p.edad < p.vida);
+        self.mover_cascotes(segundos);
     }
 
     /// Enciende el suelo debajo de la nave, si va baja, y alrededor de los enemigos que no están muy lejos.
@@ -869,6 +925,7 @@ impl Mundo {
                 sitio,
                 velocidad: por(rumbo, radio * (1.6 + 1.9 * self.azar.parte())),
                 color: [CHISPA, FUEGO, 0xFFFFFF][i % 3],
+                tamano: 1.0,
                 edad: 0.0,
                 vida: 0.35 + 0.5 * self.azar.parte(),
             });
@@ -1324,16 +1381,31 @@ impl Mundo {
             return;
         }
         self.suena(Sonido::EstallaEnemigo, centro, 0.45);
-        self.destello(centro, color, 4.0);
-        let partes: &[f32] = match clase {
-            Meta::Punto => &[-1.6, -0.5, 0.6, 1.7],
-            Meta::Luz => &[0.0],
-        };
-        for alto in partes {
-            self.reventar(suma(centro, [0.0, *alto, 0.0]), color);
-        }
         if clase == Meta::Luz {
+            self.destello(centro, color, 4.0);
+            self.reventar(centro, color);
             return;
+        }
+        self.suena(Sonido::EstallaBomba, centro, 0.6);
+        self.reventar_cuerpo(
+            centro,
+            [objetivos::RADIO; 3],
+            color,
+            self.config.explosion_puntos,
+        );
+        self.tablero.derribar([centro[0], centro[2]]);
+        // Lo de arriba de la columna salta en trozos, y queda el tocón.
+        let queda = Objetivo::tocon(self.config.rotura_puntos);
+        let medio = (objetivos::ALTO - queda) / 2.0;
+        if medio > 0.0 {
+            let lado = objetivos::RADIO * 0.8;
+            self.despedazar(&Rotura {
+                centro: [centro[0], queda + medio, centro[2]],
+                medios: [lado, medio, lado],
+                trozos: self.config.trozos_puntos,
+                veces: self.config.explosion_puntos,
+                colores: [0x5C6373, 0x333845, 0x8C99AB, QUEMADO],
+            });
         }
         // Quienes lo defendían pasan a defender lo más cercano que quede.
         let zonas = zonas(&self.objetivos, &self.tablero);
@@ -1350,12 +1422,89 @@ impl Mundo {
         }
     }
 
+    /// Un cuerpo salta en trozos. Entre todos hacen una parte de lo que medía: si son menos, son mayores.
+    fn despedazar(&mut self, rotura: &Rotura) {
+        let Rotura { centro, medios, .. } = *rotura;
+        let volumen: f32 = medios.iter().map(|m| 2.0 * m).product();
+        let lado = (volumen / rotura.trozos.max(1) as f32).cbrt();
+        // Cuanto mayor es la explosión, con más fuerza salen.
+        let fuerza = 2.4 * rotura.veces.sqrt();
+        for i in 0..rotura.trozos {
+            let (hacia, eje) = (self.azar.flecha(), self.azar.flecha());
+            let dentro = medios.map(|m| m * (2.0 * self.azar.parte() - 1.0));
+            let empuje = fuerza * (0.5 + 0.6 * self.azar.parte());
+            self.cascotes.push(Cascote {
+                sitio: suma(centro, dentro),
+                velocidad: suma(por(hacia, empuje), [0.0, 0.5 * fuerza, 0.0]),
+                medios: [0; 3].map(|_| lado * (0.1 + 0.24 * self.azar.parte())),
+                color: rotura.colores[i % 4],
+                eje: unitario(eje),
+                gira: 3.0 + 6.0 * self.azar.parte(),
+                angulo: 0.0,
+                queda: 2.5 + 2.0 * self.azar.parte(),
+            });
+        }
+    }
+
+    /// Los trozos de una torre entera, que desaparece.
+    fn despedazar_torre(&mut self, centro: V3, medios: V3, color: u32) {
+        self.reventar_cuerpo(centro, medios, FUEGO, self.config.explosion_torres);
+        self.suena(Sonido::EstallaBomba, centro, 0.7);
+        self.despedazar(&Rotura {
+            centro,
+            medios,
+            trozos: self.config.trozos_torres,
+            veces: self.config.explosion_torres,
+            colores: [
+                oscuro(color, 0.4),
+                oscuro(color, 0.65),
+                oscuro(color, 0.25),
+                QUEMADO,
+            ],
+        });
+    }
+
+    /// Los del cañón de una torre y la cabeza en la que gira.
+    fn despedazar_canon(&mut self, cabeza: V3, color: u32) {
+        let gris = oscuro(color, 0.5);
+        self.despedazar(&Rotura {
+            centro: cabeza,
+            medios: CABEZA,
+            trozos: self.config.trozos_canones,
+            veces: self.config.explosion_canones,
+            colores: [ROJO_CANON, gris, ROJO_CANON, QUEMADO],
+        });
+    }
+
+    /// Los trozos vuelan, botan un poco en lo que tengan debajo y se paran.
+    fn mover_cascotes(&mut self, segundos: f32) {
+        let [ancho, largo] = [self.tablero.columnas, self.tablero.filas].map(|n| n as f32);
+        for c in &mut self.cascotes {
+            c.queda -= segundos;
+            c.angulo += c.gira * segundos;
+            c.velocidad[1] -= PESO_CASCOTE * segundos;
+            let antes = c.sitio;
+            c.sitio = suma(antes, por(c.velocidad, segundos));
+            let suelo = (self.tablero).debajo([c.sitio[0], antes[1], c.sitio[2]]) + c.medios[1];
+            // Por fuera de la nave caen al espacio.
+            if c.sitio[1] < suelo && casco::debajo(ancho, largo, c.sitio) {
+                c.sitio[1] = suelo;
+                let [vx, vy, vz] = c.velocidad;
+                c.velocidad = [vx * 0.5, vy.abs() * 0.3, vz * 0.5];
+                c.gira *= 0.5;
+            }
+        }
+        self.cascotes.retain(|c| c.queda > 0.0);
+    }
+
     /// El cañón de una torre recibe un daño en un punto. Sin él, la torre no hace nada.
     fn herir_canon(&mut self, i: usize, dano: usize, punto: V3) {
         let (cabeza, color) = (self.enemigos[i].cuerpo.cabeza(), self.enemigos[i].color);
         if self.enemigos[i].danar_canon(dano) {
-            self.reventar(cabeza, color);
+            self.reventar_cuerpo(cabeza, CABEZA, FUEGO, self.config.explosion_canones);
+            self.despedazar_canon(cabeza, color);
             self.suena(Sonido::EstallaEnemigo, cabeza, 0.8);
+            self.suena(Sonido::EstallaBomba, cabeza, 1.2);
         } else {
             self.particulas(punto, [0.0; 3], FUEGO, 10);
             self.destello(punto, FUEGO, 0.5);
@@ -1443,8 +1592,14 @@ impl Mundo {
             .map_while(|_| e.cuerpo.perder(desde, punto))
             .collect();
         if caras.is_empty() {
-            for parte in self.enemigos.remove(i).cuerpo.centros() {
-                self.reventar(parte, color);
+            let e = self.enemigos.remove(i);
+            if let Some(torre) = &e.cuerpo.torre {
+                self.despedazar_torre(centro, torre.medios(), color);
+                if !e.desarmada() {
+                    self.despedazar_canon(e.cuerpo.cabeza(), color);
+                }
+            } else {
+                self.reventar(centro, color);
             }
         }
         for (sitio, normal) in caras {
@@ -1460,10 +1615,37 @@ impl Mundo {
 
     /// La explosión de un cuerpo entero.
     fn reventar(&mut self, sitio: V3, color: u32) {
-        self.particulas(sitio, [0.0, 1.0, 0.0], color, 60);
-        self.particulas(sitio, [0.0; 3], FUEGO, 15);
+        self.reventar_mayor(sitio, color, 1.0);
+    }
+
+    /// La de algo grande: sale de su superficie, y no de dentro, que la taparía.
+    fn reventar_cuerpo(&mut self, centro: V3, medios: V3, color: u32, veces: f32) {
+        let trozos = self.particulas.len();
+        self.reventar_mayor(centro, color, veces);
+        for p in &mut self.particulas[trozos..] {
+            let hacia = unitario(p.velocidad);
+            p.sitio = suma(centro, [0, 1, 2].map(|i| hacia[i] * medios[i]));
+        }
+    }
+
+    /// La misma, tantas veces más grande: llega más lejos y todo en ella es mayor. Dura más, pero no tanto,
+    /// que es lo que hace que parezca grande y no cercana.
+    fn reventar_mayor(&mut self, sitio: V3, color: u32, veces: f32) {
+        let (trozos, destellos) = (self.particulas.len(), self.destellos.len());
+        let cuantas = |n: f32| (n * veces) as usize;
+        self.particulas(sitio, [0.0, 1.0, 0.0], color, cuantas(60.0));
+        self.particulas(sitio, [0.0; 3], FUEGO, cuantas(15.0));
         self.destello(sitio, color, 1.6);
         self.destello(sitio, FUEGO, 0.8);
+        // Con el doble de velocidad y de tiempo se llega cuatro veces más lejos, y se cae otro tanto.
+        let ritmo = veces.sqrt();
+        for p in &mut self.particulas[trozos..] {
+            p.velocidad = por(p.velocidad, ritmo);
+            (p.vida, p.tamano) = (p.vida * ritmo, veces);
+        }
+        for d in &mut self.destellos[destellos..] {
+            (d.radio, d.dura) = (d.radio * veces, d.dura * ritmo);
+        }
     }
 
     fn suena(&mut self, sonido: Sonido, sitio: V3, tono: f32) {
@@ -1480,6 +1662,7 @@ impl Mundo {
             color,
             radio,
             edad: 0.0,
+            dura: TIEMPO_DESTELLO,
         });
     }
 
@@ -1490,6 +1673,7 @@ impl Mundo {
                 sitio,
                 velocidad,
                 color,
+                tamano: 1.0,
                 edad: 0.0,
                 vida: 0.35 + 0.35 * self.azar.parte(),
             });
@@ -1833,6 +2017,40 @@ mod tests {
     }
 
     #[test]
+    fn un_punto_estalla_tantas_veces_mas_grande_que_un_tanque() {
+        // Hasta dónde llegan los trozos de media, lo que mide el resplandor y cuántos trozos hay.
+        let medir = |m: &mut Mundo| {
+            let radio = m.destellos.iter().map(|d| d.radio).fold(0.0, f32::max);
+            let cuantas = m.particulas.len();
+            let llegan: f32 = (m.particulas.iter())
+                .map(|p| largo(p.velocidad) * p.vida)
+                .sum();
+            m.particulas.clear();
+            m.destellos.clear();
+            (llegan / cuantas as f32, radio, cuantas)
+        };
+        let mut m = cubierta();
+        let punto = m.objetivos[0].centro;
+        m.reventar(punto, FUEGO);
+        let (llega, radio, cuantas) = medir(&mut m);
+        m.herir_objetivo(0, 25, punto, punto);
+        let (lejos, mayor, mas) = medir(&mut m);
+        assert_eq!((mayor, mas), (12.0 * radio, 12 * cuantas));
+        assert!((9.6..14.4).contains(&(lejos / llega)), "{lejos} {llega}");
+        // Y se rompe la columna: por donde estaba lo de arriba ya se puede pasar.
+        assert_eq!(m.cascotes.len(), 40);
+        assert!(!m.tablero.choca(punto) && m.tablero.choca([punto[0], 3.0, punto[2]]));
+        pasar(&mut m, 5.0, Ordenes::default());
+        assert!(m.cascotes.is_empty());
+        // Con 0 se queda en pie.
+        let mut m = cubierta();
+        m.config.rotura_puntos = 0.0;
+        m.config.trozos_puntos = 9;
+        m.herir_objetivo(0, 25, punto, punto);
+        assert!(m.cascotes.is_empty());
+    }
+
+    #[test]
     fn la_mira_da_con_un_punto_y_una_bomba_le_hace_dano() {
         let mut m = cubierta();
         let punto = m.objetivos[0].centro;
@@ -1870,6 +2088,31 @@ mod tests {
     }
 
     #[test]
+    fn una_torre_y_su_canon_estallan_segun_lo_que_miden() {
+        let mut m = cubierta();
+        m.enemigos = vec![Enemigo::torre([0, 1], &Config::default(), &m.tablero)];
+        let grueso = |m: &Mundo| {
+            let suma: f32 = m.cascotes.iter().flat_map(|c| c.medios).sum();
+            suma / (3 * m.cascotes.len()) as f32
+        };
+        let brillo = |m: &Mundo| m.destellos.iter().map(|d| d.radio).fold(0.0, f32::max);
+        let cabeza = m.enemigos[0].cuerpo.cabeza();
+        m.herir_canon(0, 10, cabeza);
+        let canon = (m.cascotes.len(), grueso(&m), brillo(&m));
+        (m.cascotes, m.destellos) = (Vec::new(), Vec::new());
+        // Aguanta 42, y cae con uno más.
+        for _ in 0..43 {
+            assert_eq!(m.enemigos.len(), 1);
+            m.herir_enemigo(0, [1.0, 0.0, 0.0], [0.0, 8.0, 40.0], 1);
+        }
+        let torre = (m.cascotes.len(), grueso(&m), brillo(&m));
+        // El cañón, que ya no estaba, no vuelve a saltar.
+        assert!(m.enemigos.is_empty() && (canon.0, torre.0) == (12, 30));
+        assert!(torre.1 > 1.3 * canon.1, "{torre:?} {canon:?}");
+        assert!((torre.2 / canon.2 - 9.0 / 4.0).abs() < 1e-3);
+    }
+
+    #[test]
     fn casi_todos_los_enemigos_defienden_los_objetivos() {
         let config = Config::default();
         let tablero = Tablero::new(&config, Some("")).unwrap();
@@ -1896,7 +2139,7 @@ mod tests {
         assert!(fuera <= 3, "{fuera}");
         // Al caer uno, pasan a otro.
         let punto = m.objetivos[0].centro;
-        disparar_a(&mut m, suma(punto, [0.0, 4.0, -6.0]), punto, 13);
+        m.herir_objetivo(0, 25, punto, punto);
         let suyo = |e: &Enemigo| e.guardia.is_some_and(|(z, _)| z == [punto[0], punto[2]]);
         assert!(!m.objetivos[0].vivo() && !m.enemigos.iter().any(suyo));
     }
@@ -1917,7 +2160,7 @@ mod tests {
             assert!(m.fin().is_none());
             m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.dano);
         }
-        pasar(&mut m, 2.0, Ordenes::default());
+        pasar(&mut m, 2.5, Ordenes::default());
         assert_eq!((m.fin(), m.dianas.len()), (Some(Final::Victoria), 5));
     }
 

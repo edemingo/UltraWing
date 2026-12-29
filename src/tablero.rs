@@ -5,7 +5,7 @@
 use crate::config::Config;
 use crate::mates::{Azar, V3};
 use crate::mundo::RADIO;
-use crate::objetivos;
+use crate::objetivos::{self, Objetivo};
 use crate::torre::TECHO;
 use std::ops::RangeInclusive;
 
@@ -19,6 +19,8 @@ pub enum Cuadro {
     Bloque,
     /// Un punto estratégico: tapa como un edificio, y su vida se lleva aparte.
     Pedestal,
+    /// Lo que queda de uno destruido.
+    Tocon,
     /// Un túnel que atraviesa un muro o, si es verdad, un edificio.
     Tunel(bool),
 }
@@ -49,6 +51,8 @@ pub struct Tablero {
     cuadros: Vec<Cuadro>,
     /// Dónde están los puntos estratégicos, de proa a popa.
     pub puntos: Vec<[f32; 2]>,
+    /// La altura de lo que queda en pie de uno destruido.
+    pub altura_tocon: f32,
     /// Altura a la que se está en cada cuadro; infinita si un muro lo impide.
     apoyos: Vec<f32>,
 }
@@ -82,6 +86,7 @@ impl Tablero {
             techo: TECHO,
             cuadros: vec![Cuadro::Libre; config.columnas * config.filas * d * d],
             puntos: Vec::new(),
+            altura_tocon: Objetivo::tocon(config.rotura_puntos),
             apoyos: Vec::new(),
         };
         let con_puntos = config.objetivos && tablero.alargado();
@@ -212,6 +217,13 @@ impl Tablero {
         mejor.map(|(_, sitio)| sitio)
     }
 
+    /// Un punto estratégico ha reventado: lo de arriba ya no está, y se puede pasar por encima.
+    pub fn derribar(&mut self, sitio: [f32; 2]) {
+        for i in self.en_circulo(sitio, objetivos::RADIO) {
+            self.cuadros[i] = Cuadro::Tocon;
+        }
+    }
+
     /// Lo que hay de un rectángulo de huecos al punto estratégico más cercano.
     fn a_un_punto(&self, min: [usize; 2], max: [usize; 2]) -> f32 {
         let lejos = |p: &[f32; 2]| {
@@ -245,7 +257,9 @@ impl Tablero {
         let mut muros = 0;
         for i in self.en_circulo(sitio, radio) {
             match self.cuadros[i] {
-                Cuadro::Bloque | Cuadro::Tunel(_) | Cuadro::Pedestal => return None,
+                Cuadro::Bloque | Cuadro::Tunel(_) | Cuadro::Pedestal | Cuadro::Tocon => {
+                    return None;
+                }
                 Cuadro::Muro => muros += 1,
                 Cuadro::Libre | Cuadro::Obstaculo => {}
             }
@@ -265,6 +279,7 @@ impl Tablero {
             Cuadro::Muro => self.altura_muro,
             Cuadro::Bloque => self.altura_bloque,
             Cuadro::Pedestal => objetivos::ALTO,
+            Cuadro::Tocon => self.altura_tocon,
             // Por el suelo se pasa.
             Cuadro::Tunel(_) => 0.0,
         }
@@ -512,7 +527,7 @@ impl Tablero {
     /// Altura a la que se está en un sitio; infinita si un muro lo impide.
     fn apoyo(&self, sitio: [f32; 2]) -> f32 {
         match self.lo_mas_alto(sitio, CUERPO) {
-            (_, Cuadro::Muro | Cuadro::Bloque | Cuadro::Pedestal) => f32::INFINITY,
+            (_, Cuadro::Muro | Cuadro::Bloque | Cuadro::Pedestal | Cuadro::Tocon) => f32::INFINITY,
             (altura, _) => altura,
         }
     }

@@ -100,17 +100,6 @@ impl Cuerpo {
         self.torre.is_none().then_some((self.sitio, self.pies))
     }
 
-    /// Los centros de sus partes: uno, o varios a lo alto si es una torre.
-    pub fn centros(&self) -> Vec<V3> {
-        let centro = self.centro();
-        if self.torre.is_none() {
-            return vec![centro];
-        }
-        [-0.4, -0.2, 0.0, 0.2, 0.4]
-            .map(|parte| suma(centro, [0.0, ALTO * parte, 0.0]))
-            .to_vec()
-    }
-
     /// Lo más alto que tiene: el centro, o el de la cabeza si es una torre.
     pub fn cabeza(&self) -> V3 {
         let alto = ALTO / 2.0 + CABEZA[1];

@@ -352,6 +352,36 @@ pub const SECCIONES: &[Seccion] = &[
                         [1.0, 500.0],
                         1.0,
                     ),
+                    barra(
+                        (
+                            "explosion-puntos",
+                            "Strategic point blast",
+                            "times a tank",
+                            "How much bigger the explosion of a strategic point is than the one of a tank.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "rotura-puntos",
+                            "Blast damage",
+                            "% of the point",
+                            "How much of the strategic point is blown up, from the top. At 0 it stays standing.",
+                        ),
+                        [0.0, 90.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "trozos-puntos",
+                            "Blast debris",
+                            "pieces",
+                            "Pieces of the strategic point that fly off when it explodes. The fewer there are, the bigger they get.",
+                        ),
+                        [0.0, 200.0],
+                        5.0,
+                    ),
                     FRENTE_NAVE,
                     FRENTE_ENEMIGOS,
                     barra(
@@ -1108,6 +1138,46 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [1.0, 500.0],
                         1.0,
+                    ),
+                    barra(
+                        (
+                            "explosion-torres",
+                            "Tower blast",
+                            "times a tank",
+                            "How much bigger the explosion of a Tower is than the one of a tank.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "trozos-torres",
+                            "Tower debris",
+                            "pieces",
+                            "Pieces that fly off when a Tower explodes. The fewer there are, the bigger they get.",
+                        ),
+                        [0.0, 200.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "explosion-canones",
+                            "Cannon blast",
+                            "times a tank",
+                            "How much bigger the explosion of the cannon of a Tower is than the one of a tank.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "trozos-canones",
+                            "Cannon debris",
+                            "pieces",
+                            "Pieces that fly off when the cannon of a Tower breaks. The fewer there are, the bigger they get.",
+                        ),
+                        [0.0, 200.0],
+                        2.0,
                     ),
                     barra(
                         ("vision-ortoedros", "Sight", "cells", VISION),

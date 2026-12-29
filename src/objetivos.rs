@@ -52,6 +52,11 @@ impl Objetivo {
         }
     }
 
+    /// Lo que queda en pie de una columna rota, si se rompe un tanto por ciento.
+    pub fn tocon(rotura: f32) -> f32 {
+        ALTO * (1.0 - rotura / 100.0)
+    }
+
     /// Lo lejos que queda de un punto por fuera.
     pub fn lejos(&self, punto: V3) -> f32 {
         let d = resta(punto, self.centro);
