@@ -192,9 +192,9 @@ Es solo un adorno, y no les sirve para encontrarte.
 
 ## Niveles
 
-Hay once, con cada vez más enemigos: de 26 en el primero a 48 en el último. Al superar uno empieza una
-cuenta atrás de 5 segundos, en la que ya nada hace daño, y se pasa al siguiente con todas las vidas y las
-placas. Las armas recogidas se conservan. Al perder, o con RESTART en la pausa, se repite el nivel con las
+Hay once, con cada vez más enemigos: de 26 en el primero a 48 en el último. Al superar uno se ve
+[reventar la nave](#la-destrucción-y-el-rumbo-a-la-siguiente), y se pone rumbo al siguiente, con todas las vidas y
+las placas. Las armas recogidas se conservan. Al perder, o con RESTART en la pausa, se repite el nivel con las
 armas que se tenían al entrar en él. Después del último se gana la partida, y PLAY AGAIN vuelve al primero,
 con las armas del principio.
 
@@ -203,6 +203,25 @@ Están en `levels/default`, y su ficha, con los enemigos y las características 
 
 Hay otra serie, **theHunt**: seis niveles más duros, del estilo de los 6 a 11, en los que se empieza con 2000
 disparos de Rapid fire. Su ficha está en [levels/theHunt/README.md](levels/theHunt/README.md).
+
+### La destrucción y el rumbo a la siguiente
+
+![La nave capital revienta a la espalda de la del jugador](capturas/destruccion.jpg)
+
+Al destruir la nave de un nivel empieza una escena de unos 12 segundos en la que ya no se maneja la propia:
+
+1. Escapa sola: sube por encima del puente y se aleja, mientras las explosiones se encadenan por la cubierta.
+2. La cámara la adelanta y mira atrás: la nave capital revienta y se parte, como se la verá después desde los
+   demás niveles.
+3. La cámara vuelve detrás, y la nave acelera hacia la siguiente que queda por destruir. No llega: la imagen se
+   oscurece cuando ya la tiene encima, y empieza el nivel siguiente.
+
+![Rumbo a la nave del nivel siguiente](capturas/rumbo.jpg)
+
+- Un clic, Espacio o Enter se la saltan. Escape la pausa.
+- Después de la última no hay adónde ir: se la ve arder, y se gana la partida.
+- Con `flota = 0` no se ve la nave a la que va. Con `secuencia = 0` no hay escena, sino una cuenta atrás de 5
+  segundos.
 
 ### Elegir los niveles
 
@@ -261,7 +280,7 @@ que se elija.
 
 - Se guarda el nivel y las armas con las que se entró en él. Al cargarla, el nivel empieza desde el
   principio, con todas las vidas: no se guarda por dónde iba.
-- Durante la cuenta atrás se guarda ya el nivel siguiente, con las armas que se tengan.
+- Durante la escena del final de un nivel, o la cuenta atrás, se guarda ya el nivel siguiente, con las armas que se tengan.
 - Las partidas están en `partidas.txt`, en la carpeta del juego. No se suben al repositorio.
 - Se puede cargar una partida de cualquier serie, aunque no sea la elegida. Si se ha borrado su
   mapa, no.
@@ -605,7 +624,8 @@ más próximos de cada tipo:
 | Caza | Un silbido de reactor |
 | Torre | Un zumbido grave, como las máquinas de un barco |
 
-También suenan las ayudas al recogerlas, cada segundo de la cuenta atrás, el nivel superado y la victoria.
+También suenan las ayudas al recogerlas, el nivel superado, la nave capital que revienta, los motores
+al acelerar hacia la siguiente y la victoria.
 
 Cada arma tiene su disparo, de más agudo y corto a más grave y largo: Rapid fire, Blaster, triGun y Cannon. Las
 bombas silban al caer, y sus rayos chisporrotean tras el estallido. Los de los enemigos son más graves cuanto mayor es el que dispara.
@@ -689,6 +709,7 @@ guiones delante. Los que más se suelen cambiar:
 | `estrellas` | Las estrellas que hay en el cielo, de 0 a 5000 | 1500 |
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |
+| `secuencia` | Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, una cuenta atrás | 1 |
 | `intensidad-aristas` | Lo que se ven, de 0 (nada) a 100 | 100 |
 | `ancho-aristas` | Su ancho, en centésimas de hueco, de 1 a 30 | 4 |
 

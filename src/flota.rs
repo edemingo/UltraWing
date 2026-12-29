@@ -44,14 +44,31 @@ pub struct Flota {
 
 /// Un trozo de una nave: gira alrededor de un punto y se aparta.
 #[derive(Clone, Copy)]
-struct Postura {
+pub struct Postura {
     giro: Giro,
-    eje: V3,
+    pub eje: V3,
     aparta: V3,
 }
 
 impl Postura {
-    fn poner(&self, p: V3) -> V3 {
+    /// Cuando todavía no ha llegado a su sitio, de 0 a 1.
+    pub fn parte(&self, parte: f32) -> Self {
+        Self {
+            giro: self.giro.parte(parte),
+            eje: self.eje,
+            aparta: por(self.aparta, parte),
+        }
+    }
+
+    /// Las esquinas de lo que ocupa así una nave vista desde arriba.
+    fn planta(&self, ancho: f32, largo: f32) -> [[f32; 2]; 4] {
+        planta(ancho, largo).map(|[x, z]| {
+            let [x, _, z] = self.poner([x, 0.0, z]);
+            [x, z]
+        })
+    }
+
+    pub fn poner(&self, p: V3) -> V3 {
         suma(
             suma(self.eje, self.giro.girar(resta(p, self.eje))),
             self.aparta,
@@ -60,9 +77,108 @@ impl Postura {
 }
 
 /// Un número de 0 a 1 para cada nave y cada cosa. El mismo siempre: una nave rota no cambia de un nivel a otro.
-fn azar(nave: usize, cosa: usize) -> f32 {
+pub fn azar(nave: usize, cosa: usize) -> f32 {
     let n = nave as f32 * 12.9898 + cosa as f32 * 78.233 + 3.1;
     (n.sin() * 43758.547).rem_euclid(1.0)
+}
+
+/// Una nave partida: la proa, la popa y los restos que flotan alrededor, cada uno sin mover de su sitio y con
+/// la postura en la que acaba.
+pub struct Rota {
+    pub piezas: [(Flota, Postura); 3],
+}
+
+impl Rota {
+    /// La de un nivel, rota como se verá desde los siguientes.
+    pub fn new(niveles: &[(Config, Tablero)], nivel: usize) -> Self {
+        let (config, tablero) = &niveles[nivel];
+        maqueta(config, tablero).partir(nivel, medidas(tablero))
+    }
+}
+
+/// El camino hasta la siguiente nave por destruir.
+pub struct Camino {
+    /// Hacia dónde queda.
+    pub rumbo: f32,
+    /// El centro de su cubierta.
+    pub centro: V3,
+    /// A cuánto se deja atrás el casco de esta, y a cuánto se llega al de la otra.
+    pub sale: f32,
+    pub llega: f32,
+}
+
+impl Camino {
+    /// El que hay desde un sitio del nivel. Después del último no hay más naves.
+    pub fn new(niveles: &[(Config, Tablero)], nivel: usize, desde: V3) -> Option<Self> {
+        let (nave, parte) = *puestos(nivel, niveles.len()).first()?;
+        if nave < nivel {
+            return None;
+        }
+        let postura = colocar(niveles, nivel, nave, parte);
+        let [w, l] = medidas(&niveles[nave].1);
+        let centro = postura.poner([w / 2.0, 0.0, l / 2.0]);
+        let hasta = resta(centro, desde);
+        let lejos = hasta[0].hypot(hasta[2]);
+        // Se busca a pasitos: basta con saberlo más o menos.
+        let en = |i: usize| {
+            let p = suma(desde, por(hasta, i as f32 / 1000.0));
+            [p[0], p[2]]
+        };
+        let [ancho, largo] = medidas(&niveles[nivel].1);
+        let (esta, otra) = (planta(ancho, largo), postura.planta(w, l));
+        let a = |i: Option<usize>| lejos * i.unwrap_or(0) as f32 / 1000.0;
+        Some(Self {
+            rumbo: hasta[0].atan2(-hasta[2]),
+            centro,
+            sale: a((0..1000).rev().find(|i| dentro(&esta, en(*i)))),
+            llega: a((0..1000).find(|i| dentro(&otra, en(*i))).or(Some(1000))),
+        })
+    }
+}
+
+/// Si un punto cae dentro de una planta.
+fn dentro(planta: &[[f32; 2]; 4], [x, z]: [f32; 2]) -> bool {
+    (0..4).all(|i| {
+        let ([ax, az], [bx, bz]) = (planta[i], planta[(i + 1) % 4]);
+        (bx - ax) * (z - az) - (bz - az) * (x - ax) >= 0.0
+    })
+}
+
+/// Dónde está otra nave de la serie, vista desde un nivel.
+fn colocar(niveles: &[(Config, Tablero)], nivel: usize, nave: usize, parte: f32) -> Postura {
+    let (config, tablero) = &niveles[nivel];
+    let [ancho, largo] = medidas(tablero);
+    let esta = planta(ancho, largo);
+    let [w, l] = medidas(&niveles[nave].1);
+    // Van todas hacia el mismo lado, más o menos.
+    let vira = (azar(nave, 1) - 0.5) * 0.9;
+    let giro = Giro::new([0.0, 1.0, 0.0], vira);
+    let (s, c) = (tablero.rumbo() + parte * TAU).sin_cos();
+    let sube = 30.0 + 110.0 * ((nave * 5 % 8) as f32 / 7.0);
+    let en = |lejos: f32| Postura {
+        giro,
+        eje: [w / 2.0, 0.0, l / 2.0],
+        aparta: [
+            (ancho - w) / 2.0 + s * lejos,
+            sube,
+            (largo - l) / 2.0 - c * lejos,
+        ],
+    };
+    // De casco a casco hay lo que dice la configuración.
+    let hueco = config.distancia_flota / METROS;
+    let queda = |lejos: f32| separacion(&esta, &en(lejos).planta(w, l));
+    // Se busca por mitades, entre los centros juntos y muy lejos.
+    let tope = hueco + (ancho + w).hypot(largo + l) * 2.0;
+    let (mut cerca, mut lejos) = (hueco, tope);
+    for _ in 0..24 {
+        let medio = (cerca + lejos) / 2.0;
+        if queda(medio) < hueco {
+            cerca = medio;
+        } else {
+            lejos = medio;
+        }
+    }
+    en(lejos)
 }
 
 /// Lo de una cara o una línea que queda a un lado de un plano.
@@ -132,54 +248,13 @@ impl Flota {
     /// Las que hay alrededor de un nivel. Las de los anteriores ya están destruidas.
     pub fn new(niveles: &[(Config, Tablero)], nivel: usize) -> Self {
         let mut flota = Self::default();
-        let (config, tablero) = &niveles[nivel];
-        if !config.flota {
+        if !niveles[nivel].0.flota {
             return flota;
         }
-        let [ancho, largo] = medidas(tablero);
-        let esta = planta(ancho, largo);
-        let frente = tablero.rumbo();
         for (nave, parte) in puestos(nivel, niveles.len()) {
             let (suyo, tablero) = &niveles[nave];
-            let [w, l] = medidas(tablero);
-            // Van todas hacia el mismo lado, más o menos.
-            let vira = (azar(nave, 1) - 0.5) * 0.9;
-            let giro = Giro::new([0.0, 1.0, 0.0], vira);
-            let (s, c) = (frente + parte * TAU).sin_cos();
-            let sube = 30.0 + 110.0 * ((nave * 5 % 8) as f32 / 7.0);
-            let en = |lejos: f32| Postura {
-                giro,
-                eje: [w / 2.0, 0.0, l / 2.0],
-                aparta: [
-                    (ancho - w) / 2.0 + s * lejos,
-                    sube,
-                    (largo - l) / 2.0 - c * lejos,
-                ],
-            };
-            // De casco a casco hay lo que dice la configuración.
-            let hueco = config.distancia_flota / METROS;
-            let queda = |lejos: f32| {
-                let postura = en(lejos);
-                separacion(
-                    &esta,
-                    &planta(w, l).map(|[x, z]| {
-                        let [x, _, z] = postura.poner([x, 0.0, z]);
-                        [x, z]
-                    }),
-                )
-            };
-            // Se busca por mitades, entre los centros juntos y muy lejos.
-            let tope = hueco + (ancho + w).hypot(largo + l) * 2.0;
-            let (mut cerca, mut lejos) = (hueco, tope);
-            for _ in 0..24 {
-                let medio = (cerca + lejos) / 2.0;
-                if queda(medio) < hueco {
-                    cerca = medio;
-                } else {
-                    lejos = medio;
-                }
-            }
-            flota.poner(nave, suyo, tablero, nave < nivel, &en(lejos));
+            let postura = colocar(niveles, nivel, nave, parte);
+            flota.poner(nave, suyo, tablero, nave < nivel, &postura);
         }
         flota
     }
@@ -194,7 +269,7 @@ impl Flota {
     ) {
         let mut maqueta = maqueta(config, tablero);
         if rota {
-            maqueta.romper(nave, medidas(tablero));
+            maqueta = maqueta.romper(nave, medidas(tablero));
         }
         maqueta.mover(postura);
         self.caras.append(&mut maqueta.caras);
@@ -240,8 +315,18 @@ impl Flota {
         self.luces.append(&mut otra.luces);
     }
 
+    /// Medio destruida: partida en dos y con los trozos ya separados.
+    fn romper(self, nave: usize, medidas: [f32; 2]) -> Self {
+        let mut rota = Self::default();
+        for (mut pieza, postura) in self.partir(nave, medidas).piezas {
+            pieza.mover(&postura);
+            rota.juntar(pieza);
+        }
+        rota
+    }
+
     /// La parte en dos por un sitio irregular, con el puente caído, los motores apagados, fuegos y restos.
-    fn romper(&mut self, nave: usize, [ancho, largo]: [f32; 2]) {
+    fn partir(mut self, nave: usize, [ancho, largo]: [f32; 2]) -> Rota {
         const TIRAS: usize = 7;
         let azar = |cosa: usize| azar(nave, cosa);
         let entre = |cosa: usize, a: f32, b: f32| a + (b - a) * azar(cosa);
@@ -340,10 +425,7 @@ impl Flota {
                 tiembla: true,
             });
         }
-        delante.mover(&proa);
-        resto.mover(&popa);
-        *self = delante;
-        self.juntar(resto);
+        let mut restos = Self::default();
         // Los restos que flotan alrededor de la rotura.
         for i in 0..45 {
             let n = |cosa: usize| azar(200 + 10 * i + cosa);
@@ -356,18 +438,26 @@ impl Flota {
             let mide = (0.5 + 5.0 * n(3).powi(3)) * k;
             let medios = [mide, mide * (0.25 + 0.5 * n(4)), mide * (0.5 + n(5))];
             let eje = unitario([n(6) - 0.5, n(7) - 0.5, 0.3]);
-            let mut resto = Self::default();
-            resto.caja(
+            let mut trozo = Self::default();
+            trozo.caja(
                 por(medios, -1.0),
                 medios,
                 por([0.30, 0.31, 0.34], 0.5 + 0.7 * n(8)),
             );
-            resto.mover(&Postura {
+            trozo.mover(&Postura {
                 giro: Giro::new(eje, n(9) * TAU),
                 eje: [0.0; 3],
                 aparta: sitio,
             });
-            self.juntar(resto);
+            restos.juntar(trozo);
+        }
+        let quietos = Postura {
+            giro: Giro::new([0.0, 1.0, 0.0], 0.0),
+            eje: centro,
+            aparta: [0.0; 3],
+        };
+        Rota {
+            piezas: [(delante, proa), (resto, popa), (restos, quietos)],
         }
     }
 
@@ -557,11 +647,7 @@ mod tests {
     fn una_nave_rota_es_siempre_la_misma_y_esta_partida() {
         let niveles = niveles(2);
         let (config, tablero) = &niveles[0];
-        let rota = || {
-            let mut nave = maqueta(config, tablero);
-            nave.romper(3, medidas(tablero));
-            nave
-        };
+        let rota = || maqueta(config, tablero).romper(3, medidas(tablero));
         let (una, otra) = (rota(), rota());
         assert_eq!(una.caras.len(), otra.caras.len());
         assert!((una.caras.iter().zip(&otra.caras)).all(|(a, b)| a.puntas == b.puntas));

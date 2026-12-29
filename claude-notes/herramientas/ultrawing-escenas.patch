@@ -1,5 +1,117 @@
---- a/src/mundo.rs
-+++ b/src/mundo.rs
+diff -u a/escena.rs b/escena.rs
+--- a/src/escena.rs	2026-12-29 10:59:57.900095136 +0100
++++ b/src/escena.rs	2026-12-29 10:59:57.902770349 +0100
+@@ -161,6 +161,12 @@
+         let queda = (self.distancia - buena) * (-ALCANZAR * segundos).exp();
+         self.distancia = (buena + queda).min(cabe);
+         self.ojo = suma(objetivo, por(atras, self.distancia));
++        if let Ok(r) = std::env::var("RETRATO") {
++            let v: Vec<f32> = r.split(',').map(|n| n.parse().unwrap()).collect();
++            self.giro = v[0].to_radians(); self.frente = self.giro; self.alza = v[1].to_radians();
++            let c = if v.len() > 3 { suma(centro, [v[3], v[4], v[5]]) } else { centro };
++            self.ojo = suma(c, por(self.ejes()[2], -v[2]));
++        }
+     }
+ 
+     /// Radianes que mira hacia abajo la cámara, que acompaña a la mira.
+@@ -1511,7 +1517,7 @@
+         dibuja(&mut malla);
+         cosas.push((largo(resta(sitio, camara.ojo)), malla));
+     };
+-    if mundo.vivo() {
++    if mundo.vivo() && std::env::var("SINNAVE").is_err() {
+         poner(mundo.centro(), &|malla| {
+             poner_cuerpo(malla, &mundo.cuerpo, color, mundo.brillo());
+         });
+@@ -1560,7 +1566,7 @@
+         let dentro = suma(por(color, 0.75), por(blanco, 0.25));
+         malla.halo(camara, centro, RADIO * 1.05, dentro, 0.75 * brillo);
+     };
+-    if mundo.vivo() {
++    if mundo.vivo() && std::env::var("SINNAVE").is_err() {
+         // Las llamas de los motores, más largas cuanto más corre.
+         let (giro, empuje) = (mundo.nave.giro(), mundo.empuje());
+         for lado in [-0.13, 0.13] {
+@@ -2073,6 +2079,7 @@
+     poner_casco(&mut solido, config, tablero);
+     poner_filos(&mut lineas, config, tablero);
+     let [naves, filos] = mallas_de_la_flota(flota);
++    eprintln!("ms triangulos: tablero {} aristas {} flota {} filos {}", solido.0.len()/39, lineas.0.len()/39, naves.0.len()/39, filos.0.len()/39);
+     let estrellas = malla_estrellas(config.estrellas);
+     [solido, lineas, estrellas, naves, filos]
+ }
+diff -u a/flota.rs b/flota.rs
+--- a/src/flota.rs	2026-12-29 10:59:57.899971767 +0100
++++ b/src/flota.rs	2026-12-29 10:59:57.902574930 +0100
+@@ -247,6 +247,7 @@
+ impl Flota {
+     /// Las que hay alrededor de un nivel. Las de los anteriores ya están destruidas.
+     pub fn new(niveles: &[(Config, Tablero)], nivel: usize) -> Self {
++        let t0 = std::time::Instant::now();
+         let mut flota = Self::default();
+         if !niveles[nivel].0.flota {
+             return flota;
+@@ -256,6 +257,7 @@
+             let postura = colocar(niveles, nivel, nave, parte);
+             flota.poner(nave, suyo, tablero, nave < nivel, &postura);
+         }
++        eprintln!("ms flota {:?}", t0.elapsed());
+         flota
+     }
+ 
+diff -u a/juego.rs b/juego.rs
+--- a/src/juego.rs	2026-12-29 10:59:57.898708682 +0100
++++ b/src/juego.rs	2026-12-29 10:59:57.902600484 +0100
+@@ -174,11 +174,13 @@
+ 
+     /// Empieza un nivel desde el principio, con todas las vidas y las caras.
+     fn empezar(&mut self, nivel: usize) {
++        let nivel = std::env::var("NIVEL").map_or(nivel, |n| n.parse().unwrap()); let reloj = std::time::Instant::now();
+         let (config, tablero) = self.niveles[nivel].clone();
+         if let Some(escena) = &mut self.escena
+             && (nivel != self.nivel || config.mapa != self.config.mapa)
+         {
+             escena.cambiar(&self.niveles, nivel);
++            eprintln!("ms cambiar {:?}", reloj.elapsed());
+         }
+         (self.nivel, self.cuenta, self.gatillo) = (nivel, None, false);
+         (self.viaje, self.llegada) = (None, f32::INFINITY);
+@@ -536,6 +538,9 @@
+     }
+ 
+     fn mostrar(&mut self, ui: &mut egui::Ui) {
++        thread_local!(static T: std::cell::RefCell<(Option<std::time::Instant>, Vec<f32>)> = const { std::cell::RefCell::new((None, Vec::new())) });
++        T.with_borrow_mut(|(a, v)| { let n = std::time::Instant::now(); if let Some(a) = a { v.push(n.duration_since(*a).as_secs_f32() * 1e3); } *a = Some(n);
++            if v.len() == 240 { v.sort_by(f32::total_cmp); eprintln!("ms mediana {:.1} p95 {:.1}", v[120], v[228]); v.clear(); } });
+         let zona = ui.max_rect();
+         let ctx = ui.ctx().clone();
+         let (escape, foco, segundos) =
+@@ -777,9 +782,7 @@
+         let lejos = |o: &Objetivo| largo(resta(o.centro, mundo.centro()));
+         let protegido = mundo.puente_protegido();
+         let ahora = |o: &&Objetivo| o.vivo() && (o.clase == Meta::Punto || !protegido);
+-        let cerca = (mundo.objetivos.iter().filter(ahora))
+-            .map(lejos)
+-            .min_by(f32::total_cmp);
++        let cerca = (mundo.objetivos.iter().filter(ahora)).map(lejos).min_by(f32::total_cmp);
+         for o in mundo.objetivos.iter().filter(ahora) {
+             let encima = suma(o.centro, [0.0, o.medios[1] + 1.6, 0.0]);
+             if !self.camara.delante(encima) {
+@@ -1772,7 +1775,10 @@
+             let gl = cc.gl.as_ref().ok_or("no hay OpenGL")?;
+             poner_letras(&cc.egui_ctx);
+             juego.altavoz = Altavoz::new(juego.config.volumen / 100.0);
++            if let Ok(n) = std::env::var("NIVEL") { let r = std::time::Instant::now(); juego.empezar(n.parse().unwrap()); eprintln!("ms empezar {:?}", r.elapsed()); }
++            let reloj = std::time::Instant::now();
+             juego.escena = Some(Escena::new(gl, &juego.niveles, juego.nivel)?);
++            eprintln!("ms escena {:?}", reloj.elapsed());
+             let logo = image::load_from_memory(LOGO)?.into_rgba8();
+             let tamano = [logo.width() as usize, logo.height() as usize];
+             let logo = egui::ColorImage::from_rgba_unmultiplied(tamano, &logo);
+Subdirectorios comunes: a/modelos y b/modelos
+diff -u a/mundo.rs b/mundo.rs
+--- a/src/mundo.rs	2026-12-29 10:59:57.899841058 +0100
++++ b/src/mundo.rs	2026-12-29 10:59:57.902657331 +0100
 @@ -550,7 +550,7 @@
              enemigos.extend((sitios.into_iter()).map(|sitio| Enemigo::new(tipo, sitio, config)));
          }
@@ -30,7 +142,7 @@
 +            let v: Vec<f32> = yo.split(',').map(n).collect();
 +            self.cuerpo.poner([x + v[0], v[1], z + v[2]]);
 +            if v.len() > 3 { self.nave.rumbo = v[3].to_radians(); self.cuerpo.solido.orientar(self.nave.giro()); }
-+        }
+         }
 +        let [x, _, z] = self.centro();
 +        self.enemigos.clear();
 +        for cosa in e.split(';').filter(|c| !c.trim().is_empty()) {
@@ -62,7 +174,7 @@
 +                _ => {}
 +            }
 +            self.enemigos.push(en);
-         }
++        }
 +        self.total_enemigos = self.enemigos.len();
      }
  
@@ -88,8 +200,8 @@
 +        if std::env::var("QUIETOS").is_err() { self.mover_enemigos(segundos); }
          self.alumbrar(segundos);
          self.mover_disparos(segundos);
-         for explosion in &mut self.explosiones {
-@@ -2229,7 +2282,7 @@
+         self.apagar(segundos);
+@@ -2256,7 +2309,7 @@
          assert!(fuera <= 3, "{fuera}");
          // Al caer uno, pasan a otro.
          let punto = m.objetivos[0].centro;
@@ -98,143 +210,3 @@
          let suyo = |e: &Enemigo| e.guardia.is_some_and(|(z, _)| z == [punto[0], punto[2]]);
          assert!(!m.objetivos[0].vivo() && !m.enemigos.iter().any(suyo));
      }
---- a/src/escena.rs
-+++ b/src/escena.rs
-@@ -140,6 +140,12 @@
-         let queda = (self.distancia - buena) * (-ALCANZAR * segundos).exp();
-         self.distancia = (buena + queda).min(cabe);
-         self.ojo = suma(objetivo, por(atras, self.distancia));
-+        if let Ok(r) = std::env::var("RETRATO") {
-+            let v: Vec<f32> = r.split(',').map(|n| n.parse().unwrap()).collect();
-+            self.giro = v[0].to_radians(); self.frente = self.giro; self.alza = v[1].to_radians();
-+            let c = if v.len() > 3 { suma(centro, [v[3], v[4], v[5]]) } else { centro };
-+            self.ojo = suma(c, por(self.ejes()[2], -v[2]));
-+        }
-     }
- 
-     /// Radianes que mira hacia abajo la cámara, que acompaña a la mira.
-@@ -1435,7 +1441,7 @@
-         dibuja(&mut malla);
-         cosas.push((largo(resta(sitio, camara.ojo)), malla));
-     };
--    if mundo.vivo() {
-+    if mundo.vivo() && std::env::var("SINNAVE").is_err() {
-         poner(mundo.centro(), &|malla| {
-             poner_cuerpo(malla, &mundo.cuerpo, color, mundo.brillo());
-         });
-@@ -1484,7 +1490,7 @@
-         let dentro = suma(por(color, 0.75), por(blanco, 0.25));
-         malla.halo(camara, centro, RADIO * 1.05, dentro, 0.75 * brillo);
-     };
--    if mundo.vivo() {
-+    if mundo.vivo() && std::env::var("SINNAVE").is_err() {
-         // Las llamas de los motores, más largas cuanto más corre.
-         let (giro, empuje) = (mundo.nave.giro(), mundo.empuje());
-         for lado in [-0.13, 0.13] {
-@@ -1995,6 +2001,7 @@
-     poner_casco(&mut solido, config, tablero);
-     poner_filos(&mut lineas, config, tablero);
-     let [naves, filos] = mallas_de_la_flota(flota);
-+    eprintln!("ms triangulos: tablero {} aristas {} flota {} filos {}", solido.0.len()/39, lineas.0.len()/39, naves.0.len()/39, filos.0.len()/39);
-     let estrellas = malla_estrellas(config.estrellas);
-     [solido, lineas, estrellas, naves, filos]
- }
-@@ -2067,6 +2074,7 @@
-             modo(5);
-             self.estrellas.dibujar(gl);
-             gl.depth_mask(true);
-+            gl.finish(); let t0 = std::time::Instant::now();
-             if self.flota[0].vertices > 0 {
-                 // Las naves lejanas, con su propia profundidad, que después se borra: todo lo demás va
-                 // delante.
-@@ -2096,6 +2104,7 @@
-                 gl.clear(glow::DEPTH_BUFFER_BIT);
-                 matriz(&imagen.matriz);
-             }
-+            gl.finish(); let ta = t0.elapsed().as_micros();
-             gl.enable(glow::CULL_FACE);
-             // Primero solo la profundidad: así, las luces se calculan una vez en cada punto, y no también
-             // para lo que después queda tapado.
-@@ -2166,6 +2175,7 @@
-             gl.depth_mask(true);
-             gl.disable(glow::DEPTH_TEST);
-             gl.bind_vertex_array(None);
-+            gl.finish(); eprintln!("us {} {}", ta, t0.elapsed().as_micros());
-         }
-     }
- }
---- a/src/juego.rs
-+++ b/src/juego.rs
-@@ -166,11 +166,13 @@
- 
-     /// Empieza un nivel desde el principio, con todas las vidas y las caras.
-     fn empezar(&mut self, nivel: usize) {
-+        let nivel = std::env::var("NIVEL").map_or(nivel, |n| n.parse().unwrap()); let reloj = std::time::Instant::now();
-         let (config, tablero) = self.niveles[nivel].clone();
-         if let Some(escena) = &mut self.escena
-             && (nivel != self.nivel || config.mapa != self.config.mapa)
-         {
-             escena.cambiar(&self.niveles, nivel);
-+            eprintln!("ms cambiar {:?}", reloj.elapsed());
-         }
-         (self.nivel, self.cuenta, self.gatillo) = (nivel, None, false);
-         self.gatillo_derecho = false;
-@@ -466,6 +468,9 @@
-     }
- 
-     fn mostrar(&mut self, ui: &mut egui::Ui) {
-+        thread_local!(static T: std::cell::RefCell<(Option<std::time::Instant>, Vec<f32>)> = const { std::cell::RefCell::new((None, Vec::new())) });
-+        T.with_borrow_mut(|(a, v)| { let n = std::time::Instant::now(); if let Some(a) = a { v.push(n.duration_since(*a).as_secs_f32() * 1e3); } *a = Some(n);
-+            if v.len() == 240 { v.sort_by(f32::total_cmp); eprintln!("ms mediana {:.1} p95 {:.1}", v[120], v[228]); v.clear(); } });
-         let zona = ui.max_rect();
-         let ctx = ui.ctx().clone();
-         let (escape, foco, segundos) =
-@@ -516,7 +521,7 @@
-         if let Some(escena) = &self.escena {
-             escena.dibujar(ui, zona, &self.mundo, &self.camara);
-         }
--        self.marcadores(ui, zona);
-+        if std::env::var("SINMARCA").is_err() { self.marcadores(ui, zona); }
-         if self.jugando {
-             if self.mundo.a_salvo() && self.mundo.vivo() {
-                 let sitio = zona.center_bottom() - vec2(0.0, 116.0);
-@@ -691,9 +696,7 @@
-         let lejos = |o: &Objetivo| largo(resta(o.centro, mundo.centro()));
-         let protegido = mundo.puente_protegido();
-         let ahora = |o: &&Objetivo| o.vivo() && (o.clase == Meta::Punto || !protegido);
--        let cerca = (mundo.objetivos.iter().filter(ahora))
--            .map(lejos)
--            .min_by(f32::total_cmp);
-+        let cerca = (mundo.objetivos.iter().filter(ahora)).map(lejos).min_by(f32::total_cmp);
-         for o in mundo.objetivos.iter().filter(ahora) {
-             let encima = suma(o.centro, [0.0, o.medios[1] + 1.6, 0.0]);
-             if !self.camara.delante(encima) {
-@@ -1642,7 +1645,10 @@
-             let gl = cc.gl.as_ref().ok_or("no hay OpenGL")?;
-             poner_letras(&cc.egui_ctx);
-             juego.altavoz = Altavoz::new(juego.config.volumen / 100.0);
-+            if let Ok(n) = std::env::var("NIVEL") { let r = std::time::Instant::now(); juego.empezar(n.parse().unwrap()); eprintln!("ms empezar {:?}", r.elapsed()); }
-+            let reloj = std::time::Instant::now();
-             juego.escena = Some(Escena::new(gl, &juego.niveles, juego.nivel)?);
-+            eprintln!("ms escena {:?}", reloj.elapsed());
-             let logo = image::load_from_memory(LOGO)?.into_rgba8();
-             let tamano = [logo.width() as usize, logo.height() as usize];
-             let logo = egui::ColorImage::from_rgba_unmultiplied(tamano, &logo);
---- a/src/flota.rs
-+++ b/src/flota.rs
-@@ -131,6 +131,7 @@
- impl Flota {
-     /// Las que hay alrededor de un nivel. Las de los anteriores ya están destruidas.
-     pub fn new(niveles: &[(Config, Tablero)], nivel: usize) -> Self {
-+        let t0 = std::time::Instant::now();
-         let mut flota = Self::default();
-         let (config, tablero) = &niveles[nivel];
-         if !config.flota {
-@@ -181,6 +182,7 @@
-             }
-             flota.poner(nave, suyo, tablero, nave < nivel, &en(lejos));
-         }
-+        eprintln!("ms flota {:?}", t0.elapsed());
-         flota
-     }
- 

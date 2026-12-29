@@ -106,6 +106,12 @@ impl Nave {
             .luego(Giro::new([0.0, 1.0, 0.0], -self.rumbo))
     }
 
+    /// La pone como diga otro: su rumbo, su alza y su balanceo, y lo que corre.
+    pub fn posar(&mut self, [rumbo, alza, alabeo]: [f32; 3], rapidez: f32) {
+        (self.rumbo, self.alza, self.alabeo) = (rumbo, alza, alabeo);
+        self.rapidez = rapidez;
+    }
+
     /// Lo que corre, en veces lo normal.
     pub fn empuje(&self, normal: f32) -> f32 {
         self.rapidez / normal.max(1e-3)

@@ -43,6 +43,9 @@ pub enum Sonido {
     /// Al superar un nivel, y al ganar la partida.
     Superado,
     Victoria,
+    /// La nave de un nivel que revienta, y la propia que acelera hacia la siguiente.
+    EstallaNave,
+    Acelera,
     /// Un helicóptero que pasa flotando, y el disparo suyo que hace ir más despacio.
     Levita,
     Frena,
@@ -57,7 +60,7 @@ pub enum Sonido {
 use Sonido::*;
 
 /// En el mismo orden que el enumerado.
-pub const SONIDOS: [Sonido; 26] = [
+pub const SONIDOS: [Sonido; 28] = [
     TiroNormal,
     TiroRapido,
     TiroTridente,
@@ -78,6 +81,8 @@ pub const SONIDOS: [Sonido; 26] = [
     Salida,
     Superado,
     Victoria,
+    EstallaNave,
+    Acelera,
     Levita,
     Frena,
     PasaCaza,
@@ -316,6 +321,24 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
         .tono(1.12, 880.0, 880.0, 0.55, 0.5, 0.2)
         .tono(1.12, 1046.5, 1046.5, 0.55, 0.6, 0.2)
         .acabada(0.65),
+        // Un golpe enorme, otros detrás y un retumbar que tarda en irse.
+        EstallaNave => [0.35, 0.62, 1.0, 1.45]
+            .into_iter()
+            .fold(Onda::new(4.5), |onda, cuando| {
+                onda.soplo(cuando, 3000.0, 120.0, 0.25, 0.35)
+                    .tono(cuando, 120.0, 34.0, 0.3, 0.4, 0.4)
+            })
+            .soplo(0.0, 5500.0, 90.0, 0.9, 1.0)
+            .tono(0.0, 130.0, 24.0, 0.9, 1.0, 0.5)
+            .tono(0.0, 62.0, 30.0, 1.6, 0.5, 0.6)
+            .acabada(0.95),
+        // Los motores que se lanzan, y se van quedando atrás.
+        Acelera => Onda::new(4.0)
+            .soplo(0.0, 700.0, 2600.0, 1.4, 0.55)
+            .soplo(0.0, 260.0, 260.0, 2.0, 0.5)
+            .tono(0.0, 62.0, 168.0, 1.6, 0.5, 0.6)
+            .tono(0.0, 93.0, 254.0, 1.6, 0.25, 0.4)
+            .acabada(0.55),
         // Un zumbido suave que late: dos tonos casi iguales y su quinta. Más flojo que los pasitos,
         // porque no para. Los tonos encajan con los del siguiente, que empieza a 0,6 s.
         Levita => Onda::new(1.2)
@@ -739,7 +762,7 @@ mod tests {
         // Solo por el oído izquierdo.
         assert!(trozo.iter().step_by(2).any(|m| *m != 0));
         assert!(trozo.iter().skip(1).step_by(2).all(|m| *m == 0));
-        for _ in 0..RITMO * 4 / TROZO {
+        for _ in 0..RITMO * 5 / TROZO {
             mezcla.llenar(&mut trozo);
         }
         assert!(mezcla.voces.is_empty() && trozo.iter().all(|m| *m == 0));

@@ -6,7 +6,7 @@ use crate::casco::{self, Casco};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
-use crate::flota::{self, Flota};
+use crate::flota::{self, Flota, Postura, Rota};
 use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
@@ -15,6 +15,7 @@ use crate::nave::TAMANO;
 use crate::objetivos::{self, Meta};
 use crate::tablero::Tablero;
 use crate::torre::{CABEZA, CANON, GRUESO, Torre};
+use crate::viaje::Viaje;
 use eframe::egui::{self, Pos2, Rect, vec2};
 use eframe::egui_glow::{CallbackFn, ShaderVersion};
 use eframe::glow::{self, HasContext};
@@ -116,6 +117,26 @@ impl Camara {
         });
         let falta = falta.clamp(0.0, INCLINAR);
         self.de_mas = falta + (self.de_mas - falta) * (-ALCANZAR * segundos).exp();
+    }
+
+    /// Hacia dónde mira, sin contar lo que se inclina.
+    pub fn frente_llano(&self) -> V3 {
+        let [x, z] = mundo::hacia(self.giro);
+        [x, 0.0, z]
+    }
+
+    /// Dónde está y un punto al que mira.
+    pub fn vista(&self) -> (V3, V3) {
+        (self.ojo, suma(self.ojo, por(self.ejes()[2], 12.0)))
+    }
+
+    /// La pone como diga otro, sin seguir a la nave.
+    pub fn enfocar(&mut self, (ojo, blanco): (V3, V3), apertura: f32, segundos: f32) {
+        let [x, y, z] = unitario(resta(blanco, ojo));
+        (self.ojo, self.de_mas) = (ojo, 0.0);
+        self.giro = x.atan2(-z);
+        self.alza = y.clamp(-1.0, 1.0).asin() + INCLINACION;
+        self.apertura = apertura + (self.apertura - apertura) * (-3.0 * segundos).exp();
     }
 
     /// Se coloca detrás de la nave sin meterse en los muros.
@@ -371,8 +392,20 @@ impl Malla {
         }
     }
 
-    /// Mancha de luz redonda que siempre mira a la cámara.
+    /// Mancha de luz redonda que siempre mira a la cámara, y se apaga si la tiene encima.
     fn halo(&mut self, camara: &Camara, centro: V3, radio: f32, color: V3, fuerza: f32) {
+        self.mancha(camara, centro, radio, color, [fuerza, radio * 1.8]);
+    }
+
+    /// Como un halo, pero dice a qué distancia empieza a apagarse.
+    fn mancha(
+        &mut self,
+        camara: &Camara,
+        centro: V3,
+        radio: f32,
+        color: V3,
+        [fuerza, cerca]: [f32; 2],
+    ) {
         let [derecha, arriba, adelante] = camara.ejes();
         let esquinas = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
         for i in [0, 1, 2, 0, 2, 3] {
@@ -381,7 +414,7 @@ impl Malla {
                 centro,
                 suma(por(derecha, x * radio), por(arriba, y * radio)),
             );
-            self.vertice(sitio, adelante, color, fuerza, [x, y, radio * 1.8]);
+            self.vertice(sitio, adelante, color, fuerza, [x, y, cerca]);
         }
     }
 }
@@ -518,6 +551,49 @@ fn malla_fuegos(luces: &[flota::Luz], camara: &Camara, reloj: f32) -> Malla {
         }
     }
     malla
+}
+
+/// Lo que hay que hacerles a los puntos de un trozo de nave para dejarlo en su postura, antes de verlo. El
+/// tamaño es alrededor del eje: así se esparcen los restos.
+fn matriz_de(vista: &[f32; 16], postura: &Postura, eje: V3, tamano: f32) -> [f32; 16] {
+    let en = |p: V3| postura.poner(suma(eje, por(resta(p, eje), tamano)));
+    let cero = en([0.0; 3]);
+    let columnas = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|e| resta(en(e), cero));
+    std::array::from_fn(|i| {
+        let (columna, fila) = (i / 4, i % 4);
+        let [x, y, z] = columnas.get(columna).copied().unwrap_or(cero);
+        let resto = if columna == 3 { vista[12 + fila] } else { 0.0 };
+        vista[fila] * x + vista[4 + fila] * y + vista[8 + fila] * z + resto
+    })
+}
+
+/// La luz de la escena final: las explosiones, la onda y las chispas.
+fn poner_final(malla: &mut Malla, viaje: &Viaje, camara: &Camara) {
+    const LADOS: usize = 72;
+    for r in viaje.resplandores() {
+        let cerca = (r.radio * 1.8).min(12.0);
+        malla.mancha(camara, r.sitio, r.radio, r.color, [r.fuerza, cerca]);
+    }
+    for ([a, b], medio, fuerza) in viaje.chispas() {
+        malla.estela(camara, a, b, medio, [1.0, 0.72, 0.35], fuerza);
+    }
+    if let Some((centro, [radio, grueso, fuerza])) = viaje.onda() {
+        let en = |i: usize| {
+            let (s, c) = (i as f32 * TAU / LADOS as f32).sin_cos();
+            suma(centro, [radio * c, 0.0, radio * s])
+        };
+        for i in 0..LADOS {
+            // Se montan unos sobre otros: las puntas de cada uno se apagan.
+            malla.estela(
+                camara,
+                en(i),
+                en(i + 4),
+                grueso,
+                [0.55, 0.8, 1.0],
+                fuerza * 0.4,
+            );
+        }
+    }
 }
 
 /// Las piezas de lo que da una ayuda: el centro y los medios lados de cada caja, y si es del
@@ -1933,6 +2009,8 @@ struct Imagen {
     /// Para las naves lejanas, y sus fuegos y motores.
     matriz_del_fondo: [f32; 16],
     fuegos: Malla,
+    /// Si la nave del nivel ya no se ve entera, dónde está cada uno de sus trozos.
+    trozos: Option<[[f32; 16]; 3]>,
     ojo: V3,
     dianas: Malla,
     descarga: Malla,
@@ -2006,6 +2084,9 @@ struct Pintor {
     nuevo: Option<[Malla; 5]>,
     aristas: Buffer,
     estrellas: Buffer,
+    /// Los trozos de la nave que revienta, con sus filos, y los que todavía no están en la tarjeta.
+    rota: [[Buffer; 2]; 3],
+    rota_nueva: Option<[[Malla; 2]; 3]>,
     /// Las naves lejanas, y sus filos.
     flota: [Buffer; 2],
     huellas: [glow::Texture; 2],
@@ -2023,6 +2104,13 @@ impl Pintor {
             self.estrellas.cargar(gl, &estrellas);
             self.tablero.cargar(gl, &tablero);
             self.aristas.cargar(gl, &aristas);
+        }
+        if let Some(rota) = self.rota_nueva.take() {
+            for (buffers, mallas) in self.rota.iter_mut().zip(&rota) {
+                for (buffer, malla) in buffers.iter_mut().zip(mallas) {
+                    buffer.cargar(gl, malla);
+                }
+            }
         }
         for (textura, ventana) in self.huellas.iter().zip(&imagen.huellas) {
             cargar_textura(gl, glow::TEXTURE2, *textura, ventana.lados, &ventana.datos);
@@ -2067,14 +2155,20 @@ impl Pintor {
             modo(5);
             self.estrellas.dibujar(gl);
             gl.depth_mask(true);
-            if self.flota[0].vertices > 0 {
+            let entera = imagen.trozos.is_none();
+            if self.flota[0].vertices > 0 || !entera {
                 // Las naves lejanas, con su propia profundidad, que después se borra: todo lo demás va
                 // delante.
                 let matriz = |m: &[f32; 16]| {
                     gl.uniform_matrix_4_f32_slice(u("u_matriz").as_ref(), false, m);
                 };
-                matriz(&imagen.matriz_del_fondo);
+                let trozos = imagen.trozos.iter().flatten().zip(&self.rota);
                 modo(7);
+                for (suya, [solido, _]) in trozos.clone() {
+                    matriz(suya);
+                    solido.dibujar(gl);
+                }
+                matriz(&imagen.matriz_del_fondo);
                 self.flota[0].dibujar(gl);
                 gl.depth_mask(false);
                 gl.enable(glow::BLEND);
@@ -2087,6 +2181,11 @@ impl Pintor {
                 );
                 modo(4);
                 self.flota[1].dibujar(gl);
+                for (suya, [_, filos]) in trozos {
+                    matriz(suya);
+                    filos.dibujar(gl);
+                }
+                matriz(&imagen.matriz_del_fondo);
                 gl.blend_func(glow::ONE, glow::ONE);
                 modo(2);
                 self.luz.cargar(gl, &imagen.fuegos);
@@ -2097,30 +2196,32 @@ impl Pintor {
                 matriz(&imagen.matriz);
             }
             gl.enable(glow::CULL_FACE);
-            // Primero solo la profundidad: así, las luces se calculan una vez en cada punto, y no también
-            // para lo que después queda tapado.
-            gl.color_mask(false, false, false, false);
-            modo(6);
-            self.tablero.dibujar(gl);
-            gl.color_mask(true, true, true, true);
-            modo(0);
-            self.tablero.dibujar(gl);
-            gl.disable(glow::CULL_FACE);
-            modo(4);
-            gl.enable(glow::BLEND);
-            gl.blend_equation(glow::FUNC_ADD);
-            gl.blend_func_separate(
-                glow::SRC_ALPHA,
-                glow::ONE_MINUS_SRC_ALPHA,
-                glow::ZERO,
-                glow::ONE,
-            );
-            self.aristas.dibujar(gl);
-            gl.disable(glow::BLEND);
-            gl.enable(glow::CULL_FACE);
-            modo(0);
-            self.movil.cargar(gl, &imagen.dianas);
-            self.movil.dibujar(gl);
+            if entera {
+                // Primero solo la profundidad: así, las luces se calculan una vez en cada punto, y no también
+                // para lo que después queda tapado.
+                gl.color_mask(false, false, false, false);
+                modo(6);
+                self.tablero.dibujar(gl);
+                gl.color_mask(true, true, true, true);
+                modo(0);
+                self.tablero.dibujar(gl);
+                gl.disable(glow::CULL_FACE);
+                modo(4);
+                gl.enable(glow::BLEND);
+                gl.blend_equation(glow::FUNC_ADD);
+                gl.blend_func_separate(
+                    glow::SRC_ALPHA,
+                    glow::ONE_MINUS_SRC_ALPHA,
+                    glow::ZERO,
+                    glow::ONE,
+                );
+                self.aristas.dibujar(gl);
+                gl.disable(glow::BLEND);
+                gl.enable(glow::CULL_FACE);
+                modo(0);
+                self.movil.cargar(gl, &imagen.dianas);
+                self.movil.dibujar(gl);
+            }
 
             // Las torres: transparentes, pero de ellas solo se ve lo de delante.
             modo(3);
@@ -2176,6 +2277,8 @@ pub struct Escena {
     color_dianas: V3,
     color_objetivos: V3,
     luces_de_la_flota: Vec<flota::Luz>,
+    /// Los trozos de la nave que está reventando.
+    rota: Option<Rota>,
 }
 
 impl Escena {
@@ -2194,6 +2297,12 @@ impl Escena {
             aristas: Buffer::new(gl)?,
             estrellas: Buffer::new(gl)?,
             flota: [Buffer::new(gl)?, Buffer::new(gl)?],
+            rota: [
+                [Buffer::new(gl)?, Buffer::new(gl)?],
+                [Buffer::new(gl)?, Buffer::new(gl)?],
+                [Buffer::new(gl)?, Buffer::new(gl)?],
+            ],
+            rota_nueva: None,
             // SAFETY: el contexto está activo.
             huellas: unsafe { [gl.create_texture()?, gl.create_texture()?] },
             movil: Buffer::new(gl)?,
@@ -2207,6 +2316,7 @@ impl Escena {
             color_dianas: rgb(config.color_dianas),
             color_objetivos: rgb(config.color_objetivos),
             luces_de_la_flota: flota.luces,
+            rota: None,
         })
     }
 
@@ -2217,6 +2327,7 @@ impl Escena {
         let mut pintor = self.pintor.lock().unwrap_or_else(|e| e.into_inner());
         pintor.nuevo = Some(mallas_fijas(config, tablero, &flota));
         self.luces_de_la_flota = flota.luces;
+        self.rota = None;
         pintor.cielo = rgb(config.color_cielo);
         pintor.cuadritos = config.cuadritos as f32;
         self.color = rgb(config.color);
@@ -2224,7 +2335,22 @@ impl Escena {
         self.color_objetivos = rgb(config.color_objetivos);
     }
 
-    pub fn dibujar(&self, ui: &egui::Ui, zona: Rect, mundo: &Mundo, camara: &Camara) {
+    /// Prepara los trozos en los que va a reventar la nave de un nivel.
+    pub fn preparar_final(&mut self, niveles: &[(Config, Tablero)], nivel: usize) {
+        let rota = Rota::new(niveles, nivel);
+        let mut pintor = self.pintor.lock().unwrap_or_else(|e| e.into_inner());
+        pintor.rota_nueva = Some((rota.piezas.each_ref()).map(|(p, _)| mallas_de_la_flota(p)));
+        self.rota = Some(rota);
+    }
+
+    pub fn dibujar(
+        &self,
+        ui: &egui::Ui,
+        zona: Rect,
+        mundo: &Mundo,
+        camara: &Camara,
+        viaje: Option<&Viaje>,
+    ) {
         let (mut luces, mut colores) = ([0.0; LUCES * 4], [0.0; LUCES * 3]);
         // La primera es la de la nave: su fuerza es la energía que le queda.
         let propia = if mundo.vivo() {
@@ -2261,17 +2387,48 @@ impl Escena {
         } else {
             -9.0
         };
+        let aspecto = zona.aspect_ratio();
+        let fondo = camara.matriz(aspecto, flota::FONDO);
+        let mut fuegos = malla_fuegos(&self.luces_de_la_flota, camara, mundo.reloj);
+        let mut luz = malla_luz(mundo, camara, self.color, self.color_objetivos);
+        let mut trozos = None;
+        if let Some(viaje) = viaje {
+            poner_final(&mut luz, viaje, camara);
+            if let (true, Some(rota)) = (viaje.ha_reventado(), &self.rota) {
+                let parte = viaje.separados();
+                trozos =
+                    Some(rota.piezas.each_ref().map(|(_, p)| {
+                        matriz_de(&fondo, &p.parte(parte), p.eje, 0.25 + 0.75 * parte)
+                    }));
+                // Solo los restos se esparcen: los trozos grandes no cambian de tamaño.
+                if let Some(trozos) = &mut trozos {
+                    for (matriz, (_, p)) in trozos.iter_mut().zip(&rota.piezas).take(2) {
+                        *matriz = matriz_de(&fondo, &p.parte(parte), p.eje, 1.0);
+                    }
+                }
+                for (pieza, postura) in &rota.piezas {
+                    let postura = postura.parte(parte);
+                    let suyas = pieza.luces.iter().map(|l| flota::Luz {
+                        sitio: postura.poner(l.sitio),
+                        ..*l
+                    });
+                    let suyas: Vec<_> = suyas.collect();
+                    fuegos.0.extend(malla_fuegos(&suyas, camara, mundo.reloj).0);
+                }
+            }
+        }
         let imagen = Imagen {
             huellas: [&mundo.huella, &mundo.huella_enemigos].map(|h| h.ventana()),
-            matriz: camara.matriz(zona.aspect_ratio(), LEJOS),
-            matriz_del_fondo: camara.matriz(zona.aspect_ratio(), flota::FONDO),
-            fuegos: malla_fuegos(&self.luces_de_la_flota, camara, mundo.reloj),
+            matriz: camara.matriz(aspecto, LEJOS),
+            matriz_del_fondo: fondo,
+            fuegos,
+            trozos,
             ojo: camara.ojo,
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
             descarga: malla_descarga(mundo, camara, self.color),
             torres: malla_torres(mundo, camara),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
-            luz: malla_luz(mundo, camara, self.color, self.color_objetivos),
+            luz,
             luces,
             colores,
             sombra: [x, suelo, z, RADIO * 1.1],

@@ -4,12 +4,14 @@ use crate::armas::{ARMAS, Arma, Arsenal, Premio};
 use crate::config::Config;
 use crate::configurador::{Configurador, Orden};
 use crate::escena::{Camara, Escena};
-use crate::mates::{largo, resta, suma};
+use crate::flota::Camino;
+use crate::mates::{V3, largo, por, resta, suma};
 use crate::mundo::{self, Final, Mundo, Ordenes};
 use crate::objetivos::{Meta, Objetivo};
 use crate::partidas::{self, HUECOS, Hueco, Partida, Partidas, recortado};
 use crate::series::Series;
 use crate::sonido::{Altavoz, Sonido, Suceso};
+use crate::viaje::{self, REVIENTA, Viaje};
 use crate::{Guion, Niveles};
 use eframe::egui::{
     self, Align2, CentralPanel, Color32, CursorGrab, CursorIcon, Event, FontData, FontDefinitions,
@@ -24,6 +26,10 @@ struct Juego {
     config: Config,
     /// Segundos que faltan para pasar al siguiente, si ya se ha superado este.
     cuenta: Option<f32>,
+    /// La escena que lleva de un nivel superado al siguiente, y desde dónde miraba la cámara al empezarla.
+    viaje: Option<(Viaje, (V3, V3))>,
+    /// Segundos desde que acabó esa escena.
+    llegada: f32,
     mundo: Mundo,
     /// Las armas con las que se empezó el nivel: al repetirlo se vuelve a tener esas.
     al_entrar: Arsenal,
@@ -133,6 +139,8 @@ impl Juego {
             niveles,
             nivel: 0,
             cuenta: None,
+            viaje: None,
+            llegada: f32::INFINITY,
             config,
             al_entrar: mundo.arsenal.clone(),
             mundo,
@@ -173,6 +181,7 @@ impl Juego {
             escena.cambiar(&self.niveles, nivel);
         }
         (self.nivel, self.cuenta, self.gatillo) = (nivel, None, false);
+        (self.viaje, self.llegada) = (None, f32::INFINITY);
         self.gatillo_derecho = false;
         self.mundo = Mundo::new(&config, tablero);
         self.mundo.arsenal = self.al_entrar.clone();
@@ -184,18 +193,78 @@ impl Juego {
 
     /// Cómo ha acabado la partida. Superar un nivel no la acaba si queda otro.
     fn fin(&self) -> Option<Final> {
-        (self.mundo.fin()).filter(|fin| *fin == Final::Derrota || self.es_el_ultimo())
+        // Antes de la victoria se ve reventar la nave.
+        let visto = !self.config.secuencia || self.viaje.as_ref().is_some_and(|(v, _)| v.acabado());
+        (self.mundo.fin()).filter(|fin| *fin == Final::Derrota || self.es_el_ultimo() && visto)
     }
 
     fn es_el_ultimo(&self) -> bool {
         self.nivel + 1 == self.niveles.len()
     }
 
-    /// Al superar un nivel, cuenta los segundos y pasa al siguiente.
+    /// Al superar un nivel empieza la escena que lleva al siguiente.
+    fn emprender(&mut self) {
+        if !self.config.secuencia || self.viaje.is_some() || self.fin().is_some() {
+            return;
+        }
+        if self.mundo.fin() != Some(Final::Victoria) {
+            return;
+        }
+        let tablero = &self.mundo.tablero;
+        let desde = self.mundo.centro();
+        let camino = Camino::new(&self.niveles, self.nivel, desde);
+        let nave = &self.mundo.nave;
+        let viaje = Viaje::new(desde, nave, tablero, self.nivel, camino.as_ref());
+        self.viaje = Some((viaje, self.camara.vista()));
+        if let Some(escena) = &mut self.escena {
+            escena.preparar_final(&self.niveles, self.nivel);
+        }
+    }
+
+    /// Un instante de esa escena. Devuelve si la hay.
+    fn viajar(&mut self, segundos: f32, saltar: bool) -> bool {
+        let Some((viaje, antes)) = &mut self.viaje else {
+            return false;
+        };
+        let (hacia_atras, entero) = (viaje.hace, viaje.ha_reventado());
+        viaje.avanzar(segundos);
+        let suenan = viaje.sonidos(hacia_atras);
+        // El clic con el que se disparaba no cuenta.
+        if saltar && hacia_atras > 0.5 {
+            viaje.saltar();
+        }
+        let (sitio, angulos) = viaje.nave();
+        let prisa = if viaje.de_camino() { 2.4 } else { 1.7 };
+        self.mundo.llevar(segundos, sitio, angulos, prisa);
+        self.camara
+            .enfocar(viaje.camara(*antes), viaje::APERTURA, segundos);
+        if viaje.ha_reventado() && !entero {
+            self.mundo.vaciar();
+        }
+        let acabado = viaje.acabado();
+        let yo = self.mundo.centro();
+        let sucesos: Vec<_> = (suenan.into_iter())
+            .map(|(sonido, tono, lejos)| Suceso {
+                sonido,
+                tono,
+                sitio: suma(yo, por(self.camara.frente_llano(), lejos)),
+            })
+            .collect();
+        self.altavoz.sonar(&sucesos, yo, 0.0);
+        if acabado && !self.es_el_ultimo() {
+            // Las armas pasan de un nivel a otro.
+            self.al_entrar = self.para_el_siguiente();
+            self.empezar(self.nivel + 1);
+            self.llegada = 0.0;
+        }
+        true
+    }
+
+    /// Sin la escena, al superar un nivel cuenta los segundos y pasa al siguiente.
     fn contar(&mut self, segundos: f32) {
         self.cuenta = match self.cuenta {
             Some(falta) => Some(falta - segundos),
-            None if self.es_el_ultimo() => None,
+            None if self.es_el_ultimo() || self.config.secuencia => None,
             None => (self.mundo.fin() == Some(Final::Victoria)).then_some(CUENTA),
         };
         if let Some(falta) = self.cuenta {
@@ -242,11 +311,12 @@ impl Juego {
     /// Lo que se guardaría ahora: el nivel, desde el principio. Si ya se ha superado, el
     /// siguiente.
     fn por_guardar(&self) -> Partida {
-        let (nivel, arsenal) = if self.cuenta.is_some() {
-            (self.nivel + 1, self.para_el_siguiente())
-        } else {
-            (self.nivel, self.al_entrar.clone())
-        };
+        let (nivel, arsenal) =
+            if self.cuenta.is_some() || self.viaje.is_some() && !self.es_el_ultimo() {
+                (self.nivel + 1, self.para_el_siguiente())
+            } else {
+                (self.nivel, self.al_entrar.clone())
+            };
         Partida::new(nivel, &self.niveles[nivel].0.mapa, &arsenal)
     }
 
@@ -480,7 +550,13 @@ impl Juego {
             if escape {
                 (self.ranuras, self.eligiendo) = (None, None);
             }
+        } else if self.viaje.is_some() {
+            let saltar = ui.input(|i| {
+                i.pointer.any_pressed() || i.key_pressed(Key::Space) || i.key_pressed(Key::Enter)
+            });
+            self.viajar(segundos, saltar);
         } else {
+            self.llegada += segundos;
             let ordenes = self.ordenes(ui);
             let estaba = self.mundo.vivo();
             self.mundo.avanzar(segundos, &ordenes);
@@ -495,12 +571,15 @@ impl Juego {
             // apretar.
             self.gatillo &= !self.mundo.agotado();
             self.contar(segundos);
+            self.emprender();
         }
         let bombardea = self.mundo.vivo() && self.mundo.arsenal.actual == Arma::Bombas;
         let estalla = bombardea.then(|| self.mundo.donde_se_vera_estallar());
-        self.camara.asomarse(estalla, segundos);
-        self.camara
-            .seguir(self.mundo.centro(), &self.mundo.tablero, segundos);
+        if self.viaje.is_none() {
+            self.camara.asomarse(estalla, segundos);
+            self.camara
+                .seguir(self.mundo.centro(), &self.mundo.tablero, segundos);
+        }
         if self.configurando {
             self.fondo(ui, zona);
             self.pantalla_configuracion(ui, zona);
@@ -514,9 +593,16 @@ impl Juego {
             return;
         }
         if let Some(escena) = &self.escena {
-            escena.dibujar(ui, zona, &self.mundo, &self.camara);
+            let viaje = self.viaje.as_ref().map(|(v, _)| v);
+            escena.dibujar(ui, zona, &self.mundo, &self.camara, viaje);
         }
-        self.marcadores(ui, zona);
+        if self.viaje.is_some() {
+            self.cine(ui, zona);
+        } else {
+            self.marcadores(ui, zona);
+            // Después de la escena, la imagen vuelve poco a poco.
+            velo(ui.painter(), zona, Color32::BLACK, 1.0 - self.llegada / 0.7);
+        }
         if self.jugando {
             if self.mundo.a_salvo() && self.mundo.vivo() {
                 let sitio = zona.center_bottom() - vec2(0.0, 116.0);
@@ -1195,6 +1281,40 @@ impl Juego {
         boton.on_hover_cursor(CursorIcon::PointingHand).clicked()
     }
 
+    /// Lo que se ve encima de la escena: el fogonazo, las franjas y qué ha pasado.
+    fn cine(&self, ui: &egui::Ui, zona: Rect) {
+        let Some((viaje, _)) = &self.viaje else {
+            return;
+        };
+        let pintor = ui.painter();
+        velo(pintor, zona, LUZ, viaje.fogonazo());
+        velo(pintor, zona, Color32::BLACK, viaje.fundido());
+        let alto = zona.height() * 0.09 * (viaje.hace / 0.6).min(1.0);
+        for y in [zona.top(), zona.bottom() - alto] {
+            let franja = Rect::from_min_size(egui::pos2(zona.left(), y), vec2(zona.width(), alto));
+            pintor.rect_filled(franja, 0.0, Color32::BLACK);
+        }
+        if !self.jugando {
+            return;
+        }
+        let abajo = |y: f32| zona.center_bottom() - vec2(0.0, zona.height() * 0.09 + y);
+        if viaje.de_camino() {
+            // Arriba: abajo está la nave.
+            let linea = format!("Next target: level {}", self.nivel + 2);
+            let sitio = zona.center_top() + vec2(0.0, zona.height() * 0.09 + 44.0);
+            titulo_en(pintor, sitio, 30.0, &linea);
+        } else if (0.6..REVIENTA).contains(&viaje.hace) {
+            let linea = if self.niveles.len() > 1 {
+                format!("Level {} complete!", self.nivel + 1)
+            } else {
+                "Target destroyed!".to_owned()
+            };
+            titulo_en(pintor, abajo(44.0), 34.0, &linea);
+        }
+        let sitio = zona.right_bottom() - vec2(16.0, zona.height() * 0.045);
+        texto(pintor, sitio, Align2::RIGHT_CENTER, 14.0, "Click to skip");
+    }
+
     /// La cuenta atrás para el nivel siguiente. Mientras, se puede seguir rodando.
     fn anuncio(&self, ui: &egui::Ui, zona: Rect, falta: f32) {
         let (pintor, centro) = (ui.painter(), zona.center());
@@ -1329,6 +1449,16 @@ fn hueco_partida(zona: Rect, i: usize) -> Rect {
     let (columna, fila) = ((i / 5) as f32 - 0.5, (i % 5) as f32 - 2.0);
     let sitio = centro + vec2(columna * 392.0, fila * 70.0 + 10.0);
     Rect::from_center_size(sitio, vec2(370.0, 60.0))
+}
+
+/// La luz de una nave que revienta.
+const LUZ: Color32 = Color32::from_rgb(255, 246, 226);
+
+/// Un color que tapa la imagen, de 0 a 1.
+fn velo(pintor: &egui::Painter, zona: Rect, color: Color32, fuerza: f32) {
+    if fuerza > 0.0 {
+        pintor.rect_filled(zona, 0.0, color.gamma_multiply(fuerza.min(1.0)));
+    }
 }
 
 /// El hueco de un arma, abajo en el centro.
@@ -1818,11 +1948,75 @@ mod tests {
     }
 
     #[test]
+    fn al_destruir_una_nave_revienta_y_se_pone_rumbo_a_la_siguiente() {
+        let nivel = |lado: usize| {
+            let mut config = Config {
+                columnas: lado,
+                filas: lado,
+                ..Config::default()
+            }
+            .sin_enemigos();
+            config.clases[0].cuantos = 1;
+            let tablero = Tablero::new(&config, Some("")).unwrap();
+            (config, tablero)
+        };
+        let ctx = egui::Context::default();
+        let mut j = Juego::new(
+            vec![nivel(11), nivel(13)],
+            inventadas(&[]),
+            None,
+            sin_partidas(),
+            sin_configurar(),
+        );
+        pulsar(&ctx, &mut j, &PORTADA, 0);
+        let suena = |j: &Juego, s| j.altavoz.historia.iter().filter(|h| **h == s).count();
+        j.mundo.enemigos.clear();
+        j.mundo.arsenal.recoger(Arma::Canon, 10);
+        pasar(&ctx, &mut j, 2, vec![]);
+        assert!(j.viaje.is_some() && j.cuenta.is_none() && j.fin().is_none());
+        // La pausa la detiene.
+        pasar(&ctx, &mut j, 60, vec![]);
+        pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, true)]);
+        pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, false)]);
+        let hace = |j: &Juego| j.viaje.as_ref().unwrap().0.hace;
+        let antes = hace(&j);
+        pasar(&ctx, &mut j, 60, vec![]);
+        assert!(!j.jugando && hace(&j) == antes);
+        pulsar(&ctx, &mut j, &PAUSA, 0);
+        assert!(
+            j.jugando && hace(&j) < antes + 0.3,
+            "el clic de seguir no la salta"
+        );
+        // No se maneja la nave, ni se dispara.
+        pasar(&ctx, &mut j, 60, vec![tecla(Key::W, true)]);
+        assert!(j.mundo.disparos.is_empty() && suena(&j, Sonido::TiroNormal) == 0);
+        pasar(&ctx, &mut j, 60 * 13, vec![tecla(Key::W, false)]);
+        assert!(j.nivel == 1 && j.viaje.is_none() && j.jugando);
+        assert_eq!(j.mundo.arsenal.quedan(Arma::Canon), 10);
+        assert_eq!(
+            [Sonido::Acelera, Sonido::EstallaNave].map(|s| suena(&j, s)),
+            [1, 1]
+        );
+        // La última acaba en la victoria, y se puede saltar.
+        j.mundo.enemigos.clear();
+        pasar(&ctx, &mut j, 60, vec![]);
+        assert!(j.viaje.is_some() && j.fin().is_none());
+        pasar(&ctx, &mut j, 1, vec![tecla(Key::Space, true)]);
+        pasar(&ctx, &mut j, 1, vec![tecla(Key::Space, false)]);
+        assert!(!j.jugando && j.fin() == Some(Final::Victoria));
+        assert_eq!(suena(&j, Sonido::Victoria), 1);
+        pasar(&ctx, &mut j, 60, vec![]);
+        pulsar(&ctx, &mut j, &FINAL, 0);
+        assert!(j.jugando && j.nivel == 0 && j.viaje.is_none());
+    }
+
+    #[test]
     fn al_superar_un_nivel_cuenta_cinco_segundos_y_pasa_al_siguiente() {
         let nivel = |lado: usize| {
             let mut config = Config {
                 columnas: lado,
                 filas: lado,
+                secuencia: false,
                 ..Config::default()
             }
             .sin_enemigos();
@@ -2024,6 +2218,7 @@ mod tests {
         let nivel = |mapa: &str, rapida: usize| {
             let (mut config, tablero) = nivel_de(mapa).unwrap();
             config.inicio = [rapida, 0, 0];
+            config.secuencia = false;
             (config, tablero)
         };
         let niveles = vec![
@@ -2154,6 +2349,7 @@ mod tests {
         // Al acabar, los botones no hacen caso hasta pasado un momento.
         pulsar(&ctx, &mut j, &PAUSA, 0);
         (j.mundo.total_dianas, j.mundo.total_enemigos) = (1, 0);
+        j.config.secuencia = false;
         assert!(j.mundo.fin().is_some());
         pasar(&ctx, &mut j, 1, vec![]);
         pulsar(&ctx, &mut j, &FINAL, 0);

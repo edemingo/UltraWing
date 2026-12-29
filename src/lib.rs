@@ -26,6 +26,7 @@ mod sonido;
 mod tablero;
 mod tanque;
 mod torre;
+mod viaje;
 
 use config::Config;
 use configurador::Configurador;

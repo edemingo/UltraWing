@@ -777,6 +777,33 @@ impl Mundo {
         self.mover_enemigos(segundos);
         self.alumbrar(segundos);
         self.mover_disparos(segundos);
+        self.apagar(segundos);
+    }
+
+    /// La nave va sola: la lleva otro a un sitio. Lo demás se queda como estaba.
+    pub fn llevar(&mut self, segundos: f32, sitio: V3, angulos: [f32; 3], prisa: f32) {
+        self.reloj += segundos;
+        self.escudo = 0.0;
+        self.freno = Freno::default();
+        self.disparos.clear();
+        self.bombas.clear();
+        self.nave.posar(angulos, prisa * self.velocidad);
+        self.cuerpo.poner(sitio);
+        self.cuerpo.solido.orientar(self.nave.giro());
+        self.apagar(segundos);
+    }
+
+    /// Ya no queda nada encima de la nave que ha reventado.
+    pub fn vaciar(&mut self) {
+        self.enemigos.clear();
+        self.ayudas.clear();
+        self.cascotes.clear();
+        self.particulas.clear();
+        self.destellos.clear();
+    }
+
+    /// Lo que se va apagando solo: explosiones, destellos y trozos.
+    fn apagar(&mut self, segundos: f32) {
         for explosion in &mut self.explosiones {
             explosion.edad += segundos;
         }

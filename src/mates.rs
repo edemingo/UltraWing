@@ -55,6 +55,14 @@ impl Giro {
         Self([eje[0] * s, eje[1] * s, eje[2] * s, c])
     }
 
+    /// Una parte de este giro, de 0 a 1.
+    pub fn parte(self, parte: f32) -> Self {
+        let [x, y, z, w] = self.0;
+        let q = [x * parte, y * parte, z * parte, 1.0 + (w - 1.0) * parte];
+        let mide = q.iter().map(|n| n * n).sum::<f32>().sqrt();
+        Self(q.map(|n| n / mide))
+    }
+
     /// Este giro y, después, el otro.
     pub fn luego(self, otro: Self) -> Self {
         let ([bx, by, bz, bw], [ax, ay, az, aw]) = (self.0, otro.0);

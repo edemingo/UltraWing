@@ -121,6 +121,8 @@ pub struct Config {
     /// Si se ven a lo lejos las naves de los demás niveles, y a cuántos metros están.
     pub flota: bool,
     pub distancia_flota: f32,
+    /// Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, hay una cuenta atrás.
+    pub secuencia: bool,
     /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
     pub intensidad_aristas: f32,
     pub ancho_aristas: f32,
@@ -258,6 +260,7 @@ impl Default for Config {
             estrellas: 1500,
             flota: true,
             distancia_flota: 2000.0,
+            secuencia: true,
             intensidad_aristas: 100.0,
             ancho_aristas: 4.0,
             color_bloques: 0xD9A3AE,
@@ -399,6 +402,7 @@ impl Config {
             "explosion-canones" => self.explosion_canones = numero(nombre, valor, 1.0..=30.0)?,
             "trozos-canones" => self.trozos_canones = numero(nombre, valor, 0..=200)?,
             "estrellas" => self.estrellas = numero(nombre, valor, 0..=5000)?,
+            "secuencia" => self.secuencia = numero(nombre, valor, 0..=1)? == 1,
             "flota" => self.flota = numero(nombre, valor, 0..=1)? == 1,
             "distancia-flota" => {
                 self.distancia_flota = numero(nombre, valor, 500.0..=10000.0)?;
@@ -555,6 +559,7 @@ impl Config {
             "explosion-canones" => self.explosion_canones.to_string(),
             "trozos-canones" => self.trozos_canones.to_string(),
             "estrellas" => self.estrellas.to_string(),
+            "secuencia" => (self.secuencia as u8).to_string(),
             "flota" => (self.flota as u8).to_string(),
             "distancia-flota" => self.distancia_flota.to_string(),
             "intensidad-aristas" => self.intensidad_aristas.to_string(),

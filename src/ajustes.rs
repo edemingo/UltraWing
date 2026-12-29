@@ -332,6 +332,15 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         Control::Interruptor,
                     ),
+                    con(
+                        (
+                            "secuencia",
+                            "Ending sequence",
+                            "",
+                            "Beating a level shows the ship blow up, and you set course for the next one. Off, a countdown.",
+                        ),
+                        Control::Interruptor,
+                    ),
                     barra(
                         (
                             "vida-puntos",
