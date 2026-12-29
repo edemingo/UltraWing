@@ -863,6 +863,15 @@ impl Mundo {
         self.freno.lentitud([c.freno, c.tiempo_freno])
     }
 
+    /// Los colores de la combustión: la de la nave, y la de un enemigo.
+    pub fn motores(&self) -> u32 {
+        self.config.color_motores
+    }
+
+    pub fn motores_de(&self, e: &Enemigo) -> u32 {
+        self.config.motores_de(e.color)
+    }
+
     pub fn color_ralentizador(&self) -> u32 {
         self.config.color_ralentizador
     }
@@ -1184,7 +1193,7 @@ impl Mundo {
                 continue;
             }
             e.recibir(yo, alerta);
-            if self.para_el_escudo(i, self.config.desgaste_escudo, llega) {
+            if self.para_el_escudo(i, 0, llega) {
                 continue;
             }
             let e = &self.enemigos[i];
@@ -1688,7 +1697,7 @@ impl Mundo {
             Some(Blanco::Enemigo(i)) if self.enemigos[i].escudo > 0 => {
                 let origen = suma(d.origen, d.desvio);
                 self.enemigos[i].recibir(origen, self.config.alerta_enemigos);
-                self.para_el_escudo(i, self.config.desgaste_escudo, antes);
+                self.para_el_escudo(i, 0, antes);
             }
             Some(Blanco::Enemigo(i))
                 if self.enemigos[i].canon > 0
@@ -1915,7 +1924,8 @@ impl Mundo {
             return;
         }
         if self.con_barrera() {
-            self.desgastar(self.config.desgaste_escudo, desde);
+            // Lo para sin gastarse: solo lo gasta el rompescudos.
+            self.desgastar(0, desde);
             return;
         }
         (self.herido, self.tranquilo) = (0.0, 0.0);
@@ -1958,7 +1968,8 @@ impl Mundo {
         self.chispa_de_escudo(punto, centro, !self.con_barrera());
     }
 
-    /// Un enemigo recibe un impacto que puede parar su escudo. Devuelve si lo ha parado.
+    /// Un enemigo recibe un impacto que puede parar su escudo. Devuelve si lo ha parado. Los puntos que le quita son
+    /// los del rompescudos: lo demás no lo gasta.
     fn para_el_escudo(&mut self, i: usize, puntos: usize, punto: V3) -> bool {
         let e = &mut self.enemigos[i];
         if !e.gastar_escudo(puntos) {
@@ -4604,8 +4615,8 @@ mod tests {
     }
 
     #[test]
-    fn el_arpon_dispara_por_las_puntas_y_no_atraviesa_las_paredes() {
-        let mut m = con_nave(Modelo::Arpon, "");
+    fn la_harpoon_dispara_por_las_puntas_y_no_atraviesa_las_paredes() {
+        let mut m = con_nave(Modelo::Harpoon, "");
         let mira = apunta(&m, suma(m.centro(), [0.0, 0.0, -30.0]));
         let mut lados = Vec::new();
         for _ in 0..2 {
@@ -4618,10 +4629,10 @@ mod tests {
         }
         assert_eq!(lados[0], -lados[1]);
         // Con una pared delante de la boca, sale del centro.
-        let mut m = con_nave(Modelo::Arpon, "1-11,8");
+        let mut m = con_nave(Modelo::Harpoon, "1-11,8");
         let [x, _, _] = m.centro();
         m.cuerpo.poner([x, 3.0, 8.5]);
-        m.nave = Nave::de(Modelo::Arpon, 5.0);
+        m.nave = Nave::de(Modelo::Harpoon, 5.0);
         let mira = apunta(&m, [x, 3.0, 7.9]);
         m.soltar(Arma::Normal, &mira);
         assert_eq!(m.disparos[0].sitio, m.centro());
@@ -4644,8 +4655,8 @@ mod tests {
     }
 
     #[test]
-    fn el_canon_del_bastion_son_misiles_de_sus_cajas() {
-        let mut m = con_nave(Modelo::Bastion, "");
+    fn el_canon_de_la_gunner_son_misiles_de_sus_cajas() {
+        let mut m = con_nave(Modelo::Gunner, "");
         let mira = apunta(&m, suma(m.centro(), [0.0, 0.0, -30.0]));
         let bocas: Vec<_> = (0..4)
             .map(|_| {
@@ -4676,7 +4687,7 @@ mod tests {
             };
             TIPOS.map(|t| Enemigo::new(t, [3.5, 3.5], &config).rapidez())
         };
-        assert_eq!(rapidez(Modelo::Arpon), rapidez(Modelo::Bastion));
+        assert_eq!(rapidez(Modelo::Harpoon), rapidez(Modelo::Gunner));
     }
 
     #[test]
@@ -4752,10 +4763,12 @@ mod tests {
             let placas = |m: &Mundo| m.enemigos[0].cuerpo.solido.quedan();
             let antes = placas(&m);
             assert_eq!(m.enemigos[0].escudo, 10);
-            // El arma principal gasta uno, por mucho daño que haga, y el rompescudos, dos.
+            // Un arma principal no le hace nada, por mucho daño que haga, ni una bomba. El rompescudos gasta dos.
             dar(&mut m, |d| d.fuerza = 30);
-            assert_eq!((m.enemigos[0].escudo, placas(&m)), (9, antes), "{tipo:?}");
-            for queda in [7, 5, 3, 1, 0] {
+            assert_eq!((m.enemigos[0].escudo, placas(&m)), (10, antes), "{tipo:?}");
+            m.estallar(m.enemigos[0].cuerpo.centro());
+            assert_eq!((m.enemigos[0].escudo, placas(&m)), (10, antes), "{tipo:?}");
+            for queda in [8, 6, 4, 2, 0] {
                 dar(&mut m, |d| d.rompe = 2);
                 assert_eq!((m.enemigos[0].escudo, placas(&m)), (queda, antes));
             }
@@ -4791,10 +4804,12 @@ mod tests {
         m.herir(9, arriba);
         assert_eq!(
             (m.barrera(), m.cuerpo.solido.quedan()),
-            ([3.0, 4.0], placas)
+            ([4.0, 4.0], placas)
         );
+        m.arrollar([0.0; 3], 3);
+        assert_eq!((m.barrera()[0], m.cuerpo.solido.quedan()), (4.0, placas));
         m.desgastar(2, arriba);
-        assert_eq!(m.barrera()[0], 1.0);
+        assert_eq!(m.barrera()[0], 2.0);
         m.desgastar(2, arriba);
         assert!(!m.con_barrera());
         // Medio punto por segundo: hasta que no tiene uno entero, no protege.

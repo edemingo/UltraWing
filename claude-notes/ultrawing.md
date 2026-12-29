@@ -5,6 +5,13 @@ metadata:
   type: project
 ---
 
+**v1.24.0 PUBLICADA (2026-12-29), nada a medias; incluye lo de la 1.23.1, que no llegó a salir.** Pidió:
+- **Nombres nuevos de las naves:** Flecha → Arrow, Garra → Claw, Bastión → Gunner, Arpón → Harpoon, Halcón → Falcon (Kross y FlatWing, igual). También en `Modelo`, los parámetros (`vida-claw`) y `src/modelos`. Los de antes valen: `Modelo::de_antes`/`llamado`, `config::nombres_al_dia` (ficheros) y `parametro_al_dia` (mapas, series y línea de órdenes). Lo escrito más abajo usa los viejos.
+- **Fuego de los motores:** blanco el del jugador, rojo el de los enemigos y azul el de los enemigos rojos (`config::es_rojo` mira su color). `color-motores`, `-enemigos`, `-rojos`, en SETUP › GENERAL › Space (en Colours no caben más de 16 filas). En `malla_luz`, la fuerza en negativo tapa en vez de sumarse; si no, el azul salía violeta. Los motores de las naves capitales siguen con el color de cada diseño: dicho al usuario.
+- Fotos de los enemigos: `herramientas/ultrawing-enemigos.sh 1|2`.
+
+**Lo de la 1.23.1 (sale con la 1.24.0):** los escudos, del jugador y de los enemigos, **solo los gasta el rompescudos** (lo pidió como fallo: «las armas principales no deben afectar al escudo»). Las principales, las bombas y los choques los para el escudo sin gastarse. Retirado `desgaste-escudo` (en `config::retirado`; `al_dia` lo quita de los ficheros viejos, también del `ultrawing.dat` del usuario). No volver a proponerlo. Dicho al usuario: el rompescudos trae 10 disparos y hacen falta 5 por enemigo, así que puede quedarse corto.
+
 **v1.23.0 PUBLICADA (2026-12-29), nada a medias:** las armas se pasan de una en una y dando la vuelta, pedido por el usuario: **Q** las principales y **E** las auxiliares (`Ordenes::otra_auxiliar`, `Mundo::siguiente_auxiliar`). Sustituyen al tabulador, 1-3 y 7-8, que ya no hacen nada (decisión mía, dicha). En la partida la letra va en el hueco del arma elegida; en SETUP, los huecos llevan su orden. Guion de capturas: `herramientas/ultrawing-capturas-123.sh`.
 
 En la misma 1.23.0:

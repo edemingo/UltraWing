@@ -36,37 +36,37 @@ const ATURDIDA: f32 = 0.8;
 /// Las naves que se pueden elegir. Cada una tiene su ficha, con lo que corre, lo que aguanta y sus armas.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Modelo {
-    Flecha,
-    Garra,
-    Bastion,
-    Arpon,
-    Halcon,
+    Arrow,
+    Claw,
+    Gunner,
+    Harpoon,
+    Falcon,
     Kross,
     FlatWing,
 }
 
 pub const MODELOS: [Modelo; 7] = [
-    Modelo::Flecha,
-    Modelo::Garra,
-    Modelo::Bastion,
-    Modelo::Arpon,
-    Modelo::Halcon,
+    Modelo::Arrow,
+    Modelo::Claw,
+    Modelo::Gunner,
+    Modelo::Harpoon,
+    Modelo::Falcon,
     Modelo::Kross,
     Modelo::FlatWing,
 ];
 
-/// Hasta donde llegan los brazos del Arpón, y lo que lleva debajo.
+/// Hasta donde llegan los brazos de la Harpoon, y lo que lleva debajo.
 const PUNTAS: [V3; 3] = [[0.44, 0.03, -1.4], [-0.44, 0.03, -1.4], [0.0, -0.24, -1.4]];
 
 impl Modelo {
     /// Como se escribe en la configuración, y como se lee en la pantalla.
     pub fn nombre(self) -> &'static str {
         match self {
-            Self::Flecha => "Flecha",
-            Self::Garra => "Garra",
-            Self::Bastion => "Bastión",
-            Self::Arpon => "Arpón",
-            Self::Halcon => "Halcón",
+            Self::Arrow => "Arrow",
+            Self::Claw => "Claw",
+            Self::Gunner => "Gunner",
+            Self::Harpoon => "Harpoon",
+            Self::Falcon => "Falcon",
             Self::Kross => "Kross",
             Self::FlatWing => "FlatWing",
         }
@@ -75,11 +75,11 @@ impl Modelo {
     /// Como acaban los nombres de sus parámetros.
     pub fn clave(self) -> &'static str {
         match self {
-            Self::Flecha => "-flecha",
-            Self::Garra => "-garra",
-            Self::Bastion => "-bastion",
-            Self::Arpon => "-arpon",
-            Self::Halcon => "-halcon",
+            Self::Arrow => "-arrow",
+            Self::Claw => "-claw",
+            Self::Gunner => "-gunner",
+            Self::Harpoon => "-harpoon",
+            Self::Falcon => "-falcon",
             Self::Kross => "-kross",
             Self::FlatWing => "-flatwing",
         }
@@ -90,16 +90,26 @@ impl Modelo {
         match nombre.to_lowercase().as_str() {
             "xwing" => Some(Self::Kross),
             "ala" => Some(Self::FlatWing),
+            "flecha" => Some(Self::Arrow),
+            "garra" => Some(Self::Claw),
+            "bastion" | "bastión" => Some(Self::Gunner),
+            "arpon" | "arpón" => Some(Self::Harpoon),
+            "halcon" | "halcón" => Some(Self::Falcon),
             _ => None,
         }
+    }
+
+    /// La que se llama así, ahora o en las versiones de antes.
+    pub fn llamado(nombre: &str) -> Option<Self> {
+        (MODELOS.into_iter().find(|m| m.nombre() == nombre)).or_else(|| Self::de_antes(nombre))
     }
 
     /// Por dónde salen los disparos de un arma, por turnos, en las medidas de sus piezas. Si no hay nada, del
     /// centro.
     pub fn bocas(self, arma: Arma) -> &'static [V3] {
         match (self, arma) {
-            (Self::Arpon, _) => &[PUNTAS[0], PUNTAS[1]],
-            (Self::Bastion, Arma::Canon) => &[
+            (Self::Harpoon, _) => &[PUNTAS[0], PUNTAS[1]],
+            (Self::Gunner, Arma::Canon) => &[
                 [0.59, 0.09, -0.36],
                 [-0.59, 0.09, -0.36],
                 [0.59, -0.05, -0.36],
@@ -111,13 +121,13 @@ impl Modelo {
 
     /// Si su cañón lanza misiles. Hacen lo mismo: solo cambia cómo se ven.
     pub fn con_misiles(self) -> bool {
-        self == Self::Bastion
+        self == Self::Gunner
     }
 
     /// Lo que sobresale tanto del casco que tampoco puede entrar en las paredes.
     fn puntas(self) -> &'static [V3] {
         match self {
-            Self::Arpon => &PUNTAS,
+            Self::Harpoon => &PUNTAS,
             _ => &[],
         }
     }
@@ -125,13 +135,13 @@ impl Modelo {
     /// El centro de cada motor, por donde salen las llamas, y su radio.
     pub fn motores(self) -> &'static [([f32; 3], f32)] {
         match self {
-            Self::Flecha | Self::Kross | Self::FlatWing => {
+            Self::Arrow | Self::Kross | Self::FlatWing => {
                 &[([0.13, 0.02, 0.5], 0.08), ([-0.13, 0.02, 0.5], 0.08)]
             }
-            Self::Garra => &[([0.0, 0.04, 0.74], 0.11)],
-            Self::Bastion => &[([0.59, 0.02, 0.62], 0.11), ([-0.59, 0.02, 0.62], 0.11)],
-            Self::Arpon => &[([0.0, 0.02, 0.6], 0.1)],
-            Self::Halcon => &[([0.105, 0.05, 0.72], 0.095), ([-0.105, 0.05, 0.72], 0.095)],
+            Self::Claw => &[([0.0, 0.04, 0.74], 0.11)],
+            Self::Gunner => &[([0.59, 0.02, 0.62], 0.11), ([-0.59, 0.02, 0.62], 0.11)],
+            Self::Harpoon => &[([0.0, 0.02, 0.6], 0.1)],
+            Self::Falcon => &[([0.105, 0.05, 0.72], 0.095), ([-0.105, 0.05, 0.72], 0.095)],
         }
     }
 }
@@ -425,7 +435,7 @@ pub fn piezas(modelo: Modelo) -> Vec<Parte> {
     let mut partes = Vec::new();
     match modelo {
         // Un caza en flecha, con dos aletas.
-        Modelo::Flecha => {
+        Modelo::Arrow => {
             partes.push(huso(
                 &[
                     [0.0, 0.0, -1.0],
@@ -450,7 +460,7 @@ pub fn piezas(modelo: Modelo) -> Vec<Parte> {
             );
         }
         // Un caza con las alas cortas en flecha y dos cañones en cada una.
-        Modelo::Garra => {
+        Modelo::Claw => {
             partes.push(huso(
                 &[
                     [0.0, -0.05, -1.0],
@@ -494,7 +504,7 @@ pub fn piezas(modelo: Modelo) -> Vec<Parte> {
             a_los_dos_lados(&mut partes, [vec![ala], canones.to_vec()].concat());
         }
         // Dos grandes cajas con misiles y motores, unidas a un fuselaje corto.
-        Modelo::Bastion => {
+        Modelo::Gunner => {
             partes.push(huso(
                 &[
                     [0.0, -0.06, -1.0],
@@ -532,7 +542,7 @@ pub fn piezas(modelo: Modelo) -> Vec<Parte> {
             a_los_dos_lados(&mut partes, lado);
         }
         // Dos brazos muy largos hacia delante, y las alas cortas y redondas.
-        Modelo::Arpon => {
+        Modelo::Harpoon => {
             partes.push(huso(
                 &[
                     [0.19, 0.0, 0.12],
@@ -595,7 +605,7 @@ pub fn piezas(modelo: Modelo) -> Vec<Parte> {
             a_los_dos_lados(&mut partes, lado);
         }
         // Ancho y macizo, con las alas en flecha y los dos motores juntos.
-        Modelo::Halcon => {
+        Modelo::Falcon => {
             partes.push(huso(
                 &[
                     [0.0, -0.05, -0.9],

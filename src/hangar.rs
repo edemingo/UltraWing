@@ -25,11 +25,11 @@ pub enum Salida {
 /// Cómo es cada una, en una línea.
 fn lema(nave: Modelo) -> &'static str {
     match nave {
-        Modelo::Flecha => "The classic: balanced, with rapid fire and a cannon.",
-        Modelo::Garra => "The fastest guns, and some armour to get close.",
-        Modelo::Bastion => "Slow and tough: missiles in its pods, and a well loaded triGun.",
-        Modelo::Arpon => "The fastest and most fragile. Every shot hits hard.",
-        Modelo::Halcon => "Heavy armour: made to take a beating.",
+        Modelo::Arrow => "The classic: balanced, with rapid fire and a cannon.",
+        Modelo::Claw => "The fastest guns, and some armour to get close.",
+        Modelo::Gunner => "Slow and tough: missiles in its pods, and a well loaded triGun.",
+        Modelo::Harpoon => "The fastest and most fragile. Every shot hits hard.",
+        Modelo::Falcon => "Heavy armour: made to take a beating.",
         Modelo::Kross => "Agile, and with the most powerful triGun.",
         Modelo::FlatWing => "A bomber: light, fast and loaded with bombs.",
     }

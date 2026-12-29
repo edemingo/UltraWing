@@ -3140,11 +3140,11 @@ mod tests {
         iguales.sort();
         iguales.dedup();
         let nombres = [
-            "Flecha",
-            "Garra",
-            "Bastión",
-            "Arpón",
-            "Halcón",
+            "Arrow",
+            "Claw",
+            "Gunner",
+            "Harpoon",
+            "Falcon",
             "Kross",
             "FlatWing",
             "Cobra",
@@ -3300,7 +3300,7 @@ mod tests {
         pulsar(&ctx, &mut j, &PORTADA, 0);
         assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(Modelo::Kross));
         // Una más con la flecha, y dos: después de la última, la primera.
-        for quiero in [Modelo::FlatWing, Modelo::Flecha, Modelo::Garra] {
+        for quiero in [Modelo::FlatWing, Modelo::Arrow, Modelo::Claw] {
             pasar(&ctx, &mut j, 1, vec![tecla(Key::ArrowRight, true)]);
             pasar(&ctx, &mut j, 1, vec![tecla(Key::ArrowRight, false)]);
             assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(quiero));
@@ -3310,38 +3310,38 @@ mod tests {
         assert!(j.hangar.is_none() && !j.empezada && j.config.nave == Modelo::Kross);
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, false)]);
         pulsar(&ctx, &mut j, &PORTADA, 0);
-        j.hangar.as_mut().unwrap().mirada = Modelo::Garra;
+        j.hangar.as_mut().unwrap().mirada = Modelo::Claw;
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Enter, true)]);
         assert!(j.jugando && j.hangar.is_none());
-        assert!(j.niveles.iter().all(|(c, _)| c.nave == Modelo::Garra));
-        assert_eq!(j.mundo.modelo(), Modelo::Garra);
+        assert!(j.niveles.iter().all(|(c, _)| c.nave == Modelo::Claw));
+        assert_eq!(j.mundo.modelo(), Modelo::Claw);
         assert_eq!(j.mundo.arsenal.queda(Arma::Rapida), 300.0);
         // Se guarda con la partida, y al cargarla vuelve aunque se haya elegido otra.
         let partida = j.por_guardar();
-        assert_eq!(partida.nave, Some(Modelo::Garra));
+        assert_eq!(partida.nave, Some(Modelo::Claw));
         j.partidas.guardar(0, partida).unwrap();
         j.elegir(&ctx, Some(Opcion::Portada));
-        j.poner_nave(Modelo::Bastion);
+        j.poner_nave(Modelo::Gunner);
         j.elegir(&ctx, Some(Opcion::Cargar));
         j.pulsar_ranura(&ctx, 0);
-        assert_eq!(j.mundo.modelo(), Modelo::Garra);
+        assert_eq!(j.mundo.modelo(), Modelo::Claw);
         // La próxima vez sale ya elegida, salvo que se cambie la de SETUP.
         let partidas = Partidas::leer(carpeta.join("partidas.txt"));
-        assert_eq!(partidas.ultima_nave(Modelo::Kross), Modelo::Garra);
-        assert_eq!(partidas.ultima_nave(Modelo::Halcon), Modelo::Halcon);
+        assert_eq!(partidas.ultima_nave(Modelo::Kross), Modelo::Claw);
+        assert_eq!(partidas.ultima_nave(Modelo::Falcon), Modelo::Falcon);
         std::fs::remove_dir_all(carpeta).unwrap();
     }
 
     #[test]
     fn los_huecos_de_una_nave_se_llenan_con_clics_y_arrastrando() {
-        let (mut j, carpeta) = con_setup("huecos", "vidas = 3\nnave = Garra\n");
+        let (mut j, carpeta) = con_setup("huecos", "vidas = 3\nnave = Claw\n");
         let ctx = egui::Context::default();
         pulsar(&ctx, &mut j, &PORTADA, 3);
         let naves = (crate::ajustes::SECCIONES.iter())
             .position(|s| s.nombre == "SHIPS")
             .unwrap();
-        j.configurador.ir_a(naves, Modelo::Garra as usize, None);
-        let ve = |j: &Juego| j.configurador.huecos(Modelo::Garra);
+        j.configurador.ir_a(naves, Modelo::Claw as usize, None);
+        let ve = |j: &Juego| j.configurador.huecos(Modelo::Claw);
         assert_eq!(ve(&j), "Blaster, Rapida, Bombas");
         // El segundo hueco, y el triGun de la bandeja.
         en_setup(&ctx, &mut j, 463.0, 296.0);
@@ -3379,7 +3379,7 @@ mod tests {
         en_setup(&ctx, &mut j, 505.0, 266.0);
         assert_eq!(ve(&j), "Ninguna, Tridente, Ninguna");
         // Las auxiliares se cambian de sitio entre ellas, y se pueden quitar.
-        let otras = |j: &Juego| j.configurador.valor("auxiliares-garra");
+        let otras = |j: &Juego| j.configurador.valor("auxiliares-claw");
         assert_eq!(otras(&j), "Rompescudos, Ralentizador");
         arrastra(&mut j, [719.0, 296.0], [837.0, 296.0]);
         assert_eq!(otras(&j), "Ralentizador, Rompescudos");
@@ -3388,8 +3388,8 @@ mod tests {
         // Se guarda, y se juega con ellas.
         en_setup(&ctx, &mut j, 512.0, 670.0);
         let escrito = crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
-        assert!(escrito.contains("armas-garra = Ninguna, Tridente, Ninguna\n"));
-        assert!(escrito.contains("auxiliares-garra = Ninguna, Rompescudos\n"));
+        assert!(escrito.contains("armas-claw = Ninguna, Tridente, Ninguna\n"));
+        assert!(escrito.contains("auxiliares-claw = Ninguna, Rompescudos\n"));
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         despegar(&ctx, &mut j);
         let ficha = j.config.ficha();

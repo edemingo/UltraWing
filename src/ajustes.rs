@@ -33,7 +33,7 @@ pub enum Control {
     Modelo(fn() -> Vec<&'static str>),
 }
 
-/// El arma de la que habla un parámetro de una nave del jugador o de un enemigo: "dano-canon-garra", del cañón.
+/// El arma de la que habla un parámetro de una nave del jugador o de un enemigo: "dano-canon-claw", del cañón.
 pub fn arma_de(nombre: &str) -> Option<Pieza> {
     if ["freno-helicopteros", "tiempo-freno"].contains(&nombre) {
         return Some(Pieza::Auxiliar(Auxiliar::Ralentizador));
@@ -340,11 +340,11 @@ const NAVE: Ajuste = con(
         "The one picked when you press START. There you can choose another one for each game.",
     ),
     Control::Lista(&[
-        ("Flecha", "Flecha"),
-        ("Garra", "Garra"),
-        ("Bastión", "Bastión"),
-        ("Arpón", "Arpón"),
-        ("Halcón", "Halcón"),
+        ("Arrow", "Arrow"),
+        ("Claw", "Claw"),
+        ("Gunner", "Gunner"),
+        ("Harpoon", "Harpoon"),
+        ("Falcon", "Falcon"),
         ("Kross", "Kross"),
         ("FlatWing", "FlatWing"),
     ]),
@@ -853,7 +853,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "velocidad-enemigos",
                             "Enemy base speed",
                             "cells per second",
-                            "The speed of each enemy is a percentage of this one: it is the Flecha's, whatever ship you fly.",
+                            "The speed of each enemy is a percentage of this one: it is the Arrow's, whatever ship you fly.",
                         ),
                         [1.0, 15.0],
                         0.25,
@@ -1061,6 +1061,9 @@ pub const SECCIONES: &[Seccion] = &[
                 nombre: "Space",
                 foto: None,
                 ajustes: &[
+                    color("color-motores", "Your engines"),
+                    color("color-motores-enemigos", "Enemy engines"),
+                    color("color-motores-rojos", "Engines of red enemies"),
                     color("color-casco", "Ship under the deck"),
                     barra(
                         (
@@ -1160,11 +1163,11 @@ pub const SECCIONES: &[Seccion] = &[
     Seccion {
         nombre: "SHIPS",
         paginas: &[
-            nave!("Flecha", "flecha"),
-            nave!("Garra", "garra"),
-            nave!("Bastión", "bastion"),
-            nave!("Arpón", "arpon"),
-            nave!("Halcón", "halcon"),
+            nave!("Arrow", "arrow"),
+            nave!("Claw", "claw"),
+            nave!("Gunner", "gunner"),
+            nave!("Harpoon", "harpoon"),
+            nave!("Falcon", "falcon"),
             nave!("Kross", "kross"),
             nave!("FlatWing", "flatwing"),
         ],
@@ -1381,19 +1384,7 @@ pub const SECCIONES: &[Seccion] = &[
             Pagina {
                 nombre: "Shields",
                 foto: Some("nave"),
-                ajustes: &[
-                    barra(
-                        (
-                            "desgaste-escudo",
-                            "Wear per hit",
-                            "points",
-                            "What a hit that is not from the shield breaker takes from a shield, yours or theirs. With 0, only the breaker wears them down.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
-                    ),
-                    color("color-rompescudos", "Shield breaker colour"),
-                ],
+                ajustes: &[color("color-rompescudos", "Shield breaker colour")],
             },
         ],
     },
@@ -1767,6 +1758,16 @@ mod tests {
     use super::*;
 
     const DE_SERIE: &str = include_str!("../ultrawing.conf");
+
+    #[test]
+    fn las_filas_de_cada_pagina_no_llegan_a_los_botones() {
+        // Las que caben. Las páginas con huecos para armas tienen su propia prueba.
+        for pagina in SECCIONES.iter().flat_map(|s| s.paginas) {
+            let con_huecos = (pagina.ajustes.iter()).any(|a| a.nombre.starts_with("arma"));
+            let filas = pagina.ajustes.len();
+            assert!(con_huecos || filas <= 16, "{}: {filas}", pagina.nombre);
+        }
+    }
 
     #[test]
     fn las_barras_tienen_los_limites_del_fichero() {

@@ -1709,6 +1709,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     let mut malla = Malla::default();
     luz_de_objetivos(&mut malla, mundo, camara, color_objetivos);
     let blanco = [1.0; 3];
+    // El corazón de un fuego es más claro.
+    let claro = |color: V3| suma(por(color, 0.65), por(blanco, 0.35));
     let cuerpo = |malla: &mut Malla, centro: V3, color: V3, brillo: f32, halo: f32| {
         malla.halo(camara, centro, RADIO * halo, color, 0.45 * brillo);
         let dentro = suma(por(color, 0.75), por(blanco, 0.25));
@@ -1722,19 +1724,20 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 let sitio = [*x, *y, z + atras];
                 suma(mundo.centro(), giro.girar(por(sitio, TAMANO)))
             };
-            // La Flecha tiene las suyas de siempre, más largas.
+            // La Arrow tiene las suyas de siempre, más largas.
             let ([halo, brillo], [desde, hasta, corre], ancho) = match mundo.modelo() {
-                Modelo::Flecha => ([0.16, 0.9], [-0.05, 0.25, 0.9], 0.06),
+                Modelo::Arrow => ([0.16, 0.9], [-0.05, 0.25, 0.9], 0.06),
                 _ => ([radio * 1.5, 0.8], [-0.05, 0.1, 0.6], radio * 0.62),
             };
-            let atras = if mundo.modelo() == Modelo::Flecha {
+            let atras = if mundo.modelo() == Modelo::Arrow {
                 0.12
             } else {
                 0.02
             };
-            malla.halo(camara, en(atras), halo, [1.0, 0.75, 0.4], brillo);
+            let fuego = rgb(mundo.motores());
+            malla.halo(camara, en(atras), halo, claro(fuego), brillo);
             let cola = en(hasta + corre * empuje);
-            malla.estela(camara, cola, en(desde), ancho, [1.0, 0.55, 0.2], 1.3);
+            malla.estela(camara, cola, en(desde), ancho, fuego, 1.3);
         }
         if mundo.a_salvo() {
             let late = 0.22 + 0.06 * (mundo.reloj * 9.0).sin();
@@ -1742,13 +1745,16 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         }
     }
     let (mut senales, mut bocas) = (Vec::new(), Vec::new());
+    // Los fuegos de los enemigos, con la fuerza en negativo: si se sumaran al resplandor de su cuerpo, el azul de un
+    // caza rojo se vería violeta. Van encima de los cuerpos.
+    let mut fuegos = Malla::default();
     for (e, h) in (mundo.enemigos.iter()).filter_map(|e| Some((e, e.helicoptero.as_ref()?))) {
         // Lo que lo sostiene en el aire, en vez de unas hélices.
         let centro = e.cuerpo.centro();
         if se_ven(&mundo.tablero, camara.ojo, centro) {
-            let color = suma(por(rgb(e.color), 0.8), [0.1, 0.25, 0.2]);
+            let color = rgb(mundo.motores_de(e));
             for (luz, radio) in h.luces() {
-                malla.halo(camara, suma(centro, luz), radio, color, 0.75);
+                fuegos.halo(camara, suma(centro, luz), radio, color, -1.5);
             }
         }
     }
@@ -1761,8 +1767,9 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         let (centro, giro) = (e.cuerpo.centro(), caza.giro());
         if se_ven(&mundo.tablero, camara.ojo, centro) {
             let en = |z: f32| suma(centro, giro.girar([0.0, 0.0, z]));
-            malla.halo(camara, en(0.42), 0.17, [1.0, 0.5, 0.3], 0.8);
-            malla.estela(camara, en(1.1), en(0.3), 0.07, [1.0, 0.3, 0.15], 1.2);
+            let fuego = rgb(mundo.motores_de(e));
+            fuegos.halo(camara, en(0.42), 0.2, fuego, -1.6);
+            fuegos.estela(camara, en(1.1), en(0.3), 0.09, fuego, -1.8);
         }
     }
     for e in &mundo.enemigos {
@@ -1788,6 +1795,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             senales.extend(e.atencion.senal().map(|s| (base, s)));
         }
     }
+    malla.0.extend(fuegos.0);
     for (boca, brillo) in bocas {
         malla.halo(camara, boca, 2.4, COLOR_CANON, 0.9 * brillo);
     }
@@ -2007,7 +2015,9 @@ float grieta(vec2 p, float dano) {
 void main() {
     if (u_modo == 2) {
         float r = 1.0 - clamp(length(v_extra.xy), 0.0, 1.0);
-        f_color = vec4(v_color.rgb * v_color.a * r * r, 0.0);
+        // Las luces se suman. Con la fuerza en negativo, tapa lo que tiene detras: guarda su color.
+        float tapa = min(max(-v_color.a, 0.0) * r * r, 1.0);
+        f_color = vec4(v_color.rgb * (max(v_color.a, 0.0) * r * r + tapa), tapa);
         return;
     }
     if (u_modo == 6) {
@@ -2463,7 +2473,7 @@ impl Pintor {
             cristal(glow::FRONT);
             modo(2);
             gl.disable(glow::CULL_FACE);
-            gl.blend_func(glow::ONE, glow::ONE);
+            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             self.luz.cargar(gl, &imagen.luz);
             self.luz.dibujar(gl);
             cristal(glow::BACK);

@@ -2,7 +2,7 @@
 
 use crate::capitales::CAPITALES;
 use crate::idioma::{con, t};
-use crate::nave::{MODELOS, Modelo};
+use crate::nave::Modelo;
 use crate::series::Serie;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -79,7 +79,7 @@ impl Partida {
         // Las capitales van en cifras, y la del jugador, por su nombre.
         let capitales = cuando.next_if(|t| t.starts_with(|c: char| c.is_ascii_digit()));
         let nave = match cuando.next() {
-            Some(nombre) => Some(MODELOS.into_iter().find(|m| m.nombre() == nombre)?),
+            Some(nombre) => Some(Modelo::llamado(nombre)?),
             None => None,
         };
         Some(Self {
@@ -229,8 +229,8 @@ impl Partidas {
     /// La última nave elegida. Si después se ha cambiado la de la configuración, manda la nueva.
     pub fn ultima_nave(&self, configurada: Modelo) -> Modelo {
         (self.nave.as_ref())
-            .filter(|(_, antes)| antes == configurada.nombre())
-            .and_then(|(nave, _)| MODELOS.into_iter().find(|m| m.nombre() == nave))
+            .filter(|(_, antes)| Modelo::llamado(antes) == Some(configurada))
+            .and_then(|(nave, _)| Modelo::llamado(nave))
             .unwrap_or(configurada)
     }
 
@@ -274,6 +274,7 @@ impl Partidas {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+    use crate::nave::MODELOS;
     use crate::series::tests::inventadas;
 
     /// Un fichero que no existe todavía, distinto cada vez.
@@ -384,17 +385,23 @@ pub mod tests {
         assert_eq!((antes.nave, antes.naves.len()), (None, 4));
         assert_eq!(Partida::leer("3 | 1 x 3 | 1700000000 | x"), None);
         assert_eq!(Partida::leer("3 | 1 2 3 | 1700000000 Nadie | x"), None);
+        // Con el nombre que tenía antes la nave.
+        let vieja = Partida::leer("3 | 1 2 3 | 1700000000 0421 Garra | x").unwrap();
+        assert_eq!(vieja.nave, Some(Modelo::Claw));
         // La última elegida, hasta que se cambia la de la configuración.
         let fichero = fichero_de_prueba();
         let mut partidas = Partidas::leer(fichero.clone());
         assert_eq!(partidas.ultima_nave(Modelo::Kross), Modelo::Kross);
         partidas
-            .recordar_nave(Modelo::Halcon, Modelo::Flecha)
+            .recordar_nave(Modelo::Falcon, Modelo::Arrow)
             .unwrap();
         partidas.recordar("levels/theHunt").unwrap();
         let leidas = Partidas::leer(fichero.clone());
         std::fs::remove_file(&fichero).unwrap();
-        assert_eq!(leidas.ultima_nave(Modelo::Flecha), Modelo::Halcon);
-        assert_eq!(leidas.ultima_nave(Modelo::Garra), Modelo::Garra);
+        assert_eq!(leidas.ultima_nave(Modelo::Arrow), Modelo::Falcon);
+        assert_eq!(leidas.ultima_nave(Modelo::Claw), Modelo::Claw);
+        let mut leidas = leidas;
+        leidas.nave = Some(("Halcón".into(), "Flecha".into()));
+        assert_eq!(leidas.ultima_nave(Modelo::Arrow), Modelo::Falcon);
     }
 }

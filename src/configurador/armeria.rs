@@ -104,7 +104,7 @@ impl Pieza {
                 "They fall to the ground and hurt every enemy near. They come back on their own."
             }
             Self::Auxiliar(Auxiliar::Rompescudos) => {
-                "It only wears shields down: it takes no life. It reloads on its own."
+                "The only weapon that wears shields down. It takes no life. It reloads on its own."
             }
             Self::Auxiliar(Auxiliar::Ralentizador) => {
                 "It slows down the enemies it hits. It reloads on its own."
@@ -603,7 +603,7 @@ mod tests {
 
     #[test]
     fn todas_las_piezas_tienen_su_explicacion_en_espanol() {
-        for dueno in [Dueno::Nave(Modelo::Flecha), Dueno::Enemigo(Tipo::Tanque)] {
+        for dueno in [Dueno::Nave(Modelo::Arrow), Dueno::Enemigo(Tipo::Tanque)] {
             for pieza in dueno.piezas() {
                 for texto in [pieza.para_que(), pieza.para_que_un_enemigo()] {
                     assert!(crate::idioma::es_igual(texto).is_some(), "{texto}");
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn los_huecos_y_la_bandeja_no_se_pisan() {
-        for dueno in [Dueno::Nave(Modelo::Flecha), Dueno::Enemigo(Tipo::Tanque)] {
+        for dueno in [Dueno::Nave(Modelo::Arrow), Dueno::Enemigo(Tipo::Tanque)] {
             let huecos = (0..dueno.huecos()).map(|h| sitio(dueno, h));
             let sitios: Vec<_> = huecos.chain(dueno.piezas().map(en_bandeja)).collect();
             for (i, [x, y, ancho, alto]) in sitios.iter().enumerate() {

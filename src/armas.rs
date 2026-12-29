@@ -305,8 +305,8 @@ mod tests {
 
     #[test]
     fn solo_se_cambia_a_las_armas_que_lleva_la_nave() {
-        // La Flecha: Blaster, Fuego rápido y Cañón.
-        let config = con(Modelo::Flecha);
+        // La Arrow: Blaster, Fuego rápido y Cañón.
+        let config = con(Modelo::Arrow);
         let mut a = Arsenal::new(&config);
         a.elegir(Arma::Tridente);
         assert_eq!(a.actual, Arma::Normal);
@@ -346,15 +346,15 @@ mod tests {
 
     #[test]
     fn lo_que_cabe_es_lo_de_cada_nave() {
-        let config = con(Modelo::Flecha);
-        let bastion = &config.fichas[Modelo::Bastion as usize];
-        let caben = ARMAS.map(|a| a.caben_en(bastion, &config));
+        let config = con(Modelo::Arrow);
+        let gunner = &config.fichas[Modelo::Gunner as usize];
+        let caben = ARMAS.map(|a| a.caben_en(gunner, &config));
         assert_eq!(caben, [5, 200, 120, 40, 10]);
     }
 
     #[test]
     fn cada_barra_tarda_en_llenarse_lo_que_dice_su_tanto_por_ciento() {
-        let mut config = con(Modelo::Garra);
+        let mut config = con(Modelo::Claw);
         for (lenta, veces) in [(90.0, 10.0), (50.0, 2.0), (0.0, 1.0)] {
             config.recarga_lenta_armas = lenta;
             let mut a = Arsenal::new(&config);

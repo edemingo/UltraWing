@@ -82,44 +82,44 @@ impl Ficha {
         const TRIDENTE: [usize; 2] = [2, 100];
         const CANON: [usize; 2] = [20, 20];
         let otras = match modelo {
-            Modelo::Flecha => [Arma::Rapida, Arma::Canon],
-            Modelo::Garra => [Arma::Rapida, Arma::Bombas],
-            Modelo::Bastion => [Arma::Tridente, Arma::Canon],
-            Modelo::Halcon => [Arma::Tridente, Arma::Bombas],
+            Modelo::Arrow => [Arma::Rapida, Arma::Canon],
+            Modelo::Claw => [Arma::Rapida, Arma::Bombas],
+            Modelo::Gunner => [Arma::Tridente, Arma::Canon],
+            Modelo::Falcon => [Arma::Tridente, Arma::Bombas],
             Modelo::Kross => [Arma::Rapida, Arma::Tridente],
-            Modelo::Arpon | Modelo::FlatWing => [Arma::Canon, Arma::Bombas],
+            Modelo::Harpoon | Modelo::FlatWing => [Arma::Canon, Arma::Bombas],
         };
         let ([velocidad, blindaje], vida, (dano, cadencia), armas, [bombas, dano_bombas]) =
             match modelo {
-                Modelo::Flecha => (
+                Modelo::Arrow => (
                     [5.0, 0.0],
                     20,
                     (2, 3.0),
                     [[2, 200], [2, 100], [20, 20]],
                     [5, 5],
                 ),
-                Modelo::Garra => (
+                Modelo::Claw => (
                     [5.25, 20.0],
                     24,
                     (2, 5.0),
                     [[2, 300], [2, 60], CANON],
                     [3, 5],
                 ),
-                Modelo::Bastion => (
+                Modelo::Gunner => (
                     [4.0, 25.0],
                     26,
                     (2, 2.5),
                     [RAPIDA, [2, 120], [30, 40]],
                     [10, 6],
                 ),
-                Modelo::Arpon => (
+                Modelo::Harpoon => (
                     [6.25, 0.0],
                     14,
                     (4, 2.5),
                     [RAPIDA, TRIDENTE, [25, 25]],
                     [2, 5],
                 ),
-                Modelo::Halcon => (
+                Modelo::Falcon => (
                     [4.5, 40.0],
                     30,
                     (2, 3.0),
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn los_de_antes_dan_lo_mismo_en_cualquier_orden() {
         let con = |lineas: &[(&str, &str)]| {
-            let mut ficha = Ficha::de_fabrica(Modelo::Flecha);
+            let mut ficha = Ficha::de_fabrica(Modelo::Arrow);
             for (nombre, valor) in lineas {
                 assert!(ficha.aplicar_de_antes(nombre, valor).unwrap());
             }

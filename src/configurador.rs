@@ -23,11 +23,11 @@ mod armeria;
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
 const FOTOS: [(&str, &str, &[u8]); 21] = [
-    ("nave-flecha", "", include_bytes!("modelos/flecha.png")),
-    ("nave-garra", "", include_bytes!("modelos/garra.png")),
-    ("nave-bastion", "", include_bytes!("modelos/bastion.png")),
-    ("nave-arpon", "", include_bytes!("modelos/arpon.png")),
-    ("nave-halcon", "", include_bytes!("modelos/halcon.png")),
+    ("nave-arrow", "", include_bytes!("modelos/arrow.png")),
+    ("nave-claw", "", include_bytes!("modelos/claw.png")),
+    ("nave-gunner", "", include_bytes!("modelos/gunner.png")),
+    ("nave-harpoon", "", include_bytes!("modelos/harpoon.png")),
+    ("nave-falcon", "", include_bytes!("modelos/falcon.png")),
     ("nave-kross", "", include_bytes!("modelos/kross.png")),
     ("nave-flatwing", "", include_bytes!("modelos/flatwing.png")),
     (
