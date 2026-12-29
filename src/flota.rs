@@ -689,14 +689,14 @@ mod tests {
                 .iter()
                 .map(|(c, _)| c.capital.motores().len());
             assert_eq!((fuegos, motores), (nivel * 19, enteras.sum()));
-            // La Daga tiene una turbina, y la Manta, dos.
+            // Solo la Daga tiene turbina, y sale dos veces.
             let turbinas = |rango: std::ops::Range<usize>| -> usize {
                 (niveles[rango]
                     .iter()
                     .map(|(c, _)| c.capital.turbinas().len()))
                 .sum()
             };
-            assert_eq!(turbinas(0..6), 4);
+            assert_eq!(turbinas(0..6), 2);
             let rotas = flota.rotores.iter().filter(|r| r.roto).count();
             assert_eq!(rotas, turbinas(0..nivel));
             assert_eq!(flota.rotores.len() - rotas, turbinas(nivel + 1..6));

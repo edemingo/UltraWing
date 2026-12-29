@@ -289,7 +289,7 @@ const TEXTOS: &[(&str, &str)] = &[
     ("Ship under the deck", "Nave bajo la cubierta"),
     ("Ship turbine speed", "Giro de la turbina"),
     ("turns per minute", "vueltas por minuto"),
-    ("How fast the intakes of the Daga and the Manta spin. At 0 they stand still.", "Lo rápido que giran las turbinas de la Daga y de la Manta. Con 0 están paradas."),
+    ("How fast the intake at the bow of the Daga spins. At 0 it stands still.", "Lo rápido que gira la turbina de la proa de la Daga. Con 0 está parada."),
     ("Ship turbine fire", "Fuego de la turbina"),
     ("Turbine fire intensity", "Intensidad del fuego"),
     ("How bright the fire inside the turbine is. At 0 it is out.", "Lo que brilla el fuego dentro de la turbina. Con 0 está apagado."),

@@ -101,11 +101,11 @@ impl Capital {
                     [166.0, 36.0, 55.0],
                 ],
                 &[
-                    [-64.0, 0.0, 38.0],
-                    [-50.0, 0.0, 60.0],
-                    [-26.0, 0.0, 60.0],
-                    [-14.0, 0.0, 58.0],
-                    [4.0, 0.0, 48.0],
+                    [-34.0, 0.0, 33.0],
+                    [-26.0, 0.0, 47.0],
+                    [-15.0, 0.0, 47.0],
+                    [-9.0, 0.0, 45.0],
+                    [4.0, 0.0, 38.0],
                 ],
             ],
             Self::Tridente => &[
@@ -145,8 +145,6 @@ impl Capital {
                     [246.0, 0.0, 50.0],
                     [272.0, 0.0, 30.0],
                 ],
-                // Las góndolas de las turbinas.
-                &[[-11.0, 44.0, 80.0], [78.0, 46.0, 78.0]],
                 &[[168.0, 137.0, 139.0], [212.0, 137.0, 139.0]],
             ],
             Self::Lanza => &[
@@ -177,7 +175,6 @@ impl Capital {
     pub fn turbinas(self) -> &'static [(V3, f32)] {
         match self {
             Self::Daga => &[([0.0, -21.0, PROA], 17.0)],
-            Self::Manta => &[([-62.0, -15.0, 0.0], 14.0), ([62.0, -15.0, 0.0], 14.0)],
             _ => &[],
         }
     }
@@ -303,19 +300,19 @@ impl Obra {
         self.cuerpo(0.0, &tronco, &[c, c, n]);
         // Por detrás baja hasta la cubierta: ahí llega la cámara.
         let cabeza = [
-            (-64.0, bloque(38.0, 0.0, -20.0)),
-            (-50.0, bloque(60.0, 5.0, -27.0)),
-            (-26.0, bloque(60.0, 6.0, -28.0)),
-            (-14.0, bloque(58.0, -0.6, -28.0)),
-            (4.0, bloque(48.0, -0.6, -26.0)),
+            (-34.0, bloque(33.0, 0.0, -18.0)),
+            (-26.0, bloque(47.0, 2.5, -23.0)),
+            (-15.0, bloque(47.0, 2.5, -23.0)),
+            (-9.0, bloque(45.0, -0.6, -23.0)),
+            (4.0, bloque(38.0, -0.6, -21.0)),
         ];
         self.cuerpo(0.0, &cabeza, &[c, c, n]);
-        let ranura = [[-33.0, -8.0], [33.0, -8.0], [33.0, -11.5], [-33.0, -11.5]];
-        let ranura = ranura.map(|[x, y]| [x, y, -64.4]);
+        let ranura = [[-24.0, -7.5], [24.0, -7.5], [24.0, -10.0], [-24.0, -10.0]];
+        let ranura = ranura.map(|[x, y]| [x, y, -34.4]);
         self.cara(&ranura, Tono::Luz(ROJO), [0.0, -9.0, 0.0]);
-        for i in 0..5 {
+        for i in 0..4 {
             let i = i as f32;
-            self.luz([60.4, -5.0 - 3.6 * i, -38.0], [0.7, 11.0 - i], AMBAR);
+            self.luz([47.3, -5.0 - 3.4 * i, -20.5], [0.5, 4.5 - 0.4 * i], AMBAR);
         }
         // Las cuadernas, con luces entre ellas.
         for i in 0..7 {
@@ -349,7 +346,7 @@ impl Obra {
         ];
         self.cuerpo(0.0, &popa, &[c, NARANJA, n]);
         self.bultos([40.0, 52.0], -1.0, [232.0, 270.0], [9, 11], 5.0);
-        self.bultos([8.0, 44.0], 6.0, [-46.0, -30.0], [10, 12], 3.0);
+        self.bultos([8.0, 34.0], 0.5, [-22.0, -17.0], [6, 12], 5.0);
     }
 
     /// Dos cascos largos y afilados a los lados del que lleva el tablero, unidos a él por brazos.
@@ -431,23 +428,6 @@ impl Obra {
                 (212.0, vec![[0.3, 26.0], [0.6, 18.0]]),
             ];
             self.cuerpo(signo * 138.0, &punta, &[PIEL]);
-        }
-        // Una góndola en cada ala: la turbina delante y, detrás, un fuselaje que se mete en ella.
-        for (centro, radio) in Capital::Manta.turbinas() {
-            self.boca(*centro, *radio);
-            let [x, y, z] = *centro;
-            let tramos = [
-                (1.22, 0.0),
-                (1.26, 1.2),
-                (1.12, 4.2),
-                (0.62, 8.0),
-                (0.08, 9.6),
-            ];
-            for (i, par) in tramos.windows(2).enumerate() {
-                let bordes = [par[0], par[1]].map(|(r, d)| [r * radio, z + d * radio]);
-                self.aro(x, y, bordes, if i == 1 { PIEL } else { c }, true);
-                self.ruedo([x, y, bordes[1][1]], bordes[1][0]);
-            }
         }
         let rendija = [[-27.0, -9.5], [27.0, -9.5], [20.0, -13.5], [-20.0, -13.5]];
         let rendija = rendija.map(|[x, y]| [x, y, 272.4]);
