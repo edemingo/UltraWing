@@ -5,3 +5,5 @@ dist/
 # Las partidas guardadas de cada uno.
 partidas.txt
 partidas.tmp
+# Material de fuera, que no es del repositorio.
+/RecursosExternos/
