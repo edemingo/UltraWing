@@ -539,7 +539,9 @@ impl Enemigo {
         let queda = h.volar(segundos, desde, &plan, tablero, otros, azar);
         self.cuerpo.poner(queda);
         self.cuerpo.solido.orientar(h.giro());
-        self.contar_atasco(segundos, antes, destino.is_some());
+        // Desde lo alto tarda en bajar hasta la boca de un túnel: no está atascado.
+        let iba = destino.is_some() && !h.se_agacha();
+        self.contar_atasco(segundos, antes, iba);
     }
 
     /// Lo que hace un caza: persigue a quien ve, busca a quien le ha disparado o a quien ha perdido de

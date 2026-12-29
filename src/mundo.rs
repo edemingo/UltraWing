@@ -1713,6 +1713,22 @@ mod tests {
     }
 
     #[test]
+    fn un_helicoptero_sigue_a_la_nave_por_encima_de_los_muros() {
+        // El único paso es un túnel, y la nave está al otro lado, en lo alto.
+        let mut m = con_vista("b1-11,5-6\nv5-7,5-6", Tipo::Helicoptero, [5.5, 1.5], 30.0);
+        m.config.sin_dano = true;
+        m.cuerpo.poner([5.5, 14.5, 9.5]);
+        let mut tira = false;
+        for _ in 0..60 * 30 {
+            m.sucesos.clear();
+            m.avanzar(DT, &Ordenes::default());
+            tira |= m.sucesos.iter().any(|s| s.sonido == Sonido::TiroEnemigo);
+        }
+        let [_, y, z] = m.enemigos[0].cuerpo.centro();
+        assert!(tira && y > 14.0 && z > 6.0, "{tira} {y} {z}");
+    }
+
+    #[test]
     fn solo_disparan_a_quien_los_tiene_delante() {
         use std::f32::consts::PI;
         for tipo in TIPOS.into_iter().filter(|t| *t != Tipo::Caza) {

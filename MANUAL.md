@@ -266,7 +266,7 @@ laberinto y se ve [más abajo](#torres).
 
 | Enemigo | Color | Por dónde va | Placas | Disparos para eliminarlo | Velocidad | Daño |
 |---|---|---|---|---|---|---|
-| Helicóptero | Azul | Por el aire, a media altura | 4 | 3 | −55 %; al huir, −25 % | 0: frena |
+| Helicóptero | Azul | Por el aire, a cualquier altura | 4 | 3 | −55 %; al huir, −25 % | 0: frena |
 | Tanque | Naranja | Por el suelo, en su zona | 6 | 4 | −52 % | 1 |
 | Caza | Rojo | Por el aire, por todo el mapa | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
 | Torre | Gris azulado | Fuera del tablero, una por lado | 14 | 43 | −30 % | 2 |
@@ -303,9 +303,10 @@ También valen al arrancar: `cargo run -- --modelo-cazas Daga --modelo-tanques C
 De izquierda a derecha: Cobra, de ataque, con alas cortas y cohetes; y Libélula, con dos turbinas en aro. No
 llevan hélices: los sostiene una luz azul.
 
-- **Cómo se mueve:** patrulla todo el mapa a media altura, entre 1,8 y 5 huecos, siempre por debajo de lo alto
-  de los muros. Para pasar por un túnel, baja.
-- **Cómo ataca:** si te ve, te sigue por el laberinto e iguala tu altura, hasta 6 huecos. Se queda parado en
+- **Cómo se mueve:** patrulla todo el mapa a cualquier altura, desde 1,8 huecos hasta el techo del juego, el mismo
+  que tiene tu nave: lo alto de las Torres. Aunque vuele por encima de los muros, sigue los pasillos. Para pasar
+  por un túnel, baja.
+- **Cómo ataca:** si te ve, te sigue por el laberinto e iguala tu altura, por mucho que subas. Se queda parado en
   el aire a unos 2,5 huecos y gira para apuntarte.
 - **Qué hace su disparo:** no quita placas. Te deja un 30 % más lento durante 3,5 segundos (`freno-helicopteros`
   y `tiempo-freno`). Si te dan más antes de que se te pase, se suman, hasta un 70 %: nunca llegas a pararte. Se

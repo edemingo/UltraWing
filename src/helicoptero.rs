@@ -1,5 +1,5 @@
-//! Los helicópteros, que no llevan hélices: vuelan a media altura, se paran en el aire y giran sobre sí
-//! mismos para apuntar.
+//! Los helicópteros, que no llevan hélices: vuelan hasta lo más alto, se paran en el aire y giran
+//! sobre sí mismos para apuntar.
 
 use crate::cuerpo::Obstaculos;
 use crate::mates::*;
@@ -17,11 +17,13 @@ const CASCO: f32 = CUERPO;
 /// La altura a la que aparece, se esconde y pasa por los túneles: a ella llega a todas partes por las
 /// que se puede ir por el suelo.
 pub const BAJO: f32 = 1.0;
-/// Entre qué alturas patrulla, cada cuánto cambia, y entre cuáles sigue a la nave: siempre por debajo
-/// de lo alto de los muros.
-const PATRULLA: [f32; 2] = [1.8, 5.0];
+/// Desde qué altura patrulla y desde cuál sigue a la nave, hasta el techo del tablero, y cada cuánto
+/// cambia la primera.
+const PATRULLA: f32 = 1.8;
+const SIGUE: f32 = 1.2;
 const CAMBIA: f32 = 6.0;
-const SIGUE: [f32; 2] = [1.2, 6.0];
+/// Lo que sube y baja al flotar en el sitio.
+const VAIVEN: f32 = 0.08;
 /// Lo que sube o baja por segundo, y lo rápido que coge la velocidad.
 const SUBE: f32 = 2.5;
 const ACELERA: f32 = 6.0;
@@ -151,6 +153,11 @@ impl Helicoptero {
         luces.iter().map(|(l, r)| (self.llevar(*l), *r)).collect()
     }
 
+    /// Si está bajando para pasar por debajo de un techo.
+    pub fn se_agacha(&self) -> bool {
+        self.agachado > 0.0
+    }
+
     /// Si tiene un punto delante, a cualquier altura.
     pub fn apunta(&self, desde: V3, blanco: V3) -> bool {
         let [x, _, z] = resta(blanco, desde);
@@ -172,14 +179,15 @@ impl Helicoptero {
         self.fase = (self.fase + 2.0 * segundos) % TAU;
         self.agachado = (self.agachado - segundos).max(0.0);
         self.cambia -= segundos;
+        let tope = tablero.techo - CASCO - VAIVEN;
         if self.cambia <= 0.0 {
             self.cambia = CAMBIA;
-            self.alto = PATRULLA[0] + (PATRULLA[1] - PATRULLA[0]) * azar.parte();
+            self.alto = PATRULLA + (tope - PATRULLA) * azar.parte();
         }
         let alto = if self.agachado > 0.0 || plan.esconderse {
             BAJO
         } else if let Some(mira) = plan.mira {
-            mira[1].clamp(SIGUE[0], SIGUE[1])
+            mira[1].clamp(SIGUE, tope)
         } else {
             self.alto
         };
@@ -202,7 +210,7 @@ impl Helicoptero {
         if quieto {
             self.velocidad = [0.0; 2];
         }
-        let sube = (alto + 0.08 * self.fase.sin() - y) * 3.0;
+        let sube = (alto + VAIVEN * self.fase.sin() - y) * 3.0;
         let mut lleva = [
             self.velocidad[0],
             sube.clamp(-SUBE, SUBE),
@@ -498,6 +506,29 @@ mod tests {
     }
 
     #[test]
+    fn sube_hasta_el_techo_del_juego() {
+        let t = tablero("");
+        let mut h = Helicoptero::new(Modelo::Cobra, 0.0);
+        let mut plan = Plan {
+            destino: None,
+            de_paso: false,
+            rapidez: 2.0,
+            mira: Some([5.5, t.techo, 9.5]),
+            esconderse: false,
+        };
+        let sitio = vuela(&mut h, [5.5, BAJO, 5.5], &plan, &t, 10.0);
+        assert!(sitio[1] > t.techo - CASCO - 0.3, "{sitio:?}");
+        // Y al patrullar pasa por todas las alturas.
+        plan.mira = None;
+        let (mut sitio, mut alturas) = (sitio, [f32::MAX, 0.0]);
+        for _ in 0..1200 {
+            sitio = vuela(&mut h, sitio, &plan, &t, 0.5);
+            alturas = [alturas[0].min(sitio[1]), alturas[1].max(sitio[1])];
+        }
+        assert!(alturas[0] < 4.0 && alturas[1] > 13.0, "{alturas:?}");
+    }
+
+    #[test]
     fn se_agacha_para_pasar_por_un_tunel() {
         let t = tablero("b3-9,4-7\nv5-7,2-3");
         let mut h = Helicoptero::new(Modelo::Libelula, 0.0);
@@ -511,6 +542,15 @@ mod tests {
         let sitio = vuela(&mut h, [5.5, BAJO, 1.5], &plan(1.5), &t, 3.0);
         assert!(sitio[1] > 4.5, "{sitio:?}");
         let sitio = vuela(&mut h, sitio, &plan(9.5), &t, 8.0);
+        assert!(sitio[2] > 9.3, "{sitio:?}");
+        // También si viene de lo alto, aunque tarde más en bajar.
+        let arriba = |z: f32| Plan {
+            mira: Some([5.5, 10.0, z]),
+            ..plan(z)
+        };
+        let sitio = vuela(&mut h, [5.5, BAJO, 1.5], &arriba(1.5), &t, 6.0);
+        assert!(sitio[1] > 9.5, "{sitio:?}");
+        let sitio = vuela(&mut h, sitio, &arriba(9.5), &t, 14.0);
         assert!(sitio[2] > 9.3, "{sitio:?}");
     }
 

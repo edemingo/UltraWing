@@ -49,7 +49,7 @@ con `ortoedros` y `dureza-ortoedros`.
 
 | Enemigo | Color | Disparos para eliminarlo | Placas que quita | Qué hace |
 |---|---|---|---|---|
-| Helicóptero | Azul | 3 | 0 | Sin hélices: vuela a media altura, por debajo de lo alto de los muros, y se para en el aire a apuntarte. Patrulla y persigue. Sus disparos no quitan placas: frenan. Si le disparas, huye y se esconde |
+| Helicóptero | Azul | 3 | 0 | Sin hélices: vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Sus disparos no quitan placas: frenan. Si le disparas, huye y se esconde |
 | Tanque | Naranja | 4 | 1 | Va por el suelo: patrulla sin parar una zona, gira la torreta hacia la nave y le dispara si la tiene delante. No alcanza a quien tiene justo encima |
 | Caza | Rojo | 7 | 2 | Vuela por todo el mapa. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
 | Torre | Gris azulado | 43 | 2 | Una torre enorme que vigila desde fuera del laberinto, una por lado. Cada 1,2 segundos dispara a quien tiene delante |
