@@ -402,18 +402,32 @@ Hay otra serie, **theHunt**: seis niveles más duros, del estilo de los 6 a 11. 
 
 ![La nave capital revienta a la espalda de la del jugador](capturas/destruccion.jpg)
 
-Al destruir la nave de un nivel empieza una escena de unos 12 segundos en la que ya no se maneja la propia:
+Al destruir la nave de un nivel empieza una escena de unos 12 segundos en la que ya no se maneja la propia. Hay
+cuatro, y cada vez sale una al azar, distinta de la última:
+
+| Escena | Cómo se escapa | Cómo se llega a la siguiente |
+|---|---|---|
+| **Adelanto** | La cámara adelanta a tu nave y mira atrás | Detrás de ella, de frente |
+| **Cruce** | Con cortes, como en el cine: viene hacia la cámara con la explosión detrás, y luego se la ve de costado | La cámara espera, y la nave le pasa al lado |
+| **Picado** | Sube girando sobre sí misma, y todo se ve desde arriba | Da otro giro y cae en picado |
+| **Quilla** | Se tira por la borda, y todo se ve desde abajo | Se acerca por debajo, y remonta delante de ella |
+
+Para ver siempre la misma, elígela en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con `escena-final`. En todas:
 
 1. Escapa sola: sube por encima del puente y se aleja, mientras las explosiones se encadenan por la cubierta.
-2. La cámara la adelanta y mira atrás: la nave capital revienta y se parte, como se la verá después desde los
-   demás niveles.
-3. La cámara vuelve detrás, y la nave acelera hacia la siguiente que queda por destruir. No llega: la imagen se
-   oscurece cuando ya la tiene encima, y empieza el nivel siguiente.
+2. La nave capital revienta y se parte, como se la verá después desde los demás niveles.
+3. La nave acelera hacia la siguiente que queda por destruir. No llega: la imagen se oscurece cuando ya la tiene
+   encima, y empieza el nivel siguiente.
+
+| Cruce | Picado | Quilla |
+|---|---|---|
+| ![La nave pasa junto a la cámara, con la explosión detrás](capturas/escena-cruce.jpg) | ![La explosión, vista desde arriba](capturas/escena-picado.jpg) | ![La nave cae por debajo del casco que revienta](capturas/escena-quilla.jpg) |
 
 ![Rumbo a la nave del nivel siguiente](capturas/rumbo.jpg)
 
 - Un clic, Espacio o Enter se la saltan. Escape la pausa.
-- Después de la última no hay adónde ir: se la ve arder, y se gana la partida.
+- Después de la última no hay adónde ir: se la ve arder, también en una de las cuatro escenas, y se gana la
+  partida.
 - Con `flota = 0` no se ve la nave a la que va. Con `secuencia = 0` no hay escena, sino una cuenta atrás de 5
   segundos.
 
@@ -997,7 +1011,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, y la cadencia de cada una. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: el color del rompescudos |
@@ -1113,6 +1127,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |
 | `secuencia` | Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, una cuenta atrás | 1 |
+| `escena-final` | Cuál de las escenas es: `Adelanto`, `Cruce`, `Picado` o `Quilla`. Con `Aleatoria`, cada vez una distinta de la última | `Aleatoria` |
 | `intensidad-aristas` | Lo que se ven, de 0 (nada) a 100 | 100 |
 | `ancho-aristas` | Su ancho, en centésimas de hueco, de 1 a 30 | 4 |
 | `largo-disparos` | Los huecos que miden los disparos, de 0,3 a 6 | 2.6 |

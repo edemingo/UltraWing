@@ -2,7 +2,7 @@
 
 use crate::armas::{Arma, Auxiliar, Premio};
 use crate::capitales::CAPITALES;
-use crate::config::{self, Config, Eleccion};
+use crate::config::{self, Config, Eleccion, EscenaFinal};
 use crate::configurador::{Configurador, Orden};
 use crate::enemigos::se_ven;
 use crate::escena::{Camara, Escena};
@@ -34,6 +34,8 @@ struct Juego {
     cuenta: Option<f32>,
     /// La escena que lleva de un nivel superado al siguiente, y desde dónde miraba la cámara al empezarla.
     viaje: Option<(Viaje, (V3, V3))>,
+    /// La última que se vio: la siguiente es otra.
+    ultima_escena: Option<viaje::Escena>,
     /// Segundos desde que acabó esa escena.
     llegada: f32,
     mundo: Mundo,
@@ -160,6 +162,7 @@ impl Juego {
             nivel: 0,
             cuenta: None,
             viaje: None,
+            ultima_escena: None,
             llegada: f32::INFINITY,
             al_entrar: None,
             mundo,
@@ -242,7 +245,12 @@ impl Juego {
         let desde = self.mundo.centro();
         let camino = Camino::new(&self.niveles, self.nivel, desde);
         let nave = &self.mundo.nave;
-        let viaje = Viaje::new(desde, nave, tablero, self.nivel, camino.as_ref());
+        let cual = match self.config.escena_final {
+            EscenaFinal::Aleatoria => viaje::Escena::sortear(self.ultima_escena, &mut Azar::new()),
+            EscenaFinal::Una(escena) => escena,
+        };
+        self.ultima_escena = Some(cual);
+        let viaje = Viaje::new(desde, nave, tablero, self.nivel, camino.as_ref(), cual);
         self.viaje = Some((viaje, self.camara.vista()));
         if let Some(escena) = &mut self.escena {
             escena.preparar_final(&self.niveles, self.nivel);
@@ -264,8 +272,9 @@ impl Juego {
         let (sitio, angulos) = viaje.nave();
         let prisa = if viaje.de_camino() { 2.4 } else { 1.7 };
         self.mundo.llevar(segundos, sitio, angulos, prisa);
-        self.camara
-            .enfocar(viaje.camara(*antes), viaje::APERTURA, segundos);
+        let (apertura, de_golpe) = viaje.apertura();
+        let tarda = if de_golpe { f32::INFINITY } else { segundos };
+        self.camara.enfocar(viaje.camara(*antes), apertura, tarda);
         if viaje.ha_reventado() && !entero {
             self.mundo.vaciar();
         }
@@ -2292,6 +2301,24 @@ mod tests {
         pasar(&ctx, &mut j, 60, vec![]);
         pulsar(&ctx, &mut j, &FINAL, 0);
         assert!(j.jugando && j.nivel == 0 && j.viaje.is_none());
+        // Cada vez se ve una distinta, o siempre la que se diga.
+        let otra = |j: &mut Juego| {
+            j.empezar(0);
+            j.mundo.enemigos.clear();
+            pasar(&ctx, j, 2, vec![]);
+            assert!(j.viaje.is_some());
+            j.ultima_escena
+        };
+        for _ in 0..8 {
+            let antes = j.ultima_escena;
+            assert!(antes.is_some() && otra(&mut j) != antes);
+        }
+        for (config, _) in &mut j.niveles {
+            config.escena_final = EscenaFinal::Una(viaje::Escena::Quilla);
+        }
+        for _ in 0..3 {
+            assert_eq!(otra(&mut j), Some(viaje::Escena::Quilla));
+        }
     }
 
     #[test]

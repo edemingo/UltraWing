@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.25.0 PUBLICADA (2026-12-29), nada a medias: cuatro escenas finales.** Pidió «otras tres diferentes para hacer la salida y la entrada al siguiente stage»; vio los vídeos y las aprobó: `viaje::Escena` = Adelanto (la de siempre), Cruce (cortes de cámara), Picado (desde arriba), Quilla (desde abajo). Al azar sin repetir la última (`Juego::ultima_escena`); `escena-final` = Aleatoria o el nombre de una. `secuencia` y ella, en SETUP › GENERAL › Space (en Game no caben más de 16 filas). Para los vídeos: `herramientas/ultrawing-video-escena.sh`; si salen menos de 180 fotos, la ventana estaba tapada: repetir, y de una en una.
+
 **v1.24.0 PUBLICADA (2026-12-29), nada a medias; incluye lo de la 1.23.1, que no llegó a salir.** Pidió:
 - **Nombres nuevos de las naves:** Flecha → Arrow, Garra → Claw, Bastión → Gunner, Arpón → Harpoon, Halcón → Falcon (Kross y FlatWing, igual). También en `Modelo`, los parámetros (`vida-claw`) y `src/modelos`. Los de antes valen: `Modelo::de_antes`/`llamado`, `config::nombres_al_dia` (ficheros) y `parametro_al_dia` (mapas, series y línea de órdenes). Lo escrito más abajo usa los viejos.
 - **Fuego de los motores:** blanco el del jugador, rojo el de los enemigos y azul el de los enemigos rojos (`config::es_rojo` mira su color). `color-motores`, `-enemigos`, `-rojos`, en SETUP › GENERAL › Space (en Colours no caben más de 16 filas). En `malla_luz`, la fuerza en negativo tapa en vez de sumarse; si no, el azul salía violeta. Los motores de las naves capitales siguen con el color de cada diseño: dicho al usuario.

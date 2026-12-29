@@ -13,6 +13,7 @@ use crate::nave::{MODELOS, Modelo};
 use crate::tablero::Cuadro;
 use crate::tanque;
 use crate::torre::PUESTOS;
+use crate::viaje::{ESCENAS, Escena};
 use std::fmt::Display;
 use std::ops::RangeInclusive;
 use std::str::FromStr;
@@ -32,6 +33,22 @@ Los nombres están en el manual, MANUAL.md, y en lo que se exporta desde SETUP";
 pub const VARIADAS: &str = "Variadas";
 /// Y para que se sorteen en cada partida.
 pub const ALEATORIA: &str = "Aleatoria";
+
+/// Cómo se cuenta la destrucción de una nave: siempre igual, o cada vez de una manera.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum EscenaFinal {
+    Aleatoria,
+    Una(Escena),
+}
+
+impl EscenaFinal {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Self::Aleatoria => ALEATORIA,
+            Self::Una(escena) => escena.nombre(),
+        }
+    }
+}
 
 /// Qué nave capital tiene un nivel.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -209,6 +226,8 @@ pub struct Config {
     pub fuego_turbinas: f32,
     /// Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, hay una cuenta atrás.
     pub secuencia: bool,
+    /// Y cuál de las escenas es.
+    pub escena_final: EscenaFinal,
     /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
     pub intensidad_aristas: f32,
     pub ancho_aristas: f32,
@@ -356,6 +375,7 @@ impl Default for Config {
             color_turbinas: 0xFF2A12,
             fuego_turbinas: 100.0,
             secuencia: true,
+            escena_final: EscenaFinal::Aleatoria,
             intensidad_aristas: 100.0,
             ancho_aristas: 4.0,
             largo_disparos: 2.6,
@@ -547,6 +567,11 @@ impl Config {
             "trozos-canones" => self.trozos_canones = numero(nombre, valor, 0..=200)?,
             "estrellas" => self.estrellas = numero(nombre, valor, 0..=5000)?,
             "secuencia" => self.secuencia = numero(nombre, valor, 0..=1)? == 1,
+            "escena-final" => {
+                let mut todas = vec![EscenaFinal::Aleatoria];
+                todas.extend(ESCENAS.map(EscenaFinal::Una));
+                self.escena_final = modelo("escena final", &todas, EscenaFinal::nombre, valor)?;
+            }
             "color-turbinas" => self.color_turbinas = color(valor)?,
             "fuego-turbinas" => self.fuego_turbinas = numero(nombre, valor, 0.0..=100.0)?,
             "giro-turbinas" => self.giro_turbinas = numero(nombre, valor, 0.0..=120.0)?,
@@ -711,6 +736,7 @@ impl Config {
             "trozos-canones" => self.trozos_canones.to_string(),
             "estrellas" => self.estrellas.to_string(),
             "secuencia" => (self.secuencia as u8).to_string(),
+            "escena-final" => self.escena_final.nombre().to_owned(),
             "giro-turbinas" => self.giro_turbinas.to_string(),
             "color-turbinas" => nombre_de_color(self.color_turbinas),
             "fuego-turbinas" => self.fuego_turbinas.to_string(),

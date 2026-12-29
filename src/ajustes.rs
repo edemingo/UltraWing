@@ -787,15 +787,6 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         Control::Interruptor,
                     ),
-                    con(
-                        (
-                            "secuencia",
-                            "Ending sequence",
-                            "",
-                            "Beating a level shows the ship blow up, and you set course for the next one. Off, a countdown.",
-                        ),
-                        Control::Interruptor,
-                    ),
                     barra(
                         (
                             "vida-puntos",
@@ -1095,6 +1086,30 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [0.0, 5000.0],
                         100.0,
+                    ),
+                    con(
+                        (
+                            "secuencia",
+                            "Ending sequence",
+                            "",
+                            "Beating a level shows the ship blow up, and you set course for the next one. Off, a countdown.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    con(
+                        (
+                            "escena-final",
+                            "Which ending sequence",
+                            "",
+                            "Random: a different one from the last. Overtake: the camera looks back. Flyby: camera cuts, like in a film. Dive: seen from above. Keel: seen from below.",
+                        ),
+                        Control::Lista(&[
+                            ("Aleatoria", "Random"),
+                            ("Adelanto", "Overtake"),
+                            ("Cruce", "Flyby"),
+                            ("Picado", "Dive"),
+                            ("Quilla", "Keel"),
+                        ]),
                     ),
                     con(
                         (
