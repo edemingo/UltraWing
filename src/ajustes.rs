@@ -1,6 +1,6 @@
 //! Lo que se puede cambiar en la pantalla SETUP, y cómo se escribe en un fichero de configuración.
 
-use crate::armas::{ARMAS, Arma};
+use crate::armas::{ARMAS, Arma, Auxiliar, Pieza};
 use crate::capitales::CAPITALES;
 use crate::config::Config;
 use crate::enemigos::{TIPOS, Tipo};
@@ -28,24 +28,36 @@ pub enum Control {
     Lista(&'static [(&'static str, &'static str)]),
     /// Los huecos de una nave, que se rellenan con los iconos de las armas.
     Armas,
-    Auxiliar,
+    Auxiliares,
     /// Los nombres de los modelos.
     Modelo(fn() -> Vec<&'static str>),
 }
 
-/// El arma de la que habla un parámetro de una nave del jugador: "dano-canon-garra", del cañón.
-pub fn arma_de(nombre: &str) -> Option<Arma> {
-    let que = MODELOS
-        .iter()
-        .find_map(|m| nombre.strip_suffix(m.clave()))?;
-    match que {
-        "dano" | "cadencia" => Some(Arma::Normal),
-        "bombas" | "dano-bombas" => Some(Arma::Bombas),
-        _ => {
-            let (_, clave) = que.split_once('-')?;
-            Some(ARMAS[1 + CLAVES.iter().position(|c| *c == clave)?])
-        }
+/// El arma de la que habla un parámetro de una nave del jugador o de un enemigo: "dano-canon-garra", del cañón.
+pub fn arma_de(nombre: &str) -> Option<Pieza> {
+    if ["freno-helicopteros", "tiempo-freno"].contains(&nombre) {
+        return Some(Pieza::Auxiliar(Auxiliar::Ralentizador));
     }
+    let de_nave = MODELOS.iter().find_map(|m| nombre.strip_suffix(m.clave()));
+    let de_enemigo =
+        || (TIPOS.iter()).find_map(|t| nombre.strip_suffix(t.nombre())?.strip_suffix('-'));
+    Some(match de_nave.or_else(de_enemigo)? {
+        "dano" | "cadencia" => Pieza::Principal(Arma::Normal),
+        "bombas" | "dano-bombas" => Pieza::Principal(Arma::Bombas),
+        que => match que.split_once('-')?.1 {
+            "rompescudos" => Pieza::Auxiliar(Auxiliar::Rompescudos),
+            clave => Pieza::Principal(ARMAS[1 + CLAVES.iter().position(|c| *c == clave)?]),
+        },
+    })
+}
+
+/// Si en la página de un enemigo va con su escudo y sus armas, y no con lo que hace.
+pub fn de_combate(nombre: &str) -> bool {
+    let empieza = |que: &&str| nombre.starts_with(que);
+    ["escudo-", "dureza-", "espera-", "atacantes", "vida-canones"]
+        .iter()
+        .any(empieza)
+        || arma_de(nombre).is_some()
 }
 
 /// Un número. Los límites son los del fichero.
@@ -331,6 +343,96 @@ const DANO_ARMA: &str = "Damage of each projectile. A triGun shot fires three.";
 const MAXIMO: &str = "Shots of this weapon that fit in the ship.";
 const INICIO: &str = "Shots you start the game with.";
 
+/// El escudo y las armas de un enemigo, por como se llama en el fichero. Lo del ralentizador es de todos.
+macro_rules! combate {
+    ($clave:literal, [$($otros:expr),*], [$($ajuste:expr),* $(,)?]) => {
+        &[
+            $($ajuste,)*
+            barra(
+                (
+                    concat!("escudo-", $clave),
+                    "Shield",
+                    "points",
+                    "While it is up they lose no plates. It doesn't come back. With 0, they have none.",
+                ),
+                [0.0, 200.0],
+                1.0,
+            ),
+            $($otros,)*
+            con(
+                (
+                    concat!("arma-", $clave),
+                    "Main weapon",
+                    "",
+                    "The one that does damage.",
+                ),
+                Control::Armas,
+            ),
+            con(
+                (
+                    concat!("auxiliares-", $clave),
+                    "Auxiliaries",
+                    "",
+                    "Each shot is from a single weapon: having more doesn't make them shoot more.",
+                ),
+                Control::Auxiliares,
+            ),
+            barra(
+                (
+                    concat!("dano-rompescudos-", $clave),
+                    "Shield damage",
+                    "points per hit",
+                    "What each hit takes from your shield. It never takes life.",
+                ),
+                [1.0, 50.0],
+                1.0,
+            ),
+            barra(
+                (concat!("dano-", $clave), "Damage", "per shot", DANO_ENEMIGO),
+                [0.0, 20.0],
+                1.0,
+            ),
+            barra(
+                (concat!("dano-rapida-", $clave), "Damage", "per shot", DANO_ENEMIGO),
+                [0.0, 20.0],
+                1.0,
+            ),
+            barra(
+                (concat!("dano-tridente-", $clave), "Damage", "per projectile", DANO_ENEMIGO),
+                [0.0, 20.0],
+                1.0,
+            ),
+            barra(
+                (concat!("dano-canon-", $clave), "Damage", "per shot", DANO_ENEMIGO),
+                [0.0, 50.0],
+                1.0,
+            ),
+            barra(
+                (
+                    "freno-helicopteros",
+                    "Slowdown per shot",
+                    "%, all enemies",
+                    "Their shots slow you down. Several add up, to 70 % at most.",
+                ),
+                [0.0, 100.0],
+                1.0,
+            ),
+            barra(
+                (
+                    "tiempo-freno",
+                    "Slowdown time",
+                    "seconds, all enemies",
+                    "How long each slowdown lasts.",
+                ),
+                [0.1, 60.0],
+                0.5,
+            ),
+        ]
+    };
+}
+
+const DANO_ENEMIGO: &str = "Life each of their shots takes from your ship, before its armour.";
+
 /// La página de una nave del jugador: su nombre, y como acaban los de sus parámetros.
 macro_rules! nave {
     ($nombre:literal, $clave:literal) => {
@@ -368,6 +470,26 @@ macro_rules! nave {
                     [0.0, 90.0],
                     5.0,
                 ),
+                barra(
+                    (
+                        concat!("escudo-", $clave),
+                        "Shield",
+                        "points",
+                        "While it is up you lose no life. With 0, the ship has none.",
+                    ),
+                    [0.0, 200.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("regeneracion-", $clave),
+                        "Regeneration",
+                        "points per second",
+                        "How fast the shield comes back on its own. With 0, not until your next life.",
+                    ),
+                    [0.0, 50.0],
+                    0.1,
+                ),
                 con(
                     (
                         concat!("armas-", $clave),
@@ -379,12 +501,52 @@ macro_rules! nave {
                 ),
                 con(
                     (
-                        concat!("auxiliar-", $clave),
-                        "Auxiliary",
+                        concat!("auxiliares-", $clave),
+                        "Auxiliaries",
                         "",
-                        "It is fired with the right button, without putting the others away.",
+                        "They are fired with the right button and the E key, without putting the others away.",
                     ),
-                    Control::Auxiliar,
+                    Control::Auxiliares,
+                ),
+                barra(
+                    (
+                        concat!("dano-rompescudos-", $clave),
+                        "Shield damage",
+                        "points per hit",
+                        "What each hit takes from the shield of an enemy. It never takes life.",
+                    ),
+                    [1.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("cadencia-rompescudos-", $clave),
+                        "Fire rate",
+                        "per second",
+                        "How fast you can fire them.",
+                    ),
+                    [0.2, 20.0],
+                    0.2,
+                ),
+                barra(
+                    (
+                        concat!("maximo-rompescudos-", $clave),
+                        "Capacity",
+                        "shots",
+                        MAXIMO,
+                    ),
+                    [1.0, 99.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("recarga-rompescudos-", $clave),
+                        "Reload time",
+                        "seconds",
+                        "For each shot to come back. They always do, on their own.",
+                    ),
+                    [0.1, 60.0],
+                    0.1,
                 ),
                 barra(
                     (
@@ -1055,7 +1217,7 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "escudo",
-                            "Shield",
+                            "Start protection",
                             "seconds",
                             "When you appear, nobody sees you or hurts you for this long.",
                         ),
@@ -1245,7 +1407,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "ralentizadores",
                             "Capacity",
                             "shots",
-                            "Right button: shots that do no damage, but slow enemies down.",
+                            "Shots that do no damage, but slow enemies down.",
                         ),
                         [1.0, 99.0],
                         1.0,
@@ -1293,6 +1455,23 @@ pub const SECCIONES: &[Seccion] = &[
                     color("color-ralentizador", "Colour"),
                 ],
             },
+            Pagina {
+                nombre: "Shields",
+                foto: Some("nave"),
+                ajustes: &[
+                    barra(
+                        (
+                            "desgaste-escudo",
+                            "Wear per hit",
+                            "points",
+                            "What a hit that is not from the shield breaker takes from a shield, yours or theirs. With 0, only the breaker wears them down.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    color("color-rompescudos", "Shield breaker colour"),
+                ],
+            },
         ],
     },
     Seccion {
@@ -1301,299 +1480,259 @@ pub const SECCIONES: &[Seccion] = &[
             Pagina {
                 nombre: "Helicopters",
                 foto: Some("modelo-helicopteros"),
-                ajustes: &[
-                    barra(
-                        (
-                            "multiplicador-helicopteros",
-                            "Multiplier",
-                            "%",
-                            MULTIPLICADOR,
+                ajustes: combate!(
+                    "helicopteros",
+                    [
+                        barra(
+                            ("dureza-helicopteros", "Toughness", "", DUREZA),
+                            [1.0, 50.0],
+                            1.0,
                         ),
-                        [0.0, 300.0],
-                        10.0,
-                    ),
-                    barra(("helicopteros", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
-                    barra(
-                        (
-                            "dano-helicopteros",
-                            "Damage per shot",
-                            "points",
-                            "Life each of their shots takes from your ship, before its armour, besides slowing it down.",
+                        barra(
+                            (
+                                "espera-helicopteros",
+                                "Time between shots",
+                                "seconds",
+                                ESPERA,
+                            ),
+                            [0.2, 60.0],
+                            0.2,
                         ),
-                        [0.0, 20.0],
-                        1.0,
-                    ),
-                    barra(
-                        ("dureza-helicopteros", "Toughness", "", DUREZA),
-                        [1.0, 50.0],
-                        1.0,
-                    ),
-                    rapidez(
-                        ("lentitud-helicopteros", "Speed", "% of the base", RAPIDEZ),
-                        90.0,
-                    ),
-                    rapidez(
-                        (
-                            "lentitud-huida",
-                            "Escape speed",
-                            "% of the base",
-                            "How fast they run away to hide when you shoot at them.",
+                        barra(
+                            (
+                                "atacantes-helicopteros",
+                                "Shooting at once",
+                                "helicopters",
+                                "How many helicopters can shoot at you at the same time. The others wait for their turn.",
+                            ),
+                            [0.0, 300.0],
+                            1.0,
+                        )
+                    ],
+                    [
+                        barra(
+                            (
+                                "multiplicador-helicopteros",
+                                "Multiplier",
+                                "%",
+                                MULTIPLICADOR,
+                            ),
+                            [0.0, 300.0],
+                            10.0,
                         ),
-                        90.0,
-                    ),
-                    barra(
-                        (
-                            "freno-helicopteros",
-                            "Slowdown per shot",
-                            "%",
-                            "Their shots slow you down. Several add up, to 70 % at most.",
+                        barra(("helicopteros", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        rapidez(
+                            ("lentitud-helicopteros", "Speed", "% of the base", RAPIDEZ),
+                            90.0,
                         ),
-                        [0.0, 100.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "tiempo-freno",
-                            "Slowdown time",
-                            "seconds",
-                            "How long each slowdown lasts.",
+                        rapidez(
+                            (
+                                "lentitud-huida",
+                                "Escape speed",
+                                "% of the base",
+                                "How fast they run away to hide when you shoot at them.",
+                            ),
+                            90.0,
                         ),
-                        [0.1, 60.0],
-                        0.5,
-                    ),
-                    barra(
-                        ("vision-helicopteros", "Sight", "cells", VISION),
-                        [1.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "espera-helicopteros",
-                            "Time between shots",
-                            "seconds",
-                            ESPERA,
+                        barra(
+                            ("vision-helicopteros", "Sight", "cells", VISION),
+                            [1.0, 50.0],
+                            1.0,
                         ),
-                        [0.2, 60.0],
-                        0.2,
-                    ),
-                    barra(
-                        (
-                            "atacantes-helicopteros",
-                            "Shooting at once",
-                            "helicopters",
-                            "How many helicopters can shoot at you at the same time. The others wait for their turn.",
+                        ALERTA,
+                        color("color-helicopteros", "Colour"),
+                        con(
+                            ("modelo-helicopteros", "Model", "", "Both behave the same."),
+                            Control::Modelo(helicopteros),
                         ),
-                        [0.0, 300.0],
-                        1.0,
-                    ),
-                    ALERTA,
-                    color("color-helicopteros", "Colour"),
-                    con(
-                        ("modelo-helicopteros", "Model", "", "Both behave the same."),
-                        Control::Modelo(helicopteros),
-                    ),
-                ],
+                    ]
+                ),
             },
             Pagina {
                 nombre: "Tanks",
                 foto: Some("modelo-tanques"),
-                ajustes: &[
-                    barra(
-                        ("multiplicador-tanques", "Multiplier", "%", MULTIPLICADOR),
-                        [0.0, 300.0],
-                        10.0,
-                    ),
-                    barra(("tanques", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
-                    barra(
-                        (
-                            "dano-tanques",
-                            "Damage per shot",
-                            "points",
-                            "Life each of their shots takes from your ship, before its armour.",
+                ajustes: combate!(
+                    "tanques",
+                    [
+                        barra(
+                            ("dureza-tanques", "Toughness", "", DUREZA),
+                            [1.0, 50.0],
+                            1.0,
                         ),
-                        [0.0, 20.0],
-                        1.0,
-                    ),
-                    barra(
-                        ("dureza-tanques", "Toughness", "", DUREZA),
-                        [1.0, 50.0],
-                        1.0,
-                    ),
-                    rapidez(
-                        ("lentitud-tanques", "Speed", "% of the base", RAPIDEZ),
-                        90.0,
-                    ),
-                    barra(
-                        (
-                            "zona-tanques",
-                            "Patrol area",
-                            "cells",
-                            "Each tank patrols this far around the place where it starts.",
+                        barra(
+                            ("espera-tanques", "Time between shots", "seconds", ESPERA),
+                            [0.2, 60.0],
+                            0.2,
                         ),
-                        [1.0, 20.0],
-                        1.0,
-                    ),
-                    barra(
-                        ("vision-tanques", "Sight", "cells", VISION),
-                        [1.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        ("espera-tanques", "Time between shots", "seconds", ESPERA),
-                        [0.2, 60.0],
-                        0.2,
-                    ),
-                    ATACANTES,
-                    ALERTA,
-                    color("color-tanques", "Colour"),
-                    con(
-                        ("modelo-tanques", "Model", "", "The three behave the same."),
-                        Control::Modelo(tanques),
-                    ),
-                ],
+                        ATACANTES
+                    ],
+                    [
+                        barra(
+                            ("multiplicador-tanques", "Multiplier", "%", MULTIPLICADOR),
+                            [0.0, 300.0],
+                            10.0,
+                        ),
+                        barra(("tanques", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        rapidez(
+                            ("lentitud-tanques", "Speed", "% of the base", RAPIDEZ),
+                            90.0,
+                        ),
+                        barra(
+                            (
+                                "zona-tanques",
+                                "Patrol area",
+                                "cells",
+                                "Each tank patrols this far around the place where it starts.",
+                            ),
+                            [1.0, 20.0],
+                            1.0,
+                        ),
+                        barra(
+                            ("vision-tanques", "Sight", "cells", VISION),
+                            [1.0, 50.0],
+                            1.0,
+                        ),
+                        ALERTA,
+                        color("color-tanques", "Colour"),
+                        con(
+                            ("modelo-tanques", "Model", "", "The three behave the same."),
+                            Control::Modelo(tanques),
+                        ),
+                    ]
+                ),
             },
             Pagina {
                 nombre: "Fighters",
                 foto: Some("modelo-cazas"),
-                ajustes: &[
-                    barra(
-                        ("multiplicador-cazas", "Multiplier", "%", MULTIPLICADOR),
-                        [0.0, 300.0],
-                        10.0,
-                    ),
-                    barra(("cazas", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
-                    barra(
-                        (
-                            "dano-cazas",
-                            "Damage per shot",
-                            "points",
-                            "Life each of their shots takes from your ship, before its armour.",
+                ajustes: combate!(
+                    "cazas",
+                    [
+                        barra(("dureza-cazas", "Toughness", "", DUREZA), [1.0, 50.0], 1.0),
+                        barra(
+                            ("espera-cazas", "Time between shots", "seconds", ESPERA),
+                            [0.2, 60.0],
+                            0.2,
                         ),
-                        [0.0, 20.0],
-                        1.0,
-                    ),
-                    barra(("dureza-cazas", "Toughness", "", DUREZA), [1.0, 50.0], 1.0),
-                    rapidez(("lentitud-cazas", "Speed", "% of the base", RAPIDEZ), 90.0),
-                    rapidez(
-                        (
-                            "lentitud-persecucion",
-                            "Chase speed",
-                            "% of the base",
-                            "How fast they come after you once they have seen you.",
+                        ATACANTES
+                    ],
+                    [
+                        barra(
+                            ("multiplicador-cazas", "Multiplier", "%", MULTIPLICADOR),
+                            [0.0, 300.0],
+                            10.0,
                         ),
-                        90.0,
-                    ),
-                    barra(("vision-cazas", "Sight", "cells", VISION), [1.0, 50.0], 1.0),
-                    barra(
-                        ("espera-cazas", "Time between shots", "seconds", ESPERA),
-                        [0.2, 60.0],
-                        0.2,
-                    ),
-                    ATACANTES,
-                    ALERTA,
-                    color("color-cazas", "Colour"),
-                    con(
-                        ("modelo-cazas", "Model", "", "The three behave the same."),
-                        Control::Modelo(cazas),
-                    ),
-                ],
+                        barra(("cazas", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        rapidez(("lentitud-cazas", "Speed", "% of the base", RAPIDEZ), 90.0),
+                        rapidez(
+                            (
+                                "lentitud-persecucion",
+                                "Chase speed",
+                                "% of the base",
+                                "How fast they come after you once they have seen you.",
+                            ),
+                            90.0,
+                        ),
+                        barra(("vision-cazas", "Sight", "cells", VISION), [1.0, 50.0], 1.0),
+                        ALERTA,
+                        color("color-cazas", "Colour"),
+                        con(
+                            ("modelo-cazas", "Model", "", "The three behave the same."),
+                            Control::Modelo(cazas),
+                        ),
+                    ]
+                ),
             },
             Pagina {
                 nombre: "Towers",
                 foto: Some("ortoedros"),
-                ajustes: &[
-                    barra(
-                        (
-                            "ortoedros",
-                            "How many",
-                            "in every level",
-                            "They stand still, spread evenly along both sides of the ship.",
+                ajustes: combate!(
+                    "ortoedros",
+                    [
+                        barra(
+                            (
+                                "dureza-ortoedros",
+                                "Toughness",
+                                "hits per plate",
+                                "Hits it takes to break each plate, however strong your shots are.",
+                            ),
+                            [1.0, 50.0],
+                            1.0,
                         ),
-                        [0.0, 10.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "dano-ortoedros",
-                            "Damage per shot",
-                            "points",
-                            "Life each of their shots takes from your ship, before its armour.",
+                        barra(
+                            (
+                                "vida-canones",
+                                "Cannon life",
+                                "points",
+                                "Damage their cannon takes before breaking. Without it, the Tower can't do anything.",
+                            ),
+                            [1.0, 500.0],
+                            1.0,
                         ),
-                        [0.0, 20.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "dureza-ortoedros",
-                            "Toughness",
-                            "hits per plate",
-                            "Hits it takes to break each plate, however strong your shots are.",
+                        barra(
+                            ("espera-ortoedros", "Time between shots", "seconds", ESPERA),
+                            [0.2, 60.0],
+                            0.2,
+                        )
+                    ],
+                    [
+                        barra(
+                            (
+                                "ortoedros",
+                                "How many",
+                                "in every level",
+                                "They stand still, spread evenly along both sides of the ship.",
+                            ),
+                            [0.0, 10.0],
+                            1.0,
                         ),
-                        [1.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "vida-canones",
-                            "Cannon life",
-                            "points",
-                            "Damage their cannon takes before breaking. Without it, the Tower can't do anything.",
+                        barra(
+                            (
+                                "explosion-torres",
+                                "Tower blast",
+                                "times a tank",
+                                "How much bigger the explosion of a Tower is than the one of a tank.",
+                            ),
+                            [1.0, 30.0],
+                            1.0,
                         ),
-                        [1.0, 500.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "explosion-torres",
-                            "Tower blast",
-                            "times a tank",
-                            "How much bigger the explosion of a Tower is than the one of a tank.",
+                        barra(
+                            (
+                                "trozos-torres",
+                                "Tower debris",
+                                "pieces",
+                                "Pieces that fly off when a Tower explodes. The fewer there are, the bigger they get.",
+                            ),
+                            [0.0, 200.0],
+                            5.0,
                         ),
-                        [1.0, 30.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "trozos-torres",
-                            "Tower debris",
-                            "pieces",
-                            "Pieces that fly off when a Tower explodes. The fewer there are, the bigger they get.",
+                        barra(
+                            (
+                                "explosion-canones",
+                                "Cannon blast",
+                                "times a tank",
+                                "How much bigger the explosion of the cannon of a Tower is than the one of a tank.",
+                            ),
+                            [1.0, 30.0],
+                            1.0,
                         ),
-                        [0.0, 200.0],
-                        5.0,
-                    ),
-                    barra(
-                        (
-                            "explosion-canones",
-                            "Cannon blast",
-                            "times a tank",
-                            "How much bigger the explosion of the cannon of a Tower is than the one of a tank.",
+                        barra(
+                            (
+                                "trozos-canones",
+                                "Cannon debris",
+                                "pieces",
+                                "Pieces that fly off when the cannon of a Tower breaks. The fewer there are, the bigger they get.",
+                            ),
+                            [0.0, 200.0],
+                            2.0,
                         ),
-                        [1.0, 30.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "trozos-canones",
-                            "Cannon debris",
-                            "pieces",
-                            "Pieces that fly off when the cannon of a Tower breaks. The fewer there are, the bigger they get.",
+                        barra(
+                            ("vision-ortoedros", "Sight", "cells", VISION),
+                            [1.0, 100.0],
+                            1.0,
                         ),
-                        [0.0, 200.0],
-                        2.0,
-                    ),
-                    barra(
-                        ("vision-ortoedros", "Sight", "cells", VISION),
-                        [1.0, 100.0],
-                        1.0,
-                    ),
-                    barra(
-                        ("espera-ortoedros", "Time between shots", "seconds", ESPERA),
-                        [0.2, 60.0],
-                        0.2,
-                    ),
-                    color("color-ortoedros", "Colour"),
-                ],
+                        color("color-ortoedros", "Colour"),
+                    ]
+                ),
             },
         ],
     },

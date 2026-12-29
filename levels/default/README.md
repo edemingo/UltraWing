@@ -11,7 +11,7 @@ su puente de mando. Se pierde al quedarse sin las 3 vidas.
   o en espejo.
 - La nave capital cambia de un nivel a otro: Daga, Martillo, Tridente, Manta, Lanza, y vuelta a empezar.
   Se cambia, con los enemigos de cada nivel, en SETUP › LEVELS.
-- En todos se sale desde la proa, mirando al puente, a lo más alto que se puede volar, con 3 segundos de escudo.
+- En todos se sale desde la proa, mirando al puente, a lo más alto que se puede volar, con 3 segundos de protección.
 - En todos salen cuatro ayudas, de salud y de las armas que lleva la nave. Con la Flecha: salud, Rapid fire
   y Cannon.
 
@@ -53,9 +53,11 @@ El tamaño va en huecos. Los muros miden 7,2 de alto y los edificios, 12,8. Cada
 Las Torres salen siempre: son 10 en todos los niveles. No las dicen los mapas, sino la
 configuración, con `ortoedros` y `dureza-ortoedros`.
 
-| Enemigo | Color | Disparos para eliminarlo | Placas que quita | Qué hace |
+Todos llevan además un escudo de 10 puntos, que hay que gastar antes: son 5 impactos del rompescudos, o 10 de otra arma.
+
+| Enemigo | Color | Disparos para eliminarlo, sin escudo | Placas que quita | Qué hace |
 |---|---|---|---|---|
-| Helicóptero | Azul | 3 | 0 | Sin hélices: vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Sus disparos no quitan placas: frenan. Si le disparas, huye y se esconde |
+| Helicóptero | Azul | 3 | 1 | Sin hélices: vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Primero frena, y cuando ya vas lento cambia de arma y quita placas. Si le disparas, huye y se esconde |
 | Tanque | Naranja | 4 | 1 | Va por el suelo: patrulla sin parar una zona, gira la torreta hacia la nave y le dispara si la tiene delante. No alcanza a quien tiene justo encima |
 | Caza | Rojo | 7 | 2 | Vuela alrededor de lo que defiende. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
 | Torre | Gris azulado | 43 | 2 | Una torre enorme que vigila desde fuera del laberinto: hay cinco en cada costado, quietas. Cada 1,2 segundos dispara a quien tiene delante. Con 5 disparos se le rompe el cañón y deja de hacerlo |

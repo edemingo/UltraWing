@@ -1,6 +1,7 @@
 //! La pantalla SETUP: cambia la configuración, la guarda en un fichero y lee otros.
 
 use crate::ajustes::{self, Ajuste, Barra, Control, Pagina, SECCIONES};
+use crate::armas::Pieza;
 use crate::capitales::CAPITALES;
 use crate::config::{self, ALEATORIA, COLORES, Config, FICHERO, en_mapa, escribir_en_mapa};
 use crate::idioma::{Idioma, con, t};
@@ -170,8 +171,10 @@ pub struct Configurador {
     mirado: Option<&'static str>,
     /// En la página de una nave: el hueco elegido, la pieza que se señala y la que se arrastra.
     hueco: usize,
-    apuntada: Option<armeria::Pieza>,
-    arrastrada: Option<armeria::Pieza>,
+    apuntada: Option<Pieza>,
+    arrastrada: Option<Pieza>,
+    /// La que se ve en las páginas de los enemigos.
+    pestana: usize,
     ventana: Option<Ventana>,
     ficheros: Vec<String>,
     hoja: usize,
@@ -256,6 +259,18 @@ impl Lienzo {
 
     /// Un botón como los de la portada. Devuelve si se ha pulsado.
     pub fn boton(&self, ui: &egui::Ui, sitio: Rect, nombre: &str, puesto: bool) -> bool {
+        self.boton_de(ui, sitio, nombre, puesto, 19.0)
+    }
+
+    /// Con las letras de otro tamaño.
+    pub fn boton_de(
+        &self,
+        ui: &egui::Ui,
+        sitio: Rect,
+        nombre: &str,
+        puesto: bool,
+        letra: f32,
+    ) -> bool {
         let r = self.toca(ui, sitio, ("boton", nombre), t(nombre));
         let encendido = puesto || r.hovered() || r.has_focus();
         let (fondo, letras) = if encendido {
@@ -265,7 +280,7 @@ impl Lienzo {
         };
         let borde = Stroke::new(2.0 * self.escala, self.verde);
         placa(ui.painter(), sitio, fondo, borde);
-        rotulo(ui.painter(), sitio, t(nombre), letras, 19.0 * self.escala);
+        rotulo(ui.painter(), sitio, t(nombre), letras, letra * self.escala);
         r.clicked()
     }
 }
@@ -297,6 +312,7 @@ impl Configurador {
             hueco: 0,
             apuntada: None,
             arrastrada: None,
+            pestana: 0,
             ventana: None,
             ficheros: Vec::new(),
             hoja: 0,
@@ -630,7 +646,9 @@ impl Configurador {
             self.fila(ui, l, y, ajuste, fijo, series, serie);
         }
         for ajuste in pagina.ajustes {
-            if let Control::Modelo(nombres) = ajuste.control {
+            if let Control::Modelo(nombres) = ajuste.control
+                && self.con_modelos(pagina)
+            {
                 self.modelos(ui, l, ajuste.nombre, &nombres());
             }
         }
@@ -823,7 +841,7 @@ impl Configurador {
                 let texto = t(nombres[puesto].1);
                 (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, letra, color);
             }
-            Control::Modelo(_) | Control::Armas | Control::Auxiliar => {}
+            Control::Modelo(_) | Control::Armas | Control::Auxiliares => {}
         }
     }
 

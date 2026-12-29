@@ -996,7 +996,76 @@ fn malla_descarga(mundo: &Mundo, camara: &Camara, color: V3) -> Malla {
             poner_tramo(&mut malla, &tramo, camara, medio, d.color, 0.45);
         }
     }
+    for escudo in burbujas(mundo, camara) {
+        let claro = 0.15 + 0.6 * escudo.golpe;
+        // Más fino cuanto menos le queda, y con más trozos de menos.
+        let medio = (0.006 + 0.012 * escudo.parte + 0.012 * escudo.golpe) * escudo.escala;
+        for tramo in escudo.borde(camara) {
+            poner_tramo(&mut malla, &tramo, camara, medio, rgb(mundo::ESCUDO), claro);
+        }
+    }
     malla
+}
+
+/// El escudo que se ve alrededor de alguien.
+struct Burbuja {
+    centro: V3,
+    /// Lo que mide hacia los lados y hacia arriba.
+    medios: [f32; 2],
+    escala: f32,
+    /// Lo que le queda, y lo reciente que es el último impacto, de 0 a 1.
+    parte: f32,
+    golpe: f32,
+}
+
+impl Burbuja {
+    /// Su contorno, de cara a la cámara. Le faltan más trozos cuanto menos le queda.
+    fn borde(&self, camara: &Camara) -> Vec<Tramo> {
+        const TROZOS: usize = 32;
+        let [derecha, arriba, _] = camara.ejes();
+        let punto = |i: usize| {
+            let (s, c) = (i as f32 / TROZOS as f32 * std::f32::consts::TAU).sin_cos();
+            let [ancho, alto] = self.medios;
+            let lado = suma(por(derecha, c * ancho), por(arriba, s * alto));
+            suma(self.centro, lado)
+        };
+        // Salteados, para que se rompa por todas partes a la vez.
+        let quedan = (self.parte * TROZOS as f32).ceil() as usize;
+        (0..TROZOS)
+            .filter(|i| (i * 13) % TROZOS < quedan)
+            .map(|i| Tramo {
+                puntas: [(punto(i), 1.0), (punto(i + 1), 1.0)],
+                resto: 1.0,
+            })
+            .collect()
+    }
+}
+
+/// El de la nave y los de los enemigos que no están muy lejos.
+fn burbujas(mundo: &Mundo, camara: &Camara) -> Vec<Burbuja> {
+    const LEJOS: f32 = 30.0;
+    let golpe = |hace: f32| (1.0 - hace / 0.3).clamp(0.0, 1.0);
+    let [quedan, caben] = mundo.barrera();
+    let nave = (mundo.vivo() && mundo.con_barrera()).then(|| Burbuja {
+        centro: mundo.centro(),
+        // La nave es ancha y baja.
+        medios: [RADIO * 1.75, RADIO * 1.1],
+        escala: 0.6,
+        parte: quedan / caben,
+        golpe: golpe(mundo.tocada),
+    });
+    let enemigos = mundo.enemigos.iter().filter(|e| e.escudo > 0);
+    let enemigos = enemigos.filter_map(|e| {
+        let (centro, radio) = e.bulto();
+        (largo(resta(centro, camara.ojo)) < LEJOS).then(|| Burbuja {
+            centro,
+            medios: [e.alto_del_escudo(); 2],
+            escala: 0.8 * radio / RADIO,
+            parte: e.escudo as f32 / e.escudo_entero as f32,
+            golpe: golpe(e.tocado),
+        })
+    });
+    nave.into_iter().chain(enemigos).collect()
 }
 
 /// Los rayos de una bomba: salen de donde estalla hacia los lados y hacia arriba, y llegan hasta donde
@@ -1466,13 +1535,10 @@ fn malla_dianas(mundo: &Mundo, ojo: V3, color: V3, color_objetivos: V3) -> Malla
     malla_objetivos(&mut malla, mundo, color_objetivos);
     for e in &mundo.enemigos {
         let [x, y, z] = e.cuerpo.cabeza();
-        // La de las torres, grande y por encima, que está lejos.
-        let (sube, tamano) = if e.tipo.vigila() {
-            (1.0, 3.0)
-        } else {
-            (0.55, 1.0)
-        };
-        poner_senal(&mut malla, &e.atencion, [x, y + sube, z], ojo, tamano);
+        // La de las torres, grande, que está lejos.
+        let tamano = if e.tipo.vigila() { 3.0 } else { 1.0 };
+        let base = [x, y + e.alto_de_la_senal(), z];
+        poner_senal(&mut malla, &e.atencion, base, ojo, tamano);
     }
     let cerradas = mundo.ayudas.iter().filter(|a| !a.abierta);
     let practica = mundo.dianas.iter().map(|sitio| (sitio, color));
@@ -1657,6 +1723,11 @@ const GRANDE: f32 = 3.0;
 /// los trozos que saltan.
 fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> Malla {
     let mut malla = Malla::default();
+    for escudo in burbujas(mundo, camara) {
+        let fuerza = 0.1 + 0.15 * escudo.parte + 0.5 * escudo.golpe;
+        let radio = escudo.medios[0] * 1.15;
+        malla.halo(camara, escudo.centro, radio, rgb(mundo::ESCUDO), fuerza);
+    }
     luz_de_objetivos(&mut malla, mundo, camara, color_objetivos);
     let blanco = [1.0; 3];
     let cuerpo = |malla: &mut Malla, centro: V3, color: V3, brillo: f32, halo: f32| {
@@ -1734,7 +1805,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             }
         }
         if se_ven(&mundo.tablero, camara.ojo, e.cuerpo.cabeza()) {
-            senales.extend(e.atencion.senal().map(|s| (e.cuerpo.cabeza(), s)));
+            let base = suma(e.cuerpo.cabeza(), [0.0, e.alto_de_la_senal(), 0.0]);
+            senales.extend(e.atencion.senal().map(|s| (base, s)));
         }
     }
     for (boca, brillo) in bocas {
@@ -1743,7 +1815,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     for ([x, y, z], (senal, hace, queda)) in senales {
         // Un fogonazo al salir, y después un resplandor.
         let fuerza = 0.18 + 0.35 * (1.0 - hace).max(0.0);
-        let sitio = [x, y + 0.87, z];
+        let sitio = [x, y + 0.32, z];
         malla.halo(
             camara,
             sitio,
@@ -2686,7 +2758,7 @@ mod tests {
         let config = Config {
             columnas: 21,
             filas: 21,
-            ..Config::default()
+            ..Config::default().sin_escudos()
         };
         // Un muro de lado a lado en la fila 5. La cámara, en medio, mira hacia él.
         let tablero = Tablero::new(&config, Some("1-21,5")).unwrap();
@@ -2749,7 +2821,7 @@ mod tests {
         let config = Config {
             columnas: 60,
             filas: 60,
-            ..Config::default()
+            ..Config::default().sin_escudos()
         }
         .sin_enemigos();
         let mut m = Mundo::new(&config, Tablero::new(&config, Some("")).unwrap());
@@ -2799,7 +2871,7 @@ mod tests {
             color_aristas: 0x0000FF,
             intensidad_aristas: 40.0,
             ancho_aristas: 10.0,
-            ..Config::default()
+            ..Config::default().sin_escudos()
         };
         let tablero = Tablero::new(&config, Some("3,3")).unwrap();
         let malla = malla_aristas(&config, &tablero);
@@ -2854,7 +2926,7 @@ mod tests {
             columnas: 15,
             filas: 15,
             escudo: 0.0,
-            ..Config::default()
+            ..Config::default().sin_escudos()
         }
         // Quieta: la mira no se mueve mientras el disparo llega.
         .con_ficha(|f| f.velocidad = 0.0)

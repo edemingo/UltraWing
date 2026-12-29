@@ -4,6 +4,7 @@ use crate::armas::{Arma, Arsenal, Auxiliar, Premio};
 use crate::capitales::CAPITALES;
 use crate::config::{self, Config, Eleccion};
 use crate::configurador::{Configurador, Orden};
+use crate::enemigos::se_ven;
 use crate::escena::{Camara, Escena};
 use crate::flota::Camino;
 use crate::hangar::{Hangar, Salida};
@@ -128,9 +129,9 @@ const OBJETIVO_PUENTE: &str =
 const AVISO: f32 = 5.0;
 
 const AYUDA: &str = "\
-Mouse: steer and aim      Left button: shoot      Right button: slow enemies down      Wheel: zoom
+Mouse: steer and aim      Left button: shoot      Right button: break shields      E: slow enemies down
 Arrows or W A S D: speed up, slow down or slide sideways
-Tab or 1 - 3: change weapon      Esc: pause";
+Tab or 1 - 3: change weapon      Wheel: zoom      Esc: pause";
 
 impl Juego {
     fn new(
@@ -595,6 +596,7 @@ impl Juego {
             let arma = huecos.filter(|(_, n)| pulsada(*n)).find_map(|(arma, _)| arma);
             (pulsada(Key::Tab), arma)
         });
+        let tecla_e = ui.input(|i| i.key_down(Key::E));
         if otra_arma {
             // En egui el tabulador pasa de un botón a otro: que no quede uno elegido en la pausa.
             ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
@@ -608,7 +610,7 @@ impl Juego {
         Ordenes {
             mover,
             disparar: self.gatillo,
-            ralentizar: self.gatillo_derecho,
+            auxiliares: [self.gatillo_derecho, tecla_e],
             otra_arma,
             arma,
             frente: self.camara.frente,
@@ -688,8 +690,8 @@ impl Juego {
         }
         if self.jugando {
             if self.mundo.a_salvo() && self.mundo.vivo() {
-                let sitio = zona.center_bottom() - vec2(0.0, 116.0);
-                let linea = con("Shield: {}", &[&self.mundo.escudo().ceil()]);
+                let sitio = zona.center_bottom() - vec2(0.0, 124.0);
+                let linea = con("Protected: {}", &[&self.mundo.escudo().ceil()]);
                 texto(ui.painter(), sitio, Align2::CENTER_CENTER, 18.0, &linea);
             }
             if let Some(falta) = self.cuenta {
@@ -770,9 +772,10 @@ impl Juego {
             if self.camara.delante(cae) {
                 visor(pintor, self.camara.proyectar(zona, cae), color);
             }
-            // El ralentizador no va a donde caen las bombas, sino al frente.
-            if self.config.ficha().auxiliar.is_some() {
-                mira_ralentizador(pintor, mira, opaco(self.config.color_ralentizador));
+            // Las auxiliares no van a donde caen las bombas, sino al frente.
+            let auxiliares = self.config.ficha().auxiliares;
+            if let Some(cual) = auxiliares.into_iter().flatten().next() {
+                mira_auxiliar(pintor, mira, opaco(cual.color(&self.config)));
             }
         }
 
@@ -781,7 +784,9 @@ impl Juego {
             self.barra(pintor, zona);
         }
         self.armas(pintor, zona);
-        self.ralentizador(pintor, zona);
+        self.barra_de_escudo(pintor, zona);
+        self.auxiliares(pintor, zona);
+        self.escudos_enemigos(pintor, zona);
         let mundo = &self.mundo;
         let mut lineas = Vec::new();
         if self.niveles.len() > 1 {
@@ -1000,26 +1005,31 @@ impl Juego {
                 Premio::Salud => con("+{} life", &[&cuanto]),
                 Premio::Arma(a) => format!("{} +{cuanto}", t(a.nombre())),
             };
-            let centro = zona.center_bottom() - vec2(0.0, 112.0);
+            let centro = zona.center_bottom() - vec2(0.0, 122.0);
             texto(pintor, centro, Align2::CENTER_CENTER, 18.0, &linea);
             let color = opaco(premio.color(&self.config));
             icono(pintor, centro - vec2(96.0, 0.0), premio, color);
         }
     }
 
-    /// El hueco del ralentizador, junto a los de las armas: un punto por disparo, o cuántos quedan si no
-    /// caben, y lo que lleva el siguiente.
-    fn ralentizador(&self, pintor: &egui::Painter, zona: Rect) {
-        const PUNTOS: usize = 7;
+    /// Los huecos de las auxiliares, junto a los de las armas.
+    fn auxiliares(&self, pintor: &egui::Painter, zona: Rect) {
         let ficha = self.config.ficha();
-        if ficha.auxiliar.is_none() {
-            return;
+        let suyas = ficha.auxiliares.into_iter().enumerate();
+        let suyas = suyas.filter_map(|(tecla, cual)| Some((tecla, cual?)));
+        for (i, (tecla, cual)) in suyas.enumerate() {
+            let sitio = hueco_auxiliar(zona, ficha.llevadas().len(), i);
+            self.auxiliar(pintor, sitio, tecla, cual);
         }
-        let ralentizador = &self.mundo.ralentizador;
-        let (quedan, caben) = (ralentizador.quedan, self.config.ralentizadores);
-        let sitio = hueco_ralentizador(zona, ficha.llevadas().len());
+    }
+
+    /// Una: un punto por disparo, o cuántos quedan si no caben, y lo que lleva el siguiente.
+    fn auxiliar(&self, pintor: &egui::Painter, sitio: Rect, tecla: usize, cual: Auxiliar) {
+        const PUNTOS: usize = 10;
+        let cargador = self.mundo.cargador(cual);
+        let (quedan, (caben, ..)) = (cargador.quedan, cual.numeros(&self.config));
         let apagado = Color32::from_gray(75);
-        let color = opaco(self.config.color_ralentizador);
+        let color = opaco(cual.color(&self.config));
         let tinta = if quedan > 0 { color } else { apagado };
         pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
         pintor.rect_stroke(
@@ -1028,19 +1038,27 @@ impl Juego {
             Stroke::new(1.0, tinta),
             egui::StrokeKind::Inside,
         );
-        // Un ratón con el botón derecho encendido.
-        let raton = Rect::from_center_size(sitio.left_top() + vec2(13.0, 14.0), vec2(12.0, 17.0));
-        let boton = Rect::from_min_max(raton.center_top(), raton.right_center());
-        pintor.rect_filled(boton, 3.0, tinta);
-        let linea = Stroke::new(1.0, Color32::from_gray(200));
-        pintor.rect_stroke(raton, 5.0, linea, egui::StrokeKind::Inside);
-        icono_ralentizador(pintor, sitio.center() + vec2(8.0, -5.0), tinta);
+        let gris = Color32::from_gray(200);
+        if tecla == 0 {
+            icono_raton(pintor, sitio.left_top() + vec2(13.0, 14.0), tinta);
+        } else {
+            let punto = sitio.left_top() + vec2(7.0, 5.0);
+            pintor.text(
+                punto,
+                Align2::LEFT_TOP,
+                "E",
+                FontId::proportional(12.0),
+                gris,
+            );
+        }
+        icono_auxiliar(pintor, sitio.center() + vec2(8.0, -5.0), cual, tinta, 1.0);
         let abajo = sitio.bottom() - 11.0;
         if caben <= PUNTOS {
+            let cada = (60.0 / caben as f32).min(9.0);
             for i in 0..caben {
-                let x = sitio.center().x + (i as f32 - (caben - 1) as f32 / 2.0) * 9.0;
+                let x = sitio.center().x + (i as f32 - (caben - 1) as f32 / 2.0) * cada;
                 let color = if i < quedan { color } else { apagado };
-                pintor.circle_filled(egui::pos2(x, abajo), 3.0, color);
+                pintor.circle_filled(egui::pos2(x, abajo), cada / 3.0, color);
             }
         } else {
             let letra = FontId::proportional(13.0);
@@ -1049,8 +1067,67 @@ impl Juego {
         }
         if quedan < caben {
             let desde = sitio.left_bottom() + vec2(7.0, -4.0);
-            let hasta = desde + vec2(56.0 * ralentizador.recarga(&self.config), 0.0);
+            let hasta = desde + vec2(56.0 * cargador.recarga(&self.config), 0.0);
             pintor.line_segment([desde, hasta], Stroke::new(2.0, color));
+        }
+    }
+
+    /// El escudo de la nave, encima de la energía: partido en sus puntos, si no son demasiados.
+    fn barra_de_escudo(&self, pintor: &egui::Painter, zona: Rect) {
+        let [quedan, caben] = self.mundo.barrera();
+        if caben == 0.0 {
+            return;
+        }
+        let barra =
+            Rect::from_center_size(zona.center_bottom() - vec2(0.0, 97.0), vec2(300.0, 8.0));
+        pintor.rect_filled(barra.expand(2.0), 2.0, Color32::from_black_alpha(190));
+        // Blanco un instante al recibir un impacto.
+        let azul = opaco(mundo::ESCUDO);
+        let golpe = (1.0 - self.mundo.tocada / 0.3).clamp(0.0, 1.0);
+        let borde = Color32::from_gray(110).lerp_to_gamma(Color32::WHITE, golpe);
+        let borde = Stroke::new(1.0 + golpe, borde);
+        pintor.rect_stroke(barra.expand(2.0), 2.0, borde, egui::StrokeKind::Outside);
+        // Lo que todavía no protege, apagado.
+        let color = match self.mundo.con_barrera() {
+            true => azul.lerp_to_gamma(Color32::WHITE, 0.6 * golpe),
+            false => azul.gamma_multiply(0.45),
+        };
+        let llena = vec2(barra.width() * quedan / caben, barra.height());
+        pintor.rect_filled(Rect::from_min_size(barra.min, llena), 1.0, color);
+        if caben <= 30.0 {
+            for i in 1..caben as usize {
+                let x = barra.left() + barra.width() * i as f32 / caben;
+                let raya = Stroke::new(1.5, Color32::from_black_alpha(220));
+                pintor.vline(x, barra.y_range(), raya);
+            }
+        }
+    }
+
+    /// Encima de cada enemigo que se ve de cerca, lo que le queda de escudo.
+    fn escudos_enemigos(&self, pintor: &egui::Painter, zona: Rect) {
+        const LEJOS: f32 = 16.0;
+        let mundo = &self.mundo;
+        for e in mundo.enemigos.iter().filter(|e| e.escudo > 0) {
+            let (centro, _) = e.bulto();
+            let lejos = largo(resta(centro, mundo.centro()));
+            // El que acaba de recibir uno, también de lejos.
+            let encima = suma(centro, [0.0, e.alto_del_escudo() + 0.1, 0.0]);
+            if (lejos > LEJOS && e.tocado > 2.0)
+                || !self.camara.delante(encima)
+                || !se_ven(&mundo.tablero, mundo.centro(), centro)
+            {
+                continue;
+            }
+            let sitio = self.camara.proyectar(zona, encima);
+            if !zona.contains(sitio) {
+                continue;
+            }
+            let ancho = (260.0 / lejos.max(1.0)).clamp(20.0, 60.0);
+            let barra = Rect::from_center_size(sitio, vec2(ancho, 5.0));
+            pintor.rect_filled(barra.expand(1.5), 1.0, Color32::from_black_alpha(200));
+            let parte = e.escudo as f32 / e.escudo_entero as f32;
+            let llena = Rect::from_min_size(barra.min, vec2(ancho * parte, 5.0));
+            pintor.rect_filled(llena, 1.0, opaco(mundo::ESCUDO));
         }
     }
 
@@ -1586,14 +1663,18 @@ fn hueco_arma(zona: Rect, i: usize, cuantas: usize) -> Rect {
     Rect::from_center_size(centro, vec2(70.0, 46.0))
 }
 
-/// El del ralentizador, algo separado de los demás: no se elige.
-fn hueco_ralentizador(zona: Rect, cuantas: usize) -> Rect {
-    hueco_arma(zona, cuantas, cuantas).translate(vec2(12.0, 0.0))
+/// Los de las auxiliares, algo separados de los demás: no se eligen.
+fn hueco_auxiliar(zona: Rect, cuantas: usize, i: usize) -> Rect {
+    hueco_arma(zona, cuantas + i, cuantas).translate(vec2(12.0, 0.0))
 }
 
-/// Un rayo que se quiebra, como los que rodean al que va más despacio.
-fn icono_ralentizador(pintor: &egui::Painter, centro: egui::Pos2, color: Color32) {
-    icono_auxiliar(pintor, centro, Auxiliar::Ralentizador, color, 1.0);
+/// Un ratón con el botón derecho encendido.
+pub fn icono_raton(pintor: &egui::Painter, centro: egui::Pos2, color: Color32) {
+    let raton = Rect::from_center_size(centro, vec2(12.0, 17.0));
+    let boton = Rect::from_min_max(raton.center_top(), raton.right_center());
+    let borde = Stroke::new(1.0, Color32::from_gray(200));
+    pintor.rect_filled(boton, 3.0, color);
+    pintor.rect_stroke(raton, 5.0, borde, egui::StrokeKind::Inside);
 }
 
 /// El icono de un arma auxiliar, tantas veces mayor.
@@ -1605,6 +1686,30 @@ pub fn icono_auxiliar(
     veces: f32,
 ) {
     match cual {
+        // Un escudo partido: la mitad, hueca, y la otra, separada y con una mella.
+        Auxiliar::Rompescudos => {
+            let en = |(x, y): (f32, f32)| centro + vec2(x, y) * veces;
+            let hueca = [
+                (-1.0, -12.0),
+                (-11.0, -8.0),
+                (-11.0, 0.0),
+                (-8.5, 7.0),
+                (-1.0, 12.5),
+            ];
+            let hueca = hueca.map(en).to_vec();
+            pintor.add(egui::Shape::line(hueca, Stroke::new(2.4 * veces, color)));
+            // En trozos convexos, para que se rellene bien.
+            for trozo in [
+                [(4.0, -12.0), (13.0, -8.0), (13.0, -1.0), (6.0, -4.0)],
+                [(6.0, -4.0), (13.0, -1.0), (12.0, 3.0), (1.0, 1.0)],
+                [(1.0, 1.0), (12.0, 3.0), (10.0, 8.0), (6.0, 5.0)],
+                [(6.0, 5.0), (10.0, 8.0), (4.0, 12.5), (4.0, 12.0)],
+            ] {
+                let trozo = trozo.map(en).to_vec();
+                pintor.add(egui::Shape::convex_polygon(trozo, color, Stroke::NONE));
+            }
+        }
+        // Un rayo que se quiebra, como los que rodean al que va más despacio.
         Auxiliar::Ralentizador => {
             let puntos = [(4.0, -11.0), (-6.0, 1.5), (5.0, -1.5), (-4.0, 11.0)];
             let puntos = puntos.map(|(x, y)| centro + vec2(x, y) * veces).to_vec();
@@ -1613,8 +1718,8 @@ pub fn icono_auxiliar(
     }
 }
 
-/// Unas esquinas pequeñas, para apuntar con el ralentizador cuando se llevan las bombas.
-fn mira_ralentizador(pintor: &egui::Painter, mira: egui::Pos2, color: Color32) {
+/// Unas esquinas pequeñas, para apuntar con las auxiliares cuando se llevan las bombas.
+fn mira_auxiliar(pintor: &egui::Painter, mira: egui::Pos2, color: Color32) {
     for (borde, color) in [(2.0, Color32::from_black_alpha(140)), (0.0, color)] {
         for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
             let puntos = [(9.0, 4.0), (9.0, 9.0), (4.0, 9.0)];
@@ -2019,7 +2124,7 @@ mod tests {
     fn juego() -> Juego {
         let config = Config {
             escudo: 0.0,
-            ..Config::default()
+            ..Config::default().sin_escudos()
         }
         .sin_enemigos();
         let tablero = Tablero::new(&config, Some("")).unwrap();
@@ -2108,7 +2213,7 @@ mod tests {
             let mut config = Config {
                 columnas: lado,
                 filas: lado,
-                ..Config::default()
+                ..Config::default().sin_escudos()
             }
             .sin_enemigos();
             config.clases[0].cuantos = 1;
@@ -2172,7 +2277,7 @@ mod tests {
                 columnas: lado,
                 filas: lado,
                 secuencia: false,
-                ..Config::default()
+                ..Config::default().sin_escudos()
             }
             .sin_enemigos();
             config.clases[0].cuantos = lado - 10;
@@ -2239,7 +2344,7 @@ mod tests {
         let nivel = |mapa: &str| {
             let mut config = Config {
                 mapa: mapa.into(),
-                ..Config::default()
+                ..Config::default().sin_escudos()
             }
             .sin_enemigos();
             config.clases[0].cuantos = 1;
@@ -2471,15 +2576,16 @@ mod tests {
 
     #[test]
     fn los_huecos_de_las_armas_no_se_pisan_con_nada() {
+        use crate::fichas::{HUECOS, HUECOS_AUXILIARES};
         let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
         let mira = Camara::new(75.0).mira(zona);
-        for i in 0..crate::fichas::HUECOS {
-            let hueco = hueco_arma(zona, i, crate::fichas::HUECOS);
-            assert!(zona.contains_rect(hueco) && !hueco.contains(mira));
-            assert!((0..i).all(|k| !hueco.intersects(hueco_arma(zona, k, crate::fichas::HUECOS))));
-            assert!(!hueco.intersects(hueco_ralentizador(zona, crate::fichas::HUECOS)));
+        let principales = (0..HUECOS).map(|i| hueco_arma(zona, i, HUECOS));
+        let auxiliares = (0..HUECOS_AUXILIARES).map(|i| hueco_auxiliar(zona, HUECOS, i));
+        let huecos: Vec<_> = principales.chain(auxiliares).collect();
+        for (i, hueco) in huecos.iter().enumerate() {
+            assert!(zona.contains_rect(*hueco) && !hueco.contains(mira));
+            assert!(huecos[..i].iter().all(|otro| !hueco.intersects(*otro)));
         }
-        assert!(zona.contains_rect(hueco_ralentizador(zona, crate::fichas::HUECOS)));
     }
 
     #[test]
@@ -2671,7 +2777,7 @@ mod tests {
         en_setup(&ctx, &mut j, 149.0, 291.0);
         en_setup(&ctx, &mut j, 160.0, 388.0);
         for _ in 0..10 {
-            en_setup(&ctx, &mut j, 819.0, 81.0);
+            en_setup(&ctx, &mut j, 819.0, 117.0);
         }
         // BACK: se juega con ello, y el fichero sigue igual.
         en_setup(&ctx, &mut j, 1166.0, 670.0);
@@ -2889,11 +2995,23 @@ mod tests {
                     }
                     // En las naves, lo de cada hueco, y con todos vacíos.
                     if seccion.nombre == "SHIPS" {
-                        for hueco in 0..=crate::fichas::HUECOS {
+                        for hueco in 0..5 {
                             j.configurador.ir_a(s, p, None);
                             j.configurador.ver_hueco(hueco);
                             ver(&mut j, &format!("{}, hueco {hueco}", pagina.nombre));
                         }
+                    }
+                    // En los enemigos, la otra pestaña.
+                    let con_armas = (pagina.ajustes.iter())
+                        .any(|a| matches!(a.control, crate::ajustes::Control::Armas));
+                    if seccion.nombre == "ENEMIES" && con_armas {
+                        j.configurador.ver_pestana(1);
+                        for hueco in 0..3 {
+                            j.configurador.ir_a(s, p, None);
+                            j.configurador.ver_hueco(hueco);
+                            ver(&mut j, &format!("{}, armas {hueco}", pagina.nombre));
+                        }
+                        j.configurador.ver_pestana(0);
                     }
                 }
             }
@@ -2934,6 +3052,8 @@ mod tests {
             ".dat",
             "ultrawing",
             "ultrawing.dat",
+            // Las teclas.
+            "E",
         ];
         iguales.retain(|t| {
             !nombres.contains(&t.as_str())
@@ -3111,13 +3231,13 @@ mod tests {
         let ve = |j: &Juego| j.configurador.huecos(Modelo::Garra);
         assert_eq!(ve(&j), "Blaster, Rapida, Bombas");
         // El segundo hueco, y el triGun de la bandeja.
-        en_setup(&ctx, &mut j, 498.0, 244.0);
-        en_setup(&ctx, &mut j, 507.0, 360.0);
+        en_setup(&ctx, &mut j, 463.0, 296.0);
+        en_setup(&ctx, &mut j, 465.0, 393.0);
         assert_eq!(ve(&j), "Blaster, Tridente, Bombas");
         // Una que ya está puesta solo enseña su hueco: el clic siguiente cambia ese.
-        en_setup(&ctx, &mut j, 331.0, 360.0);
+        en_setup(&ctx, &mut j, 323.0, 393.0);
         assert_eq!(ve(&j), "Blaster, Tridente, Bombas");
-        en_setup(&ctx, &mut j, 595.0, 360.0);
+        en_setup(&ctx, &mut j, 536.0, 393.0);
         assert_eq!(ve(&j), "Canon, Tridente, Bombas");
         // Arrastrar una de un hueco a otro las cambia de sitio, y una de la bandeja, sustituye.
         let arrastra = |j: &mut Juego, de: [f32; 2], a: [f32; 2]| {
@@ -3130,30 +3250,71 @@ mod tests {
             pasar(&ctx, j, 2, vec![Event::PointerMoved(en(a))]);
             pasar(&ctx, j, 2, vec![boton_en(en(a), false)]);
         };
-        arrastra(&mut j, [640.0, 244.0], [356.0, 244.0]);
+        arrastra(&mut j, [581.0, 296.0], [345.0, 296.0]);
         assert_eq!(ve(&j), "Bombas, Tridente, Canon");
-        arrastra(&mut j, [331.0, 360.0], [640.0, 244.0]);
+        arrastra(&mut j, [323.0, 393.0], [581.0, 296.0]);
         assert_eq!(ve(&j), "Bombas, Tridente, Blaster");
-        // Fuera de los huecos, o en el de la auxiliar, no pasa nada.
-        arrastra(&mut j, [419.0, 360.0], [820.0, 244.0]);
-        arrastra(&mut j, [419.0, 360.0], [600.0, 560.0]);
+        // Fuera de los huecos, o en los de las auxiliares, no pasa nada.
+        arrastra(&mut j, [394.0, 393.0], [719.0, 296.0]);
+        arrastra(&mut j, [394.0, 393.0], [600.0, 560.0]);
         assert_eq!(ve(&j), "Bombas, Tridente, Blaster");
         // Con la cruz se vacía, pero siempre queda el Blaster o las bombas.
-        en_setup(&ctx, &mut j, 290.0 + 132.0 - 15.0, 211.0);
+        en_setup(&ctx, &mut j, 387.0, 266.0);
         assert_eq!(ve(&j), "Ninguna, Tridente, Blaster");
-        en_setup(&ctx, &mut j, 574.0 + 132.0 - 15.0, 211.0);
+        en_setup(&ctx, &mut j, 623.0, 266.0);
         assert_eq!(ve(&j), "Ninguna, Tridente, Blaster");
-        en_setup(&ctx, &mut j, 885.0, 211.0);
+        // Las auxiliares se cambian de sitio entre ellas, y se pueden quitar.
+        let otras = |j: &Juego| j.configurador.valor("auxiliares-garra");
+        assert_eq!(otras(&j), "Rompescudos, Ralentizador");
+        arrastra(&mut j, [719.0, 296.0], [837.0, 296.0]);
+        assert_eq!(otras(&j), "Ralentizador, Rompescudos");
+        en_setup(&ctx, &mut j, 761.0, 266.0);
+        assert_eq!(otras(&j), "Ninguna, Rompescudos");
         // Se guarda, y se juega con ellas.
         en_setup(&ctx, &mut j, 512.0, 670.0);
         let escrito = crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
         assert!(escrito.contains("armas-garra = Ninguna, Tridente, Blaster\n"));
-        assert!(escrito.contains("auxiliar-garra = Ninguna\n"));
+        assert!(escrito.contains("auxiliares-garra = Ninguna, Rompescudos\n"));
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         despegar(&ctx, &mut j);
         let ficha = j.config.ficha();
         assert_eq!(ficha.llevadas(), [Arma::Tridente, Arma::Normal]);
-        assert!(ficha.auxiliar.is_none());
+        assert_eq!(ficha.auxiliares, [None, Some(Auxiliar::Rompescudos)]);
+        std::fs::remove_dir_all(carpeta).unwrap();
+    }
+
+    #[test]
+    fn las_armas_de_un_enemigo_se_cambian_en_su_pestana() {
+        let (mut j, carpeta) = con_setup("armas-enemigo", "vidas = 3\n");
+        let ctx = egui::Context::default();
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        let secciones = crate::ajustes::SECCIONES;
+        let seccion = |que: &str| secciones.iter().position(|s| s.nombre == que).unwrap();
+        let enemigos = seccion("ENEMIES");
+        let tanques = (secciones[enemigos].paginas.iter())
+            .position(|p| p.nombre == "Tanks")
+            .unwrap();
+        j.configurador.ir_a(enemigos, tanques, None);
+        let ve =
+            |j: &Juego| ["arma-tanques", "auxiliares-tanques"].map(|n| j.configurador.valor(n));
+        let de_serie = ["Blaster", "Rompescudos, Ninguna"];
+        assert_eq!(ve(&j), de_serie);
+        // En la primera pestaña no hay huecos: ahí están los modelos.
+        en_setup(&ctx, &mut j, 536.0, 393.0);
+        assert_eq!(ve(&j), de_serie);
+        en_setup(&ctx, &mut j, 605.0, 76.0);
+        // El cañón, y el ralentizador en el hueco vacío.
+        en_setup(&ctx, &mut j, 536.0, 393.0);
+        en_setup(&ctx, &mut j, 833.0, 393.0);
+        assert_eq!(ve(&j), ["Canon", "Rompescudos, Ralentizador"]);
+        // No llevan bombas. Y se pueden quedar sin la principal.
+        en_setup(&ctx, &mut j, 607.0, 393.0);
+        en_setup(&ctx, &mut j, 387.0, 266.0);
+        assert_eq!(ve(&j), ["Ninguna", "Rompescudos, Ralentizador"]);
+        en_setup(&ctx, &mut j, 512.0, 670.0);
+        let escrito = crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
+        assert!(escrito.contains("arma-tanques = Ninguna\n"));
+        assert!(escrito.contains("auxiliares-tanques = Rompescudos, Ralentizador\n"));
         std::fs::remove_dir_all(carpeta).unwrap();
     }
 }

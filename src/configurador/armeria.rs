@@ -1,24 +1,66 @@
-//! Los huecos de las armas en la página de cada nave: se rellenan con los iconos, a clics o arrastrándolos.
+//! Los huecos de las armas en la página de cada nave y de cada enemigo: se rellenan con los iconos, a clics o arrastrándolos.
 
 use super::{AMARILLO, APAGADO, Configurador, Lienzo, SUAVE, fila};
 use crate::ajustes::{self, Pagina};
-use crate::armas::{ARMAS, AUXILIARES, Arma, Auxiliar, Premio};
+use crate::armas::{ARMAS, AUXILIARES, Arma, Auxiliar, Pieza, Premio};
 use crate::config::Config;
-use crate::fichas::{Ficha, HUECOS, se_recarga};
+use crate::enemigos::{TIPOS, Tipo};
+use crate::fichas::{self, Auxiliares, HUECOS, HUECOS_AUXILIARES, se_recarga};
 use crate::idioma::{con, t};
 use crate::juego::{icono_auxiliar, icono_de, opaco, titular};
 use crate::nave::{MODELOS, Modelo};
 use eframe::egui::{self, Align2, Color32, Order, Rect, Stroke, StrokeKind};
 
-/// Lo que se pone en un hueco.
+/// De quién son los huecos de una página.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Pieza {
-    Principal(Arma),
-    Auxiliar(Auxiliar),
+pub enum Dueno {
+    Nave(Modelo),
+    Enemigo(Tipo),
 }
 
-/// El hueco de la auxiliar va detrás de los de las principales.
-const AUXILIAR: usize = HUECOS;
+impl Dueno {
+    /// Los huecos de armas principales. Los de las auxiliares van detrás.
+    fn principales(self) -> usize {
+        match self {
+            Self::Nave(_) => HUECOS,
+            Self::Enemigo(_) => 1,
+        }
+    }
+
+    fn huecos(self) -> usize {
+        self.principales() + HUECOS_AUXILIARES
+    }
+
+    /// Las que se le pueden poner. Los enemigos no llevan bombas.
+    fn piezas(self) -> impl Iterator<Item = Pieza> {
+        let vale = move |a: &Arma| matches!(self, Self::Nave(_)) || *a != Arma::Bombas;
+        let principales = ARMAS.into_iter().filter(vale).map(Pieza::Principal);
+        principales.chain(AUXILIARES.map(Pieza::Auxiliar))
+    }
+
+    fn cabe(self, pieza: Pieza, hueco: usize) -> bool {
+        matches!(pieza, Pieza::Auxiliar(_)) == (hueco >= self.principales())
+    }
+
+    fn auxiliares(self, config: &Config) -> Auxiliares {
+        match self {
+            Self::Nave(nave) => config.fichas[nave as usize].auxiliares,
+            Self::Enemigo(tipo) => config.clases[tipo as usize].auxiliares,
+        }
+    }
+
+    /// Lo que hay en un hueco.
+    fn puesta(self, config: &Config, hueco: usize) -> Option<Pieza> {
+        if let Some(i) = hueco.checked_sub(self.principales()) {
+            return self.auxiliares(config)[i].map(Pieza::Auxiliar);
+        }
+        let arma = match self {
+            Self::Nave(nave) => config.fichas[nave as usize].principales[hueco],
+            Self::Enemigo(tipo) => config.clases[tipo as usize].principal,
+        };
+        arma.map(Pieza::Principal)
+    }
+}
 
 impl Pieza {
     fn nombre(self) -> &'static str {
@@ -44,10 +86,6 @@ impl Pieza {
         }
     }
 
-    fn cabe_en(self, hueco: usize) -> bool {
-        matches!(self, Self::Auxiliar(_)) == (hueco == AUXILIAR)
-    }
-
     fn para_que(self) -> &'static str {
         match self {
             Self::Principal(Arma::Normal) => {
@@ -65,129 +103,185 @@ impl Pieza {
             Self::Principal(Arma::Bombas) => {
                 "They fall to the ground and hurt every enemy near. They come back on their own."
             }
+            Self::Auxiliar(Auxiliar::Rompescudos) => {
+                "It only wears shields down: it takes no life. It reloads on its own."
+            }
             Self::Auxiliar(Auxiliar::Ralentizador) => {
-                "It slows down the enemies it hits. It is fired with the right button, without putting the others away."
+                "It slows down the enemies it hits. It reloads on its own."
+            }
+        }
+    }
+
+    /// Lo que hace en manos de un enemigo.
+    fn para_que_un_enemigo(self) -> &'static str {
+        match self {
+            Self::Principal(Arma::Rapida) => "It shoots three times faster than the Blaster.",
+            Self::Principal(Arma::Tridente) => "Three shots at once, in a triangle.",
+            Self::Principal(Arma::Canon) => "Half as fast as the Blaster, but it hits harder.",
+            Self::Principal(_) => "One shot each time.",
+            Self::Auxiliar(Auxiliar::Rompescudos) => {
+                "It only wears your shield down, and it is the one they use while it is up."
+            }
+            Self::Auxiliar(Auxiliar::Ralentizador) => {
+                "It slows you down and takes no life. They use it when your shield is down and, once you are slow, they change to the main weapon."
             }
         }
     }
 }
 
-/// Lo que hay en un hueco de una nave.
-fn puesta(ficha: &Ficha, hueco: usize) -> Option<Pieza> {
-    match hueco {
-        AUXILIAR => ficha.auxiliar.map(Pieza::Auxiliar),
-        _ => ficha.principales[hueco].map(Pieza::Principal),
-    }
-}
-
 /// Dónde está cada hueco, en el lienzo.
-fn sitio(hueco: usize) -> [f32; 4] {
-    match hueco {
-        AUXILIAR => [740.0, 196.0, 160.0, 96.0],
-        _ => [290.0 + hueco as f32 * 142.0, 196.0, 132.0, 96.0],
-    }
+fn sitio(dueno: Dueno, hueco: usize) -> [f32; 4] {
+    let x = match hueco.checked_sub(dueno.principales()) {
+        Some(i) => 664.0 + i as f32 * 118.0,
+        None => 290.0 + hueco as f32 * 118.0,
+    };
+    [x, 253.0, 110.0, 86.0]
 }
 
 /// Y cada pieza en la bandeja.
 fn en_bandeja(pieza: Pieza) -> [f32; 4] {
-    let x = match pieza {
-        Pieza::Principal(arma) => 290.0 + arma as usize as f32 * 88.0,
-        Pieza::Auxiliar(cual) => 740.0 + cual as usize as f32 * 88.0,
+    let (x, ancho) = match pieza {
+        Pieza::Principal(arma) => (290.0 + arma as usize as f32 * 72.0, 70.0),
+        Pieza::Auxiliar(cual) => (664.0 + cual as usize as f32 * 114.0, 110.0),
     };
-    [x, 328.0, 82.0, 62.0]
+    [x, 365.0, ancho, 56.0]
 }
+
+/// Donde empiezan las filas de los enemigos, debajo de las pestañas, y las del arma elegida.
+const BAJO_LAS_PESTANAS: f32 = 36.0;
+const DEL_ARMA: f32 = 460.0;
+
+/// Las pestañas de los enemigos: lo que hacen, y su escudo con sus armas.
+const PESTANAS: [&str; 2] = ["Behaviour", "Shield and weapons"];
 
 fn trozo(l: Lienzo, [x, y, ancho, alto]: [f32; 4]) -> Rect {
     l.rect(x, y, ancho, alto)
 }
 
-/// La nave de una página, si es de una.
-fn nave_de(pagina: &Pagina) -> Option<Modelo> {
-    let nombre = (pagina.ajustes.iter()).find(|a| matches!(a.control, ajustes::Control::Armas))?;
-    (MODELOS.into_iter()).find(|m| nombre.nombre.ends_with(m.clave()))
+/// De quién es una página, si tiene huecos.
+fn dueno_de(pagina: &Pagina) -> Option<Dueno> {
+    let suyo = (pagina.ajustes.iter()).find(|a| matches!(a.control, ajustes::Control::Armas))?;
+    let nave = (MODELOS.into_iter()).find(|m| suyo.nombre.ends_with(m.clave()));
+    let enemigo = || {
+        let tipo = (TIPOS.into_iter()).find(|t| suyo.nombre.ends_with(t.nombre()));
+        tipo.map(Dueno::Enemigo)
+    };
+    nave.map(Dueno::Nave).or_else(enemigo)
 }
 
 impl Configurador {
-    /// Las filas de una página: si es la de una nave, de las armas solo están las del hueco elegido.
+    /// De quién son los huecos que se ven. Los de un enemigo solo están en su pestaña.
+    fn dueno(&self, pagina: &Pagina) -> Option<Dueno> {
+        dueno_de(pagina).filter(|d| matches!(d, Dueno::Nave(_)) || self.pestana == 1)
+    }
+
+    /// Si se ven los modelos de una página: en un enemigo, con lo que hace.
+    pub(super) fn con_modelos(&self, pagina: &Pagina) -> bool {
+        !matches!(dueno_de(pagina), Some(Dueno::Enemigo(_))) || self.pestana == 0
+    }
+
+    /// Las filas de una página: de las armas solo están las del hueco elegido, y en la de un enemigo, las de su
+    /// pestaña.
     pub(super) fn filas(&self, pagina: &'static Pagina) -> Vec<(f32, &'static ajustes::Ajuste)> {
-        use crate::ajustes::Control::{Armas, Auxiliar, Modelo};
-        let elegida = nave_de(pagina).map(|n| puesta(&self.config.fichas[n as usize], self.hueco));
+        use crate::ajustes::Control::{Armas, Auxiliares, Modelo};
+        let suyo = dueno_de(pagina);
+        let enemigo = matches!(suyo, Some(Dueno::Enemigo(_)));
+        let elegida = self
+            .dueno(pagina)
+            .and_then(|d| d.puesta(&self.config, self.hueco));
+        let baja = if enemigo { BAJO_LAS_PESTANAS } else { 0.0 };
         let (mut arriba, mut abajo) = (0, 0);
         (pagina.ajustes.iter())
-            .filter(|a| !matches!(a.control, Armas | Auxiliar | Modelo(_)))
+            .filter(|a| !matches!(a.control, Armas | Auxiliares | Modelo(_)))
+            .filter(|a| !enemigo || ajustes::de_combate(a.nombre) == (self.pestana == 1))
             .filter_map(|ajuste| {
-                let arma = elegida.and_then(|e| Some((e, ajustes::arma_de(ajuste.nombre)?)));
-                let Some((elegida, suya)) = arma else {
+                let arma = suyo.and_then(|_| ajustes::arma_de(ajuste.nombre));
+                if arma.is_none() {
                     arriba += 1;
-                    return Some((fila(arriba - 1), ajuste));
-                };
-                (elegida == Some(Pieza::Principal(suya))).then(|| {
+                    return Some((fila(arriba - 1) + baja, ajuste));
+                }
+                (elegida == arma).then(|| {
                     abajo += 1;
-                    (438.0 + (abajo - 1) as f32 * super::ALTO, ajuste)
+                    (DEL_ARMA + (abajo - 1) as f32 * super::ALTO, ajuste)
                 })
             })
             .collect()
     }
 
+    fn pestanas(&mut self, ui: &egui::Ui, l: Lienzo) {
+        for (i, nombre) in PESTANAS.into_iter().enumerate() {
+            let zona = l.rect(290.0 + i as f32 * 212.0, 62.0, 206.0, 29.0);
+            if l.boton_de(ui, zona, nombre, self.pestana == i, 14.0) {
+                (self.pestana, self.mirado) = (i, None);
+                self.mensaje.clear();
+            }
+        }
+    }
+
     /// Los huecos, las armas que se pueden poner y el nombre de la que se está mirando.
     pub(super) fn armeria(&mut self, ui: &egui::Ui, l: Lienzo, pagina: &'static Pagina) {
-        let Some(nave) = nave_de(pagina) else {
+        self.apuntada = None;
+        if matches!(dueno_de(pagina), Some(Dueno::Enemigo(_))) {
+            self.pestanas(ui, l);
+        }
+        let Some(dueno) = self.dueno(pagina) else {
             return;
         };
-        self.apuntada = None;
-        l.escribe(ui, (290.0, 180.0), 15.0, Color32::WHITE, t("Main weapons"));
-        l.escribe(ui, (740.0, 180.0), 15.0, Color32::WHITE, t("Auxiliary"));
-        for hueco in 0..=AUXILIAR {
-            self.hueco_de(ui, l, nave, hueco);
+        self.hueco = self.hueco.min(dueno.huecos() - 1);
+        let principales = match dueno {
+            Dueno::Nave(_) => "Main weapons",
+            Dueno::Enemigo(_) => "Main weapon",
+        };
+        l.escribe(ui, (290.0, 241.0), 14.0, Color32::WHITE, t(principales));
+        l.escribe(ui, (664.0, 241.0), 14.0, Color32::WHITE, t("Auxiliaries"));
+        for hueco in 0..dueno.huecos() {
+            self.hueco_de(ui, l, dueno, hueco);
         }
         let como = t("Click on a weapon, or drag it to a slot");
-        l.escribe(ui, (290.0, 311.0), 13.0, SUAVE, como);
-        for arma in ARMAS {
-            self.de_la_bandeja(ui, l, nave, Pieza::Principal(arma));
+        l.escribe(ui, (290.0, 352.0), 13.0, SUAVE, como);
+        for pieza in dueno.piezas() {
+            self.de_la_bandeja(ui, l, dueno, pieza);
         }
-        for cual in AUXILIARES {
-            self.de_la_bandeja(ui, l, nave, Pieza::Auxiliar(cual));
-        }
-        self.soltar(ui, l, nave);
+        self.soltar(ui, l, dueno);
 
         // De la elegida, su nombre: debajo van sus números.
-        let elegida = puesta(&self.config.fichas[nave as usize], self.hueco);
+        let elegida = dueno.puesta(&self.config, self.hueco);
         let titulo = match elegida {
             Some(pieza) => {
-                pieza.dibujar(
-                    ui,
-                    l.punto(305.0, 418.0),
-                    pieza.color(&self.config),
-                    l.escala,
-                );
+                let color = pieza.color(&self.config);
+                pieza.dibujar(ui, l.punto(305.0, 441.0), color, l.escala);
                 t(pieza.nombre())
             }
             None => t("Empty slot"),
         };
         ui.painter().text(
-            l.punto(330.0, 418.0),
+            l.punto(330.0, 441.0),
             Align2::LEFT_CENTER,
             titulo,
             titular(18.0 * l.escala),
             Color32::WHITE,
         );
-        let nota = match elegida {
-            Some(Pieza::Auxiliar(_)) => {
+        let nota = match (elegida, dueno) {
+            (Some(Pieza::Auxiliar(Auxiliar::Ralentizador)), Dueno::Nave(_)) => {
                 t("Its numbers are the same for every ship: ALL SHIPS › Slowdown.")
             }
-            None => t("Choose a weapon above to fill it."),
+            (None, _) => t("Choose a weapon above to fill it."),
             _ => return,
         };
-        l.escribe(ui, (298.0, 454.0), 15.0, SUAVE, nota);
+        l.escribe(ui, (298.0, 476.0), 15.0, SUAVE, nota);
     }
 
-    fn hueco_de(&mut self, ui: &egui::Ui, l: Lienzo, nave: Modelo, hueco: usize) {
-        let [x, y, ancho, alto] = sitio(hueco);
-        let zona = trozo(l, sitio(hueco));
-        let pieza = puesta(&self.config.fichas[nave as usize], hueco);
-        let tecla = match hueco {
-            AUXILIAR => t("Right button").to_owned(),
-            _ => (hueco + 1).to_string(),
+    fn hueco_de(&mut self, ui: &egui::Ui, l: Lienzo, dueno: Dueno, hueco: usize) {
+        let [x, y, ancho, alto] = sitio(dueno, hueco);
+        let zona = trozo(l, sitio(dueno, hueco));
+        let pieza = dueno.puesta(&self.config, hueco);
+        let auxiliar = hueco.checked_sub(dueno.principales());
+        let tecla = match (dueno, auxiliar) {
+            (Dueno::Nave(_), None) => (hueco + 1).to_string(),
+            (Dueno::Nave(_), Some(0)) => t("Right button").to_owned(),
+            (Dueno::Nave(_), Some(_)) => t("E key").to_owned(),
+            (Dueno::Enemigo(_), None) => String::new(),
+            (Dueno::Enemigo(_), Some(i)) => t(["First", "Second"][i]).to_owned(),
         };
         let nombre = pieza.map_or(t("Empty slot"), |p| t(p.nombre()));
         let r = l.toca(ui, zona, ("hueco", hueco), &format!("{tecla}: {nombre}"));
@@ -202,10 +296,12 @@ impl Configurador {
             self.apuntada = pieza;
         }
         let encima = ui.rect_contains_pointer(zona);
-        let destino = (self.arrastrada).is_some_and(|p| p.cabe_en(hueco) && encima);
+        let destino = (self.arrastrada).is_some_and(|p| dueno.cabe(p, hueco) && encima);
         let elegido = self.hueco == hueco;
-        let color = match hueco {
-            AUXILIAR => Pieza::Auxiliar(AUXILIARES[0]).color(&self.config),
+        // Los de las auxiliares, del color de la que llevan: no son como los otros.
+        let color = match (auxiliar, pieza) {
+            (Some(_), Some(pieza)) => pieza.color(&self.config),
+            (Some(_), None) => Pieza::Auxiliar(Auxiliar::Ralentizador).color(&self.config),
             _ => l.verde,
         };
         let (fondo, borde) = match (destino || elegido, encima || r.has_focus()) {
@@ -217,9 +313,12 @@ impl Configurador {
                 color.gamma_multiply(0.07),
                 Stroke::new(2.0 * l.escala, color),
             ),
-            // El de la auxiliar, siempre de su color: no es como los otros.
             _ => {
-                let raya = if hueco == AUXILIAR { color } else { APAGADO };
+                let raya = if auxiliar.is_some() && pieza.is_some() {
+                    color
+                } else {
+                    APAGADO
+                };
                 (
                     Color32::from_black_alpha(160),
                     Stroke::new(2.0 * l.escala, raya),
@@ -229,17 +328,17 @@ impl Configurador {
         let pintor = ui.painter();
         pintor.rect_filled(zona, 0.0, fondo);
         pintor.rect_stroke(zona, 0.0, borde, StrokeKind::Inside);
-        l.escribe(ui, (x + 10.0, y + 15.0), 14.0, SUAVE, &tecla);
+        l.escribe(ui, (x + 8.0, y + 14.0), 12.5, SUAVE, &tecla);
         let medio = x + ancho / 2.0;
-        let antes = puesta(&self.guardada.fichas[nave as usize], hueco);
+        let antes = dueno.puesta(&self.guardada, hueco);
         let letras = match (pieza == antes, pieza) {
             (false, _) => AMARILLO,
             (_, Some(_)) => Color32::WHITE,
             _ => SUAVE,
         };
-        let pie = l.punto(medio, y + alto - 14.0);
-        pintor.text(pie, Align2::CENTER_CENTER, nombre, l.letra(14.0), letras);
-        let centro = l.punto(medio, y + 46.0);
+        let pie = l.punto(medio, y + alto - 12.0);
+        pintor.text(pie, Align2::CENTER_CENTER, nombre, l.letra(13.0), letras);
+        let centro = l.punto(medio, y + 44.0);
         let Some(pieza) = pieza else {
             let raya = Stroke::new(2.5 * l.escala, APAGADO);
             for hacia in [egui::vec2(9.0, 0.0), egui::vec2(0.0, 9.0)] {
@@ -248,9 +347,9 @@ impl Configurador {
             }
             return;
         };
-        pieza.dibujar(ui, centro, pieza.color(&self.config), 1.55 * l.escala);
+        pieza.dibujar(ui, centro, pieza.color(&self.config), 1.35 * l.escala);
         // La cruz que lo vacía.
-        let cruz = l.rect(x + ancho - 26.0, y + 4.0, 22.0, 22.0);
+        let cruz = l.rect(x + ancho - 23.0, y + 3.0, 20.0, 20.0);
         let r = l.toca(
             ui,
             cruz,
@@ -268,16 +367,15 @@ impl Configurador {
                 .line_segment([c - hacia, c + hacia], Stroke::new(2.0 * l.escala, tinta));
         }
         if r.clicked() {
-            self.vaciar(nave, hueco);
+            self.vaciar(dueno, hueco);
         }
     }
 
-    fn de_la_bandeja(&mut self, ui: &egui::Ui, l: Lienzo, nave: Modelo, pieza: Pieza) {
+    fn de_la_bandeja(&mut self, ui: &egui::Ui, l: Lienzo, dueno: Dueno, pieza: Pieza) {
         let [x, y, ancho, alto] = en_bandeja(pieza);
         let zona = trozo(l, en_bandeja(pieza));
         let r = l.toca(ui, zona, ("pieza", pieza.nombre()), t(pieza.nombre()));
-        let ficha = &self.config.fichas[nave as usize];
-        let donde = (0..=AUXILIAR).find(|h| puesta(ficha, *h) == Some(pieza));
+        let donde = (0..dueno.huecos()).find(|h| dueno.puesta(&self.config, *h) == Some(pieza));
         let encendida = r.hovered() || r.has_focus();
         if r.hovered() {
             self.apuntada = Some(pieza);
@@ -296,20 +394,22 @@ impl Configurador {
         pieza.dibujar(ui, l.punto(medio, y + 25.0), tinta, 0.9 * l.escala);
         let pie = l.punto(medio, y + alto - 11.0);
         let nombre = t(pieza.nombre());
-        pintor.text(pie, Align2::CENTER_CENTER, nombre, l.letra(12.0), letras);
+        pintor.text(pie, Align2::CENTER_CENTER, nombre, l.letra(11.0), letras);
         if let Some(hueco) = donde {
             let marca = l.rect(x + ancho - 21.0, y + 4.0, 17.0, 16.0);
             pintor.rect_filled(marca, 0.0, l.verde);
-            if hueco == AUXILIAR {
-                let c = marca.center();
+            let principales = dueno.principales();
+            let letra = l.letra(12.5);
+            let c = marca.center();
+            if hueco < principales && principales == 1 {
                 let puntos = [(-4.0, 0.0), (-1.0, 3.5), (4.5, -3.5)];
                 let puntos = puntos.map(|(x, y)| c + egui::vec2(x, y) * l.escala);
                 let raya = Stroke::new(2.0 * l.escala, Color32::BLACK);
                 pintor.add(egui::Shape::line(puntos.to_vec(), raya));
             } else {
-                let letra = l.letra(12.5);
-                let c = marca.center();
-                pintor.text(c, Align2::CENTER_CENTER, hueco + 1, letra, Color32::BLACK);
+                // Las auxiliares se cuentan aparte.
+                let numero = hueco.checked_sub(principales).unwrap_or(hueco) + 1;
+                pintor.text(c, Align2::CENTER_CENTER, numero, letra, Color32::BLACK);
             }
         }
         if r.drag_started() {
@@ -319,23 +419,22 @@ impl Configurador {
             match donde {
                 Some(hueco) => (self.hueco, self.mirado) = (hueco, None),
                 None => {
-                    let hueco = match pieza {
-                        Pieza::Auxiliar(_) => AUXILIAR,
-                        // Con la auxiliar elegida, al primero vacío.
-                        _ if self.hueco == AUXILIAR => {
-                            let vacio = ficha.principales.iter().position(Option::is_none);
-                            vacio.unwrap_or(HUECOS - 1)
-                        }
-                        _ => self.hueco,
-                    };
-                    self.colocar(nave, hueco, pieza);
+                    // Al elegido o, si es de las otras, al primero vacío.
+                    let suyos = || (0..dueno.huecos()).filter(|h| dueno.cabe(pieza, *h));
+                    let vacio = || suyos().find(|h| dueno.puesta(&self.config, *h).is_none());
+                    let hueco = (Some(self.hueco).filter(|h| dueno.cabe(pieza, *h)))
+                        .or_else(vacio)
+                        .or_else(|| suyos().next_back());
+                    if let Some(hueco) = hueco {
+                        self.colocar(dueno, hueco, pieza);
+                    }
                 }
             }
         }
     }
 
     /// La que se arrastra va con el ratón, y al soltarla cae en el hueco que tenga debajo.
-    fn soltar(&mut self, ui: &egui::Ui, l: Lienzo, nave: Modelo) {
+    fn soltar(&mut self, ui: &egui::Ui, l: Lienzo, dueno: Dueno) {
         let Some(pieza) = self.arrastrada else {
             return;
         };
@@ -343,11 +442,11 @@ impl Configurador {
         let (raton, apretado) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down()));
         if !apretado {
             self.arrastrada = None;
-            let debajo = (0..=AUXILIAR)
-                .find(|h| raton.is_some_and(|p| trozo(l, sitio(*h)).contains(p)))
-                .filter(|h| pieza.cabe_en(*h));
+            let debajo = (0..dueno.huecos())
+                .find(|h| raton.is_some_and(|p| trozo(l, sitio(dueno, *h)).contains(p)))
+                .filter(|h| dueno.cabe(pieza, *h));
             if let Some(hueco) = debajo {
-                self.colocar(nave, hueco, pieza);
+                self.colocar(dueno, hueco, pieza);
             }
             ui.ctx().request_repaint();
             return;
@@ -373,38 +472,63 @@ impl Configurador {
         }
     }
 
-    fn colocar(&mut self, nave: Modelo, hueco: usize, pieza: Pieza) {
-        let huecos = match pieza {
-            Pieza::Principal(arma) => self.config.fichas[nave as usize].colocar(hueco, arma),
-            Pieza::Auxiliar(cual) => {
-                self.config.fichas[nave as usize].auxiliar = Some(cual);
-                (self.hueco, self.mirado) = (AUXILIAR, None);
-                self.mensaje.clear();
-                return;
+    fn colocar(&mut self, dueno: Dueno, hueco: usize, pieza: Pieza) {
+        match (pieza, dueno) {
+            (Pieza::Auxiliar(cual), _) => {
+                let huecos = dueno.auxiliares(&self.config);
+                let i = hueco - dueno.principales();
+                self.poner_auxiliares(dueno, hueco, fichas::colocar(huecos, i, cual));
             }
-        };
-        self.poner_armas(nave, hueco, huecos);
+            (Pieza::Principal(arma), Dueno::Nave(nave)) => {
+                let huecos = self.config.fichas[nave as usize].principales;
+                self.poner_armas(nave, hueco, fichas::colocar(huecos, hueco, arma));
+            }
+            (Pieza::Principal(arma), Dueno::Enemigo(tipo)) => {
+                self.poner_principal(tipo, Some(arma));
+            }
+        }
     }
 
-    fn vaciar(&mut self, nave: Modelo, hueco: usize) {
-        let ficha = &mut self.config.fichas[nave as usize];
-        if hueco == AUXILIAR {
-            ficha.auxiliar = None;
-            (self.hueco, self.mirado) = (AUXILIAR, None);
-            self.mensaje.clear();
+    fn vaciar(&mut self, dueno: Dueno, hueco: usize) {
+        if let Some(i) = hueco.checked_sub(dueno.principales()) {
+            let mut huecos = dueno.auxiliares(&self.config);
+            huecos[i] = None;
+            self.poner_auxiliares(dueno, hueco, huecos);
             return;
         }
-        let mut huecos = ficha.principales;
-        huecos[hueco] = None;
-        self.poner_armas(nave, hueco, huecos);
+        match dueno {
+            Dueno::Nave(nave) => {
+                let mut huecos = self.config.fichas[nave as usize].principales;
+                huecos[hueco] = None;
+                self.poner_armas(nave, hueco, huecos);
+            }
+            Dueno::Enemigo(tipo) => self.poner_principal(tipo, None),
+        }
+    }
+
+    fn poner_auxiliares(&mut self, dueno: Dueno, hueco: usize, huecos: Auxiliares) {
+        match dueno {
+            Dueno::Nave(nave) => self.config.fichas[nave as usize].auxiliares = huecos,
+            Dueno::Enemigo(tipo) => self.config.clases[tipo as usize].auxiliares = huecos,
+        }
+        self.elegir_hueco(hueco);
+    }
+
+    fn poner_principal(&mut self, tipo: Tipo, arma: Option<Arma>) {
+        self.config.clases[tipo as usize].principal = arma;
+        self.elegir_hueco(0);
+    }
+
+    fn elegir_hueco(&mut self, hueco: usize) {
+        (self.hueco, self.mirado) = (hueco, None);
+        self.mensaje.clear();
     }
 
     /// Cambia los huecos, si le queda algo que se recargue solo.
     fn poner_armas(&mut self, nave: Modelo, hueco: usize, huecos: [Option<Arma>; HUECOS]) {
         if huecos.into_iter().flatten().any(se_recarga) {
             self.config.fichas[nave as usize].principales = huecos;
-            (self.hueco, self.mirado) = (hueco, None);
-            self.mensaje.clear();
+            self.elegir_hueco(hueco);
         } else {
             self.mensaje = t("Keep the Blaster or the Bombs: they are the ones that reload").into();
         }
@@ -412,27 +536,49 @@ impl Configurador {
 
     /// Lo que se explica a la derecha: la pieza que se señala o, si no se señala nada más, la del hueco.
     pub(super) fn de_la_armeria(&self, pagina: &'static Pagina) -> Option<(String, Vec<String>)> {
-        let nave = nave_de(pagina)?;
+        let dueno = self.dueno(pagina)?;
         if self.mirado.is_some() && self.apuntada.is_none() {
             return None;
         }
-        let ficha = &self.config.fichas[nave as usize];
-        let serie = Ficha::de_fabrica(nave);
-        let como = t("Click on it or drag it to a slot. Each weapon, only once.");
-        let suyas = serie
-            .llevadas()
-            .iter()
-            .map(|a| t(a.nombre()))
+        let como = t("Click on it or drag it to a slot. Each weapon, only once.").to_owned();
+        let serie = Config::default();
+        let suyas = (0..dueno.huecos())
+            .filter_map(|h| dueno.puesta(&serie, h))
+            .map(|p| t(p.nombre()))
             .collect::<Vec<_>>();
         let de_serie = con("Default: {}.", &[&suyas.join(", ")]);
-        Some(match self.apuntada.or_else(|| puesta(ficha, self.hueco)) {
-            Some(p @ Pieza::Auxiliar(_)) => (t(p.nombre()).into(), vec![t(p.para_que()).into()]),
-            Some(p) => {
-                let lineas = vec![t(p.para_que()).into(), como.into(), de_serie];
-                (t(p.nombre()).into(), lineas)
+        let pieza = self
+            .apuntada
+            .or_else(|| dueno.puesta(&self.config, self.hueco));
+        let titulo = pieza.map_or(t("Empty slot"), |p| t(p.nombre())).to_owned();
+        let mut lineas = Vec::new();
+        match dueno {
+            Dueno::Nave(_) => {
+                lineas.extend(pieza.map(|p| t(p.para_que()).to_owned()));
+                lineas.push(como);
             }
-            None => (t("Empty slot").into(), vec![como.into(), de_serie]),
-        })
+            Dueno::Enemigo(_) => {
+                lineas.extend(pieza.map(|p| t(p.para_que_un_enemigo()).to_owned()));
+                lineas.push(
+                    t("Each shot is from a single weapon: having more doesn't make them shoot more.")
+                        .to_owned(),
+                );
+            }
+        }
+        lineas.push(de_serie);
+        Some((titulo, lineas))
+    }
+
+    /// Enseña una de las pestañas de los enemigos.
+    #[cfg(test)]
+    pub fn ver_pestana(&mut self, pestana: usize) {
+        self.pestana = pestana;
+    }
+
+    /// Las auxiliares de una nave y las armas de un enemigo, como van en el fichero.
+    #[cfg(test)]
+    pub fn valor(&self, nombre: &str) -> String {
+        ajustes::valor(&self.config, nombre)
     }
 
     /// Enseña un hueco, con la pieza de la bandeja que haya en ese puesto como si se señalara.
@@ -454,26 +600,61 @@ mod tests {
 
     #[test]
     fn todas_las_piezas_tienen_su_explicacion_en_espanol() {
-        let piezas = ARMAS.map(Pieza::Principal).into_iter();
-        for pieza in piezas.chain(AUXILIARES.map(Pieza::Auxiliar)) {
-            assert!(crate::idioma::es_igual(pieza.para_que()).is_some());
+        for dueno in [Dueno::Nave(Modelo::Flecha), Dueno::Enemigo(Tipo::Tanque)] {
+            for pieza in dueno.piezas() {
+                for texto in [pieza.para_que(), pieza.para_que_un_enemigo()] {
+                    assert!(crate::idioma::es_igual(texto).is_some(), "{texto}");
+                }
+            }
         }
     }
 
     #[test]
     fn los_huecos_y_la_bandeja_no_se_pisan() {
-        let piezas =
-            (ARMAS.map(Pieza::Principal).into_iter()).chain(AUXILIARES.map(Pieza::Auxiliar));
-        let sitios: Vec<_> = (0..=AUXILIAR)
-            .map(sitio)
-            .chain(piezas.map(en_bandeja))
-            .collect();
-        for (i, [x, y, ancho, alto]) in sitios.iter().enumerate() {
-            assert!(*x >= 290.0 && x + ancho <= 900.0 && *y > fila(3) && y + alto < 400.0);
-            for [x2, y2, ancho2, alto2] in &sitios[..i] {
-                let aparte =
-                    x2 + ancho2 <= *x || x + ancho <= *x2 || y2 + alto2 <= *y || y + alto <= *y2;
-                assert!(aparte, "{i}");
+        for dueno in [Dueno::Nave(Modelo::Flecha), Dueno::Enemigo(Tipo::Tanque)] {
+            let huecos = (0..dueno.huecos()).map(|h| sitio(dueno, h));
+            let sitios: Vec<_> = huecos.chain(dueno.piezas().map(en_bandeja)).collect();
+            for (i, [x, y, ancho, alto]) in sitios.iter().enumerate() {
+                assert!(*x >= 290.0 && x + ancho <= 900.0 && *y > fila(5) && y + alto < 430.0);
+                for [x2, y2, ancho2, alto2] in &sitios[..i] {
+                    let aparte = x2 + ancho2 <= *x
+                        || x + ancho <= *x2
+                        || y2 + alto2 <= *y
+                        || y + alto <= *y2;
+                    assert!(aparte, "{i}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn las_filas_de_cada_pagina_caben_encima_y_debajo_de_los_huecos() {
+        let mut c = Configurador::new(std::env::temp_dir(), String::new()).unwrap();
+        let paginas = (ajustes::SECCIONES.iter()).flat_map(|s| s.paginas);
+        for pagina in paginas {
+            let Some(dueno) = dueno_de(pagina) else {
+                continue;
+            };
+            for pestana in 0..PESTANAS.len() {
+                c.pestana = pestana;
+                if c.dueno(pagina).is_none() {
+                    // Encima de los modelos.
+                    let filas = c.filas(pagina);
+                    assert!(filas.iter().all(|(y, _)| y + super::super::ALTO <= 499.0));
+                    assert!(filas.len() > 3 && c.con_modelos(pagina));
+                    continue;
+                }
+                for hueco in 0..dueno.huecos() {
+                    c.hueco = hueco;
+                    let filas = c.filas(pagina);
+                    let [arriba, abajo]: [Vec<f32>; 2] = [true, false].map(|a| {
+                        let suyas = filas.iter().map(|(y, _)| *y);
+                        suyas.filter(|y| (*y < DEL_ARMA) == a).collect()
+                    });
+                    assert!(arriba.len() >= 4, "{}", pagina.nombre);
+                    assert!(arriba.iter().all(|y| y + super::super::ALTO <= 233.0));
+                    assert!(abajo.iter().all(|y| y + super::super::ALTO <= 612.0));
+                }
             }
         }
     }

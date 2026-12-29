@@ -1,10 +1,11 @@
 //! Los enemigos: qué tipos hay, qué ven y qué deciden hacer.
 
+use crate::armas::{Arma, Auxiliar};
 use crate::atencion::{Atencion, DUDA};
 use crate::caza::{self, Caza};
 use crate::config::Config;
 use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
-use crate::fichas::repartido;
+use crate::fichas::{Auxiliares, repartido};
 use crate::freno::Freno;
 use crate::helicoptero::{self, Helicoptero, Plan};
 use crate::mates::*;
@@ -149,6 +150,16 @@ impl Jugador {
     }
 }
 
+/// Lo que dispara un enemigo: de una sola arma cada vez.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tiro {
+    /// Un arma principal, y el daño de cada proyectil.
+    Dano(Arma, usize),
+    /// Los puntos que le quita a un escudo.
+    Rompe(usize),
+    Frena,
+}
+
 pub struct Enemigo {
     pub tipo: Tipo,
     pub cuerpo: Cuerpo,
@@ -156,7 +167,15 @@ pub struct Enemigo {
     pub caza: Option<Caza>,
     pub helicoptero: Option<Helicoptero>,
     pub color: u32,
-    pub dano: usize,
+    /// Las que lleva, el daño de cada proyectil de las principales y lo que quita a un escudo la otra.
+    principal: Option<Arma>,
+    auxiliares: Auxiliares,
+    danos: [usize; 4],
+    rompe: usize,
+    /// Los puntos que le quedan de escudo y los que tenía, y los segundos desde el último impacto en él.
+    pub escudo: usize,
+    pub escudo_entero: usize,
+    pub tocado: f32,
     rapidez: f32,
     /// La que lleva al perseguir volando o al huir.
     carrera: f32,
@@ -297,7 +316,13 @@ impl Enemigo {
             caza: (tipo == Tipo::Caza)
                 .then(|| Caza::new(sitio[0] * 1.7 + sitio[1] * 2.3, config.velocidad_enemigos)),
             color: clase.color,
-            dano: clase.dano,
+            principal: clase.principal,
+            auxiliares: clase.auxiliares,
+            danos: clase.danos,
+            rompe: clase.rompe,
+            escudo: clase.escudo,
+            escudo_entero: clase.escudo,
+            tocado: f32::INFINITY,
             rapidez: config.velocidad_enemigos * (1.0 - clase.lentitud / 100.0),
             carrera: {
                 let lentitud = if tipo.huye() {
@@ -344,6 +369,36 @@ impl Enemigo {
             canon: config.vida_canones,
             ..Self::new(tipo, sitio, config)
         }
+    }
+
+    /// Con qué dispara, según tenga el jugador el escudo en pie y según vaya ya frenado. Con el escudo, el
+    /// rompescudos; sin él, primero lo frena y después cambia al arma que hace daño.
+    pub fn elegir(&mut self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
+        let lleva = |cual| self.auxiliares.contains(&Some(cual));
+        if con_escudo && lleva(Auxiliar::Rompescudos) {
+            return Some(Tiro::Rompe(self.rompe));
+        }
+        if lleva(Auxiliar::Ralentizador) && !frenado && !con_escudo {
+            return Some(Tiro::Frena);
+        }
+        let arma = self.principal?;
+        // El ritmo es el suyo, menos el de las dos que van por su cuenta.
+        self.espera *= match arma {
+            Arma::Rapida => 1.0 / 3.0,
+            Arma::Canon => 2.0,
+            _ => 1.0,
+        };
+        Some(Tiro::Dano(arma, self.danos[arma as usize]))
+    }
+
+    /// Un impacto en el escudo. Devuelve si estaba en pie, y entonces no le hace nada más.
+    pub fn gastar_escudo(&mut self, puntos: usize) -> bool {
+        if self.escudo == 0 {
+            return false;
+        }
+        self.escudo = self.escudo.saturating_sub(puntos);
+        self.tocado = 0.0;
+        true
     }
 
     /// Lo cargado que está, de 0 a 1: es lo que brilla. Si espera su turno, poco.
@@ -435,6 +490,21 @@ impl Enemigo {
         (self.cuerpo.cabeza(), radio)
     }
 
+    /// Lo que asoma su escudo por encima de su centro.
+    pub fn alto_del_escudo(&self) -> f32 {
+        1.4 * self.bulto().1
+    }
+
+    /// Lo que hay desde su centro hasta su señal: queda por encima del escudo y de lo que se ve de él.
+    pub fn alto_de_la_senal(&self) -> f32 {
+        // La de las torres, por encima, que está lejos.
+        let suyo = if self.tipo.vigila() { 1.0 } else { 0.55 };
+        match self.escudo {
+            0 => suyo,
+            _ => suyo.max(self.alto_del_escudo() + 0.24),
+        }
+    }
+
     /// Si está huyendo del jugador o escondido de él.
     fn huyendo(&self) -> bool {
         self.tipo.huye() && self.atencion.en_alerta()
@@ -504,6 +574,7 @@ impl Enemigo {
         azar: &mut Azar,
     ) -> bool {
         self.espera = (self.espera - segundos).max(0.0);
+        self.tocado += segundos;
         self.agredido = (self.agredido - segundos).max(0.0);
         if self.desarmada() {
             self.cuerpo.flotar(segundos);

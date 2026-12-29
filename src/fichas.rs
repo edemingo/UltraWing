@@ -1,6 +1,6 @@
 //! La ficha de cada nave del jugador: lo que corre, lo que aguanta, las armas que lleva y lo que hace cada una.
 
-use crate::armas::{ARMAS, Arma, Auxiliar};
+use crate::armas::{ARMAS, AUXILIARES, Arma, Auxiliar};
 use crate::config::{llano, numero};
 use crate::nave::Modelo;
 
@@ -15,6 +15,17 @@ pub struct Dotacion {
     pub inicio: usize,
 }
 
+/// El arma auxiliar que gasta los escudos.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Rompescudos {
+    /// Los puntos de escudo que quita cada impacto.
+    pub dano: usize,
+    pub cadencia: f32,
+    /// Los disparos que caben, y los segundos que tarda en volver cada uno.
+    pub maximo: usize,
+    pub recarga: f32,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Ficha {
     /// Huecos por segundo.
@@ -23,12 +34,16 @@ pub struct Ficha {
     pub vida: usize,
     /// Lo que para de cada golpe, en tanto por ciento.
     pub blindaje: f32,
+    /// Los puntos que aguanta su escudo, y los que recupera por segundo.
+    pub escudo: usize,
+    pub regeneracion: f32,
     /// El daño de cada disparo normal, y los que hace por segundo mientras haya energía.
     pub dano: usize,
     pub cadencia: f32,
-    /// Las que lleva, en el orden de sus teclas, y la que dispara con el botón derecho.
+    /// Las que lleva, en el orden de sus teclas, y las que dispara con el botón derecho y con la tecla E.
     pub principales: [Option<Arma>; HUECOS],
-    pub auxiliar: Option<Auxiliar>,
+    pub auxiliares: Auxiliares,
+    pub rompescudos: Rompescudos,
     /// El tiro rápido, el tridente y el cañón, en el orden de sus huecos.
     pub armas: [Dotacion; 3],
     /// Las que caben, y el daño que hace cada una.
@@ -38,6 +53,9 @@ pub struct Ficha {
 
 /// Las armas principales que caben en una nave.
 pub const HUECOS: usize = 3;
+/// Y las auxiliares, también en las de los enemigos.
+pub const HUECOS_AUXILIARES: usize = 2;
+pub type Auxiliares = [Option<Auxiliar>; HUECOS_AUXILIARES];
 
 /// Lo que se escribe en el fichero por un hueco vacío.
 const NADA: &str = "Ninguna";
@@ -135,10 +153,18 @@ impl Ficha {
             velocidad,
             vida,
             blindaje,
+            escudo: 10,
+            regeneracion: 0.5,
             dano,
             cadencia,
             principales: [Some(Arma::Normal), Some(otras[0]), Some(otras[1])],
-            auxiliar: Some(Auxiliar::Ralentizador),
+            auxiliares: [Some(Auxiliar::Rompescudos), Some(Auxiliar::Ralentizador)],
+            rompescudos: Rompescudos {
+                dano: 2,
+                cadencia: 3.0,
+                maximo: 10,
+                recarga: 0.8,
+            },
             armas: [arma(rapida), arma(tridente), arma(canon)],
             bombas,
             dano_bombas,
@@ -159,16 +185,6 @@ impl Ficha {
         self.principales.into_iter().flatten().collect()
     }
 
-    /// Pone un arma en un hueco. Si ya estaba en otro, se cambia por la que hubiera.
-    pub fn colocar(&self, hueco: usize, arma: Arma) -> [Option<Arma>; HUECOS] {
-        let mut huecos = self.principales;
-        if let Some(antes) = huecos.iter().position(|h| *h == Some(arma)) {
-            huecos[antes] = huecos[hueco];
-        }
-        huecos[hueco] = Some(arma);
-        huecos
-    }
-
     /// El daño de cada proyectil de un arma.
     pub fn dano_de(&self, arma: Arma) -> usize {
         match arma {
@@ -186,7 +202,13 @@ impl Ficha {
             "dano" => self.dano.to_string(),
             "cadencia" => self.cadencia.to_string(),
             "armas" => escribir_armas(&self.principales),
-            "auxiliar" => self.auxiliar.map_or(NADA, Auxiliar::en_fichero).to_owned(),
+            "escudo" => self.escudo.to_string(),
+            "regeneracion" => self.regeneracion.to_string(),
+            "auxiliares" => escribir_auxiliares(&self.auxiliares),
+            "dano-rompescudos" => self.rompescudos.dano.to_string(),
+            "cadencia-rompescudos" => self.rompescudos.cadencia.to_string(),
+            "maximo-rompescudos" => self.rompescudos.maximo.to_string(),
+            "recarga-rompescudos" => self.rompescudos.recarga.to_string(),
             "bombas" => self.bombas.to_string(),
             "dano-bombas" => self.dano_bombas.to_string(),
             _ => {
@@ -211,15 +233,21 @@ impl Ficha {
             "dano" => self.dano = numero(nombre, valor, 1..=20)?,
             "cadencia" => self.cadencia = numero(nombre, valor, 0.5..=20.0)?,
             "armas" => self.principales = leer_armas(nombre, valor)?,
+            "escudo" => self.escudo = numero(nombre, valor, 0..=200)?,
+            "regeneracion" => self.regeneracion = numero(nombre, valor, 0.0..=50.0)?,
+            "auxiliares" => self.auxiliares = leer_auxiliares(nombre, valor)?,
+            "dano-rompescudos" => self.rompescudos.dano = numero(nombre, valor, 1..=50)?,
+            "cadencia-rompescudos" => {
+                self.rompescudos.cadencia = numero(nombre, valor, 0.2..=20.0)?;
+            }
+            "maximo-rompescudos" => self.rompescudos.maximo = numero(nombre, valor, 1..=99)?,
+            "recarga-rompescudos" => {
+                self.rompescudos.recarga = numero(nombre, valor, 0.1..=60.0)?;
+            }
+            // Cuando solo había un hueco: el segundo.
             "auxiliar" => {
-                let suya = llano(valor);
-                self.auxiliar = match suya.as_str() {
-                    "ninguna" => None,
-                    _ if suya == llano(Auxiliar::Ralentizador.en_fichero()) => {
-                        Some(Auxiliar::Ralentizador)
-                    }
-                    _ => return Err(format!("'{nombre}' es Ralentizador o Ninguna: '{valor}'")),
-                };
+                let suyas = leer_auxiliares(nombre, valor)?;
+                self.auxiliares = [Some(Auxiliar::Rompescudos), suyas[0]];
             }
             "bombas" => self.bombas = numero(nombre, valor, 1..=99)?,
             "dano-bombas" => self.dano_bombas = numero(nombre, valor, 1..=100)?,
@@ -304,6 +332,66 @@ fn leer_armas(nombre: &str, valor: &str) -> Result<[Option<Arma>; HUECOS], Strin
         ));
     }
     Ok(huecos)
+}
+
+/// Las auxiliares, como van en el fichero: "Rompescudos, Ninguna".
+pub fn escribir_auxiliares(huecos: &Auxiliares) -> String {
+    huecos
+        .map(|h| h.map_or(NADA, Auxiliar::en_fichero))
+        .join(", ")
+}
+
+pub fn leer_auxiliares(nombre: &str, valor: &str) -> Result<Auxiliares, String> {
+    let mut huecos = [None; HUECOS_AUXILIARES];
+    for (i, suya) in valor.split(',').map(|v| llano(v.trim())).enumerate() {
+        if i >= HUECOS_AUXILIARES {
+            return Err(format!(
+                "en '{nombre}' caben {HUECOS_AUXILIARES} armas: '{valor}'"
+            ));
+        }
+        if suya == llano(NADA) {
+            continue;
+        }
+        let Some(cual) = (AUXILIARES.into_iter()).find(|a| llano(a.en_fichero()) == suya) else {
+            let todas = AUXILIARES.map(Auxiliar::en_fichero).join(", ");
+            return Err(format!("'{nombre}' lleva {todas} o {NADA}: '{valor}'"));
+        };
+        if huecos.contains(&Some(cual)) {
+            return Err(format!("en '{nombre}' hay un arma repetida: '{valor}'"));
+        }
+        huecos[i] = Some(cual);
+    }
+    Ok(huecos)
+}
+
+/// El arma principal de un enemigo. Bombas no llevan.
+pub fn leer_principal(nombre: &str, valor: &str) -> Result<Option<Arma>, String> {
+    let suya = llano(valor);
+    if suya == llano(NADA) {
+        return Ok(None);
+    }
+    let vale = |a: &Arma| *a != Arma::Bombas && llano(a.en_fichero()) == suya;
+    let arma = ARMAS.into_iter().find(vale);
+    arma.map(Some).ok_or_else(|| {
+        format!("'{nombre}' es Blaster, Rapida, Tridente, Canon o {NADA}: '{valor}'")
+    })
+}
+
+pub fn escribir_principal(arma: Option<Arma>) -> String {
+    arma.map_or(NADA, Arma::en_fichero).to_owned()
+}
+
+/// Pone algo en un hueco. Si ya estaba en otro, se cambia por lo que hubiera.
+pub fn colocar<T: Copy + PartialEq, const N: usize>(
+    mut huecos: [Option<T>; N],
+    hueco: usize,
+    que: T,
+) -> [Option<T>; N] {
+    if let Some(antes) = huecos.iter().position(|h| *h == Some(que)) {
+        huecos[antes] = huecos[hueco];
+    }
+    huecos[hueco] = Some(que);
+    huecos
 }
 
 /// Los golpes por los que cuenta un daño en lo que solo cuenta golpes: uno normal vale por uno.

@@ -26,33 +26,60 @@ pub const ARMAS: [Arma; 5] = [
     Arma::Bombas,
 ];
 
-/// Las que van aparte de las principales y se disparan con el botón derecho.
+/// Las que van aparte de las principales: se disparan sin dejar la que se lleve, y se recargan solas.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Auxiliar {
+    /// Gasta los escudos, y nada más.
+    Rompescudos,
     /// Frena a los enemigos.
     Ralentizador,
 }
 
-pub const AUXILIARES: [Auxiliar; 1] = [Auxiliar::Ralentizador];
+pub const AUXILIARES: [Auxiliar; 2] = [Auxiliar::Rompescudos, Auxiliar::Ralentizador];
 
 impl Auxiliar {
     pub fn nombre(self) -> &'static str {
         match self {
+            Self::Rompescudos => "Shield breaker",
             Self::Ralentizador => "Slowdown",
         }
     }
 
     pub fn en_fichero(self) -> &'static str {
         match self {
+            Self::Rompescudos => "Rompescudos",
             Self::Ralentizador => "Ralentizador",
         }
     }
 
     pub fn color(self, config: &Config) -> u32 {
         match self {
+            Self::Rompescudos => config.color_rompescudos,
             Self::Ralentizador => config.color_ralentizador,
         }
     }
+
+    /// Los disparos que caben, los segundos que tarda en volver cada uno y los que hace por segundo.
+    pub fn numeros(self, config: &Config) -> (usize, f32, f32) {
+        match self {
+            Self::Rompescudos => {
+                let suyo = &config.ficha().rompescudos;
+                (suyo.maximo, suyo.recarga, suyo.cadencia)
+            }
+            Self::Ralentizador => (
+                config.ralentizadores,
+                config.recarga_ralentizador,
+                config.cadencia_ralentizador,
+            ),
+        }
+    }
+}
+
+/// Un arma de cualquiera de las dos clases: lo que se pone en un hueco.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Pieza {
+    Principal(Arma),
+    Auxiliar(Auxiliar),
 }
 
 pub const COLOR_BOMBAS: u32 = 0xFFD84A;

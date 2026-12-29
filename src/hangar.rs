@@ -5,7 +5,7 @@ use crate::config::Config;
 use crate::configurador::{Configurador, Lienzo, pintar};
 use crate::fichas::Ficha;
 use crate::idioma::{con, t};
-use crate::juego::{icono, icono_auxiliar, opaco, titular};
+use crate::juego::{icono, icono_auxiliar, icono_raton, opaco, titular};
 use crate::nave::{MODELOS, Modelo};
 use eframe::egui::{self, Align2, Color32, Key, Rect, Stroke, StrokeKind};
 
@@ -158,20 +158,24 @@ impl Hangar {
         l.escribe(ui, (X, 308.0), 16.0, SUAVE, t(lema(nave)));
 
         type Rasgo = (&'static str, fn(&Ficha) -> f32, &'static str);
-        let rasgos: [Rasgo; 4] = [
+        let rasgos: [Rasgo; 5] = [
             ("Speed", |f| f.velocidad, "{}"),
             ("Life", |f| f.vida as f32, "{}"),
             ("Armour", |f| f.blindaje, "{} %"),
+            ("Shield", |f| f.escudo as f32, "{}"),
             ("Firepower", potencia, "{} per second"),
         ];
         for (i, (nombre, cuanto, unidad)) in rasgos.into_iter().enumerate() {
-            let y = 344.0 + i as f32 * 30.0;
+            let y = 340.0 + i as f32 * 27.0;
             let mayor = config.fichas.iter().map(cuanto).fold(0.0, f32::max);
             let parte = cuanto(ficha) / mayor.max(1e-3);
             l.escribe(ui, (X, y), 16.0, Color32::WHITE, t(nombre));
             pintor.rect_filled(l.rect(660.0, y - 6.0, 400.0, 12.0), 0.0, APAGADO);
             pintor.rect_filled(l.rect(660.0, y - 6.0, 400.0 * parte, 12.0), 0.0, l.verde);
-            let valor = con(unidad, &[&corto(cuanto(ficha))]);
+            let mut valor = con(unidad, &[&corto(cuanto(ficha))]);
+            if nombre == "Shield" && ficha.escudo > 0 && ficha.regeneracion > 0.0 {
+                valor += &con(", +{} per second", &[&corto(ficha.regeneracion)]);
+            }
             l.escribe(ui, (1076.0, y), 16.0, Color32::WHITE, &valor);
         }
 
@@ -186,7 +190,7 @@ impl Hangar {
         let con_iconos = l.escala > 0.8;
         // Cada una con la tecla de su hueco.
         for (i, arma) in ficha.principales.into_iter().enumerate() {
-            let y = 508.0 + i as f32 * 33.0;
+            let y = 506.0 + i as f32 * 31.0;
             let tecla = (i + 1).to_string();
             l.escribe(ui, (X, y), 14.0, SUAVE, &tecla);
             let Some(arma) = arma else {
@@ -218,13 +222,26 @@ impl Hangar {
                 l.escribe(ui, (*x, y), 16.0, Color32::WHITE, &valor);
             }
         }
-        if let Some(auxiliar) = ficha.auxiliar {
-            let y = 508.0 + 3.0 * 33.0;
+        let auxiliares = ficha.auxiliares.into_iter().enumerate();
+        for (i, auxiliar) in auxiliares.filter_map(|(i, a)| Some((i, a?))) {
+            let y = 506.0 + (3 + i) as f32 * 31.0;
+            if i == 1 {
+                l.escribe(ui, (X, y), 14.0, SUAVE, "E");
+            }
             if con_iconos {
                 let tinta = opaco(auxiliar.color(config));
+                if i == 0 {
+                    icono_raton(pintor, l.punto(X + 5.0, y), tinta);
+                }
                 icono_auxiliar(pintor, l.punto(X + 32.0, y), auxiliar, tinta, 0.9);
             }
             let suyo = match auxiliar {
+                Auxiliar::Rompescudos => [
+                    t(auxiliar.nombre()).to_owned(),
+                    con("{} to shields", &[&ficha.rompescudos.dano]),
+                    corto(ficha.rompescudos.cadencia),
+                    con("{}, they reload", &[&ficha.rompescudos.maximo]),
+                ],
                 Auxiliar::Ralentizador => [
                     t(auxiliar.nombre()).to_owned(),
                     t("Slows down").to_owned(),

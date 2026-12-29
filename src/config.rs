@@ -1,11 +1,11 @@
 //! Parámetros del juego: del programa, del fichero, del mapa y de la línea de comandos.
 
-use crate::armas::{ARMAS, Arma};
+use crate::armas::{ARMAS, Arma, Auxiliar};
 use crate::capitales::{CAPITALES, Capital};
 use crate::caza;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
-use crate::fichas::{CLAVES, DE_TODAS, Ficha};
+use crate::fichas::{self, Auxiliares, CLAVES, DE_TODAS, Ficha};
 use crate::helicoptero;
 use crate::idioma::{IDIOMAS, Idioma};
 use crate::mates::Azar;
@@ -89,8 +89,15 @@ pub struct Clase {
     pub cuantos: usize,
     /// Cuánto más lento es que el jugador, en tanto por ciento.
     pub lentitud: f32,
-    /// Caras que quita con cada impacto.
-    pub dano: usize,
+    /// El arma principal, y las dos auxiliares.
+    pub principal: Option<Arma>,
+    pub auxiliares: Auxiliares,
+    /// El daño de cada proyectil de cada arma principal, en el orden de `ARMAS`, y los puntos de escudo que
+    /// quita su rompescudos.
+    pub danos: [usize; 4],
+    pub rompe: usize,
+    /// Los puntos que aguanta su escudo.
+    pub escudo: usize,
     pub color: u32,
     /// Los que salen de cada cien que diga el nivel. A los ortoedros no les afecta.
     pub multiplicador: f32,
@@ -248,6 +255,9 @@ pub struct Config {
     pub freno_enemigos: f32,
     pub tiempo_freno_enemigos: f32,
     pub color_ralentizador: u32,
+    pub color_rompescudos: u32,
+    /// Los puntos que le quita a un escudo, sea de quien sea, un golpe que no es del rompescudos.
+    pub desgaste_escudo: usize,
     /// Hasta dónde llega una bomba, en veces lo que mide un tanque.
     pub alcance_bombas: f32,
     /// Por tipo de enemigo, en el orden de `TIPOS`.
@@ -360,6 +370,8 @@ impl Default for Config {
             freno_enemigos: 30.0,
             tiempo_freno_enemigos: 3.5,
             color_ralentizador: 0xBC9CFF,
+            color_rompescudos: 0xFF5FA8,
+            desgaste_escudo: 1,
             alcance_bombas: 1.5,
             escudo: 3.0,
             dano_choque: 1,
@@ -373,7 +385,7 @@ impl Default for Config {
             ritmo_curacion: 2.0,
             clases: TIPOS.map(|tipo| {
                 let (cuantos, lentitud, dano, color) = match tipo {
-                    Tipo::Helicoptero => (12, 55.0, 0, 0x3D8BFF),
+                    Tipo::Helicoptero => (12, 55.0, 1, 0x3D8BFF),
                     Tipo::Tanque => (12, 52.0, 1, 0xFF8A2B),
                     Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
                     Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
@@ -381,7 +393,14 @@ impl Default for Config {
                 Clase {
                     cuantos,
                     lentitud,
-                    dano,
+                    principal: Some(Arma::Normal),
+                    auxiliares: [
+                        Some(Auxiliar::Rompescudos),
+                        tipo.frena().then_some(Auxiliar::Ralentizador),
+                    ],
+                    danos: [dano, 1, 1, 5],
+                    rompe: 2,
+                    escudo: 10,
                     color,
                     multiplicador: 100.0,
                     dureza: if tipo.vigila() { 3 } else { 1 },
@@ -422,6 +441,14 @@ impl Config {
     #[cfg(test)]
     pub fn con_ficha(mut self, cambia: impl Fn(&mut Ficha)) -> Self {
         cambia(&mut self.fichas[self.nave as usize]);
+        self
+    }
+
+    /// Ni la nave ni los enemigos llevan escudo.
+    #[cfg(test)]
+    pub fn sin_escudos(mut self) -> Self {
+        self.fichas.iter_mut().for_each(|f| f.escudo = 0);
+        self.clases.iter_mut().for_each(|c| c.escudo = 0);
         self
     }
 
@@ -537,6 +564,8 @@ impl Config {
                 self.tiempo_freno_enemigos = numero(nombre, valor, 0.1..=60.0)?;
             }
             "color-ralentizador" => self.color_ralentizador = color(valor)?,
+            "color-rompescudos" => self.color_rompescudos = color(valor)?,
+            "desgaste-escudo" => self.desgaste_escudo = numero(nombre, valor, 0..=50)?,
             "alcance-bombas" => self.alcance_bombas = numero(nombre, valor, 0.5..=10.0)?,
             "escudo" => self.escudo = numero(nombre, valor, 0.0..=30.0)?,
             "dano-choque" => self.dano_choque = numero(nombre, valor, 0..=20)?,
@@ -692,6 +721,8 @@ impl Config {
             "freno-enemigos" => self.freno_enemigos.to_string(),
             "tiempo-freno-enemigos" => self.tiempo_freno_enemigos.to_string(),
             "color-ralentizador" => nombre_de_color(self.color_ralentizador),
+            "color-rompescudos" => nombre_de_color(self.color_rompescudos),
+            "desgaste-escudo" => self.desgaste_escudo.to_string(),
             "alcance-bombas" => self.alcance_bombas.to_string(),
             "escudo" => self.escudo.to_string(),
             "dano-choque" => self.dano_choque.to_string(),
@@ -840,7 +871,14 @@ impl Config {
             Some(match nombre.strip_suffix(tipo.nombre())? {
                 "" => clase.cuantos.to_string(),
                 "lentitud-" => clase.lentitud.to_string(),
-                "dano-" => clase.dano.to_string(),
+                "dano-" => clase.danos[0].to_string(),
+                "dano-rapida-" => clase.danos[1].to_string(),
+                "dano-tridente-" => clase.danos[2].to_string(),
+                "dano-canon-" => clase.danos[3].to_string(),
+                "dano-rompescudos-" => clase.rompe.to_string(),
+                "escudo-" => clase.escudo.to_string(),
+                "arma-" => fichas::escribir_principal(clase.principal),
+                "auxiliares-" => fichas::escribir_auxiliares(&clase.auxiliares),
                 "color-" => nombre_de_color(clase.color),
                 "dureza-" => clase.dureza.to_string(),
                 "espera-" => clase.espera.to_string(),
@@ -866,7 +904,14 @@ impl Config {
             match prefijo {
                 "" => clase.cuantos = numero(nombre, valor, 0..=50)?,
                 "lentitud-" => clase.lentitud = numero(nombre, valor, 0.0..=90.0)?,
-                "dano-" => clase.dano = numero(nombre, valor, 0..=20)?,
+                "dano-" => clase.danos[0] = numero(nombre, valor, 0..=20)?,
+                "dano-rapida-" => clase.danos[1] = numero(nombre, valor, 0..=20)?,
+                "dano-tridente-" => clase.danos[2] = numero(nombre, valor, 0..=20)?,
+                "dano-canon-" => clase.danos[3] = numero(nombre, valor, 0..=50)?,
+                "dano-rompescudos-" => clase.rompe = numero(nombre, valor, 1..=50)?,
+                "escudo-" => clase.escudo = numero(nombre, valor, 0..=200)?,
+                "arma-" => clase.principal = fichas::leer_principal(nombre, valor)?,
+                "auxiliares-" => clase.auxiliares = fichas::leer_auxiliares(nombre, valor)?,
                 "color-" => clase.color = color(valor)?,
                 "dureza-" => clase.dureza = numero(nombre, valor, 1..=50)?,
                 "espera-" => clase.espera = numero(nombre, valor, 0.2..=60.0)?,
@@ -1043,10 +1088,42 @@ const DE_LAS_NAVES: &str = "# ===== TU NAVE";
 /// Y el que explica sus fichas.
 const DE_LAS_FICHAS: &str = "# La ficha de cada una:";
 
-/// Una configuración de otra versión, puesta al día. Nada, si ya lo está. Hay dos cosas de antes:
+/// Donde empiezan los escudos y las armas de los enemigos: va justo delante.
+const DE_LOS_ESCUDOS: &str = "# ===== LOS ESCUDOS";
+
+/// Una configuración de otra versión, puesta al día. Nada, si ya lo está.
+pub fn al_dia(texto: &str) -> Option<String> {
+    let con_escudos = escudos_al_dia(texto);
+    let naves = naves_al_dia(con_escudos.as_deref().unwrap_or(texto));
+    naves.or(con_escudos)
+}
+
+/// Lo de cuando los enemigos no tenían escudo ni armas para elegir.
+fn escudos_al_dia(texto: &str) -> Option<String> {
+    let dano = en_mapa(texto, "dano-helicopteros")?;
+    if en_mapa(texto, "escudo-helicopteros").is_some() {
+        return None;
+    }
+    // Sus disparos solo frenaban. Ahora para eso cambian de arma, y con la otra hacen daño.
+    let texto = match dano {
+        "0" => {
+            let suyo = Config::default().valor("dano-helicopteros");
+            escribir_en_mapa(texto, "dano-helicopteros", suyo.as_deref())
+        }
+        _ => texto.to_owned(),
+    };
+    let [desde, hasta] = [DE_LOS_ESCUDOS, DE_LAS_NAVES].map(|m| DE_FABRICA.find(m));
+    let escudos = &DE_FABRICA[desde?..hasta?];
+    let (antes, despues) = texto.split_at(texto.find(DE_LAS_NAVES).unwrap_or(texto.len()));
+    let nuevo = format!("{}\n\n{escudos}{despues}", antes.trim_end());
+    Some(nuevo.trim_end().to_owned() + "\n")
+}
+
+/// Hay tres cosas de antes:
 /// - Cuando las naves no tenían ficha: lo que se había cambiado de la nave pasa a la que estaba elegida.
 /// - Cuando no tenían huecos: llevaban todas las armas a las que les cabía munición.
-pub fn al_dia(texto: &str) -> Option<String> {
+/// - Cuando solo tenían un hueco para la auxiliar: pasa a ser el segundo.
+fn naves_al_dia(texto: &str) -> Option<String> {
     let parametro = |linea: &str| {
         let (nombre, _) = linea.split_once('=')?;
         (!linea.trim_start().starts_with('#')).then(|| nombre.trim().to_owned())
@@ -1058,14 +1135,16 @@ pub fn al_dia(texto: &str) -> Option<String> {
         Some((nombre.strip_suffix(clave)?.to_owned(), clave))
     };
     let de_una = |nombre: &str| {
-        que_de(nombre)
-            .is_some_and(|(que, _)| Ficha::de_fabrica(Modelo::Flecha).valor(&que).is_some())
+        que_de(nombre).is_some_and(|(que, _)| {
+            que == "auxiliar" || Ficha::de_fabrica(Modelo::Flecha).valor(&que).is_some()
+        })
     };
     let suyos: Vec<_> = (texto.lines().filter_map(parametro))
         .filter(|n| de_una(n))
         .collect();
     let sin_huecos = !suyos.is_empty() && !suyos.iter().any(|n| n.starts_with("armas-"));
-    if !texto.lines().any(viejo) && !sin_huecos {
+    let sin_segunda = !suyos.is_empty() && !suyos.iter().any(|n| n.starts_with("auxiliares-"));
+    if !texto.lines().any(viejo) && !sin_huecos && !sin_segunda {
         return None;
     }
     // Lo que valía de fábrica cada uno: si no se había tocado, manda la ficha de ahora.
@@ -1686,7 +1765,10 @@ mod tests {
                        dano-cazas = 5\ncolor-ortoedros = 010203";
         let c = leer(fichero, "", &[]).unwrap().clases;
         assert_eq!((c[1].cuantos, c[3].cuantos), (1, 2));
-        assert_eq!((c[0].lentitud, c[2].dano, c[3].color), (30.0, 5, 0x010203));
+        assert_eq!(
+            (c[0].lentitud, c[2].danos[0], c[3].color),
+            (30.0, 5, 0x010203)
+        );
         assert!(leer("plantilla = a.txt,,b.txt", "", &[]).is_err());
         assert!(leer("x-tanques = 1", "", &[]).is_err());
     }
@@ -1804,8 +1886,8 @@ mod tests {
             &[
                 "--armas-garra",
                 "cañon, Ninguna, BOMBAS",
-                "--auxiliar-garra",
-                "ninguna",
+                "--auxiliares-garra",
+                "ninguna, rompescudos",
             ],
         )
         .unwrap();
@@ -1814,32 +1896,46 @@ mod tests {
             ficha.principales,
             [Some(Arma::Canon), None, Some(Arma::Bombas)]
         );
-        assert!(ficha.auxiliar.is_none() && !ficha.lleva(Arma::Normal));
+        assert_eq!(ficha.auxiliares, [None, Some(Auxiliar::Rompescudos)]);
+        assert!(!ficha.lleva(Arma::Normal));
         assert_eq!(
             c.valor("armas-garra").as_deref(),
             Some("Canon, Ninguna, Bombas")
         );
-        assert_eq!(c.valor("auxiliar-garra").as_deref(), Some("Ninguna"));
+        assert_eq!(
+            c.valor("auxiliares-garra").as_deref(),
+            Some("Ninguna, Rompescudos")
+        );
         for mala in [
             "armas-garra = Blaster, Blaster",
             "armas-garra = Rapida, Canon",
             "armas-garra = Blaster, Rapida, Canon, Bombas",
             "armas-garra = Blaster, Laser",
-            "auxiliar-garra = Canon",
+            "auxiliares-garra = Canon",
+            "auxiliares-garra = Rompescudos, Rompescudos",
+            "auxiliares-garra = Ninguna, Ninguna, Ralentizador",
+            "arma-tanques = Bombas",
+            "arma-tanques = Blaster, Canon",
+            "auxiliares-cazas = Blaster",
+            "escudo-garra = 201",
+            "escudo-cazas = -1",
+            "regeneracion-garra = 51",
+            "dano-rompescudos-garra = 0",
+            "dano-rompescudos-tanques = 51",
         ] {
             assert!(leer(mala, "", &[]).is_err(), "{mala}");
         }
         // Colocar una que ya estaba las cambia de sitio.
         let ficha = Ficha::de_fabrica(Modelo::Garra);
         let puestas = [Arma::Bombas, Arma::Rapida, Arma::Normal].map(Some);
-        assert_eq!(ficha.colocar(0, Arma::Bombas), puestas);
+        assert_eq!(fichas::colocar(ficha.principales, 0, Arma::Bombas), puestas);
     }
 
     #[test]
     fn una_configuracion_sin_huecos_se_pone_al_dia() {
         // Como la de la 1.16.0: las que no llevaban un arma tenían 0 disparos.
         let vieja: Vec<_> = (de_fabrica().lines())
-            .filter(|l| !l.starts_with("armas-") && !l.starts_with("auxiliar-"))
+            .filter(|l| !l.starts_with("armas-") && !l.starts_with("auxiliares-"))
             .map(|l| match l {
                 "maximo-canon-garra = 20" => "maximo-canon-garra = 0".to_owned(),
                 "maximo-canon-bastion = 40" => "maximo-canon-bastion = 0".to_owned(),
@@ -1878,5 +1974,95 @@ mod tests {
             let cuantas = nueva.lines().filter(|l| l.starts_with(linea)).count();
             assert_eq!(cuantas, 1, "{linea}");
         }
+    }
+
+    /// Como la de la 1.17.0: un solo hueco para la auxiliar, y los enemigos sin escudo ni armas para elegir.
+    fn de_la_1_17() -> String {
+        let nueva = de_fabrica();
+        let (antes, resto) = nueva.split_once(DE_LOS_ESCUDOS).unwrap();
+        let naves = &resto[resto.find(DE_LAS_NAVES).unwrap()..];
+        let sin = ["escudo-", "regeneracion-"];
+        let vieja = (antes.lines().chain(naves.lines()))
+            .filter(|l| !sin.iter().any(|s| l.starts_with(s)))
+            .filter(|l| !l.contains("-rompescudos-"))
+            .map(|l| match l.strip_prefix("auxiliares-") {
+                Some(l) => {
+                    format!("auxiliar-{}", l.replace("Rompescudos, ", ""))
+                }
+                None => l.replace("dano-helicopteros = 1", "dano-helicopteros = 0"),
+            });
+        vieja.collect::<Vec<_>>().join("\n") + "\n"
+    }
+
+    #[test]
+    fn una_configuracion_sin_escudos_se_pone_al_dia() {
+        let vieja = de_la_1_17()
+            .replace("vida-garra = 24", "vida-garra = 77")
+            .replace("vidas = 3", "vidas = 8")
+            .replace("dano-tanques = 1", "dano-tanques = 4")
+            .replace(
+                "auxiliar-halcon = Ralentizador",
+                "auxiliar-halcon = Ninguna",
+            );
+        let nueva = al_dia(&vieja).unwrap();
+        assert_eq!(al_dia(&nueva), None);
+        let mut c = Config::default();
+        c.aplicar_fichero(&nueva).unwrap();
+        // Lo suyo sigue, y lo demás es como de fábrica.
+        let ficha = |m: Modelo| c.fichas[m as usize];
+        assert_eq!((c.vidas, ficha(Modelo::Garra).vida), (8, 77));
+        assert_eq!((c.clases[1].danos[0], c.clases[0].danos[0]), (4, 1));
+        let serie = Config::default();
+        for (suya, de_serie) in c.clases.iter().zip(&serie.clases) {
+            assert_eq!(suya.escudo, de_serie.escudo);
+            assert_eq!(suya.auxiliares, de_serie.auxiliares);
+        }
+        assert_eq!(
+            ficha(Modelo::Garra).auxiliares,
+            [Auxiliar::Rompescudos, Auxiliar::Ralentizador].map(Some)
+        );
+        // Había quitado el ralentizador: sigue quitado.
+        assert_eq!(
+            ficha(Modelo::Halcon).auxiliares,
+            [Some(Auxiliar::Rompescudos), None]
+        );
+        for linea in [
+            "escudo-garra",
+            "auxiliares-garra",
+            "escudo-tanques",
+            "arma-cazas",
+            "desgaste-escudo",
+            DE_LOS_ESCUDOS,
+            DE_LAS_NAVES,
+        ] {
+            let cuantas = nueva.lines().filter(|l| l.starts_with(linea)).count();
+            assert_eq!(cuantas, 1, "{linea}");
+        }
+        assert!(!nueva.contains("\nauxiliar-"));
+        // Sin cambiar nada, queda como la de fábrica.
+        let nueva = al_dia(&de_la_1_17()).unwrap();
+        let mut c = Config::default();
+        c.aplicar_fichero(&nueva).unwrap();
+        let mut fabrica = Config::default();
+        fabrica.aplicar_fichero(&de_fabrica()).unwrap();
+        assert_eq!(format!("{c:?}"), format!("{fabrica:?}"));
+    }
+
+    #[test]
+    fn los_escudos_y_las_armas_de_los_enemigos_se_leen() {
+        let c = leer(
+            "escudo-tanques = 25\narma-tanques = Cañon\nauxiliares-tanques = Ralentizador\n\
+             dano-canon-tanques = 9\ndano-rompescudos-tanques = 4\narma-cazas = Ninguna",
+            "",
+            &["--escudo-garra", "0"],
+        )
+        .unwrap();
+        let tanque = &c.clases[1];
+        assert_eq!((tanque.escudo, tanque.rompe, tanque.danos[3]), (25, 4, 9));
+        assert_eq!(tanque.principal, Some(Arma::Canon));
+        assert_eq!(tanque.auxiliares, [Some(Auxiliar::Ralentizador), None]);
+        assert_eq!(c.clases[2].principal, None);
+        assert_eq!(c.fichas[Modelo::Garra as usize].escudo, 0);
+        assert_eq!(c.valor("arma-tanques").as_deref(), Some("Canon"));
     }
 }
