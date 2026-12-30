@@ -78,13 +78,36 @@ pasan con la E: el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador
 - El fuego de los motores de todas es blanco. El de los enemigos es rojo, y azul en los que son rojos, como los cazas:
   así se ve quién es quién también de lejos. Los tres colores se cambian en SETUP, en GENERAL › Space, o con
   `color-motores`, `color-motores-enemigos` y `color-motores-rojos`.
-- La Harpoon dispara el Blaster por las puntas de los brazos, una vez por cada lado. Los brazos no atraviesan las
-  paredes.
-- El Cannon de la Gunner son misiles, que salen por turnos de sus dos cajas.
+- Los brazos de la Harpoon no atraviesan las paredes.
+- El Cannon de la Gunner son misiles: uno de cada lanzador, cuatro en cada disparo.
 
 ![Blaster, Rapid fire, triGun, Cannon, rompescudos y ralentizador](capturas/disparos.jpg)
 
-![La Gunner, con el escudo gastado, lanza misiles de sus cajas](capturas/misiles.jpg)
+![La Gunner lanza cuatro misiles de sus cajas](capturas/misiles.jpg)
+
+### Los cañones de cada nave
+
+![Las siete naves disparan el Blaster: Arrow, Claw, Gunner y Harpoon arriba; Falcon, Kross y FlatWing abajo](capturas/canones.jpg)
+
+En cada disparo sale un proyectil por cada cañón de la nave, todos a la vez:
+
+| Nave | Cañones | Dónde los lleva |
+|---|---|---|
+| **Arrow** | 2 | En la punta de cada ala |
+| **Claw** | 4 | Dos en cada ala |
+| **Gunner** | 4 | En los lanzadores de misiles, dos en cada caja |
+| **Harpoon** | 3 | En la punta de sus tres brazos |
+| **Falcon** | 2 | Uno debajo de cada ala |
+| **Kross** | 4 | En la punta de cada una de sus alas |
+| **FlatWing** | 2 | En las puntas del ala |
+
+- Vale para el Blaster, Rapid fire y el Cannon. El triGun son siempre tres, y las bombas y las auxiliares, una cada vez.
+- **Los proyectiles se reparten el daño del disparo.** Con el Blaster de la Arrow, que hace 2, cada uno hace 1. Si solo da
+  una parte, hace su parte. Tener más cañones no pega más, pero abre más el disparo.
+- Para que cada proyectil haga el daño entero, enciende **Full damage per cannon** en [SETUP](#la-pantalla-setup), en
+  ALL SHIPS › Weapons, o pon `dano-entero = 1`. Una nave con cuatro cañones pega entonces cuatro veces más.
+- Un disparo gasta uno de la barra, salgan los que salgan.
+- Se juntan alrededor de la mira y siguen en paralelo. Si un cañón queda metido en un muro, su proyectil sale del centro.
 
 ### Elegir nave
 
@@ -1014,7 +1037,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
-| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, y la cadencia de cada una. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: el color del rompescudos |
+| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: el color del rompescudos |
 | ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
@@ -1109,6 +1132,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `color-menus` | El color de los bordes, los títulos y los botones de los menús. En SETUP, en GENERAL › Colours | verde |
 | `recarga-lenta` | Cuánto más despacio se recarga el Blaster que se dispara, en tanto por ciento, de 0 a 95 | 20 |
 | `recarga-lenta-armas` | Lo mismo, con todas las demás armas y las auxiliares, de 0 a 99 | 90 |
+| `dano-entero` | Si cada proyectil hace el daño entero del disparo. Si no, se lo [reparten](#los-cañones-de-cada-nave) los de todos los cañones | 0 |
 | `tamano-circulos` | Lo que miden el círculo del estado y el del radar, de 50 a 150 por ciento | 100 |
 | `color-vida` y `color-escudo` | Los colores de las barras de la vida y del escudo de tu nave | `2F7BFF` y `8CF4FF` |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |

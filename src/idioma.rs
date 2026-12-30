@@ -366,6 +366,8 @@ const TEXTOS: &[(&str, &str)] = &[
     ("How fast it shoots.", "Lo rápido que dispara."),
     ("triGun: fire rate", "triGun: cadencia"),
     ("Cannon: fire rate", "Cañón: cadencia"),
+    ("Full damage per cannon", "Daño entero por cañón"),
+    ("Every cannon of the ship fires at once. Off, they share the damage of the shot. On, each projectile does all of it: a ship with four cannons hits four times as hard.", "Todos los cañones de la nave disparan a la vez. Apagado, se reparten el daño del disparo. Encendido, cada proyectil lo hace entero: una nave con cuatro cañones pega cuatro veces más."),
     ("Capacity", "Capacidad"),
     ("bombs", "bombas"),
     ("Drop rate", "Cadencia"),

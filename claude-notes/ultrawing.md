@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.26.0 PUBLICADA (2026-12-30), nada a medias: un proyectil por cañón.** Pidió, SIN TOCAR EL DISEÑO: Arrow 2 (puntas de las alas), Claw 4, Gunner 4 (lanzadores de misiles), Harpoon 3, Falcon 2, Kross 4, FlatWing 2. `Modelo::canones`, `Mundo::andanada`/`soltar`; van en paralelo a 0,16 de la mira (`JUNTOS`). Vale para Blaster, Rapid fire y Cannon; el triGun sigue en 3 y las auxiliares en 1. Decidido por mí y dicho: el daño del disparo se reparte entre los proyectiles (`le_toca`, sin perder nada; a las Torres les cuentan los golpes, 43 como antes); `dano-entero = 1` (ALL SHIPS › Weapons) hace que cada uno haga el entero. En la FlatWing no hay tubos: puntas del ala, elegido por mí. La compilación está en el disco grande: `tultra` es un enlace (el tmpfs de /tmp se llenó).
+
 **v1.25.0 PUBLICADA (2026-12-29), nada a medias: cuatro escenas finales.** Pidió «otras tres diferentes para hacer la salida y la entrada al siguiente stage»; vio los vídeos y las aprobó: `viaje::Escena` = Adelanto (la de siempre), Cruce (cortes de cámara), Picado (desde arriba), Quilla (desde abajo). Al azar sin repetir la última (`Juego::ultima_escena`); `escena-final` = Aleatoria o el nombre de una. `secuencia` y ella, en SETUP › GENERAL › Space (en Game no caben más de 16 filas). Para los vídeos: `herramientas/ultrawing-video-escena.sh`; si salen menos de 180 fotos, la ventana estaba tapada: repetir, y de una en una.
 
 **v1.24.0 PUBLICADA (2026-12-29), nada a medias; incluye lo de la 1.23.1, que no llegó a salir.** Pidió:

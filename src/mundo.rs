@@ -5,7 +5,7 @@ use crate::casco::{self, Plano};
 use crate::config::{Clase, Config};
 use crate::cuerpo::{Cuerpo, Estorbo, margen};
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, repartir_turnos, se_ven};
-use crate::fichas::repartido;
+use crate::fichas::{golpes, repartido};
 use crate::freno::{Frenazo, Freno};
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
@@ -63,6 +63,8 @@ const AYUDA_LEJOS: f32 = 28.0;
 const TRIANGULO: [[f32; 2]; 3] = [[0.0, 0.2], [-0.1732, -0.1], [0.1732, -0.1]];
 /// Huecos a los que tiene que pasar un disparo de un enemigo para que reaccione.
 const ROZA: f32 = 1.3;
+/// Lo que se separan de la mira, como mucho, los proyectiles de un disparo cuando ya van en paralelo.
+const JUNTOS: f32 = 0.16;
 /// Huecos a los que llega la luz de la nave o de un enemigo en el suelo, y lo lejos que tiene que
 /// estar este para que no se dibuje.
 const HUELLA: f32 = 0.66;
@@ -134,8 +136,10 @@ pub struct Disparo {
     frena: bool,
     /// Los puntos que quita a un escudo, si es del rompescudos: a lo demás no le hace nada.
     rompe: usize,
-    /// Si es del jugador, el daño que hace.
+    /// Si es del jugador, el daño del disparo, entre cuántos proyectiles se reparte y qué disparo es.
     fuerza: usize,
+    de: usize,
+    andanada: u8,
     /// Si se ve como un misil.
     pub misil: bool,
 }
@@ -185,6 +189,8 @@ impl Disparo {
             frena: false,
             rompe: 0,
             fuerza: 1,
+            de: 1,
+            andanada: 0,
             misil: false,
         }
     }
@@ -408,8 +414,9 @@ pub struct Mundo {
     pub huella: Huella,
     pub huella_enemigos: Huella,
     quiere_disparar: f32,
-    /// La boca por la que toca disparar.
-    turno: usize,
+    /// El último disparo, y los proyectiles que han dado en algo de cada uno de los últimos.
+    andanadas: u8,
+    aciertos: [usize; 256],
     velocidad: f32,
     /// Si los helicópteros lo han ralentizado.
     freno: Freno,
@@ -647,7 +654,8 @@ impl Mundo {
             huella: Huella::new(&tablero, config.cuadritos, HUELLA, 1.3),
             huella_enemigos: Huella::new(&tablero, config.cuadritos, HUELLA, 1.8),
             quiere_disparar: 0.0,
-            turno: 0,
+            andanadas: 0,
+            aciertos: [0; 256],
             velocidad: ficha.velocidad,
             freno: Freno::default(),
             // La primera que lleve.
@@ -1238,14 +1246,14 @@ impl Mundo {
         self.suena(Sonido::Rompe, [x, ALTURA_DIANA, z], 1.0);
     }
 
-    /// Por dónde sale el siguiente disparo de un arma. Si la boca está dentro de algo, o al otro lado, del centro.
-    fn boca(&mut self, arma: Arma) -> V3 {
-        let (centro, bocas) = (self.centro(), self.config.nave.bocas(arma));
-        if bocas.is_empty() {
-            return centro;
-        }
-        self.turno = (self.turno + 1) % bocas.len();
-        let hasta = self.nave.giro().girar(por(bocas[self.turno], TAMANO));
+    /// Lo que hay del centro de la nave a uno de sus cañones.
+    fn hasta_el_canon(&self, canon: V3) -> V3 {
+        self.nave.giro().girar(por(canon, TAMANO))
+    }
+
+    /// Por dónde sale lo que dispara un cañón. Si está dentro de algo, o al otro lado, del centro.
+    fn boca(&self, canon: V3) -> V3 {
+        let (centro, hasta) = (self.centro(), self.hasta_el_canon(canon));
         let libre = |parte: f32| {
             self.que_hay(suma(centro, por(hasta, parte)), 0.06)
                 .is_none()
@@ -1254,17 +1262,62 @@ impl Mundo {
         if sale { suma(centro, hasta) } else { centro }
     }
 
-    /// Los proyectiles de un disparo.
-    fn soltar(&mut self, arma: Arma, mira: &Mira) {
-        let (desde, color) = (self.boca(arma), arma.color(&self.config));
-        let puntas: &[[f32; 2]] = match arma {
-            Arma::Tridente => &TRIANGULO,
-            _ => &[[0.0; 2]],
+    /// Los proyectiles de un disparo: el cañón del que sale cada uno, y lo que va separado de la mira.
+    fn andanada(&self, arma: Arma, mira: &Mira) -> Vec<(V3, [f32; 2])> {
+        let canones = self.config.nave.canones();
+        if arma == Arma::Tridente {
+            // El de arriba, por el cañón que haya en el medio, o del centro; los otros, por los de los lados.
+            let medio = canones.iter().copied().find(|c| c[0] == 0.0);
+            let salen = [medio.unwrap_or_default(), canones[1], canones[0]];
+            return salen.into_iter().zip(TRIANGULO).collect();
+        }
+        // Van en paralelo, colocados como los cañones pero más juntos: así todos dan en lo que se apunta. A lo ancho y
+        // a lo alto se separan lo mismo, aunque los cañones estén casi pegados: así se ven todos.
+        let extremos = |i: usize| {
+            let suyos = canones.iter().map(|c| c[i]);
+            let (menor, mayor) = (
+                suyos.clone().fold(f32::INFINITY, f32::min),
+                suyos.fold(f32::NEG_INFINITY, f32::max),
+            );
+            ((menor + mayor) / 2.0, (mayor - menor) / 2.0)
         };
-        for punta in puntas {
-            let mira = correr(mira, *punta);
-            let mut disparo = Disparo::new(desde, &mira, &self.tablero, color);
+        let ejes = [extremos(0), extremos(1)];
+        let sitios: Vec<_> = (canones.iter())
+            .map(|c| {
+                [0, 1].map(|i| {
+                    let (medio, llega) = ejes[i];
+                    if llega < 0.03 {
+                        0.0
+                    } else {
+                        (c[i] - medio) / llega
+                    }
+                })
+            })
+            .collect();
+        let mayor = sitios.iter().fold(1.0, |m: f32, [x, y]| m.max(x.hypot(*y)));
+        // Si la nave se ladea, ellos también.
+        let derecha = unitario(vectorial(mira.rayo, [0.0, 1.0, 0.0]));
+        let arriba = vectorial(derecha, mira.rayo);
+        let giro = self.nave.giro();
+        let aparte = sitios.into_iter().map(|[x, y]| {
+            let va = por(giro.girar([x, y, 0.0]), JUNTOS / mayor);
+            [escalar(va, derecha), escalar(va, arriba)]
+        });
+        canones.iter().copied().zip(aparte).collect()
+    }
+
+    /// Los proyectiles de un disparo, uno por cada cañón de la nave. El triGun son siempre tres.
+    fn soltar(&mut self, arma: Arma, mira: &Mira) {
+        let (color, salen) = (arma.color(&self.config), self.andanada(arma, mira));
+        let entero = arma == Arma::Tridente || self.config.dano_entero;
+        self.andanadas = self.andanadas.wrapping_add(1);
+        self.aciertos[self.andanadas as usize] = 0;
+        let de = if entero { 1 } else { salen.len() };
+        for (canon, aparte) in salen {
+            let mira = correr(mira, aparte);
+            let mut disparo = Disparo::new(self.boca(canon), &mira, &self.tablero, color);
             disparo.fuerza = self.config.ficha().dano_de(arma);
+            (disparo.de, disparo.andanada) = (de, self.andanadas);
             match arma {
                 Arma::Canon => {
                     disparo.tamano = 2.4;
@@ -1275,6 +1328,18 @@ impl Mundo {
             }
             self.disparos.push(disparo);
         }
+    }
+
+    /// Lo que le toca a un proyectil que da en algo de lo que hace su disparo entero. Se reparte sin perder nada: si
+    /// dan todos, suman el total.
+    fn le_toca(&mut self, d: &Disparo, total: usize) -> usize {
+        if d.de <= 1 {
+            return total;
+        }
+        let dieron = &mut self.aciertos[d.andanada as usize];
+        let hasta = |n: usize| (n * total).div_ceil(d.de);
+        *dieron += 1;
+        hasta(*dieron) - hasta(*dieron - 1)
     }
 
     fn cambiar_arma(&mut self, ordenes: &Ordenes) {
@@ -1692,7 +1757,8 @@ impl Mundo {
             }
             Some(Blanco::Objetivo(i)) => {
                 let origen = suma(d.origen, d.desvio);
-                self.herir_objetivo(i, d.fuerza, antes, origen);
+                let dano = self.le_toca(d, d.fuerza);
+                self.herir_objetivo(i, dano, antes, origen);
             }
             Some(Blanco::Enemigo(i)) if self.enemigos[i].escudo > 0 => {
                 let origen = suma(d.origen, d.desvio);
@@ -1705,14 +1771,27 @@ impl Mundo {
             {
                 let origen = suma(d.origen, d.desvio);
                 self.enemigos[i].recibir(origen, self.config.alerta_enemigos);
-                self.herir_canon(i, d.fuerza, antes);
+                let dano = self.le_toca(d, d.fuerza);
+                self.herir_canon(i, dano, antes);
             }
             Some(Blanco::Enemigo(i)) => {
                 let (habia, tipo) = (self.enemigos.len(), self.enemigos[i].tipo);
                 // De donde salió el disparo, aunque el jugador ya no esté ahí.
                 let origen = suma(d.origen, d.desvio);
                 self.enemigos[i].recibir(origen, self.config.alerta_enemigos);
-                for dano in repartido(d.fuerza) {
+                // A una Torre le cuentan los golpes, y no lo fuertes que sean.
+                let suyos: Vec<_> = if tipo.vigila() {
+                    vec![1; self.le_toca(d, golpes(d.fuerza))]
+                } else {
+                    let suyo = self.le_toca(d, d.fuerza);
+                    repartido(suyo).filter(|n| *n > 0).collect()
+                };
+                if suyos.is_empty() {
+                    // Los de su mismo disparo ya le han hecho todo el daño.
+                    self.destello(antes, d.color, 0.5);
+                    return true;
+                }
+                for dano in suyos {
                     self.herir_enemigo(i, por(d.rumbo, -1.0), d.sitio, dano);
                     if self.enemigos.len() < habia {
                         break;
@@ -2320,7 +2399,8 @@ mod tests {
             pasar(&mut m, 0.5, Ordenes::default());
             assert_eq!(m.dianas.len(), queda, "{mapa}");
             assert_eq!((m.vidas > 0 && m.dianas.is_empty()), queda == 0);
-            assert!(m.disparos.is_empty());
+            // El segundo proyectil pasa por donde estaba la que ha roto el primero.
+            assert_eq!(m.disparos.len(), 1 - queda, "{mapa}");
         }
     }
 
@@ -3201,7 +3281,7 @@ mod tests {
             );
             let gastados = (antes - m.arsenal.queda(arma)).round() as usize;
             assert!(gastados.abs_diff(tiros) <= 1, "{arma:?} {gastados}");
-            let cada = if arma == Arma::Tridente { 3 } else { 1 };
+            let cada = if arma == Arma::Tridente { 3 } else { 2 };
             assert_eq!(m.disparos.len(), gastados * cada, "{arma:?}");
             assert_eq!(m.brillo(), 1.0);
         }
@@ -3217,7 +3297,7 @@ mod tests {
         };
         pasar(&mut m, 1.0, tira);
         assert!(m.arsenal.actual == Arma::Rapida && m.agotado());
-        assert_eq!((m.disparos.len(), m.brillo()), (3, 1.0));
+        assert_eq!((m.disparos.len(), m.brillo()), (3 * 2, 1.0));
         // A un disparo por segundo: el 90 % más despacio.
         pasar(&mut m, 1.0, tira);
         assert!(m.arsenal.queda(Arma::Rapida) < 1.0);
@@ -3244,13 +3324,15 @@ mod tests {
                 pasar(&mut m, 0.11, Ordenes::default());
                 let sitios: Vec<_> = m.disparos.iter().map(|d| d.sitio).collect();
                 assert_eq!(sitios.len(), 3);
-                if m.disparos[0].recorrido < m.disparos[0].entrada {
+                if m.disparos.iter().any(|d| d.recorrido < d.entrada) {
                     continue;
                 }
                 // Los tres a la misma distancia unos de otros, y la mira en medio.
                 let lado = 0.2 * 3f32.sqrt();
                 for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-                    let hay = largo(resta(sitios[a], sitios[b]));
+                    // De frente: unos cañones están más adelante que otros.
+                    let hay = resta(sitios[a], sitios[b]);
+                    let hay = largo(resta(hay, por(mira.rayo, escalar(hay, mira.rayo))));
                     assert!((hay - lado).abs() < 0.01, "{blanco:?} {hay}");
                 }
                 let medio = por(sitios.iter().fold([0.0; 3], |s, p| suma(s, *p)), 1.0 / 3.0);
@@ -3554,7 +3636,9 @@ mod tests {
             },
         );
         pasar(&mut m, 0.5, Ordenes::default());
-        assert_eq!(oido(&mut m), [Sonido::TiroNormal, Sonido::Choque]);
+        // Uno por cada cañón.
+        let choques = [Sonido::TiroNormal, Sonido::Choque, Sonido::Choque];
+        assert_eq!(oido(&mut m), choques);
         // Los golpes propios, y el que elimina.
         m.herir(20, [0.0, 1.0, 0.0]);
         m.herir(1, [0.0, 1.0, 0.0]);
@@ -4615,19 +4699,100 @@ mod tests {
     }
 
     #[test]
-    fn la_harpoon_dispara_por_las_puntas_y_no_atraviesa_las_paredes() {
-        let mut m = con_nave(Modelo::Harpoon, "");
-        let mira = apunta(&m, suma(m.centro(), [0.0, 0.0, -30.0]));
-        let mut lados = Vec::new();
-        for _ in 0..2 {
-            m.soltar(Arma::Normal, &mira);
-            let d = m.disparos.pop().unwrap();
-            let [x, _, z] = resta(d.sitio, m.centro());
-            assert!(x.abs() > 0.2 && x.hypot(z) > 0.8, "{x} {z}");
-            assert_eq!(d.fuerza, 4);
-            lados.push(x.signum());
+    fn cada_nave_dispara_a_la_vez_por_todos_sus_canones() {
+        for (nave, cuantos) in [
+            (Modelo::Arrow, 2),
+            (Modelo::Claw, 4),
+            (Modelo::Gunner, 4),
+            (Modelo::Harpoon, 3),
+            (Modelo::Falcon, 2),
+            (Modelo::Kross, 4),
+            (Modelo::FlatWing, 2),
+        ] {
+            // Cada cañón toca una pieza del diseño.
+            for canon in nave.canones() {
+                let cerca = (crate::nave::piezas(nave).iter())
+                    .flat_map(|(puntos, _)| puntos.clone())
+                    .map(|p| largo(resta(p, *canon)))
+                    .fold(f32::INFINITY, f32::min);
+                assert!(cerca < 0.06, "{nave:?} {canon:?} {cerca}");
+            }
+            for arma in [Arma::Normal, Arma::Rapida, Arma::Canon, Arma::Tridente] {
+                let mut m = con_nave(nave, "");
+                m.cuerpo.poner([5.5, 5.0, 9.0]);
+                let mira = apunta(&m, suma(m.centro(), [0.0, 0.0, -30.0]));
+                m.soltar(arma, &mira);
+                if arma == Arma::Tridente {
+                    assert_eq!(m.disparos.len(), 3);
+                    continue;
+                }
+                assert_eq!(m.disparos.len(), cuantos, "{nave:?} {arma:?}");
+                for (d, canon) in m.disparos.iter().zip(nave.canones()) {
+                    let sale = suma(m.centro(), m.hasta_el_canon(*canon));
+                    assert_eq!(d.sitio, sale, "{nave:?}");
+                    assert_eq!(d.misil, nave == Modelo::Gunner && arma == Arma::Canon);
+                }
+                // Después van en paralelo, separados y juntos a la mira.
+                while m.disparos.iter().any(|d| d.recorrido < d.entrada) {
+                    m.disparos.iter_mut().for_each(|d| d.avanzar(0.05));
+                }
+                let aparte = |d: &Disparo| {
+                    let hasta = resta(d.sitio, mira.ojo);
+                    resta(hasta, por(mira.rayo, escalar(hasta, mira.rayo)))
+                };
+                let sitios: Vec<_> = m.disparos.iter().map(aparte).collect();
+                for (i, a) in sitios.iter().enumerate() {
+                    assert!(largo(*a) < JUNTOS + 0.01, "{nave:?} {a:?}");
+                    let separado = |b: &V3| largo(resta(*a, *b)) > 0.07;
+                    assert!(sitios[..i].iter().all(separado), "{nave:?} {sitios:?}");
+                }
+            }
         }
-        assert_eq!(lados[0], -lados[1]);
+    }
+
+    #[test]
+    fn los_proyectiles_de_un_disparo_dan_todos_y_se_reparten_su_dano() {
+        for nave in crate::nave::MODELOS {
+            for (arma, entero) in [
+                (Arma::Normal, false),
+                (Arma::Rapida, false),
+                (Arma::Canon, false),
+                (Arma::Normal, true),
+            ] {
+                for z in [6.0, 2.0] {
+                    let mut m = parada(con_nave(nave, ""));
+                    m.config.dano_entero = entero;
+                    let mut e = con_enemigo("", Tipo::Tanque, [5.5, z]).enemigos.remove(0);
+                    // Que no caiga: así se cuenta todo lo que recibe.
+                    e.dureza = 1000;
+                    m.enemigos = vec![e];
+                    let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
+                    m.soltar(arma, &mira);
+                    while !m.disparos.is_empty() {
+                        m.mover_disparos(DT / 4.0);
+                    }
+                    let dano = m.config.ficha().dano_de(arma);
+                    let veces = if entero { nave.canones().len() } else { 1 };
+                    let lleva = m.enemigos[0].danado() * 6000.0;
+                    assert_eq!(
+                        lleva.round() as usize,
+                        dano * veces,
+                        "{nave:?} {arma:?} {z}"
+                    );
+                }
+            }
+        }
+        // Si solo da una parte, hace su parte.
+        let mut m = con_nave(Modelo::Claw, "");
+        let mira = apunta(&m, suma(m.centro(), [0.0, 0.0, -30.0]));
+        m.soltar(Arma::Canon, &mira);
+        let salen = std::mem::take(&mut m.disparos);
+        let hechos: Vec<_> = salen.iter().map(|d| m.le_toca(d, 30)).collect();
+        assert_eq!(hechos, [8, 7, 8, 7]);
+    }
+
+    #[test]
+    fn la_harpoon_no_atraviesa_las_paredes_ni_dispara_al_otro_lado() {
         // Con una pared delante de la boca, sale del centro.
         let mut m = con_nave(Modelo::Harpoon, "1-11,8");
         let [x, _, _] = m.centro();
@@ -4635,7 +4800,7 @@ mod tests {
         m.nave = Nave::de(Modelo::Harpoon, 5.0);
         let mira = apunta(&m, [x, 3.0, 7.9]);
         m.soltar(Arma::Normal, &mira);
-        assert_eq!(m.disparos[0].sitio, m.centro());
+        assert!(m.disparos.len() == 3 && m.disparos.iter().all(|d| d.sitio == m.centro()));
         // Volando contra ella, o girando a su lado, las puntas no entran.
         let puntas = |m: &Mundo| {
             let giro = m.nave.giro();
@@ -4652,30 +4817,6 @@ mod tests {
                 assert!(!m.tablero.choca(punta), "{i} {punta:?}");
             }
         }
-    }
-
-    #[test]
-    fn el_canon_de_la_gunner_son_misiles_de_sus_cajas() {
-        let mut m = con_nave(Modelo::Gunner, "");
-        let mira = apunta(&m, suma(m.centro(), [0.0, 0.0, -30.0]));
-        let bocas: Vec<_> = (0..4)
-            .map(|_| {
-                m.soltar(Arma::Canon, &mira);
-                let d = m.disparos.pop().unwrap();
-                assert!(d.misil && d.fuerza == 30);
-                resta(d.sitio, m.centro())
-            })
-            .collect();
-        for (i, boca) in bocas.iter().enumerate() {
-            assert!(boca[0].abs() > 0.3);
-            assert!(
-                bocas[..i]
-                    .iter()
-                    .all(|otra| largo(resta(*otra, *boca)) > 0.05)
-            );
-        }
-        m.soltar(Arma::Normal, &mira);
-        assert!(!m.disparos[0].misil && m.disparos[0].sitio == m.centro());
     }
 
     #[test]
@@ -4721,7 +4862,7 @@ mod tests {
             ..Default::default()
         };
         m.avanzar(DT, &tira);
-        assert_eq!((m.disparos.len(), m.arsenal.actual), (1, Arma::Canon));
+        assert_eq!((m.disparos.len(), m.arsenal.actual), (2, Arma::Canon));
         assert!(m.agotado());
         // Ni pidiéndolo, ni con el tabulador.
         let pide = Ordenes {

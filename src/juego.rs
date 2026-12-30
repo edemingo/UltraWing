@@ -2181,7 +2181,8 @@ mod tests {
         assert!(j.jugando && j.mundo.disparos.is_empty());
         // Un clic tan corto que cabe entero en un fotograma también cuenta.
         pasar(&ctx, &mut j, 1, vec![boton(true), boton(false)]);
-        assert_eq!(j.mundo.disparos.len(), 1);
+        let canones = j.config.nave.canones().len();
+        assert_eq!(j.mundo.disparos.len(), canones);
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, true)]);
         assert!(!j.jugando);
     }

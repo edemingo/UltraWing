@@ -3026,9 +3026,15 @@ mod tests {
                         ordenes.disparar = false;
                         pasos += 1;
                         let Some(d) = m.disparos.first() else { break };
-                        // A los 0,4 segundos ya está justo en la mira, y ahí se queda.
+                        // A los 0,4 segundos ya van junto a la mira, y ahí se quedan: uno a cada lado.
                         if pasos > 24 {
-                            let lejos = (c.proyectar(ZONA, d.sitio) - c.mira(ZONA)).length();
+                            let hasta = resta(d.sitio, mira.ojo);
+                            let aparte = resta(hasta, por(mira.rayo, escalar(hasta, mira.rayo)));
+                            assert!(largo(aparte) < 0.17, "{caso}: a {aparte:?}");
+                        }
+                        if let (true, [a, b]) = (pasos > 24, &m.disparos[..]) {
+                            let medio = por(suma(a.sitio, b.sitio), 0.5);
+                            let lejos = (c.proyectar(ZONA, medio) - c.mira(ZONA)).length();
                             assert!(lejos < 1.0, "{caso}: a {lejos} px");
                         }
                         if pasos > 300 {
@@ -3036,7 +3042,11 @@ mod tests {
                         }
                     }
                     if let Some(d) = m.destellos.first() {
-                        assert!(largo(resta(d.sitio, blanco)) < 0.25, "{caso}");
+                        // Contra un muro casi de canto dan uno a cada lado de lo que se apunta.
+                        let otro = m.destellos.get(1).unwrap_or(d);
+                        let medio = por(suma(d.sitio, otro.sitio), 0.5);
+                        let lejos = |p: V3| largo(resta(p, blanco));
+                        assert!(lejos(d.sitio).min(lejos(medio)) < 0.25, "{caso}");
                     } else {
                         assert!(mira.hasta.is_infinite() && pasos > 300, "{caso}");
                     }

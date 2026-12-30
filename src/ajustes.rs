@@ -1321,6 +1321,15 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.2, 20.0],
                         0.2,
                     ),
+                    con(
+                        (
+                            "dano-entero",
+                            "Full damage per cannon",
+                            "",
+                            "Every cannon of the ship fires at once. Off, they share the damage of the shot. On, each projectile does all of it: a ship with four cannons hits four times as hard.",
+                        ),
+                        Control::Interruptor,
+                    ),
                 ],
             },
             Pagina {

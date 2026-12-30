@@ -1,6 +1,5 @@
 //! La nave del jugador: avanza siempre hacia donde mira, y se ladea al girar.
 
-use crate::armas::Arma;
 use crate::mates::*;
 use crate::mundo::Ordenes;
 use crate::solido::Parte;
@@ -104,18 +103,38 @@ impl Modelo {
         (MODELOS.into_iter().find(|m| m.nombre() == nombre)).or_else(|| Self::de_antes(nombre))
     }
 
-    /// Por dónde salen los disparos de un arma, por turnos, en las medidas de sus piezas. Si no hay nada, del
-    /// centro.
-    pub fn bocas(self, arma: Arma) -> &'static [V3] {
-        match (self, arma) {
-            (Self::Harpoon, _) => &[PUNTAS[0], PUNTAS[1]],
-            (Self::Gunner, Arma::Canon) => &[
+    /// Los cañones que se ven en su diseño, en las medidas de sus piezas: de cada uno sale un proyectil en cada
+    /// disparo.
+    pub fn canones(self) -> &'static [V3] {
+        match self {
+            // En la punta de cada ala.
+            Self::Arrow => &[[0.95, -0.1, 0.55], [-0.95, -0.1, 0.55]],
+            // Los dos tubos de cada ala.
+            Self::Claw => &[
+                [0.68, -0.05, -0.08],
+                [-0.68, -0.05, -0.08],
+                [0.34, -0.07, -0.45],
+                [-0.34, -0.07, -0.45],
+            ],
+            // Los lanzadores de misiles de sus cajas.
+            Self::Gunner => &[
                 [0.59, 0.09, -0.36],
                 [-0.59, 0.09, -0.36],
                 [0.59, -0.05, -0.36],
                 [-0.59, -0.05, -0.36],
             ],
-            _ => &[],
+            Self::Harpoon => &PUNTAS,
+            // El tubo de debajo de cada ala.
+            Self::Falcon => &[[0.5, -0.06, -0.42], [-0.5, -0.06, -0.42]],
+            // En la punta de cada una de sus cuatro alas.
+            Self::Kross => &[
+                [0.86, 0.0, -0.4],
+                [-0.86, 0.0, -0.4],
+                [0.0, 0.7, -0.4],
+                [0.0, -0.7, -0.4],
+            ],
+            // No lleva tubos: en las puntas del ala.
+            Self::FlatWing => &[[1.05, 0.08, 0.55], [-1.05, 0.08, 0.55]],
         }
     }
 

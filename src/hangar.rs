@@ -167,12 +167,20 @@ impl Hangar {
         ];
         for (i, (nombre, cuanto, unidad)) in rasgos.into_iter().enumerate() {
             let y = 340.0 + i as f32 * 27.0;
-            let mayor = config.fichas.iter().map(cuanto).fold(0.0, f32::max);
-            let parte = cuanto(ficha) / mayor.max(1e-3);
+            // Con el daño entero, el de todos sus cañones.
+            let cuanto = |n: Modelo| {
+                let veces = match nombre == "Firepower" && config.dano_entero {
+                    true => n.canones().len() as f32,
+                    false => 1.0,
+                };
+                cuanto(&config.fichas[n as usize]) * veces
+            };
+            let mayor = MODELOS.into_iter().map(cuanto).fold(0.0, f32::max);
+            let parte = cuanto(nave) / mayor.max(1e-3);
             l.escribe(ui, (X, y), 16.0, Color32::WHITE, t(nombre));
             pintor.rect_filled(l.rect(660.0, y - 6.0, 400.0, 12.0), 0.0, APAGADO);
             pintor.rect_filled(l.rect(660.0, y - 6.0, 400.0 * parte, 12.0), 0.0, l.verde);
-            let mut valor = con(unidad, &[&corto(cuanto(ficha))]);
+            let mut valor = con(unidad, &[&corto(cuanto(nave))]);
             if nombre == "Shield" && ficha.escudo > 0 && ficha.regeneracion > 0.0 {
                 valor += &con(", +{} per second", &[&corto(ficha.regeneracion)]);
             }
@@ -202,6 +210,10 @@ impl Hangar {
             }
             let dano = match arma {
                 Arma::Tridente => format!("3 × {}", ficha.dano_de(arma)),
+                Arma::Bombas => ficha.dano_bombas.to_string(),
+                _ if config.dano_entero => {
+                    format!("{} × {}", nave.canones().len(), ficha.dano_de(arma))
+                }
                 _ => ficha.dano_de(arma).to_string(),
             };
             let cadencia = match arma {

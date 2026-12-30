@@ -232,7 +232,7 @@ pub struct Enemigo {
     descanso: f32,
     atascado: f32,
     /// Lo que aguanta cada cara, y lo que lleva encajado la de ahora.
-    dureza: usize,
+    pub dureza: usize,
     golpes: usize,
     /// Lo que defiende: el centro de la zona por la que ronda, y su radio.
     pub guardia: Option<([f32; 2], f32)>,
