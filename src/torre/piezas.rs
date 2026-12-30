@@ -11,7 +11,6 @@ use std::sync::OnceLock;
 pub const BASE: usize = 0;
 pub const CABINA: usize = 1;
 pub const CANONES: usize = 2;
-pub const HUESOS: usize = 3;
 
 /// De qué está hecha una pieza: así se elige su color.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -34,6 +33,8 @@ pub struct Pieza {
     pub tono: Tono,
     /// Un detalle que de lejos no se distingue.
     pub fina: bool,
+    /// Si es un cohete en su tubo, cuál: los de una cabeza y después los de la otra.
+    pub cohete: Option<usize>,
     pub triangulos: Vec<Triangulo>,
 }
 
@@ -45,7 +46,7 @@ const HUNDIDA: f32 = 0.7;
 const PLACA: f32 = 0.03;
 
 /// Un polígono regular tumbado, con una cara hacia cada eje.
-fn regular(lados: usize, y: f32, radio: f32) -> Vec<V3> {
+pub(super) fn regular(lados: usize, y: f32, radio: f32) -> Vec<V3> {
     (0..lados)
         .map(|i| {
             let (s, c) = ((i as f32 + 0.5) * TAU / lados as f32).sin_cos();
@@ -54,7 +55,7 @@ fn regular(lados: usize, y: f32, radio: f32) -> Vec<V3> {
         .collect()
 }
 
-fn prisma([y0, y1]: [f32; 2], [r0, r1]: [f32; 2]) -> Poligonos {
+pub(super) fn prisma([y0, y1]: [f32; 2], [r0, r1]: [f32; 2]) -> Poligonos {
     unir(regular(LADOS, y0, r0), regular(LADOS, y1, r1))
 }
 
@@ -74,7 +75,12 @@ fn tubo([z0, z1]: [f32; 2], [r0, r1]: [f32; 2]) -> Poligonos {
 }
 
 /// Una caja a lo largo de z, con las cuatro aristas largas cortadas.
-fn ochavada([x0, x1]: [f32; 2], [y0, y1]: [f32; 2], [z0, z1]: [f32; 2], corte: f32) -> Poligonos {
+pub(super) fn ochavada(
+    [x0, x1]: [f32; 2],
+    [y0, y1]: [f32; 2],
+    [z0, z1]: [f32; 2],
+    corte: f32,
+) -> Poligonos {
     let en = |z: f32| {
         let c = corte;
         vec![
@@ -92,7 +98,12 @@ fn ochavada([x0, x1]: [f32; 2], [y0, y1]: [f32; 2], [z0, z1]: [f32; 2], corte: f
 }
 
 /// Una caja con la tapa algo más estrecha.
-fn caja([x0, x1]: [f32; 2], [y0, y1]: [f32; 2], [z0, z1]: [f32; 2], mete: f32) -> Poligonos {
+pub(super) fn caja(
+    [x0, x1]: [f32; 2],
+    [y0, y1]: [f32; 2],
+    [z0, z1]: [f32; 2],
+    mete: f32,
+) -> Poligonos {
     let en = |z: f32| {
         vec![
             [x0, y0, z],
@@ -105,7 +116,11 @@ fn caja([x0, x1]: [f32; 2], [y0, y1]: [f32; 2], [z0, z1]: [f32; 2], mete: f32) -
 }
 
 /// Un trapecio de pie: medio ancho y altura de abajo y de arriba, y a qué distancia está.
-fn de_frente([ancho, y]: [f32; 2], [ancho_arriba, y_arriba]: [f32; 2], z: [f32; 2]) -> Vec<V3> {
+pub(super) fn de_frente(
+    [ancho, y]: [f32; 2],
+    [ancho_arriba, y_arriba]: [f32; 2],
+    z: [f32; 2],
+) -> Vec<V3> {
     vec![
         [-ancho, y, z[0]],
         [ancho, y, z[0]],
@@ -115,7 +130,7 @@ fn de_frente([ancho, y]: [f32; 2], [ancho_arriba, y_arriba]: [f32; 2], z: [f32; 
 }
 
 /// Un perfil visto de lado, con su fondo y su altura, de un lado a otro. Por fuera es algo menor.
-fn perfil(puntos: &[[f32; 2]], [x0, x1]: [f32; 2], mete: f32) -> Poligonos {
+pub(super) fn perfil(puntos: &[[f32; 2]], [x0, x1]: [f32; 2], mete: f32) -> Poligonos {
     let n = puntos.len() as f32;
     let medio = [0, 1].map(|i| puntos.iter().map(|p| p[i]).sum::<f32>() / n);
     let en = |x: f32, parte: f32| {
@@ -129,26 +144,51 @@ fn perfil(puntos: &[[f32; 2]], [x0, x1]: [f32; 2], mete: f32) -> Poligonos {
 }
 
 /// De menor a mayor.
-fn entre(a: f32, b: f32) -> [f32; 2] {
+pub(super) fn entre(a: f32, b: f32) -> [f32; 2] {
     [a.min(b), a.max(b)]
 }
 
 #[derive(Default)]
-struct Obra(Vec<Pieza>);
+pub(super) struct Obra(Vec<Pieza>);
 
 impl Obra {
-    fn pon(&mut self, hueso: usize, tono: Tono, trozo: Poligonos) {
+    pub(super) fn pon(&mut self, hueso: usize, tono: Tono, trozo: Poligonos) {
         self.0.push(Pieza {
             hueso,
             tono,
             fina: false,
+            cohete: None,
             triangulos: trozo.iter().flat_map(|p| triangular(p)).collect(),
         });
     }
 
-    fn fina(&mut self, hueso: usize, tono: Tono, trozo: Poligonos) {
+    pub(super) fn fina(&mut self, hueso: usize, tono: Tono, trozo: Poligonos) {
         self.pon(hueso, tono, trozo);
         self.0.last_mut().expect("la acaba de poner").fina = true;
+    }
+
+    pub(super) fn cuantas(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Las que se han puesto desde una son de un cohete.
+    pub(super) fn es_cohete(&mut self, desde: usize, cual: usize) {
+        for pieza in &mut self.0[desde..] {
+            pieza.cohete = Some(cual);
+        }
+    }
+
+    /// Lleva a un lado las que se han puesto desde una.
+    pub(super) fn correr(&mut self, desde: usize, x: f32) {
+        for pieza in &mut self.0[desde..] {
+            for v in pieza.triangulos.iter_mut().flat_map(|(t, _)| t) {
+                v[0] += x;
+            }
+        }
+    }
+
+    pub(super) fn piezas(self) -> Vec<Pieza> {
+        self.0
     }
 }
 
@@ -249,7 +289,7 @@ fn cabina(obra: &mut Obra) {
 fn canon(obra: &mut Obra, lado: f32) {
     const TUBO: f32 = 0.15;
     const ALTA: f32 = 0.22;
-    let desde = obra.0.len();
+    let desde = obra.cuantas();
     let mut pon = |tono, trozo| obra.pon(CANONES, tono, trozo);
     let fin = CANON - 0.25;
     for s in [1.0, -1.0] {
@@ -351,11 +391,7 @@ fn canon(obra: &mut Obra, lado: f32) {
         }
     }
     // Cada uno, a su lado.
-    for pieza in &mut obra.0[desde..] {
-        for v in pieza.triangulos.iter_mut().flat_map(|(t, _)| t) {
-            v[0] += lado * LADO;
-        }
-    }
+    obra.correr(desde, lado * LADO);
 }
 
 /// Por dónde se parte la cabina al romperse los cañones.

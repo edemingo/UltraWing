@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.32.0 PUBLICADA (2026-12-30), nada a medias: Torres nuevas con doble cañón.** Todo en [[ultrawing-torres-nuevas]]. Antes, la 1.31.0: [[ultrawing-gravedad]].
+
 **v1.30.0 PUBLICADA (2026-12-30), nada a medias: sin laberinto.** Todo en [[ultrawing-sin-laberinto]].
 
 **DÓNDE QUEDÓ (sesión guardada el 2026-12-30, después de la 1.29.0):** nada a medias. Commit `9ddf82e` = `origin/main` = etiqueta `v1.29.0`; sha256 del paquete `1f72e532…`, comprobado. `dist/UltraWing` ya es la 1.29.0, con lo del usuario intacto. Solo `ultrawing.conf` sale modificado, por sus trucos (`godMode`, `noReload` = 1): ni quitarlos ni meterlos en un commit; el juego los apaga solo al crear la configuración (`config::de_fabrica`), así que el paquete va bien aunque el ejecutable los lleve dentro.

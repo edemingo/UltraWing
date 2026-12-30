@@ -14,7 +14,8 @@ use crate::mundo::{IMPACTO, VELOCIDAD_DISPARO};
 use crate::solido::{Forma, Solido};
 use crate::sonido::Sonido;
 use crate::tablero::{CUERPO, PEGADO, Tablero};
-use crate::torre::Torre;
+use crate::torre::cohetes::Lanzadera;
+use crate::torre::{Medidas, Torre};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tipo {
@@ -22,9 +23,16 @@ pub enum Tipo {
     Mecha,
     Caza,
     Ortoedro,
+    Lanzacohetes,
 }
 
-pub const TIPOS: [Tipo; 4] = [Tipo::Helicoptero, Tipo::Mecha, Tipo::Caza, Tipo::Ortoedro];
+pub const TIPOS: [Tipo; 5] = [
+    Tipo::Helicoptero,
+    Tipo::Mecha,
+    Tipo::Caza,
+    Tipo::Ortoedro,
+    Tipo::Lanzacohetes,
+];
 
 impl Tipo {
     /// Nombre en la configuración.
@@ -34,10 +42,12 @@ impl Tipo {
             Self::Mecha => "tanques",
             Self::Caza => "cazas",
             Self::Ortoedro => "ortoedros",
+            Self::Lanzacohetes => "lanzacohetes",
         }
     }
 
     fn solido(self, config: &Config) -> Solido {
+        let de_pie = |m: &Medidas, pisos| Forma::ortoedro([m.radio, m.alto / 2.0, m.radio], pisos);
         let (forma, radio) = match self {
             Self::Helicoptero => (
                 helicoptero::forma(config.modelo_helicopteros),
@@ -48,7 +58,8 @@ impl Tipo {
                 Forma::nave(&caza::piezas(config.modelo_cazas)),
                 caza::TAMANO,
             ),
-            Self::Ortoedro => (Forma::ortoedro(), 1.0),
+            Self::Ortoedro => (de_pie(&Medidas::CANONES, 3), 1.0),
+            Self::Lanzacohetes => (de_pie(&Medidas::COHETES, 2), 1.0),
         };
         Solido::new(forma, radio)
     }
@@ -59,7 +70,7 @@ impl Tipo {
             Self::Helicoptero => 2.0 * helicoptero::TAMANO,
             Self::Mecha => mecha::ANCHO,
             Self::Caza => 2.0 * caza::TAMANO,
-            Self::Ortoedro => 2.0,
+            Self::Ortoedro | Self::Lanzacohetes => 2.0,
         }
     }
 
@@ -85,6 +96,7 @@ impl Tipo {
             Self::Mecha => 1.0,
             Self::Caza => 0.78,
             Self::Ortoedro => 0.55,
+            Self::Lanzacohetes => 0.7,
         }
     }
 
@@ -95,6 +107,7 @@ impl Tipo {
             Self::Mecha => Sonido::TiroMecha,
             Self::Caza => Sonido::TiroCaza,
             Self::Ortoedro => Sonido::TiroTorre,
+            Self::Lanzacohetes => Sonido::TiroCohete,
         }
     }
 
@@ -102,7 +115,7 @@ impl Tipo {
     pub fn zumbido(self) -> Option<Sonido> {
         match self {
             Self::Helicoptero => Some(Sonido::Levita),
-            Self::Mecha => None,
+            Self::Mecha | Self::Lanzacohetes => None,
             Self::Ortoedro => Some(Sonido::LevitaOrtoedro),
             Self::Caza => Some(Sonido::PasaCaza),
         }
@@ -120,7 +133,19 @@ impl Tipo {
 
     /// Las torres, que vigilan desde fuera del tablero.
     pub fn vigila(self) -> bool {
-        self == Self::Ortoedro
+        matches!(self, Self::Ortoedro | Self::Lanzacohetes)
+    }
+
+    /// Si es de las de cohetes, que no llevan otras armas, y un parámetro de los demás habla de ellas.
+    pub fn solo_cohetes(self, que: &str) -> bool {
+        let otras = [
+            "arma-",
+            "auxiliares-",
+            "dano-rapida-",
+            "dano-tridente-",
+            "dano-canon-",
+        ];
+        self == Self::Lanzacohetes && otras.contains(&que)
     }
 }
 
@@ -156,6 +181,8 @@ pub struct Jugador {
     pub sitio: [f32; 2],
     pub centro: V3,
     pub velocidad: V3,
+    /// Lo que gira esa velocidad: el eje, y los radianes por segundo.
+    pub viraje: V3,
     /// Hacia dónde mira, y los grados que abarcan su frente y el de los enemigos: solo le disparan
     /// cara a cara, cada uno dentro del frente del otro.
     pub frente: V3,
@@ -172,7 +199,38 @@ impl Jugador {
         }
         blanco
     }
+
+    /// Lo que se habrá movido dentro de un tiempo si sigue girando como gira. De media vuelta en adelante, recto.
+    fn recorrera(&self, segundos: f32) -> V3 {
+        let (v, gira) = (self.velocidad, largo(self.viraje));
+        if gira < 1e-3 {
+            return por(v, segundos);
+        }
+        let eje = por(self.viraje, 1.0 / gira);
+        let tiempo = segundos.min(MEDIA_VUELTA / gira);
+        let (s, c) = (gira * tiempo).sin_cos();
+        let a_lo_largo = por(eje, escalar(v, eje));
+        let (gira_esto, lado) = (resta(v, a_lo_largo), vectorial(eje, v));
+        let curva = suma(por(gira_esto, s / gira), por(lado, (1.0 - c) / gira));
+        let queda = suma(a_lo_largo, suma(por(gira_esto, c), por(lado, s)));
+        let curva = suma(curva, por(a_lo_largo, tiempo));
+        suma(curva, por(queda, segundos - tiempo))
+    }
+
+    /// Dónde estará cuando llegue algo que sale de un sitio a una velocidad, contando también con su giro.
+    /// `correccion` es la parte de lo que se va a mover con la que se cuenta.
+    pub fn donde_girara(&self, desde: V3, rapidez: f32, correccion: f32) -> V3 {
+        let mut blanco = self.centro;
+        for _ in 0..6 {
+            let tarda = largo(resta(blanco, desde)) / rapidez;
+            blanco = suma(self.centro, por(self.recorrera(tarda), correccion));
+        }
+        blanco
+    }
 }
+
+/// Lo más que se cuenta con que alguien siga girando, en radianes.
+const MEDIA_VUELTA: f32 = 2.6;
 
 /// Lo que dispara un enemigo: de una sola arma cada vez.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -204,6 +262,12 @@ pub struct Enemigo {
     /// La que lleva al perseguir volando o al huir.
     carrera: f32,
     vision: f32,
+    /// Hasta dónde dispara, y si el jugador está ahí.
+    alcance: f32,
+    a_tiro: bool,
+    /// Segundos que aún puede disparar a quien lo deja atrás, y los que le quedan.
+    atras: f32,
+    rezago: f32,
     /// Segundos entre disparos.
     cadencia: f32,
     /// Centro de la zona que patrulla y su radio, si se limita a una. Quien la tiene no se para.
@@ -339,7 +403,7 @@ impl Enemigo {
                 Tipo::Mecha => Cuerpo::mecha(tipo.solido(config), sitio),
                 // En el suelo no cabe: al empezar a volar busca una altura.
                 Tipo::Caza => Cuerpo::nave(tipo.solido(config), [sitio[0], 0.0, sitio[1]]),
-                Tipo::Helicoptero | Tipo::Ortoedro => {
+                Tipo::Helicoptero | Tipo::Ortoedro | Tipo::Lanzacohetes => {
                     Cuerpo::nave(tipo.solido(config), [sitio[0], helicoptero::BAJO, sitio[1]])
                 }
             },
@@ -367,6 +431,10 @@ impl Enemigo {
                 config.velocidad_enemigos * (1.0 - lentitud / 100.0)
             },
             vision: clase.vision,
+            alcance: f32::INFINITY,
+            a_tiro: false,
+            atras: 0.0,
+            rezago: 0.0,
             cadencia: clase.espera,
             zona: (tipo == Tipo::Mecha).then_some((sitio, config.zona_tanques)),
             ruta: Vec::new(),
@@ -402,6 +470,35 @@ impl Enemigo {
         Self::con_torre(torre, sitio, None, config)
     }
 
+    /// Una de cohetes de la cubierta, y una de las del casco.
+    pub fn lanzacohetes(puesto: [usize; 2], config: &Config, tablero: &Tablero) -> Self {
+        let (torre, sitio) = Torre::de_cohetes(puesto, config.torres_de_cubierta(), tablero);
+        Self::con_cohetes(torre, sitio, None, config)
+    }
+
+    pub fn lanzacohetes_del_casco(cual: usize, marco: Marco, config: &Config) -> Self {
+        Self::con_cohetes(Torre::mirando(cual % 2 == 1), [0.0; 2], Some(marco), config)
+    }
+
+    fn con_cohetes(
+        mut torre: Torre,
+        sitio: [f32; 2],
+        marco: Option<Marco>,
+        config: &Config,
+    ) -> Self {
+        let tipo = Tipo::Lanzacohetes;
+        let lanzadera = Lanzadera::new(config);
+        let canon = lanzadera.vida();
+        torre.lanzadera = Some(lanzadera);
+        Self {
+            cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio, marco),
+            canon,
+            alcance: config.cohetes.alcance,
+            atras: config.cohetes.atras,
+            ..Self::new(tipo, sitio, config)
+        }
+    }
+
     /// Una de las del casco, perpendicular a él.
     pub fn torre_del_casco(cual: usize, marco: Marco, config: &Config) -> Self {
         Self::con_torre(Torre::mirando(cual % 2 == 1), [0.0; 2], Some(marco), config)
@@ -412,6 +509,8 @@ impl Enemigo {
         Self {
             cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio, marco),
             canon: config.vida_canones,
+            alcance: config.alcance_ortoedros,
+            atras: config.atras_ortoedros,
             ..Self::new(tipo, sitio, config)
         }
     }
@@ -505,6 +604,38 @@ impl Enemigo {
         roto
     }
 
+    /// Le dan en una de las cabezas de los cohetes. Devuelve si se le ha roto.
+    pub fn danar_cabeza(&mut self, cual: usize, dano: usize) -> bool {
+        let torre = self.cuerpo.torre.as_mut();
+        let Some(lanzadera) = torre.and_then(|t| t.lanzadera.as_mut()) else {
+            return false;
+        };
+        let suya = &mut lanzadera.cabezas[cual];
+        let quita = dano.min(suya.vida);
+        suya.vida -= quita;
+        let rota = suya.vida == 0;
+        // Con la última ya no hace nada.
+        self.danar_canon(quita);
+        rota
+    }
+
+    /// Lo que quita un cohete, y los puntos que gasta si da en un escudo.
+    pub fn dano_de_cohete(&self) -> usize {
+        self.danos[Arma::Normal as usize]
+    }
+
+    pub fn rompe(&self) -> usize {
+        self.rompe
+    }
+
+    /// Hacia dónde tiene que lanzar ahora un cohete para darle: lo que recorre desde la boca de la cabeza que lanza.
+    pub fn tiro_de_cohete(&self, jugador: Jugador) -> Option<V3> {
+        let (_, lanzadera) = self.cuerpo.lanzadera()?;
+        let boca = self.cuerpo.boca();
+        let blanco = jugador.donde_girara(boca, lanzadera.velocidad, lanzadera.correccion);
+        Some(resta(blanco, boca))
+    }
+
     /// Han atacado lo que defiende desde un sitio: va a ver, si no tiene nada mejor que hacer.
     pub fn acudir(&mut self, desde: V3) {
         if self.ve || self.atencion.en_alerta() || self.tipo.vigila() {
@@ -544,6 +675,7 @@ impl Enemigo {
             Tipo::Caza => caza::BLANCO,
             Tipo::Mecha => 0.95,
             Tipo::Ortoedro => 1.3,
+            Tipo::Lanzacohetes => 2.2,
         };
         (self.cuerpo.cabeza(), radio)
     }
@@ -570,9 +702,9 @@ impl Enemigo {
         self.ve && (!self.huyendo() || self.hostigado)
     }
 
-    /// Si además está cara a cara con él.
+    /// Si además está cara a cara con él, y a su alcance.
     fn puede_atacar(&self) -> bool {
-        self.ataca() && self.de_frente && !self.trepa()
+        self.ataca() && self.a_tiro && self.de_frente && !self.trepa()
     }
 
     /// Si es un mecha que se agarra a una pared con las manos.
@@ -589,6 +721,10 @@ impl Enemigo {
         if let (Some(marco), true) = (self.cuerpo.marco, self.tipo.vigila()) {
             // Una Torre del casco mira a todos los lados, menos por debajo de donde se apoya.
             return me_mira && marco.desde(jugador.centro)[1] > 0.0;
+        }
+        if self.tipo == Tipo::Lanzacohetes {
+            // Las de cohetes de la cubierta, igual: giran enteras.
+            return me_mira;
         }
         let hacia = (self.cuerpo.marco).map_or(hacia, |m| m.traer(hacia));
         let llano = |[x, _, z]: V3| [x, 0.0, z];
@@ -613,6 +749,11 @@ impl Enemigo {
         } else {
             self.rapidez
         }
+    }
+
+    #[cfg(test)]
+    pub fn esperar(&mut self, segundos: f32) {
+        self.espera = segundos;
     }
 
     #[cfg(test)]
@@ -667,6 +808,10 @@ impl Enemigo {
         if self.tipo.vigila() {
             let dispara =
                 self.vigilar(segundos, jugador) && self.puede_atacar() && self.espera == 0.0;
+            let torre = self.cuerpo.torre.as_mut();
+            if let Some(lanzadera) = torre.and_then(|t| t.lanzadera.as_mut()) {
+                return lanzadera.avanzar(segundos, dispara);
+            }
             if dispara {
                 self.espera = self.cadencia;
             }
@@ -835,7 +980,14 @@ impl Enemigo {
     /// dispara.
     fn vigilar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
         let sabe = self.ve || self.atencion.en_alerta();
-        let blanco = self.peligro.filter(|_| sabe && jugador.is_some());
+        let mut blanco = self.peligro.filter(|_| sabe && jugador.is_some());
+        if let (Some(jugador), true) = (jugador, self.ve)
+            && let Some(tiro) = self.tiro_de_cohete(jugador)
+        {
+            // Los cohetes, adonde va a estar. Con la boca de la cabeza que lanza, y no con el centro de la torre.
+            let largo = largo(tiro).max(1.0);
+            blanco = Some(suma(self.cuerpo.cabeza(), por(unitario(tiro), largo)));
+        }
         let blanco = blanco.map(|b| self.cuerpo.marco.map_or(b, |m| m.desde(b)));
         let desde = self.cuerpo.cabeza_suya();
         let Some(torre) = &mut self.cuerpo.torre else {
@@ -889,17 +1041,24 @@ impl Enemigo {
         let veia = self.ve;
         let ojo = self.cuerpo.cabeza();
         let alerta = self.atencion.en_alerta();
-        let vision = self.vision * if alerta { ATENTO } else { 1.0 };
+        let atento = if alerta { ATENTO } else { 1.0 };
+        self.a_tiro = false;
         self.ve = jugador.is_some_and(|j| {
             // En la cubierta da igual lo alto que vaya; por fuera hay sitio en todas direcciones.
             let lejos = match self.cuerpo.marco.is_some() || self.fuera.is_some() {
                 true => largo(resta(j.centro, ojo)),
                 false => separacion(j.sitio, self.cuerpo.sitio),
             };
-            lejos <= vision && se_ven(tablero, ojo, j.centro)
+            self.a_tiro = lejos <= self.alcance * atento;
+            lejos <= self.vision * atento && se_ven(tablero, ojo, j.centro)
         });
         let estaba = self.de_frente;
-        self.de_frente = self.ve && jugador.is_some_and(|j| self.cara_a_cara(j));
+        let cara = jugador.is_some_and(|j| self.cara_a_cara(j));
+        self.rezago = match cara && self.ve {
+            true => self.atras,
+            false => (self.rezago - segundos).max(0.0),
+        };
+        self.de_frente = self.ve && (cara || self.rezago > 0.0);
         if self.de_frente && !estaba {
             self.espera = self.espera.max(REACCION);
         }

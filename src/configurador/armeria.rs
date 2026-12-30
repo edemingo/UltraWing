@@ -179,6 +179,11 @@ fn dueno_de(pagina: &Pagina) -> Option<Dueno> {
     nave.map(Dueno::Nave).or_else(enemigo)
 }
 
+/// Si es la de un enemigo, que va en dos pestañas. La de las torres de cohetes no tiene huecos: su arma es la que es.
+fn con_pestanas(pagina: &Pagina) -> bool {
+    matches!(dueno_de(pagina), Some(Dueno::Enemigo(_))) || pagina.foto == Some("lanzacohetes")
+}
+
 impl Configurador {
     /// De quién son los huecos que se ven. Los de un enemigo solo están en su pestaña.
     fn dueno(&self, pagina: &Pagina) -> Option<Dueno> {
@@ -195,7 +200,7 @@ impl Configurador {
     pub(super) fn filas(&self, pagina: &'static Pagina) -> Vec<(f32, &'static ajustes::Ajuste)> {
         use crate::ajustes::Control::{Armas, Auxiliares, Modelo};
         let suyo = dueno_de(pagina);
-        let enemigo = matches!(suyo, Some(Dueno::Enemigo(_)));
+        let enemigo = con_pestanas(pagina);
         let elegida = self
             .dueno(pagina)
             .and_then(|d| d.puesta(&self.config, self.hueco));
@@ -231,7 +236,7 @@ impl Configurador {
     /// Los huecos, las armas que se pueden poner y el nombre de la que se está mirando.
     pub(super) fn armeria(&mut self, ui: &egui::Ui, l: Lienzo, pagina: &'static Pagina) {
         self.apuntada = None;
-        if matches!(dueno_de(pagina), Some(Dueno::Enemigo(_))) {
+        if con_pestanas(pagina) {
             self.pestanas(ui, l);
         }
         let Some(dueno) = self.dueno(pagina) else {

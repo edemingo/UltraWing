@@ -31,6 +31,9 @@ const DEL_PUNTO: f32 = 12.0;
 /// Lo alto que tiene que estar libre donde va una Torre del casco. Le sobra: es lo que medían antes, y así todo lo
 /// demás sigue en su sitio.
 const HUECO_DE_TORRE: f32 = 12.56;
+/// Lo mismo, de una de cohetes. Van después de todo lo demás, algo más juntas, y así no cambian nada de sitio.
+const HUECO_DE_COHETES: f32 = 4.0;
+const ENTRE_LO_DEMAS: f32 = 11.0;
 
 /// Un grupo: la casamata, lo que lleva encima y los bultos de alrededor. Medidas a cada lado del centro.
 #[derive(Clone, Debug)]
@@ -58,6 +61,7 @@ pub struct Puesto {
 pub enum Lleva {
     Grupo(Grupo),
     Torre,
+    Lanzacohetes,
 }
 
 /// Un sitio del casco, con lo alto hacia fuera.
@@ -240,12 +244,12 @@ fn rayo(triangulos: &[Triangulo], desde: V3, rumbo: V3) -> Option<(f32, V3)> {
 
 /// Los sitios del casco, que se buscan una sola vez para cada nave: son siempre los mismos.
 pub fn del_casco(plano: &Plano, macizo: &[Triangulo]) -> Arc<Vec<Sitio>> {
-    type Clave = (u8, [u32; 2], [usize; 2]);
+    type Clave = (u8, [u32; 2], [usize; 3]);
     static HECHOS: Mutex<Vec<(Clave, Arc<Vec<Sitio>>)>> = Mutex::new(Vec::new());
     let clave = (
         plano.capital as u8,
         [plano.ancho, plano.largo].map(f32::to_bits),
-        [plano.grupos, plano.torres],
+        [plano.grupos, plano.torres, plano.lanzacohetes],
     );
     let mut hechos = HECHOS.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((_, suyos)) = hechos.iter().find(|(c, _)| *c == clave) {
@@ -279,8 +283,12 @@ fn buscar(plano: &Plano, macizo: &[Triangulo]) -> Vec<Sitio> {
     let medio = plano.ancho / 2.0;
     let mut sitios: Vec<Sitio> = Vec::new();
     let mut torres = 0;
-    for i in 0..INTENTOS {
-        if sitios.len() >= total {
+    let mut desde_aqui = None;
+    for i in 0..2 * INTENTOS {
+        let de_cohetes = sitios.len() >= total || i >= INTENTOS || desde_aqui.is_some();
+        if de_cohetes
+            && sitios.len() >= *desde_aqui.get_or_insert(sitios.len()) + plano.lanzacohetes
+        {
             break;
         }
         let n = |k: usize| azar(1234, i * 7 + k);
@@ -305,7 +313,16 @@ fn buscar(plano: &Plano, macizo: &[Triangulo]) -> Vec<Sitio> {
         if tablero
             || plano.junto_a_una_boca(o)
             || puntos.iter().any(|p| cerca(*p, DEL_PUNTO))
-            || sitios.iter().any(|s| cerca(s.marco.o, SEPARADOS))
+            || (sitios.iter()).any(|s| {
+                cerca(
+                    s.marco.o,
+                    if de_cohetes {
+                        ENTRE_LO_DEMAS
+                    } else {
+                        SEPARADOS
+                    },
+                )
+            })
         {
             continue;
         }
@@ -320,10 +337,11 @@ fn buscar(plano: &Plano, macizo: &[Triangulo]) -> Vec<Sitio> {
             e: [vectorial(mira, v), mira, v],
         };
         // Las Torres, por igual entre lo demás.
-        let toca_torre = (torres + 1) * total <= (sitios.len() + 1) * plano.torres
-            || sitios.len() - torres >= plano.grupos;
+        let toca_torre = !de_cohetes
+            && ((torres + 1) * total <= (sitios.len() + 1) * plano.torres
+                || sitios.len() - torres >= plano.grupos);
         let grupo = Grupo::new(200 + i, MENORES * k);
-        let ocupa = match toca_torre {
+        let ocupa = match toca_torre || de_cohetes {
             true => [2.6; 2],
             false => [0, 1].map(|j| grupo.casa[j] + ENTRA),
         };
@@ -340,6 +358,7 @@ fn buscar(plano: &Plano, macizo: &[Triangulo]) -> Vec<Sitio> {
         };
         // Ni a los lados, en todo lo que mide de alto.
         let (cima, aire) = match toca_torre {
+            _ if de_cohetes => (HUECO_DE_COHETES, 1.0),
             true => (HUECO_DE_TORRE, 1.6),
             false => (grupo.cima, 0.5),
         };
@@ -359,6 +378,7 @@ fn buscar(plano: &Plano, macizo: &[Triangulo]) -> Vec<Sitio> {
             sitios.push(Sitio {
                 marco,
                 lleva: match toca_torre {
+                    _ if de_cohetes => Lleva::Lanzacohetes,
                     true => Lleva::Torre,
                     false => Lleva::Grupo(grupo),
                 },
@@ -371,7 +391,7 @@ fn buscar(plano: &Plano, macizo: &[Triangulo]) -> Vec<Sitio> {
 impl Casco {
     /// Lo que se le añade a una nave: las construcciones del casco.
     pub fn construir(&mut self, plano: &Plano) {
-        let sitios = match plano.grupos + plano.torres {
+        let sitios = match plano.grupos + plano.torres + plano.lanzacohetes {
             0 => Arc::default(),
             _ => del_casco(plano, &self.macizo),
         };
@@ -498,6 +518,7 @@ mod tests {
         Plano {
             grupos: 40,
             torres: 12,
+            lanzacohetes: 6,
             ..Plano::pelado(capital, medidas)
         }
     }
@@ -507,7 +528,17 @@ mod tests {
         for capital in CAPITALES {
             let sitios = plano(capital, [60.0, 240.0]).sitios();
             let torres = sitios.iter().filter(|s| matches!(s.lleva, Lleva::Torre));
-            assert_eq!((sitios.len(), torres.count()), (52, 12), "{capital:?}");
+            assert_eq!((sitios.len(), torres.count()), (58, 12), "{capital:?}");
+            // Las de cohetes no cambian de sitio nada de lo demás.
+            let sin = Plano {
+                lanzacohetes: 0,
+                ..plano(capital, [60.0, 240.0])
+            };
+            let iguales = sin.sitios();
+            assert!(
+                iguales.len() == 52
+                    && (iguales.iter().zip(&**sitios)).all(|(a, b)| a.marco.o == b.marco.o)
+            );
             let miran =
                 |vale: &dyn Fn(V3) -> bool| sitios.iter().filter(|s| vale(s.marco.e[1])).count();
             let abajo = miran(&|n| n[1] < -0.5);
@@ -537,7 +568,15 @@ mod tests {
                 assert_eq!(puntos.len(), 4);
                 for (i, s) in sitios.iter().enumerate() {
                     let lejos = |p: V3| largo(resta(p, s.marco.o));
-                    assert!(sitios[..i].iter().all(|o| lejos(o.marco.o) >= 16.9 * k));
+                    let separados = match s.lleva {
+                        Lleva::Lanzacohetes => 10.9,
+                        _ => 16.9,
+                    };
+                    assert!(
+                        sitios[..i]
+                            .iter()
+                            .all(|o| lejos(o.marco.o) >= separados * k)
+                    );
                     assert!(
                         puntos.iter().all(|p| lejos(p.sitio) > 11.0 * k),
                         "{capital:?}"

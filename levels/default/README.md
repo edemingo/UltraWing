@@ -37,19 +37,19 @@ El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con e
 
 ## Enemigos
 
-| Nivel | Helicópteros | Mechas | Cazas | Torres | Total |
-|---|---|---|---|---|---|
-| 1 | 14 | 24 | 6 | 10 | 54 |
-| 2 | 14 | 26 | 6 | 10 | 56 |
-| 3 | 14 | 28 | 8 | 10 | 60 |
-| 4 | 16 | 28 | 8 | 10 | 62 |
-| 5 | 16 | 32 | 8 | 10 | 66 |
-| 6 | 18 | 30 | 12 | 10 | 70 |
-| 7 | 18 | 30 | 14 | 10 | 72 |
-| 8 | 18 | 32 | 18 | 10 | 78 |
-| 9 | 20 | 30 | 24 | 10 | 84 |
-| 10 | 20 | 32 | 30 | 10 | 92 |
-| 11 | 24 | 32 | 32 | 10 | 98 |
+| Nivel | Helicópteros | Mechas | Cazas | Torres | Torres de cohetes | Total |
+|---|---|---|---|---|---|---|
+| 1 | 14 | 24 | 6 | 10 | 6 | 60 |
+| 2 | 14 | 26 | 6 | 10 | 6 | 62 |
+| 3 | 14 | 28 | 8 | 10 | 6 | 66 |
+| 4 | 16 | 28 | 8 | 10 | 6 | 68 |
+| 5 | 16 | 32 | 8 | 10 | 6 | 72 |
+| 6 | 18 | 30 | 12 | 10 | 6 | 76 |
+| 7 | 18 | 30 | 14 | 10 | 6 | 78 |
+| 8 | 18 | 32 | 18 | 10 | 6 | 84 |
+| 9 | 20 | 30 | 24 | 10 | 6 | 90 |
+| 10 | 20 | 32 | 30 | 10 | 6 | 98 |
+| 11 | 24 | 32 | 32 | 10 | 6 | 104 |
 
 La mitad de los helicópteros, los mechas y los cazas va por fuera de la cubierta, por los costados y la panza.
 
@@ -57,7 +57,9 @@ Las Torres salen siempre: son 10 en la cubierta de todos los niveles, y otras 12
 la tabla (`torres-fuera`). No las dicen los mapas, sino la
 configuración, con `ortoedros` y `dureza-ortoedros`.
 
-Todos llevan además un escudo de 10 puntos, que hay que gastar antes: son 5 disparos del Blaster de la Arrow con el botón derecho.
+Las torres de cohetes también salen siempre: 6 en la cubierta y otras 6 por los costados y la panza (`lanzacohetes` y `lanzacohetes-fuera`).
+
+Todos llevan además un escudo de 10 puntos, y las torres de cohetes de 5, que hay que gastar antes: son 5 disparos del Blaster de la Arrow con el botón derecho.
 
 | Enemigo | Color | Disparos para eliminarlo, sin escudo | Placas que quita | Qué hace |
 |---|---|---|---|---|
@@ -65,6 +67,7 @@ Todos llevan además un escudo de 10 puntos, que hay que gastar antes: son 5 dis
 | Mecha | Naranja | 4 | 1 | Un robot que patrulla sin parar una zona, trepa por las construcciones y salta de una a otra, o anda por los costados y la panza. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas: la boca del cañón lo avisa con su color. Trepando no dispara. No alcanza a quien tiene justo encima |
 | Caza | Rojo | 7 | 2 | Vuela alrededor de lo que defiende. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
 | Torre | Gris azulado | 43 | 2 | Una torre enorme, quieta: hay cinco en cada borde de la cubierta, y otras por los costados y la panza. Cada 1,2 segundos dispara a quien tiene delante. Con 5 disparos se le rompe el cañón y deja de hacerlo |
+| Torre de cohetes | Verde oliva | 21 | 1 cada cohete | Baja, con cuatro patas y dos lanzaderas de diez cohetes. Lanza con una y después con la otra, y cada una se recarga en 3 segundos. Los cohetes van rectos y despacio, pero hacia donde vas a estar. Con 3 disparos se le rompe una lanzadera |
 
 Cómo reaccionan, y todo lo demás: [MANUAL.md](../../MANUAL.md).
 

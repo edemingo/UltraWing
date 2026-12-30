@@ -1,8 +1,13 @@
 //! Las Torres (ortoedros): de pie sobre la nave capital, quietas: unas en el borde de la cubierta, repartidas por igual a
 //! lo largo de los dos costados, y otras por el resto del casco, perpendiculares a él. Encima de la base gira una cabina
-//! con dos cañones, que disparan a la vez y se les pueden romper.
+//! con dos cañones, que disparan a la vez y se les pueden romper. Las de cohetes son más bajas y ligeras: sin base, con
+//! cuatro patas y dos cabezas que lanzan por turnos.
 
+pub mod cohetes;
 pub mod piezas;
+pub mod piezas_de_cohetes;
+
+use cohetes::Lanzadera;
 
 use crate::mates::*;
 use crate::tablero::Tablero;
@@ -31,6 +36,34 @@ const CAIDA: f32 = -0.45;
 const GIRO: f32 = 2.5;
 const PUNTERIA: f32 = 0.02;
 
+/// Lo que mide cada modelo: el radio y la altura de su base, y lo alto que está el eje de lo que apunta.
+pub struct Medidas {
+    pub radio: f32,
+    pub alto: f32,
+    pub eje: f32,
+}
+
+impl Medidas {
+    pub const CANONES: Self = Self {
+        radio: RADIO_BASE,
+        alto: ALTO,
+        eje: ALTO + CABEZA[1],
+    };
+    pub const COHETES: Self = Self {
+        radio: 1.6,
+        alto: 1.0,
+        eje: 1.5,
+    };
+}
+
+/// Huecos que se aparta una de cohetes del borde de la cubierta de otra Torre, y lo que está fuera de ella.
+const APARTE: f32 = 7.0;
+const JUNTO: f32 = 1.2;
+/// Dónde pisan sus patas, y entre qué alturas puede estar lo que hay debajo.
+const PATAS: f32 = 1.63;
+const LLANO: f32 = 0.2;
+const HONDO: f32 = -1.1;
+
 /// Lo que hay que girar y que subir para mirar hacia una dirección.
 fn angulos(hacia: V3) -> [f32; 2] {
     [hacia[0].atan2(hacia[2]), hacia[1].clamp(-1.0, 1.0).asin()]
@@ -53,6 +86,8 @@ pub struct Torre {
     /// Hacia dónde apuntan los cañones: lo que ha girado la cabina, desde +z hacia +x, y lo que suben ellos.
     rumbo: f32,
     alza: f32,
+    /// Las cabezas, si es de cohetes.
+    pub lanzadera: Option<Lanzadera>,
 }
 
 impl Torre {
@@ -63,12 +98,54 @@ impl Torre {
         (Self::mirando(derecha), sitio)
     }
 
+    /// Una de cohetes, entre las otras: no se pone al lado de ninguna.
+    pub fn de_cohetes(puesto: [usize; 2], otras: usize, tablero: &Tablero) -> (Self, [f32; 2]) {
+        let medidas = [tablero.columnas, tablero.filas].map(|n| n as f32);
+        let (derecha, [_, z]) = en_el_borde(puesto, medidas);
+        let x = if derecha { medidas[0] + JUNTO } else { -JUNTO };
+        let suyas: Vec<f32> = (0..otras)
+            .map(|i| en_el_borde([i, otras], medidas))
+            .filter(|(lado, _)| *lado == derecha)
+            .map(|(_, sitio)| sitio[1])
+            .collect();
+        let sola = |z: f32| suyas.iter().all(|otra| (z - otra).abs() >= APARTE);
+        // Lo que sobresale o se hunde lo que hay debajo de sus patas: el borde de alguna nave tiene resaltes y canales.
+        let sobra = |z: f32| -> f32 {
+            let Some(f) = &tablero.fuera else { return 0.0 };
+            [
+                [0.0, 0.0],
+                [1.0, 1.0],
+                [1.0, -1.0],
+                [-1.0, 1.0],
+                [-1.0, -1.0],
+            ]
+            .into_iter()
+            .map(|[a, b]| f.chapa.suelo([x + PATAS * a, 2.0, z + PATAS * b]))
+            .map(|alto| (alto - LLANO).max(HONDO - alto).max(0.0))
+            .sum()
+        };
+        // El sitio más llano, y de los que lo son igual, el más cercano al suyo.
+        let mejor = (0..=48u32)
+            .map(|i| z + 0.5 * i.div_ceil(2) as f32 * if i % 2 == 0 { 1.0 } else { -1.0 })
+            .filter(|z| (0.0..=medidas[1]).contains(z) && sola(*z))
+            .min_by(|a, b| sobra(*a).total_cmp(&sobra(*b)));
+        (Self::mirando(derecha), [x, mejor.unwrap_or(z)])
+    }
+
+    pub fn medidas(&self) -> &'static Medidas {
+        match self.lanzadera {
+            Some(_) => &Medidas::COHETES,
+            None => &Medidas::CANONES,
+        }
+    }
+
     /// Una quieta, que mira hacia un lado de donde está.
     pub fn mirando(derecha: bool) -> Self {
         let mut torre = Self {
             derecha,
             rumbo: 0.0,
             alza: 0.0,
+            lanzadera: None,
         };
         [torre.rumbo, torre.alza] = angulos(torre.al_frente());
         torre
@@ -76,7 +153,8 @@ impl Torre {
 
     /// Lo que mide desde el centro hasta cada lado.
     pub fn medios(&self) -> V3 {
-        [RADIO_BASE, ALTO / 2.0, RADIO_BASE]
+        let Medidas { radio, alto, .. } = self.medidas();
+        [*radio, alto / 2.0, *radio]
     }
 
     /// Hacia el tablero, y algo hacia el suelo.

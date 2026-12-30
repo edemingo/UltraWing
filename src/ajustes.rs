@@ -54,10 +54,20 @@ pub fn arma_de(nombre: &str) -> Option<Pieza> {
 /// Si en la página de un enemigo va con su escudo y sus armas, y no con lo que hace.
 pub fn de_combate(nombre: &str) -> bool {
     let empieza = |que: &&str| nombre.starts_with(que);
-    ["escudo-", "dureza-", "espera-", "atacantes", "vida-canones"]
-        .iter()
-        .any(empieza)
-        || arma_de(nombre).is_some()
+    let suyos = [
+        "escudo-",
+        "dureza-",
+        "espera-",
+        "atacantes",
+        "vida-canones",
+        // De las torres de cohetes, que no tienen otras armas.
+        "vida-cabezas",
+        "cohetes-salva",
+        "ritmo-cohetes",
+        "velocidad-cohetes",
+        "correccion-cohetes",
+    ];
+    suyos.iter().any(empieza) || arma_de(nombre).is_some()
 }
 
 /// Un número. Los límites son los del fichero.
@@ -304,6 +314,16 @@ macro_rules! capital {
                 ),
                 barra(
                     (concat!("ortoedros-", $clave), "Towers", "", DEFENSA),
+                    [-1.0, 10.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("lanzacohetes-", $clave),
+                        "Rocket towers",
+                        "",
+                        DEFENSA,
+                    ),
                     [-1.0, 10.0],
                     1.0,
                 ),
@@ -1839,9 +1859,221 @@ pub const SECCIONES: &[Seccion] = &[
                             [1.0, 100.0],
                             1.0,
                         ),
+                        barra(
+                            (
+                                "alcance-ortoedros",
+                                "Firing range",
+                                "cells",
+                                "How far they can shoot at you. They need to see you too.",
+                            ),
+                            [1.0, 100.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "atras-ortoedros",
+                                "Parting shots",
+                                "seconds",
+                                "How long they can still shoot at you once you leave them behind.",
+                            ),
+                            [0.0, 5.0],
+                            0.1,
+                        ),
                         color("color-ortoedros", "Colour"),
                     ]
                 ),
+            },
+            Pagina {
+                nombre: "Rocket towers",
+                foto: Some("lanzacohetes"),
+                ajustes: &[
+                    barra(
+                        (
+                            "dureza-lanzacohetes",
+                            "Toughness",
+                            "hits per plate",
+                            "Hits it takes to break each plate, however strong your shots are.",
+                        ),
+                        [1.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "vida-cabezas",
+                            "Launcher life",
+                            "points, each",
+                            "Damage each of its two launchers takes before breaking. With one broken, it goes on with the other.",
+                        ),
+                        [1.0, 500.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "escudo-lanzacohetes",
+                            "Shield",
+                            "points",
+                            "While it is up they lose no plates. It doesn't come back. With 0, they have none.",
+                        ),
+                        [0.0, 200.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cohetes-salva",
+                            "Rockets per salvo",
+                            "each launcher",
+                            "How many a launcher fires in a row before it reloads. Then it is the turn of the other one.",
+                        ),
+                        [1.0, 10.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "ritmo-cohetes",
+                            "Time between rockets",
+                            "seconds",
+                            "The time between two rockets of the same salvo.",
+                        ),
+                        [0.05, 2.0],
+                        0.01,
+                    ),
+                    barra(
+                        (
+                            "espera-lanzacohetes",
+                            "Reload time",
+                            "seconds",
+                            "How long each launcher needs to reload once it is empty.",
+                        ),
+                        [0.2, 60.0],
+                        0.2,
+                    ),
+                    barra(
+                        (
+                            "velocidad-cohetes",
+                            "Rocket speed",
+                            "cells per second",
+                            "They fly straight and don't follow you. Laser shots fly at 18.",
+                        ),
+                        [3.0, 30.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "correccion-cohetes",
+                            "Aim correction",
+                            "%",
+                            "How well they aim where you are going to be, turns included. At 0 % they aim where you are.",
+                        ),
+                        [0.0, 100.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "dano-lanzacohetes",
+                            "Damage",
+                            "per rocket",
+                            "Life each rocket takes from your ship when your shield is down.",
+                        ),
+                        [0.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "dano-rompescudos-lanzacohetes",
+                            "Shield damage",
+                            "per rocket",
+                            "What each rocket takes from your shield while it is up.",
+                        ),
+                        [1.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "lanzacohetes",
+                            "How many",
+                            "in every level",
+                            "They stand still on both sides of the ship, between the Towers.",
+                        ),
+                        [0.0, 10.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "lanzacohetes-fuera",
+                            "How many on the hull",
+                            "",
+                            "Rocket towers on the sides and the belly, besides those of the deck. Where the deck has none, there are none here either.",
+                        ),
+                        [0.0, 20.0],
+                        1.0,
+                    ),
+                    barra(
+                        ("vision-lanzacohetes", "Sight", "cells", VISION),
+                        [1.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "alcance-lanzacohetes",
+                            "Firing range",
+                            "cells",
+                            "How far they can shoot at you. They need to see you too.",
+                        ),
+                        [1.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "atras-lanzacohetes",
+                            "Parting shots",
+                            "seconds",
+                            "How long they can still shoot at you once you leave them behind.",
+                        ),
+                        [0.0, 5.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            "explosion-lanzacohetes",
+                            "Tower blast",
+                            "times a mecha",
+                            "How much bigger the explosion of a rocket tower is than the one of a mecha.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "trozos-lanzacohetes",
+                            "Tower debris",
+                            "pieces",
+                            "Pieces that fly off when a rocket tower explodes. The fewer there are, the bigger they get.",
+                        ),
+                        [0.0, 200.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "explosion-cabezas",
+                            "Launcher blast",
+                            "times a mecha",
+                            "How much bigger the explosion of one of its launchers is than the one of a mecha.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "trozos-cabezas",
+                            "Launcher debris",
+                            "pieces",
+                            "Pieces that fly off when a launcher breaks. The fewer there are, the bigger they get.",
+                        ),
+                        [0.0, 200.0],
+                        2.0,
+                    ),
+                    color("color-lanzacohetes", "Colour"),
+                ],
             },
         ],
     },
@@ -1951,7 +2183,8 @@ mod tests {
     fn las_filas_de_cada_pagina_no_llegan_a_los_botones() {
         // Las que caben. Las páginas con huecos para armas tienen su propia prueba.
         for pagina in SECCIONES.iter().flat_map(|s| s.paginas) {
-            let con_huecos = (pagina.ajustes.iter()).any(|a| a.nombre.starts_with("arma"));
+            let con_huecos = (pagina.ajustes.iter())
+                .any(|a| a.nombre.starts_with("arma") || a.nombre == "cohetes-salva");
             let filas = pagina.ajustes.len();
             assert!(con_huecos || filas <= 16, "{}: {filas}", pagina.nombre);
         }
@@ -1973,7 +2206,7 @@ mod tests {
                 assert_eq!(barra.valor(barra.visto(n)), n, "{nombre}");
             }
             // De las Torres el fichero admite más, pero solo caben diez.
-            let mayor = if nombre == "ortoedros" {
+            let mayor = if ["ortoedros", "lanzacohetes"].contains(&nombre) {
                 50.0
             } else {
                 barra.max

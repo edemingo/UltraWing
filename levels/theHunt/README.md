@@ -24,14 +24,14 @@ El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con e
 
 ## Enemigos
 
-| Nivel | Helicópteros | Mechas | Cazas | Torres | Total |
-|---|---|---|---|---|---|
-| 1 | 16 | 26 | 14 | 10 | 66 |
-| 2 | 16 | 26 | 18 | 10 | 70 |
-| 3 | 16 | 26 | 22 | 10 | 74 |
-| 4 | 18 | 26 | 26 | 10 | 80 |
-| 5 | 18 | 26 | 32 | 10 | 86 |
-| 6 | 20 | 30 | 38 | 10 | 98 |
+| Nivel | Helicópteros | Mechas | Cazas | Torres | Torres de cohetes | Total |
+|---|---|---|---|---|---|---|
+| 1 | 16 | 26 | 14 | 10 | 6 | 72 |
+| 2 | 16 | 26 | 18 | 10 | 6 | 76 |
+| 3 | 16 | 26 | 22 | 10 | 6 | 80 |
+| 4 | 18 | 26 | 26 | 10 | 6 | 86 |
+| 5 | 18 | 26 | 32 | 10 | 6 | 92 |
+| 6 | 20 | 30 | 38 | 10 | 6 | 104 |
 
 Qué hace cada uno está en la [ficha de los niveles por defecto](../default/README.md#enemigos). Una
 prueba comprueba que esta tabla coincide con los mapas: si se cambian los enemigos en ellos, hay que

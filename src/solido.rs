@@ -1,7 +1,6 @@
 //! Los cuerpos geométricos: sus caras, y cómo las pierden.
 
 use crate::mates::*;
-use crate::torre::{ALTO, RADIO_BASE};
 
 /// Una cara, o una punta en los estrellados: lo que se pierde con cada impacto.
 #[derive(Clone)]
@@ -67,10 +66,9 @@ fn lisos(triangulos: &[[V3; 3]]) -> Vec<[bool; 3]> {
 }
 
 impl Forma {
-    /// Una torre de pie, que ya mide lo suyo: se usa con radio 1. Cada lado tiene tres caras, una encima
+    /// Una torre de pie, que ya mide lo suyo: se usa con radio 1. Cada lado tiene unas cuantas caras, una encima
     /// de otra.
-    pub fn ortoedro() -> Self {
-        let medio = [RADIO_BASE, ALTO / 2.0, RADIO_BASE];
+    pub fn ortoedro(medio: V3, pisos: usize) -> Self {
         let punto = |signos: V3| [0, 1, 2].map(|i| medio[i] * signos[i]);
         let cara = |borde: [V3; 4], normal: V3| {
             let centro = media(&borde);
@@ -89,8 +87,8 @@ impl Forma {
         let mut caras = Vec::new();
         for i in 0..4 {
             let ([xa, za], [xb, zb]) = (esquinas[i], esquinas[(i + 1) % 4]);
-            for tercio in 0..3 {
-                let [a, b] = [tercio, tercio + 1].map(|k| k as f32 * 2.0 / 3.0 - 1.0);
+            for piso in 0..pisos {
+                let [a, b] = [piso, piso + 1].map(|k| k as f32 * 2.0 / pisos as f32 - 1.0);
                 caras.push(cara(
                     [[xa, a, za], [xb, a, zb], [xb, b, zb], [xa, b, za]].map(punto),
                     [(xa + xb) / 2.0, 0.0, (za + zb) / 2.0],

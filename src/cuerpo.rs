@@ -4,7 +4,8 @@ use crate::gravedad::ARRIBA;
 use crate::mates::*;
 use crate::mecha::{self, Mecha};
 use crate::solido::{Solido, Triangulo};
-use crate::torre::{ALTO, CABEZA, CANON, Torre};
+use crate::torre::cohetes::Lanzadera;
+use crate::torre::{CABEZA, CANON, Torre};
 
 /// Altura del salto, en huecos, y segundos que dura.
 const ALTURA_SALTO: f32 = 0.6;
@@ -199,8 +200,10 @@ impl Cuerpo {
 
     /// Lo más alto que tiene: el centro, o el de la cabeza si es una torre.
     pub fn cabeza(&self) -> V3 {
-        let alto = ALTO / 2.0 + CABEZA[1];
-        let sube = self.torre.as_ref().map_or(0.0, |_| alto);
+        let sube = self.torre.as_ref().map_or(0.0, |t| {
+            let mide = t.medidas();
+            mide.eje - mide.alto / 2.0
+        });
         suma(self.centro(), por(self.arriba(), sube))
     }
 
@@ -209,24 +212,44 @@ impl Cuerpo {
         if let Some(mecha) = &self.mecha {
             return self.llevar(mecha.boca());
         }
+        if let Some((torre, lanzadera)) = self.lanzadera() {
+            return self.desde_el_eje(torre.boca_de_cabeza(lanzadera.turno));
+        }
         let canon = self.torre.as_ref().map_or([0.0; 3], Torre::canon);
-        let canon = self.marco.map_or(canon, |m| m.hacia(canon));
-        suma(self.cabeza(), por(canon, CANON))
+        self.desde_el_eje(por(canon, CANON))
+    }
+
+    /// Las cabezas de una torre de cohetes.
+    pub fn lanzadera(&self) -> Option<(&Torre, &Lanzadera)> {
+        let torre = self.torre.as_ref()?;
+        Some((torre, torre.lanzadera.as_ref()?))
+    }
+
+    /// Un punto de una torre que se mide desde el eje de lo que apunta, donde está de verdad.
+    pub fn desde_el_eje(&self, punto: V3) -> V3 {
+        suma(self.cabeza(), self.marco.map_or(punto, |m| m.hacia(punto)))
+    }
+
+    /// La cabeza en pie de una torre de cohetes que hay en un punto.
+    pub fn cabeza_en(&self, punto: V3, margen: f32) -> Option<usize> {
+        let d = resta(self.traer(punto), self.cabeza_suya());
+        self.torre.as_ref()?.cabeza_en(d, margen)
     }
 
     /// Las de los dos cañones de una torre. La de antes queda entre ellas.
     pub fn bocas(&self) -> Option<[V3; 2]> {
-        let (torre, cabeza) = (self.torre.as_ref()?, self.cabeza());
-        Some((torre.bocas()).map(|b| suma(cabeza, self.marco.map_or(b, |m| m.hacia(b)))))
+        let torre = (self.torre.as_ref()).filter(|t| t.lanzadera.is_none())?;
+        Some((torre.bocas()).map(|b| self.desde_el_eje(b)))
     }
 
     /// Lo más cercano a un punto de su línea central, o su centro si no es una torre.
     pub fn mas_cerca(&self, punto: V3) -> V3 {
-        if self.torre.is_none() {
+        let Some(torre) = &self.torre else {
             return self.centro();
-        }
+        };
         let ([x, y, z], alto) = (self.centro_suyo(), self.traer(punto)[1]);
-        self.llevar([x, alto.clamp(y - ALTO / 2.0, y + ALTO / 2.0), z])
+        let medio = torre.medios()[1];
+        self.llevar([x, alto.clamp(y - medio, y + medio), z])
     }
 
     /// Si algo que está en un punto lo toca. `radio` es el de los que no son torres.
@@ -240,14 +263,24 @@ impl Cuerpo {
         // La base es redonda.
         let ([radio, medio, _], [x, y, z]) =
             (torre.medios(), resta(self.traer(punto), self.centro_suyo()));
-        (x.hypot(z) < radio + margen && y.abs() < medio + margen) || self.toca_canon(punto, margen)
+        let cabina = || {
+            let d = resta(self.traer(punto), self.cabeza_suya());
+            torre.lanzadera.is_some() && torre.toca_cabina(d, margen)
+        };
+        (x.hypot(z) < radio + margen && y.abs() < medio + margen)
+            || self.toca_canon(punto, margen)
+            || cabina()
     }
 
-    /// Si algo que está en un punto toca los cañones de una torre, o la cabina en la que giran.
+    /// Si algo que está en un punto toca los cañones de una torre, o la cabina en la que giran. En una de cohetes, una de
+    /// las cabezas que le quedan.
     pub fn toca_canon(&self, punto: V3, margen: f32) -> bool {
         let Some(torre) = &self.torre else {
             return false;
         };
+        if torre.lanzadera.is_some() {
+            return self.cabeza_en(punto, margen).is_some();
+        }
         let d = resta(self.traer(punto), self.cabeza_suya());
         torre.toca_canones(d, margen) || (0..3).all(|i| d[i].abs() < CABEZA[i] + margen)
     }

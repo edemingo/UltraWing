@@ -29,6 +29,7 @@ pub enum Sonido {
     TiroMecha,
     TiroCaza,
     TiroTorre,
+    TiroCohete,
     /// Las auxiliares, cuando las lleva un enemigo.
     RompescudosEnemigo,
     RalentizadorEnemigo,
@@ -71,7 +72,7 @@ pub enum Sonido {
 use Sonido::*;
 
 /// En el mismo orden que el enumerado.
-pub const SONIDOS: [Sonido; 37] = [
+pub const SONIDOS: [Sonido; 38] = [
     TiroNormal,
     TiroRapido,
     TiroTridente,
@@ -83,6 +84,7 @@ pub const SONIDOS: [Sonido; 37] = [
     TiroMecha,
     TiroCaza,
     TiroTorre,
+    TiroCohete,
     RompescudosEnemigo,
     RalentizadorEnemigo,
     Choque,
@@ -607,6 +609,15 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
             .eco(1.4, 0.25, 0.66)
             .sin_graves(85.0)
             .tiro(0.50),
+        // Un golpe seco y el soplido del motor que se aleja.
+        TiroCohete => Onda::new(0.7)
+            .soplo(0.0, 5200.0, 420.0, 0.2, 1.0)
+            .soplo(0.02, 1500.0, 260.0, 0.26, 0.8)
+            .tono(0.0, 260.0, 110.0, 0.05, 0.5, 0.3)
+            .apretada(2.2)
+            .sin_agudos(2600.0)
+            .sin_graves(150.0)
+            .tiro(0.36),
         RompescudosEnemigo => laser_sucio(0.55, 600, 0.7, [700.0, 9000.0], 0.06)
             .tiembla(70.0, 0.75)
             .chispas(0.01, 0.22, 12, 6000.0, 0.12)

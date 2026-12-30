@@ -1629,12 +1629,12 @@ mod tests {
                 let clases = config.clases.each_ref().map(|c| c.cuantos);
                 let cuantos = clases.iter().sum();
                 // La ficha de los niveles dice los mismos.
-                let [a, b, c, f] = clases;
-                let fila = format!("| {} | {a} | {b} | {c} | {f} | {cuantos} |", i + 1);
+                let [a, b, c, f, g] = clases;
+                let fila = format!("| {} | {a} | {b} | {c} | {f} | {g} | {cuantos} |", i + 1);
                 assert!(ficha.contains(&fila), "{fila}");
                 // Cada nivel tiene más enemigos que el anterior, y caben todos. El 6 de la
                 // primera serie tiene menos, pero más duros. Las torres salen en todos.
-                assert_eq!(f, 10);
+                assert_eq!([f, g], [10, 6]);
                 // Es una cubierta cuatro veces más larga que ancha, se sale de la proa y hay un punto en cada tramo.
                 assert_eq!(t.filas, 4 * t.columnas);
                 assert_eq!(t.inicio()[1], 3.5);
@@ -1647,7 +1647,7 @@ mod tests {
                     "{mapa}"
                 );
                 antes = cuantos;
-                let de_fuera = config.torres_fuera;
+                let de_fuera = config.torres_fuera + config.cohetes.fuera;
                 let total = crate::mundo::Mundo::new(&config, t).total_enemigos;
                 assert_eq!(total, cuantos + de_fuera);
             }

@@ -19,7 +19,10 @@ use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, R
 use crate::nave::{ENDEREZA, Modelo, TAMANO, ladeo_de};
 use crate::objetivos::{self, Meta};
 use crate::tablero::Tablero;
-use crate::torre::piezas::{Tono as DeLaTorre, piezas as piezas_de_la_torre};
+use crate::torre::piezas::{
+    Pieza as PiezaDeTorre, Tono as DeLaTorre, piezas as piezas_de_la_torre,
+};
+use crate::torre::piezas_de_cohetes::{self, CABEZAS};
 use crate::torre::{self, Torre};
 use crate::viaje::Viaje;
 use eframe::egui::{self, Pos2, Rect, vec2};
@@ -1178,16 +1181,17 @@ fn malla_bombas(malla: &mut Malla, mundo: &Mundo) {
     }
 }
 
-/// Los misiles, de punta hacia donde van: un tubo con la ojiva delante y cuatro aletas detrás.
+/// Los misiles y los cohetes, de punta hacia donde van: un tubo con la ojiva delante y cuatro aletas detrás.
 fn malla_misiles(malla: &mut Malla, mundo: &Mundo) {
     const LADOS: usize = 8;
     const RADIO: f32 = 0.055;
     const CLARO: V3 = [0.82, 0.84, 0.88];
-    for d in mundo.disparos.iter().filter(|d| d.misil) {
+    for d in mundo.disparos.iter().filter(|d| d.misil || d.cohete) {
+        let mide = if d.cohete { COMO_MISIL } else { 1.0 };
         let [x, y, z] = d.rumbo;
         let giro = Giro::new([1.0, 0.0, 0.0], y.atan2(x.hypot(z)))
             .luego(Giro::new([0.0, 1.0, 0.0], (-x).atan2(-z)));
-        let en = |v: V3| suma(d.sitio, giro.girar(v));
+        let en = |v: V3| suma(d.sitio, giro.girar(por(v, mide)));
         let aro = |i: usize, z: f32, radio: f32| {
             let (s, c) = (i as f32 * TAU / LADOS as f32).sin_cos();
             en([radio * c, radio * s, z])
@@ -1216,6 +1220,9 @@ fn malla_misiles(malla: &mut Malla, mundo: &Mundo) {
     }
 }
 
+/// Las veces que un cohete de una torre es mayor que un misil.
+const COMO_MISIL: f32 = 1.7;
+
 /// La cola y la punta de un disparo, y su ancho respecto a los demás.
 fn aguja(d: &Disparo, largo: f32) -> ([V3; 2], f32) {
     // La cola no asoma por detrás de donde ha salido.
@@ -1238,7 +1245,7 @@ fn malla_disparos(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
         [1.0, 0.3],
     ];
     let [largo_de_uno, ancho_de_uno] = mundo.aspecto_disparos();
-    for d in mundo.disparos.iter().filter(|d| !d.misil) {
+    for d in (mundo.disparos.iter()).filter(|d| !d.misil && !d.cohete) {
         let ([cola, punta], ancho) = aguja(d, largo_de_uno);
         let medio = ancho * ancho_de_uno / 2.0;
         let hasta = resta(punta, cola);
@@ -1821,14 +1828,15 @@ fn malla_del_mecha() -> (Malla, i32) {
     (malla, detalles)
 }
 
-/// Las de una torre, igual: en el color van su hueso y su tono.
-fn malla_de_la_torre() -> (Malla, i32) {
+/// Las de una torre, igual: en el color van su hueso, su tono y, si es un cohete en su tubo, cuál, contando desde uno.
+fn malla_de_la_torre(piezas: &[PiezaDeTorre]) -> (Malla, i32) {
     let mut malla = Malla::default();
     let mut detalles = 0;
     for fina in [false, true] {
         detalles = (malla.0.len() / POR_VERTICE) as i32;
-        for pieza in piezas_de_la_torre().iter().filter(|p| p.fina == fina) {
-            let datos = [pieza.hueso as f32, pieza.tono as usize as f32, 0.0];
+        for pieza in piezas.iter().filter(|p| p.fina == fina) {
+            let cohete = pieza.cohete.map_or(0, |c| c + 1);
+            let datos = [pieza.hueso, pieza.tono as usize, cohete].map(|n| n as f32);
             for (esquinas, lisos) in &pieza.triangulos {
                 let mut bordes = ESQUINAS;
                 for i in (0..3).filter(|i| lisos[*i]) {
@@ -1843,16 +1851,19 @@ fn malla_de_la_torre() -> (Malla, i32) {
 
 /// Una torre, lista para dibujar.
 struct EstampaDeTorre {
-    huesos: [f32; 16 * torre::piezas::HUESOS],
+    huesos: [f32; 16 * piezas_de_cohetes::HUESOS],
     tonos: [f32; 4 * torre::piezas::TONOS],
     /// Lo agrietada que está, y por dónde se ha partido la cabina.
     estado: [f32; 2],
+    /// De una de cohetes: desde qué tubo le quedan en cada cabeza, y los que caben.
+    cohetes: Option<[f32; 3]>,
     cerca: bool,
 }
 
 impl EstampaDeTorre {
     fn new(torre: &Torre, e: &Enemigo, cerca: bool) -> Self {
         let (cuerpo, color, rota) = (&e.cuerpo, rgb(e.color), e.desarmada());
+        let lanzadera = torre.lanzadera.as_ref();
         // Se enciende según se acerca su disparo.
         let carga = por([1.0, 0.25, 0.18], 0.45 + 0.6 * e.brillo().min(1.0));
         let mut tonos = [0.0; 4 * torre::piezas::TONOS];
@@ -1876,6 +1887,9 @@ impl EstampaDeTorre {
                 DeLaTorre::Blanco => ([0.95; 3], 0.0),
                 // Sin los cañones, se apaga entera.
                 DeLaTorre::Carga | DeLaTorre::Luz if rota => ([0.08; 3], 0.0),
+                // La punta de los cohetes, y el visor.
+                DeLaTorre::Carga if lanzadera.is_some() => ([0.95, 0.24, 0.12], 0.0),
+                DeLaTorre::Luz if lanzadera.is_some() => ([1.0, 0.3, 0.14], 2.0),
                 DeLaTorre::Carga => (carga, 2.0),
                 DeLaTorre::Luz => ([0.35, 0.8, 1.0], 2.0),
             };
@@ -1888,12 +1902,17 @@ impl EstampaDeTorre {
             (de_pie, pies),
             (torre.ejes_de_la_cabina(), pies),
             (torre.ejes(), cuerpo.cabeza_suya()),
+            (torre.ejes(), cuerpo.cabeza_suya()),
         ];
-        let mut huesos = [0.0; 16 * torre::piezas::HUESOS];
+        let mut huesos = [0.0; 16 * piezas_de_cohetes::HUESOS];
         for (m, (i, (ejes, sitio))) in (huesos.chunks_exact_mut(16)).zip(postura.iter().enumerate())
         {
-            if rota && i == torre::piezas::CANONES {
-                // Los cañones ya no están: todo en un punto, que no se ve.
+            let falta = match lanzadera {
+                Some(l) => i >= CABEZAS[0] && l.cabezas[i - CABEZAS[0]].vida == 0,
+                None => rota && i == torre::piezas::CANONES,
+            };
+            if falta {
+                // Lo roto ya no está: todo en un punto, que no se ve.
                 continue;
             }
             for (k, eje) in ejes.iter().enumerate() {
@@ -1904,11 +1923,16 @@ impl EstampaDeTorre {
             m[12..15].copy_from_slice(&sitio);
             m[15] = 1.0;
         }
-        let corte = if rota { torre::piezas::CORTE } else { 1e3 };
+        let corte = match rota && lanzadera.is_none() {
+            true => torre::piezas::CORTE,
+            false => 1e3,
+        };
         Self {
             huesos,
             tonos,
             estado: [e.danado(), corte],
+            cohetes: lanzadera
+                .map(|l| [l.quedan_desde(0), l.quedan_desde(1), l.salva].map(|n| n as f32)),
             cerca,
         }
     }
@@ -2129,6 +2153,23 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         }
     }
     for d in &mundo.disparos {
+        if d.cohete {
+            // La llama, y un humo más espeso que el de los misiles.
+            let atras = |lejos: f32| suma(d.sitio, por(d.rumbo, -lejos));
+            malla.halo(camara, atras(0.5), 0.36, [1.0, 0.72, 0.25], 1.0);
+            let punta = atras(0.45 + 0.9f32.min(d.recorrido));
+            malla.estela(camara, punta, atras(0.42), 0.13, [1.0, 0.6, 0.2], 1.5);
+            for i in 0..6 {
+                let lejos = 1.1 + 0.38 * i as f32;
+                if lejos > d.recorrido {
+                    break;
+                }
+                let resto = 1.0 - i as f32 / 6.0;
+                let radio = 0.2 + 0.06 * i as f32;
+                malla.halo(camara, atras(lejos), radio, [0.55, 0.55, 0.58], 0.4 * resto);
+            }
+            continue;
+        }
         if d.misil {
             // La llama y, detrás, el humo.
             let atras = |lejos: f32| suma(d.sitio, por(d.rumbo, -lejos));
@@ -2237,6 +2278,12 @@ void main() {
         v_color = u_tonos[int(a_color.y + 0.5)];
         if (u_modo == 8 && u_vivas[int(a_color.z + 0.5)] < 0.5) v_color.a += 2.0;
         gl_Position = u_matriz * vec4(v_sitio, 1.0);
+        if (u_modo == 3 && a_color.z > 0.5) {
+            // Un cohete en su tubo: los que ya han salido no se ven.
+            int cual = int(a_color.z - 0.5);
+            int tubo = cual % 10;
+            if (float(tubo) + 0.5 < u_vivas[cual / 10] || float(tubo) + 0.5 > u_vivas[2]) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        }
         return;
     }
     if (u_modo == 2) {
@@ -2673,6 +2720,8 @@ struct Pintor {
     /// Lo mismo, de una torre.
     torre: Buffer,
     detalles_de_torre: i32,
+    lanzacohetes: Buffer,
+    detalles_de_lanzacohetes: i32,
     movil: Buffer,
     luz: Buffer,
     cielo: V3,
@@ -2836,7 +2885,7 @@ impl Pintor {
             }
 
             modo(3);
-            let donde = ["u_huesos", "u_tonos", "u_estado"].map(u);
+            let donde = ["u_huesos", "u_tonos", "u_estado", "u_vivas"].map(u);
             for t in &imagen.torres {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &t.huesos);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &t.tonos);
@@ -2847,12 +2896,14 @@ impl Pintor {
                 } else {
                     gl.enable(glow::CULL_FACE);
                 }
-                let cuantos = if t.cerca {
-                    self.torre.vertices
-                } else {
-                    self.detalles_de_torre
+                let (piezas, detalles) = match &t.cohetes {
+                    Some(quedan) => {
+                        gl.uniform_1_f32_slice(donde[3].as_ref(), quedan);
+                        (&self.lanzacohetes, self.detalles_de_lanzacohetes)
+                    }
+                    None => (&self.torre, self.detalles_de_torre),
                 };
-                self.torre.dibujar_solo(gl, cuantos);
+                piezas.dibujar_solo(gl, if t.cerca { piezas.vertices } else { detalles });
             }
             gl.disable(glow::CULL_FACE);
 
@@ -2929,9 +2980,12 @@ impl Escena {
         let (piezas, detalles) = malla_del_mecha();
         let mut mecha = Buffer::new(gl)?;
         mecha.cargar(gl, &piezas);
-        let (piezas, detalles_de_torre) = malla_de_la_torre();
+        let (piezas, detalles_de_torre) = malla_de_la_torre(piezas_de_la_torre());
         let mut torre = Buffer::new(gl)?;
         torre.cargar(gl, &piezas);
+        let (piezas, detalles_de_lanzacohetes) = malla_de_la_torre(piezas_de_cohetes::piezas());
+        let mut lanzacohetes = Buffer::new(gl)?;
+        lanzacohetes.cargar(gl, &piezas);
         let pintor = Pintor {
             programa: compilar(gl)?,
             tablero: Buffer::new(gl)?,
@@ -2951,6 +3005,8 @@ impl Escena {
             detalles,
             torre,
             detalles_de_torre,
+            lanzacohetes,
+            detalles_de_lanzacohetes,
             movil: Buffer::new(gl)?,
             luz: Buffer::new(gl)?,
             cielo: rgb(config.color_cielo),
@@ -3192,7 +3248,26 @@ mod tests {
         let config = Config::default();
         let tablero = Tablero::new(&config, Some("")).unwrap();
         let mundo = Mundo::new(&config, tablero);
-        let torres = mundo.enemigos.iter().filter(|e| e.tipo.vigila());
+        let vigilan = mundo.enemigos.iter().filter(|e| e.tipo.vigila());
+        let (torres, lanzan): (Vec<_>, Vec<_>) =
+            vigilan.partition(|e| e.tipo == crate::enemigos::Tipo::Ortoedro);
+        assert!(!torres.is_empty() && !lanzan.is_empty());
+        for e in lanzan {
+            let torre = e.cuerpo.torre.as_ref().unwrap();
+            let t = EstampaDeTorre::new(torre, e, true);
+            for (cual, hueso) in CABEZAS.into_iter().enumerate() {
+                let m = &t.huesos[16 * hueso..16 * (hueso + 1)];
+                let p = [
+                    crate::torre::cohetes::Lanzadera::lado(cual),
+                    0.0,
+                    crate::torre::cohetes::BOCA,
+                ];
+                let en =
+                    [0, 1, 2].map(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i]);
+                let boca = e.cuerpo.desde_el_eje(torre.boca_de_cabeza(cual));
+                assert!(largo(resta(en, boca)) < 1e-3);
+            }
+        }
         for e in torres {
             let t = EstampaDeTorre::new(e.cuerpo.torre.as_ref().unwrap(), e, true);
             let en = |hueso: usize, p: V3| {
@@ -3208,8 +3283,10 @@ mod tests {
                 assert!(largo(resta(suya, *boca)) < 1e-3);
             }
         }
-        let (malla, detalles) = malla_de_la_torre();
-        assert!(detalles > 0 && (detalles as usize) < malla.0.len() / POR_VERTICE);
+        for piezas in [piezas_de_la_torre(), piezas_de_cohetes::piezas()] {
+            let (malla, detalles) = malla_de_la_torre(piezas);
+            assert!(detalles > 0 && (detalles as usize) < malla.0.len() / POR_VERTICE);
+        }
     }
 
     #[test]

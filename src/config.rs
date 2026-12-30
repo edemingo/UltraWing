@@ -14,6 +14,7 @@ use crate::mates::{Azar, V3, por};
 use crate::nave::{MODELOS, Modelo};
 use crate::tablero::Cuadro;
 use crate::torre::PUESTOS;
+use crate::torre::cohetes::TUBOS;
 use crate::viaje::{ESCENAS, Escena};
 use std::fmt::Display;
 use std::ops::RangeInclusive;
@@ -83,7 +84,7 @@ impl Eleccion {
 /// vida de los puntos y de las luces.
 #[derive(Clone, Copy, Debug)]
 pub struct DelNivel {
-    clases: [(usize, f32); 4],
+    clases: [(usize, f32); 5],
     vida_puntos: usize,
     vida_luces: usize,
 }
@@ -127,11 +128,35 @@ pub struct Clase {
     pub espera: f32,
 }
 
+/// Lo que es solo de las torres de cohetes.
+#[derive(Clone, Copy, Debug)]
+pub struct Cohetes {
+    /// Huecos a los que lanzan, y segundos que aún pueden hacerlo cuando el jugador las deja atrás.
+    pub alcance: f32,
+    pub atras: f32,
+    /// Las que hay por el casco, además de las de la cubierta.
+    pub fuera: usize,
+    /// El daño que aguanta cada una de sus dos cabezas.
+    pub vida_cabezas: usize,
+    /// Los cohetes de una salva, y los segundos entre dos de ellos.
+    pub salva: usize,
+    pub ritmo: f32,
+    /// Huecos por segundo de un cohete.
+    pub velocidad: f32,
+    /// Lo que se adelantan a lo que va a hacer el jugador, en tanto por ciento.
+    pub correccion: f32,
+    /// Las veces que son mayores que la de un mecha sus explosiones, y los trozos que saltan.
+    pub explosion: f32,
+    pub trozos: usize,
+    pub explosion_cabezas: f32,
+    pub trozos_cabezas: usize,
+}
+
 /// Lo que se puede cambiar de cada nave capital. Lo que no se dice es lo que diga el nivel.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Rasgos {
     /// Los enemigos de cada tipo que la defienden.
-    pub cuantos: [Option<usize>; 4],
+    pub cuantos: [Option<usize>; 5],
     /// El daño que aguantan cada punto estratégico y cada luz del puente.
     pub vida_puntos: Option<usize>,
     pub vida_luces: Option<usize>,
@@ -309,8 +334,12 @@ pub struct Config {
     pub tamano_circulos: f32,
     /// Hasta dónde llega una bomba, en veces lo que mide un mecha.
     pub alcance_bombas: f32,
+    /// Huecos a los que dispara una Torre, y segundos que aún puede hacerlo cuando el jugador la deja atrás.
+    pub alcance_ortoedros: f32,
+    pub atras_ortoedros: f32,
+    pub cohetes: Cohetes,
     /// Por tipo de enemigo, en el orden de `TIPOS`.
-    pub clases: [Clase; 4],
+    pub clases: [Clase; 5],
     /// Trucos: no recibir daño, y no gastar la barra de ningún arma.
     pub sin_dano: bool,
     pub sin_gasto: bool,
@@ -447,6 +476,22 @@ impl Default for Config {
             color_escudo: 0x8CF4FF,
             tamano_circulos: 100.0,
             alcance_bombas: 1.5,
+            alcance_ortoedros: 28.0,
+            atras_ortoedros: 0.5,
+            cohetes: Cohetes {
+                alcance: 22.0,
+                atras: 0.5,
+                fuera: 6,
+                vida_cabezas: 5,
+                salva: TUBOS,
+                ritmo: 0.12,
+                velocidad: 11.0,
+                correccion: 100.0,
+                explosion: 6.0,
+                trozos: 20,
+                explosion_cabezas: 3.0,
+                trozos_cabezas: 10,
+            },
             escudo: 3.0,
             dano_choque: 1,
             nave: Modelo::Arrow,
@@ -462,6 +507,7 @@ impl Default for Config {
                     Tipo::Mecha => (12, 52.0, 1, 0xFF8A2B),
                     Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
                     Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
+                    Tipo::Lanzacohetes => (6, 30.0, 1, 0x8F9C58),
                 };
                 Clase {
                     cuantos,
@@ -472,13 +518,21 @@ impl Default for Config {
                         (tipo.frena() || tipo == Tipo::Mecha).then_some(Auxiliar::Ralentizador),
                     ],
                     danos: [dano, 1, 1, 5],
-                    rompe: 2,
-                    escudo: 10,
+                    rompe: if tipo == Tipo::Lanzacohetes { 1 } else { 2 },
+                    escudo: if tipo == Tipo::Lanzacohetes { 5 } else { 10 },
                     color,
                     multiplicador: 100.0,
-                    dureza: if tipo.vigila() { 3 } else { 1 },
-                    vision: if tipo.vigila() { 20.0 } else { 12.0 },
-                    espera: if tipo.vigila() { 1.2 } else { 3.0 },
+                    dureza: match tipo {
+                        Tipo::Ortoedro => 3,
+                        Tipo::Lanzacohetes => 2,
+                        _ => 1,
+                    },
+                    vision: match tipo {
+                        Tipo::Ortoedro => 30.0,
+                        Tipo::Lanzacohetes => 24.0,
+                        _ => 12.0,
+                    },
+                    espera: if tipo == Tipo::Ortoedro { 1.2 } else { 3.0 },
                 }
             }),
             sin_dano: false,
@@ -564,6 +618,13 @@ impl Config {
     /// Las Torres del borde de la cubierta.
     pub fn torres_de_cubierta(&self) -> usize {
         self.clases[Tipo::Ortoedro as usize].cuantos.min(PUESTOS)
+    }
+
+    /// Las de cohetes.
+    pub fn lanzacohetes_de_cubierta(&self) -> usize {
+        self.clases[Tipo::Lanzacohetes as usize]
+            .cuantos
+            .min(PUESTOS)
     }
 
     pub fn aplicar(&mut self, nombre: &str, valor: &str) -> Result<(), String> {
@@ -705,6 +766,22 @@ impl Config {
             "color-escudo" => self.color_escudo = color(valor)?,
             "tamano-circulos" => self.tamano_circulos = numero(nombre, valor, 50.0..=150.0)?,
             "alcance-bombas" => self.alcance_bombas = numero(nombre, valor, 0.5..=10.0)?,
+            "alcance-ortoedros" => self.alcance_ortoedros = numero(nombre, valor, 1.0..=100.0)?,
+            "atras-ortoedros" => self.atras_ortoedros = numero(nombre, valor, 0.0..=5.0)?,
+            "alcance-lanzacohetes" => self.cohetes.alcance = numero(nombre, valor, 1.0..=100.0)?,
+            "atras-lanzacohetes" => self.cohetes.atras = numero(nombre, valor, 0.0..=5.0)?,
+            "lanzacohetes-fuera" => self.cohetes.fuera = numero(nombre, valor, 0..=20)?,
+            "vida-cabezas" => self.cohetes.vida_cabezas = numero(nombre, valor, 1..=500)?,
+            "cohetes-salva" => self.cohetes.salva = numero(nombre, valor, 1..=TUBOS)?,
+            "ritmo-cohetes" => self.cohetes.ritmo = numero(nombre, valor, 0.05..=2.0)?,
+            "velocidad-cohetes" => self.cohetes.velocidad = numero(nombre, valor, 3.0..=30.0)?,
+            "correccion-cohetes" => self.cohetes.correccion = numero(nombre, valor, 0.0..=100.0)?,
+            "explosion-lanzacohetes" => self.cohetes.explosion = numero(nombre, valor, 1.0..=30.0)?,
+            "trozos-lanzacohetes" => self.cohetes.trozos = numero(nombre, valor, 0..=200)?,
+            "explosion-cabezas" => {
+                self.cohetes.explosion_cabezas = numero(nombre, valor, 1.0..=30.0)?
+            }
+            "trozos-cabezas" => self.cohetes.trozos_cabezas = numero(nombre, valor, 0..=200)?,
             "escudo" => self.escudo = numero(nombre, valor, 0.0..=30.0)?,
             "dano-choque" => self.dano_choque = numero(nombre, valor, 0..=20)?,
             "nave" => {
@@ -882,6 +959,20 @@ impl Config {
             "color-escudo" => nombre_de_color(self.color_escudo),
             "tamano-circulos" => self.tamano_circulos.to_string(),
             "alcance-bombas" => self.alcance_bombas.to_string(),
+            "alcance-ortoedros" => self.alcance_ortoedros.to_string(),
+            "atras-ortoedros" => self.atras_ortoedros.to_string(),
+            "alcance-lanzacohetes" => self.cohetes.alcance.to_string(),
+            "atras-lanzacohetes" => self.cohetes.atras.to_string(),
+            "lanzacohetes-fuera" => self.cohetes.fuera.to_string(),
+            "vida-cabezas" => self.cohetes.vida_cabezas.to_string(),
+            "cohetes-salva" => self.cohetes.salva.to_string(),
+            "ritmo-cohetes" => self.cohetes.ritmo.to_string(),
+            "velocidad-cohetes" => self.cohetes.velocidad.to_string(),
+            "correccion-cohetes" => self.cohetes.correccion.to_string(),
+            "explosion-lanzacohetes" => self.cohetes.explosion.to_string(),
+            "trozos-lanzacohetes" => self.cohetes.trozos.to_string(),
+            "explosion-cabezas" => self.cohetes.explosion_cabezas.to_string(),
+            "trozos-cabezas" => self.cohetes.trozos_cabezas.to_string(),
             "escudo" => self.escudo.to_string(),
             "dano-choque" => self.dano_choque.to_string(),
             "altura-tuneles" => self.altura_tuneles.to_string(),
@@ -1037,7 +1128,11 @@ impl Config {
 
     fn valor_de_clase(&self, nombre: &str) -> Option<String> {
         self.clases.iter().zip(TIPOS).find_map(|(clase, tipo)| {
-            Some(match nombre.strip_suffix(tipo.nombre())? {
+            let que = nombre.strip_suffix(tipo.nombre())?;
+            if tipo.solo_cohetes(que) {
+                return None;
+            }
+            Some(match que {
                 "" => clase.cuantos.to_string(),
                 "lentitud-" => clase.lentitud.to_string(),
                 "dano-" => clase.danos[0].to_string(),
@@ -1070,6 +1165,9 @@ impl Config {
             let Some(prefijo) = nombre.strip_suffix(tipo.nombre()) else {
                 continue;
             };
+            if tipo.solo_cohetes(prefijo) {
+                continue;
+            }
             match prefijo {
                 "" => clase.cuantos = numero(nombre, valor, 0..=50)?,
                 "lentitud-" => clase.lentitud = numero(nombre, valor, 0.0..=90.0)?,
@@ -1263,6 +1361,7 @@ const DE_LOS_ESCUDOS: &str = "# ===== LOS ESCUDOS";
 /// Una configuración de otra versión, puesta al día. Nada, si ya lo está.
 pub fn al_dia(texto: &str) -> Option<String> {
     let pasos = [
+        torres_al_dia,
         nombres_al_dia,
         escudos_al_dia,
         naves_al_dia,
@@ -1272,6 +1371,26 @@ pub fn al_dia(texto: &str) -> Option<String> {
     pasos.into_iter().fold(None, |nuevo, paso| {
         paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
     })
+}
+
+/// Lo de cuando las Torres disparaban a todo lo que veían: ahora ven la mitad más lejos de lo que tuvieran puesto, y
+/// disparan a un 40 % más. Tampoco había de las de cohetes.
+fn torres_al_dia(texto: &str) -> Option<String> {
+    let [veia, alcance] = ["vision-ortoedros", "alcance-ortoedros"].map(|n| en_mapa(texto, n));
+    // Unas líneas sueltas dicen justo lo que quieren.
+    en_mapa(texto, "espera-ortoedros")?;
+    let veia: f32 = veia.filter(|_| alcance.is_none())?.parse().ok()?;
+    let mas = |veces: f32| (veia * veces).round().clamp(1.0, 100.0);
+    let menos = |n: f32| (0.8 * n).round();
+    // Las de cohetes, que no había, un 20 % menos que ellas.
+    let nuevas = format!(
+        "{}\nalcance-ortoedros = {}\nvision-lanzacohetes = {}\nalcance-lanzacohetes = {}",
+        mas(1.5),
+        mas(1.4),
+        menos(mas(1.5)),
+        menos(mas(1.4))
+    );
+    Some(escribir_en_mapa(texto, "vision-ortoedros", Some(&nuevas)))
 }
 
 /// Los nombres de cuando las naves los tenían en español: el que se escribe y como acaban sus parámetros.
@@ -2355,6 +2474,34 @@ mod tests {
         let mut fabrica = Config::default();
         fabrica.aplicar_fichero(&de_fabrica()).unwrap();
         assert_eq!(format!("{c:?}"), format!("{fabrica:?}"));
+    }
+
+    #[test]
+    fn las_torres_de_antes_ven_y_disparan_mas_lejos_que_lo_que_tenian() {
+        for (veia, ve, dispara, suyos) in [
+            ("20", 30.0, 28.0, [24.0, 22.0]),
+            ("25", 38.0, 35.0, [30.0, 28.0]),
+            ("90", 100.0, 100.0, [80.0, 80.0]),
+        ] {
+            let vieja: String = (de_fabrica().lines())
+                .filter(|l| !l.starts_with("alcance-ortoedros") && !l.starts_with("atras-"))
+                .filter(|l| !l.contains("cohetes") && !l.contains("-cabezas"))
+                .map(|l| match l.starts_with("vision-ortoedros") {
+                    true => format!("vision-ortoedros = {veia}\n"),
+                    false => format!("{l}\n"),
+                })
+                .collect();
+            let nueva = al_dia(&vieja).unwrap();
+            assert_eq!((al_dia(&nueva), linea_mala(&nueva)), (None, None));
+            let mut c = Config::default();
+            c.aplicar_fichero(&nueva).unwrap();
+            let vision = c.clases[Tipo::Ortoedro as usize].vision;
+            assert_eq!((vision, c.alcance_ortoedros), (ve, dispara));
+            assert_eq!(c.atras_ortoedros, 0.5);
+            let vision = c.clases[Tipo::Lanzacohetes as usize].vision;
+            assert_eq!([vision, c.cohetes.alcance], suyos);
+        }
+        assert_eq!(al_dia("vision-ortoedros = 10\n"), None);
     }
 
     #[test]

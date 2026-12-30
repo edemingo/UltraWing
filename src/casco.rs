@@ -150,6 +150,7 @@ pub struct Plano {
     /// Las construcciones y las Torres que lleva repartidas por el casco.
     pub grupos: usize,
     pub torres: usize,
+    pub lanzacohetes: usize,
 }
 
 impl Plano {
@@ -160,6 +161,10 @@ impl Plano {
             // Donde la cubierta no las lleva, por fuera tampoco.
             torres: match config.vuelo_libre && config.torres_de_cubierta() > 0 {
                 true => config.torres_fuera,
+                false => 0,
+            },
+            lanzacohetes: match config.vuelo_libre && config.lanzacohetes_de_cubierta() > 0 {
+                true => config.cohetes.fuera,
                 false => 0,
             },
             ..Self::pelado(config.capital, medidas)
@@ -174,6 +179,7 @@ impl Plano {
             largo,
             grupos: 0,
             torres: 0,
+            lanzacohetes: 0,
         }
     }
 
