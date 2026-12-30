@@ -780,6 +780,15 @@ pub const SECCIONES: &[Seccion] = &[
                 ajustes: &[
                     con(
                         (
+                            "armas-avanzadas",
+                            "Advanced weapons",
+                            "",
+                            "Off, the left button shoots and the right one shoots at shields, with the same weapon. On, the ships also carry auxiliary weapons, which are chosen apart.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    con(
+                        (
                             "objetivos",
                             "Attack the ship",
                             "",

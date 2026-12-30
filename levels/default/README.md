@@ -53,7 +53,7 @@ El tamaño va en huecos. Los muros miden 7,2 de alto y los edificios, 12,8. Cada
 Las Torres salen siempre: son 10 en todos los niveles. No las dicen los mapas, sino la
 configuración, con `ortoedros` y `dureza-ortoedros`.
 
-Todos llevan además un escudo de 10 puntos, que hay que gastar antes: son 5 impactos del rompescudos, o 10 de otra arma.
+Todos llevan además un escudo de 10 puntos, que hay que gastar antes: son 5 disparos del Blaster de la Arrow con el botón derecho.
 
 | Enemigo | Color | Disparos para eliminarlo, sin escudo | Placas que quita | Qué hace |
 |---|---|---|---|---|

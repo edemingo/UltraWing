@@ -27,15 +27,25 @@ impl Dueno {
         }
     }
 
-    fn huecos(self) -> usize {
-        self.principales() + HUECOS_AUXILIARES
+    /// Si se le ponen auxiliares: a las naves, solo con las armas avanzadas.
+    fn con_auxiliares(self, config: &Config) -> bool {
+        config.armas_avanzadas || matches!(self, Self::Enemigo(_))
+    }
+
+    fn huecos(self, config: &Config) -> usize {
+        match self.con_auxiliares(config) {
+            true => self.principales() + HUECOS_AUXILIARES,
+            false => self.principales(),
+        }
     }
 
     /// Las que se le pueden poner. Los enemigos no llevan bombas.
-    fn piezas(self) -> impl Iterator<Item = Pieza> {
+    fn piezas(self, config: &Config) -> impl Iterator<Item = Pieza> {
+        let con_ellas = self.con_auxiliares(config);
         let vale = move |a: &Arma| matches!(self, Self::Nave(_)) || *a != Arma::Bombas;
         let principales = ARMAS.into_iter().filter(vale).map(Pieza::Principal);
-        principales.chain(AUXILIARES.map(Pieza::Auxiliar))
+        let auxiliares = AUXILIARES.into_iter().map(Pieza::Auxiliar);
+        principales.chain(auxiliares.filter(move |_| con_ellas))
     }
 
     fn cabe(self, pieza: Pieza, hueco: usize) -> bool {
@@ -227,7 +237,7 @@ impl Configurador {
         let Some(dueno) = self.dueno(pagina) else {
             return;
         };
-        self.hueco = self.hueco.min(dueno.huecos() - 1);
+        self.hueco = self.hueco.min(dueno.huecos(&self.config) - 1);
         // En las naves, con la tecla que las va pasando.
         let [principales, auxiliares] = match dueno {
             Dueno::Nave(_) => [
@@ -237,13 +247,15 @@ impl Configurador {
             Dueno::Enemigo(_) => ["Main weapon", "Auxiliaries"].map(|n| t(n).to_owned()),
         };
         l.escribe(ui, (290.0, 241.0), 14.0, Color32::WHITE, &principales);
-        l.escribe(ui, (664.0, 241.0), 14.0, Color32::WHITE, &auxiliares);
-        for hueco in 0..dueno.huecos() {
+        if dueno.con_auxiliares(&self.config) {
+            l.escribe(ui, (664.0, 241.0), 14.0, Color32::WHITE, &auxiliares);
+        }
+        for hueco in 0..dueno.huecos(&self.config) {
             self.hueco_de(ui, l, dueno, hueco);
         }
         let como = t("Click on a weapon, or drag it to a slot");
         l.escribe(ui, (290.0, 352.0), 13.0, SUAVE, como);
-        for pieza in dueno.piezas() {
+        for pieza in dueno.piezas(&self.config).collect::<Vec<_>>() {
             self.de_la_bandeja(ui, l, dueno, pieza);
         }
         self.soltar(ui, l, dueno);
@@ -378,7 +390,8 @@ impl Configurador {
         let [x, y, ancho, alto] = en_bandeja(pieza);
         let zona = trozo(l, en_bandeja(pieza));
         let r = l.toca(ui, zona, ("pieza", pieza.nombre()), t(pieza.nombre()));
-        let donde = (0..dueno.huecos()).find(|h| dueno.puesta(&self.config, *h) == Some(pieza));
+        let donde =
+            (0..dueno.huecos(&self.config)).find(|h| dueno.puesta(&self.config, *h) == Some(pieza));
         let encendida = r.hovered() || r.has_focus();
         if r.hovered() {
             self.apuntada = Some(pieza);
@@ -423,7 +436,8 @@ impl Configurador {
                 Some(hueco) => (self.hueco, self.mirado) = (hueco, None),
                 None => {
                     // Al elegido o, si es de las otras, al primero vacío.
-                    let suyos = || (0..dueno.huecos()).filter(|h| dueno.cabe(pieza, *h));
+                    let suyos =
+                        || (0..dueno.huecos(&self.config)).filter(|h| dueno.cabe(pieza, *h));
                     let vacio = || suyos().find(|h| dueno.puesta(&self.config, *h).is_none());
                     let hueco = (Some(self.hueco).filter(|h| dueno.cabe(pieza, *h)))
                         .or_else(vacio)
@@ -445,7 +459,7 @@ impl Configurador {
         let (raton, apretado) = ui.input(|i| (i.pointer.latest_pos(), i.pointer.primary_down()));
         if !apretado {
             self.arrastrada = None;
-            let debajo = (0..dueno.huecos())
+            let debajo = (0..dueno.huecos(&self.config))
                 .find(|h| raton.is_some_and(|p| trozo(l, sitio(dueno, *h)).contains(p)))
                 .filter(|h| dueno.cabe(pieza, *h));
             if let Some(hueco) = debajo {
@@ -545,7 +559,7 @@ impl Configurador {
         }
         let como = t("Click on it or drag it to a slot. Each weapon, only once.").to_owned();
         let serie = Config::default();
-        let suyas = (0..dueno.huecos())
+        let suyas = (0..dueno.huecos(&self.config))
             .filter_map(|h| dueno.puesta(&serie, h))
             .map(|p| t(p.nombre()))
             .collect::<Vec<_>>();
@@ -603,8 +617,12 @@ mod tests {
 
     #[test]
     fn todas_las_piezas_tienen_su_explicacion_en_espanol() {
+        let config = Config {
+            armas_avanzadas: true,
+            ..Default::default()
+        };
         for dueno in [Dueno::Nave(Modelo::Arrow), Dueno::Enemigo(Tipo::Mecha)] {
-            for pieza in dueno.piezas() {
+            for pieza in dueno.piezas(&config) {
                 for texto in [pieza.para_que(), pieza.para_que_un_enemigo()] {
                     assert!(crate::idioma::es_igual(texto).is_some(), "{texto}");
                 }
@@ -613,10 +631,30 @@ mod tests {
     }
 
     #[test]
+    fn sin_las_armas_avanzadas_solo_los_enemigos_llevan_auxiliares() {
+        let config = Config::default();
+        assert!(!config.armas_avanzadas);
+        for (dueno, huecos, auxiliares) in [
+            (Dueno::Nave(Modelo::Arrow), HUECOS, 0),
+            (Dueno::Enemigo(Tipo::Mecha), 1 + HUECOS_AUXILIARES, 2),
+        ] {
+            assert_eq!(dueno.huecos(&config), huecos);
+            let suyas = (dueno.piezas(&config)).filter(|p| matches!(p, Pieza::Auxiliar(_)));
+            assert_eq!(suyas.count(), auxiliares);
+        }
+    }
+
+    #[test]
     fn los_huecos_y_la_bandeja_no_se_pisan() {
+        let config = Config {
+            armas_avanzadas: true,
+            ..Default::default()
+        };
         for dueno in [Dueno::Nave(Modelo::Arrow), Dueno::Enemigo(Tipo::Mecha)] {
-            let huecos = (0..dueno.huecos()).map(|h| sitio(dueno, h));
-            let sitios: Vec<_> = huecos.chain(dueno.piezas().map(en_bandeja)).collect();
+            let huecos = (0..dueno.huecos(&config)).map(|h| sitio(dueno, h));
+            let sitios: Vec<_> = huecos
+                .chain(dueno.piezas(&config).map(en_bandeja))
+                .collect();
             for (i, [x, y, ancho, alto]) in sitios.iter().enumerate() {
                 assert!(*x >= 290.0 && x + ancho <= 900.0 && *y > fila(5) && y + alto < 430.0);
                 for [x2, y2, ancho2, alto2] in &sitios[..i] {
@@ -633,6 +671,7 @@ mod tests {
     #[test]
     fn las_filas_de_cada_pagina_caben_encima_y_debajo_de_los_huecos() {
         let mut c = Configurador::new(std::env::temp_dir(), String::new()).unwrap();
+        c.config.armas_avanzadas = true;
         let paginas = (ajustes::SECCIONES.iter()).flat_map(|s| s.paginas);
         for pagina in paginas {
             let Some(dueno) = dueno_de(pagina) else {
@@ -647,7 +686,7 @@ mod tests {
                     assert!(filas.len() > 3 && c.con_modelos(pagina));
                     continue;
                 }
-                for hueco in 0..dueno.huecos() {
+                for hueco in 0..dueno.huecos(&c.config) {
                     c.hueco = hueco;
                     let filas = c.filas(pagina);
                     let [arriba, abajo]: [Vec<f32>; 2] = [true, false].map(|a| {

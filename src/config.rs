@@ -269,6 +269,9 @@ pub struct Config {
     pub cadencia_canon: f32,
     /// Si cada proyectil de un disparo hace el daño entero. Si no, se lo reparten.
     pub dano_entero: bool,
+    /// Si las naves llevan auxiliares, con el botón derecho y aparte. Si no, ese botón dispara contra los escudos con
+    /// el arma que se lleve.
+    pub armas_avanzadas: bool,
     /// Las bombas que se tiran por segundo.
     pub cadencia_bombas: f32,
     /// El ralentizador: los disparos que caben, los que hace por segundo, lo que frena cada uno a un enemigo, en tanto por ciento, lo que dura y su color.
@@ -399,6 +402,7 @@ impl Default for Config {
             cadencia_tridente: 3.0,
             cadencia_canon: 1.0,
             dano_entero: false,
+            armas_avanzadas: false,
             cadencia_bombas: 1.0,
             ralentizadores: 5,
             cadencia_ralentizador: 3.0,
@@ -470,6 +474,14 @@ impl Config {
     /// La luz de lo que arde dentro de las turbinas.
     pub fn fuego(&self) -> [f32; 3] {
         crate::escena::rgb(self.color_turbinas).map(|c| c * self.fuego_turbinas / 100.0)
+    }
+
+    /// Las auxiliares de la nave que se lleva. Sin las armas avanzadas, como si no existieran.
+    pub fn auxiliares(&self) -> Auxiliares {
+        match self.armas_avanzadas {
+            true => self.ficha().auxiliares,
+            false => Auxiliares::default(),
+        }
     }
 
     /// La de la nave que lleva el jugador.
@@ -605,6 +617,7 @@ impl Config {
             "cadencia-tridente" => self.cadencia_tridente = numero(nombre, valor, 0.5..=20.0)?,
             "cadencia-canon" => self.cadencia_canon = numero(nombre, valor, 0.2..=20.0)?,
             "dano-entero" => self.dano_entero = numero(nombre, valor, 0..=1)? == 1,
+            "armas-avanzadas" => self.armas_avanzadas = numero(nombre, valor, 0..=1)? == 1,
             "cadencia-bombas" => self.cadencia_bombas = numero(nombre, valor, 0.2..=20.0)?,
             "ralentizadores" => self.ralentizadores = numero(nombre, valor, 1..=99)?,
             "cadencia-ralentizador" => {
@@ -773,6 +786,7 @@ impl Config {
             "cadencia-tridente" => self.cadencia_tridente.to_string(),
             "cadencia-canon" => self.cadencia_canon.to_string(),
             "dano-entero" => (self.dano_entero as u8).to_string(),
+            "armas-avanzadas" => (self.armas_avanzadas as u8).to_string(),
             "cadencia-bombas" => self.cadencia_bombas.to_string(),
             "ralentizadores" => self.ralentizadores.to_string(),
             "cadencia-ralentizador" => self.cadencia_ralentizador.to_string(),

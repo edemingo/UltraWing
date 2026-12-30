@@ -669,6 +669,12 @@ impl Configurador {
                 self.mensaje.clear();
             }
             y += 46.0;
+            // La de las auxiliares, solo si se usan.
+            let avanzadas = self.config.armas_avanzadas;
+            let vale = |j: usize| avanzadas || seccion.paginas[j].nombre != "Slowdown";
+            if !vale(self.paginas[i]) {
+                self.paginas[i] = 0;
+            }
             if !abierta || seccion.paginas.len() < 2 {
                 continue;
             }
@@ -678,7 +684,7 @@ impl Configurador {
             } else {
                 44.0
             };
-            for (j, pagina) in seccion.paginas.iter().enumerate() {
+            for (j, pagina) in (seccion.paginas.iter().enumerate()).filter(|(j, _)| vale(*j)) {
                 let sitio = l.rect(70.0, y, 184.0, alto);
                 let r = l.toca(ui, sitio, ("pagina", i, j), t(pagina.nombre));
                 let puesta = self.paginas[i] == j;

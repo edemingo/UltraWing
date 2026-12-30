@@ -5,6 +5,12 @@ metadata:
   type: project
 ---
 
+**v1.28.0 PUBLICADA (2026-12-30), nada a medias: interruptor «Armas Avanzado».** Pidió: en los parámetros generales; encendido, como hasta ahora (armas y auxiliares aparte); apagado, cada arma con dos disparos (izquierdo, el de siempre; derecho, contra el escudo) y las auxiliares como si no existieran.
+- `armas-avanzadas` (0 de serie), SETUP › GENERAL › Game. `Config::auxiliares()` da vacío si está apagado: usar eso y no `ficha().auxiliares`.
+- El del derecho: misma arma, cañones, ritmo y barra; rosa; quita al escudo lo que el normal a la vida (`Mundo::soltar(.., rompe)`, `Bomba::rompe`). El normal sigue sin gastar escudos.
+- Decidido por mí, sin confirmar: apagado de serie; las bombas también; con los dos botones manda el derecho; los enemigos no cambian; sin avanzadas no hay ralentizador.
+- Capturas: `herramientas/capt128.sh` (apartar antes `esc/levels/vacio`).
+
 **v1.27.0 PUBLICADA (2026-12-30), nada a medias: el tanque enemigo es un MECHA.** Pidió: diseño según `RecursosExternos/Modelos_enemigos/tanques/tanque_001.jpg` (no subirla), que escale edificios, dé grandes saltos y tenga UN cañón con tres municiones según le convenga. Aprobó la propuesta 2: «me gusta, mete el mecha en el juego».
 - `src/mecha.rs` (huesos, pies y manos apoyados, inercia), `src/mecha/piezas.rs` (geometría), `src/enemigos/maniobras.rs` (trepar, coronar, saltar, azoteas). Los tres tanques y `src/tanque.rs` ya no existen.
 - Municiones: `Enemigo::elegir`; la boca avisa 0,8 s antes (`va_a_disparar`): rosa escudo, violeta freno, rojo vida. Trepando no dispara.

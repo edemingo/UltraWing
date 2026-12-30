@@ -229,7 +229,11 @@ impl Hangar {
                 l.escribe(ui, (*x, y), 16.0, Color32::WHITE, &valor);
             }
         }
-        let auxiliares = ficha.auxiliares.into_iter().enumerate();
+        let suyas = match config.armas_avanzadas {
+            true => ficha.auxiliares,
+            false => Default::default(),
+        };
+        let auxiliares = suyas.into_iter().enumerate();
         for (i, auxiliar) in auxiliares.filter_map(|(i, a)| Some((i, a?))) {
             let y = 506.0 + (3 + i) as f32 * 31.0;
             l.escribe(ui, (X, y), 14.0, SUAVE, crate::juego::TECLA_AUXILIARES);

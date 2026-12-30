@@ -1086,7 +1086,8 @@ fn malla_bombas(malla: &mut Malla, mundo: &Mundo) {
         let [x, y, z] = b.velocidad;
         let giro = Giro::new([1.0, 0.0, 0.0], y.atan2(x.hypot(z)))
             .luego(Giro::new([0.0, 1.0, 0.0], (-x).atan2(-z)));
-        poner_premio(malla, premio, rgb(COLOR_BOMBAS), b.sitio, giro);
+        let color = rgb(b.rompe.unwrap_or(COLOR_BOMBAS));
+        poner_premio(malla, premio, color, b.sitio, giro);
     }
 }
 
@@ -1175,7 +1176,8 @@ fn malla_rayos_de_bombas(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
     for e in &mundo.explosiones {
         let medio = 0.034 * fuerza_de(e).sqrt();
         for tramo in tramos_de_bomba(e) {
-            poner_tramo(malla, &tramo, camara, medio, COLOR_RAYOS, 0.8);
+            let color = e.rompe.map_or(COLOR_RAYOS, rgb);
+            poner_tramo(malla, &tramo, camara, medio, color, 0.8);
         }
     }
 }
@@ -1184,8 +1186,10 @@ fn malla_rayos_de_bombas(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
 fn alumbrar_explosion(malla: &mut Malla, camara: &Camara, e: &Explosion) {
     const LADOS_ONDA: usize = 48;
     let fuerza = fuerza_de(e);
+    let suyo = e.rompe.map(rgb);
+    let rayos = suyo.unwrap_or(COLOR_RAYOS);
     for tramo in tramos_de_bomba(e) {
-        alumbrar_tramo(malla, &tramo, camara, 0.13, COLOR_RAYOS, 0.5 * fuerza);
+        alumbrar_tramo(malla, &tramo, camara, 0.13, rayos, 0.5 * fuerza);
     }
     let radio = e.radio * (1.0 - (1.0 - (e.edad / 0.35).min(1.0)).powi(3));
     let en = |i: usize| {
@@ -1198,7 +1202,7 @@ fn alumbrar_explosion(malla: &mut Malla, camara: &Camara, e: &Explosion) {
             en(i),
             en(i + 1),
             0.09,
-            [1.0, 0.6, 0.2],
+            suyo.unwrap_or([1.0, 0.6, 0.2]),
             1.3 * fuerza,
         );
     }
@@ -1207,7 +1211,7 @@ fn alumbrar_explosion(malla: &mut Malla, camara: &Camara, e: &Explosion) {
         camara,
         centro,
         e.radio * 1.5,
-        [1.0, 0.5, 0.15],
+        suyo.unwrap_or([1.0, 0.5, 0.15]),
         0.8 * fuerza,
     );
     let nucleo = (1.0 - 3.0 * e.parte()).max(0.0);
@@ -1960,7 +1964,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         malla.halo(camara, punta, 1.3 * radio, color, 0.16);
     }
     for b in &mundo.bombas {
-        malla.halo(camara, b.sitio, 0.4, rgb(COLOR_BOMBAS), 0.35);
+        let color = rgb(b.rompe.unwrap_or(COLOR_BOMBAS));
+        malla.halo(camara, b.sitio, 0.4, color, 0.35);
     }
     for e in &mundo.explosiones {
         alumbrar_explosion(&mut malla, camara, e);
@@ -3015,6 +3020,7 @@ mod tests {
     fn los_rayos_de_una_bomba_no_pasan_de_su_alcance() {
         for edad in [0.01, 0.1, 0.4, 0.7] {
             let e = Explosion {
+                rompe: None,
                 sitio: [5.0, 0.05, 5.0],
                 radio: 1.86,
                 edad,

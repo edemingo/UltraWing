@@ -6,7 +6,6 @@ use crate::config::{self, Config, Eleccion, EscenaFinal};
 use crate::configurador::{Configurador, Orden};
 use crate::enemigos::se_ven;
 use crate::escena::{Camara, Escena};
-use crate::fichas::Ficha;
 use crate::flota::Camino;
 use crate::hangar::{Hangar, Salida};
 use crate::idioma::{self, con, t};
@@ -51,7 +50,7 @@ struct Juego {
     jugando: bool,
     /// Si el botón se apretó jugando: el clic que quita la pausa no dispara.
     gatillo: bool,
-    /// El de la auxiliar elegida, con el botón derecho.
+    /// El botón derecho: la auxiliar elegida o, sin las armas avanzadas, contra los escudos.
     gatillo_derecho: bool,
     /// Segundos que lleva parado el juego.
     parado: f32,
@@ -138,6 +137,11 @@ pub const TECLA_ARMAS: &str = "Q";
 pub const TECLA_AUXILIARES: &str = "E";
 
 const AYUDA: &str = "\
+Mouse: steer and aim      Left button: shoot      Right button: shoot at shields
+Arrows or W A S D: speed up, slow down or slide sideways
+Q: next weapon      Wheel: zoom      Esc: pause";
+/// Con las armas avanzadas.
+const AYUDA_AVANZADA: &str = "\
 Mouse: steer and aim      Left button: shoot      Right button: auxiliary weapon
 Arrows or W A S D: speed up, slow down or slide sideways
 Q: next weapon      E: next auxiliary      Wheel: zoom      Esc: pause";
@@ -777,7 +781,7 @@ impl Juego {
                 visor(pintor, self.camara.proyectar(zona, cae), color);
             }
             // Las auxiliares no van a donde caen las bombas, sino al frente.
-            if let Some(cual) = self.config.ficha().auxiliares[self.mundo.auxiliar()] {
+            if let Some(cual) = self.config.auxiliares()[self.mundo.auxiliar()] {
                 mira_auxiliar(pintor, mira, opaco(cual.color(&self.config)));
             }
         }
@@ -927,6 +931,14 @@ impl Juego {
         let gris = Color32::from_gray;
         pintor.circle_filled(centro, radio, Color32::from_black_alpha(170));
         let [ancho, alto] = [centro.x, centro.y].map(|c| c - radio..=c + radio);
+        // Sin auxiliares, la de abajo es toda del arma.
+        let auxiliar = config.auxiliares()[mundo.auxiliar()];
+        let solo_el_arma = config.auxiliares().iter().all(Option::is_none);
+        let alto = if solo_el_arma {
+            (centro.y - radio..=centro.y).into()
+        } else {
+            egui::Rangef::from(alto)
+        };
         pintor.vline(centro.x, alto, Stroke::new(1.0, gris(70)));
         pintor.hline(ancho, centro.y, Stroke::new(1.5, gris(110)));
         pintor.circle_stroke(centro, radio, Stroke::new(1.5, gris(130)));
@@ -976,11 +988,17 @@ impl Juego {
             true => apagado,
             false => color,
         };
-        barra(-1.0, 1.0, 12.0, mundo.arsenal.parte(arma, config), color);
+        let parte = mundo.arsenal.parte(arma, config);
+        barra(-1.0, 1.0, 12.0, parte, color);
         let sitio = |lado: f32| centro + vec2(lado * 33.0, 33.0) * veces;
-        icono_de(pintor, sitio(-1.0), Premio::Arma(arma), tinta, 1.15 * veces);
+        if solo_el_arma {
+            barra(1.0, 1.0, 12.0, parte, color);
+            icono_de(pintor, sitio(0.0), Premio::Arma(arma), tinta, 1.5 * veces);
+        } else {
+            icono_de(pintor, sitio(-1.0), Premio::Arma(arma), tinta, 1.15 * veces);
+        }
 
-        if let Some(cual) = config.ficha().auxiliares[mundo.auxiliar()] {
+        if let Some(cual) = auxiliar {
             let cargador = mundo.cargador(cual);
             let color = opaco(cual.color(config));
             let tinta = if cargador.agotado() { apagado } else { color };
@@ -989,13 +1007,21 @@ impl Juego {
         }
     }
 
+    /// Los controles.
+    fn ayuda(&self) -> &'static str {
+        t(match self.config.armas_avanzadas {
+            true => AYUDA_AVANZADA,
+            false => AYUDA,
+        })
+    }
+
     /// Los huecos de las armas, y lo último que se ha recogido.
     fn armas(&self, pintor: &egui::Painter, zona: Rect) {
         let arsenal = &self.mundo.arsenal;
         // Los huecos vacíos no se enseñan.
         let suyas = self.config.ficha().llevadas();
         for (hueco, arma) in suyas.iter().copied().enumerate() {
-            let sitio = hueco_arma(zona, hueco, self.config.ficha());
+            let sitio = hueco_arma(zona, hueco, &self.config);
             let (puede, actual) = (!arsenal.agotada(arma), arsenal.actual == arma);
             let color = opaco(arma.color(&self.config));
             pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
@@ -1013,6 +1039,11 @@ impl Juego {
             );
             if actual && suyas.len() > 1 {
                 letra_del_hueco(pintor, sitio, TECLA_ARMAS);
+            }
+            if actual && !self.config.armas_avanzadas {
+                // Con el derecho, contra los escudos.
+                let rosa = opaco(self.config.color_rompescudos);
+                icono_raton(pintor, sitio.right_top() + vec2(-12.0, 14.0), rosa);
             }
             barra_del_hueco(pintor, sitio, arsenal.parte(arma, &self.config), color);
         }
@@ -1032,11 +1063,10 @@ impl Juego {
 
     /// Los huecos de las auxiliares, junto a los de las armas.
     fn auxiliares(&self, pintor: &egui::Painter, zona: Rect) {
-        let ficha = self.config.ficha();
-        let suyas = ficha.auxiliares.into_iter().enumerate();
+        let suyas = self.config.auxiliares().into_iter().enumerate();
         let suyas = suyas.filter_map(|(hueco, cual)| Some((hueco, cual?)));
         for (i, (hueco, cual)) in suyas.enumerate() {
-            let sitio = hueco_auxiliar(zona, ficha, i);
+            let sitio = hueco_auxiliar(zona, &self.config, i);
             self.auxiliar(pintor, sitio, hueco, cual);
         }
     }
@@ -1056,7 +1086,7 @@ impl Juego {
         };
         pintor.rect_stroke(sitio, 5.0, borde, egui::StrokeKind::Inside);
         if elegida {
-            if self.config.ficha().auxiliares.iter().flatten().count() > 1 {
+            if self.config.auxiliares().iter().flatten().count() > 1 {
                 letra_del_hueco(pintor, sitio, TECLA_AUXILIARES);
             }
             icono_raton(pintor, sitio.right_top() + vec2(-12.0, 14.0), tinta);
@@ -1217,7 +1247,7 @@ impl Juego {
             pintor.text(sitio, Align2::CENTER_CENTER, t(aviso), letra, amarillo);
         }
         let ayuda = abajo - vec2(0.0, 104.0);
-        texto(&pintor, ayuda, Align2::CENTER_TOP, 16.0, t(AYUDA));
+        texto(&pintor, ayuda, Align2::CENTER_TOP, 16.0, self.ayuda());
         self.botones(ui, zona, &PORTADA, true)
     }
 
@@ -1528,7 +1558,7 @@ impl Juego {
             centro + vec2(0.0, 110.0),
             Align2::CENTER_TOP,
             17.0,
-            t(AYUDA),
+            self.ayuda(),
         );
         let activos = fin.is_none() || self.parado > SIN_QUERER;
         if !activos {
@@ -1664,9 +1694,9 @@ fn porcentaje(parte: f32) -> u32 {
 }
 
 /// El hueco de un arma, abajo. Con los de las auxiliares, quedan centrados entre los dos círculos.
-fn hueco_arma(zona: Rect, i: usize, ficha: &Ficha) -> Rect {
-    let auxiliares = ficha.auxiliares.iter().flatten().count();
-    let cuantas = ficha.llevadas().len() + auxiliares;
+fn hueco_arma(zona: Rect, i: usize, config: &Config) -> Rect {
+    let auxiliares = config.auxiliares().iter().flatten().count();
+    let cuantas = config.ficha().llevadas().len() + auxiliares;
     let separadas = if auxiliares > 0 { SEPARADAS } else { 0.0 };
     let x = (i as f32 - (cuantas - 1) as f32 / 2.0) * 76.0 - separadas / 2.0;
     Rect::from_center_size(zona.center_bottom() + vec2(x, -36.0), vec2(70.0, 46.0))
@@ -1694,8 +1724,8 @@ fn barra_del_hueco(pintor: &egui::Painter, sitio: Rect, parte: f32, color: Color
 }
 
 /// Los de las auxiliares, algo separados de los demás: se eligen aparte.
-fn hueco_auxiliar(zona: Rect, ficha: &Ficha, i: usize) -> Rect {
-    hueco_arma(zona, ficha.llevadas().len() + i, ficha).translate(vec2(SEPARADAS, 0.0))
+fn hueco_auxiliar(zona: Rect, config: &Config, i: usize) -> Rect {
+    hueco_arma(zona, config.ficha().llevadas().len() + i, config).translate(vec2(SEPARADAS, 0.0))
 }
 
 /// Un ratón con el botón derecho encendido.
@@ -2527,7 +2557,7 @@ mod tests {
     fn cada_nivel_empieza_con_las_barras_llenas_y_el_arma_que_se_llevaba() {
         let nivel = |mapa: &str| {
             let (mut config, tablero) = nivel_de(mapa).unwrap();
-            config.secuencia = false;
+            (config.secuencia, config.armas_avanzadas) = (false, true);
             (config, tablero)
         };
         let ctx = egui::Context::default();
@@ -2629,6 +2659,7 @@ mod tests {
     fn se_cambia_de_arma_con_la_q_y_de_auxiliar_con_la_e() {
         let (ctx, mut j) = (egui::Context::default(), juego());
         for (config, _) in &mut j.niveles {
+            config.armas_avanzadas = true;
             config.fichas[0].principales = [Arma::Canon, Arma::Bombas, Arma::Normal].map(Some);
         }
         j.config = j.niveles[0].0.clone();
@@ -2669,10 +2700,12 @@ mod tests {
         use crate::fichas::{HUECOS, HUECOS_AUXILIARES};
         let zona = Rect::from_min_size(Default::default(), vec2(800.0, 600.0));
         let mira = Camara::new(75.0).mira(zona);
-        let config = Config::default();
-        let ficha = config.ficha();
-        let principales = (0..HUECOS).map(|i| hueco_arma(zona, i, ficha));
-        let auxiliares = (0..HUECOS_AUXILIARES).map(|i| hueco_auxiliar(zona, ficha, i));
+        let config = &Config {
+            armas_avanzadas: true,
+            ..Default::default()
+        };
+        let principales = (0..HUECOS).map(|i| hueco_arma(zona, i, config));
+        let auxiliares = (0..HUECOS_AUXILIARES).map(|i| hueco_auxiliar(zona, config, i));
         let huecos: Vec<_> = principales.chain(auxiliares).collect();
         for (i, hueco) in huecos.iter().enumerate() {
             assert!(zona.contains_rect(*hueco) && !hueco.contains(mira));
@@ -3362,7 +3395,7 @@ mod tests {
 
     #[test]
     fn los_huecos_de_una_nave_se_llenan_con_clics_y_arrastrando() {
-        let (mut j, carpeta) = con_setup("huecos", "vidas = 3\nnave = Claw\n");
+        let (mut j, carpeta) = con_setup("huecos", "vidas = 3\nnave = Claw\narmas-avanzadas = 1\n");
         let ctx = egui::Context::default();
         pulsar(&ctx, &mut j, &PORTADA, 3);
         let naves = (crate::ajustes::SECCIONES.iter())

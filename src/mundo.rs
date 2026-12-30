@@ -100,8 +100,10 @@ pub struct Ordenes {
     /// Deslizarse hacia la derecha y acelerar, de -1 a 1.
     pub mover: [f32; 2],
     pub disparar: bool,
-    /// Disparar la auxiliar elegida, sin dejar el arma que se lleva, y elegir la de un hueco.
+    /// El botón derecho: disparar la auxiliar elegida, sin dejar el arma que se lleva. Sin las armas avanzadas, con
+    /// la que se lleva, contra los escudos.
     pub disparar_auxiliar: bool,
+    /// Elegir la auxiliar de un hueco.
     pub auxiliar: Option<usize>,
     /// Pasar a la siguiente arma, y a la siguiente auxiliar.
     pub otra_arma: bool,
@@ -143,7 +145,7 @@ pub struct Disparo {
     dano: Option<usize>,
     /// Si hace ir más despacio, como los de los helicópteros.
     frena: bool,
-    /// Los puntos que quita a un escudo, si es del rompescudos: a lo demás no le hace nada.
+    /// Los puntos que quita a un escudo, si es de los que van contra ellos: a lo demás no le hace nada.
     rompe: usize,
     /// Si es del jugador, el daño del disparo, entre cuántos proyectiles se reparte y qué disparo es.
     fuerza: usize,
@@ -233,6 +235,8 @@ impl Disparo {
 pub struct Bomba {
     pub sitio: V3,
     pub velocidad: V3,
+    /// Su color, si solo gasta los escudos.
+    pub rompe: Option<u32>,
 }
 
 impl Bomba {
@@ -258,6 +262,8 @@ pub struct Explosion {
     /// Hasta dónde llega el daño.
     pub radio: f32,
     pub edad: f32,
+    /// El color de la bomba, si solo gasta los escudos.
+    pub rompe: Option<u32>,
 }
 
 impl Explosion {
@@ -423,6 +429,8 @@ pub struct Mundo {
     pub huella: Huella,
     pub huella_enemigos: Huella,
     quiere_disparar: f32,
+    /// Si el que se quiere va contra los escudos.
+    contra_escudos: bool,
     /// El último disparo, y los proyectiles que han dado en algo de cada uno de los últimos.
     andanadas: u8,
     aciertos: [usize; 256],
@@ -665,12 +673,13 @@ impl Mundo {
             huella: Huella::new(&tablero, config.cuadritos, HUELLA, 1.3),
             huella_enemigos: Huella::new(&tablero, config.cuadritos, HUELLA, 1.8),
             quiere_disparar: 0.0,
+            contra_escudos: false,
             andanadas: 0,
             aciertos: [0; 256],
             velocidad: ficha.velocidad,
             freno: Freno::default(),
             // La primera que lleve.
-            auxiliar: (ficha.auxiliares.iter().position(Option::is_some)).unwrap_or(0),
+            auxiliar: (config.auxiliares().iter().position(Option::is_some)).unwrap_or(0),
             cargadores: AUXILIARES.map(|a| Cargador::new(a, config)),
             barrera: ficha.escudo as f32,
             tocada: f32::INFINITY,
@@ -730,7 +739,7 @@ impl Mundo {
     /// Dónde caería una bomba que se soltara ahora, si no le da a ningún enemigo, y los segundos que
     /// tardaría.
     pub fn donde_caeria(&self) -> (V3, f32) {
-        let (mut bomba, mut tarda) = (self.bomba(), 0.0);
+        let (mut bomba, mut tarda) = (self.bomba(false), 0.0);
         loop {
             let (pasos, paso) = bomba.pasos(1.0 / 60.0);
             for _ in 0..pasos {
@@ -809,7 +818,6 @@ impl Mundo {
         self.barrera >= 1.0
     }
 
-    /// Lo que le queda a un arma auxiliar.
     /// Lo largos y lo anchos que se ven los disparos, en huecos.
     pub fn aspecto_disparos(&self) -> [f32; 2] {
         [
@@ -825,14 +833,14 @@ impl Mundo {
 
     /// Elige la de un hueco, si no está vacío.
     pub fn elegir_auxiliar(&mut self, hueco: usize) {
-        if let Some(Some(_)) = self.config.ficha().auxiliares.get(hueco) {
+        if let Some(Some(_)) = self.config.auxiliares().get(hueco) {
             self.auxiliar = hueco;
         }
     }
 
     /// Pasa a la del siguiente hueco que no esté vacío, y del último al primero.
     pub fn siguiente_auxiliar(&mut self) {
-        let huecos = &self.config.ficha().auxiliares;
+        let huecos = self.config.auxiliares();
         let vuelta = (1..=huecos.len()).map(|i| (self.auxiliar + i) % huecos.len());
         if let Some(hueco) = vuelta.into_iter().find(|h| huecos[*h].is_some()) {
             self.auxiliar = hueco;
@@ -1058,7 +1066,10 @@ impl Mundo {
         self.espera = (self.espera - segundos).max(0.0);
         self.arsenal.recargar(segundos, parada, &self.config);
 
-        self.quiere_disparar = if ordenes.disparar {
+        // Los dos botones disparan la misma arma. Con los dos a la vez, manda el derecho.
+        let derecho = ordenes.disparar_auxiliar && !self.config.armas_avanzadas;
+        self.quiere_disparar = if ordenes.disparar || derecho {
+            self.contra_escudos = derecho;
             RECORDAR
         } else if arma == Arma::Rapida {
             // Al soltar no sale ni uno más.
@@ -1079,11 +1090,20 @@ impl Mundo {
                 Arma::Canon => Sonido::TiroCanon,
                 Arma::Bombas => Sonido::TiroBomba,
             };
-            self.suena(tiro, self.centro(), 1.0);
+            let rompe = self.contra_escudos;
+            let (tiro, tono) = match arma {
+                _ if !rompe => (tiro, 1.0),
+                // Seguidos, los otros se montarían.
+                Arma::Rapida | Arma::Bombas => (tiro, 1.3),
+                Arma::Canon => (Sonido::TiroRompescudos, 0.7),
+                _ => (Sonido::TiroRompescudos, 1.0),
+            };
+            self.suena(tiro, self.centro(), tono);
             if arma == Arma::Bombas {
-                self.bombas.push(self.bomba());
+                let bomba = self.bomba(rompe);
+                self.bombas.push(bomba);
             } else {
-                self.soltar(arma, &ordenes.mira);
+                self.soltar(arma, &ordenes.mira, rompe);
             }
             if !self.config.sin_gasto {
                 self.arsenal.gastar();
@@ -1099,7 +1119,7 @@ impl Mundo {
         if let Some(hueco) = ordenes.auxiliar {
             self.elegir_auxiliar(hueco);
         }
-        let elegida = self.config.ficha().auxiliares[self.auxiliar];
+        let elegida = self.config.auxiliares()[self.auxiliar];
         for (i, cual) in AUXILIARES.into_iter().enumerate() {
             let aprieta = ordenes.disparar_auxiliar && elegida == Some(cual);
             if !self.cargadores[i].avanzar(segundos, aprieta, &self.config) {
@@ -1129,13 +1149,14 @@ impl Mundo {
         resta(cae, por(self.nave.velocidad, tarda))
     }
 
-    /// Una bomba recién soltada.
-    fn bomba(&self) -> Bomba {
+    /// Una bomba recién soltada, de las normales o de las que solo gastan los escudos.
+    fn bomba(&self, rompe: bool) -> Bomba {
         let ([x, z], [adelante, abajo]) = (hacia(self.nave.rumbo), IMPULSO);
         let impulso = [x * adelante, -abajo, z * adelante];
         Bomba {
             sitio: self.centro(),
             velocidad: suma(self.nave.velocidad, impulso),
+            rompe: rompe.then_some(self.config.color_rompescudos),
         }
     }
 
@@ -1153,7 +1174,7 @@ impl Mundo {
                 bomba.avanzar(paso);
                 let da = self.que_hay(bomba.sitio, 0.1);
                 if da.is_some() || self.para_a_una_bomba(bomba.sitio) {
-                    self.estallar(antes);
+                    self.estallar(antes, bomba.rompe);
                     return false;
                 }
             }
@@ -1162,24 +1183,27 @@ impl Mundo {
         self.bombas = bombas;
     }
 
-    /// Una bomba estalla: alcanza a todo lo que tiene cerca, si no hay un muro en medio. A la nave no.
-    fn estallar(&mut self, sitio: V3) {
+    /// Una bomba estalla: alcanza a todo lo que tiene cerca, si no hay un muro en medio. A la nave no. Las que van contra
+    /// los escudos, con su color, no hacen nada más que gastarlos.
+    fn estallar(&mut self, sitio: V3, rompe: Option<u32>) {
         let radio = self.alcance_de_bombas();
         let dano = self.config.ficha().dano_bombas;
         self.explosiones.push(Explosion {
             sitio,
             radio,
             edad: 0.0,
+            rompe,
         });
         self.suena(Sonido::EstallaBomba, sitio, 1.0);
-        self.destello(suma(sitio, [0.0, 0.4, 0.0]), FUEGO, radio * 1.1);
+        let fuego = rompe.unwrap_or(FUEGO);
+        self.destello(suma(sitio, [0.0, 0.4, 0.0]), fuego, radio * 1.1);
         for i in 0..90 {
             let [x, y, z] = self.azar.flecha();
             let rumbo = [x, y.abs() * 0.9 + 0.15, z];
             self.particulas.push(Particula {
                 sitio,
                 velocidad: por(rumbo, radio * (1.6 + 1.9 * self.azar.parte())),
-                color: [CHISPA, FUEGO, 0xFFFFFF][i % 3],
+                color: [rompe.unwrap_or(CHISPA), fuego, 0xFFFFFF][i % 3],
                 tamano: 1.0,
                 edad: 0.0,
                 vida: 0.35 + 0.5 * self.azar.parte(),
@@ -1191,7 +1215,7 @@ impl Mundo {
         let (yo, alerta) = (self.centro(), self.config.alerta_enemigos);
         for i in 0..self.objetivos.len() {
             let o = &self.objetivos[i];
-            if o.vivo() && o.lejos(sitio) < radio {
+            if rompe.is_none() && o.vivo() && o.lejos(sitio) < radio {
                 self.herir_objetivo(i, dano, sitio, yo);
             }
         }
@@ -1201,7 +1225,7 @@ impl Mundo {
             let centro = e.cuerpo.mas_cerca(sitio);
             let hasta = resta(centro, sitio);
             let en_el_canon = e.canon > 0 && e.cuerpo.toca_canon(sitio, radio);
-            if en_el_canon && e.escudo == 0 {
+            if en_el_canon && e.escudo == 0 && rompe.is_none() {
                 self.herir_canon(i, dano, sitio);
                 continue;
             }
@@ -1213,7 +1237,8 @@ impl Mundo {
                 continue;
             }
             e.recibir(yo, alerta);
-            if self.para_el_escudo(i, 0, llega) {
+            let puntos = if rompe.is_some() { dano } else { 0 };
+            if self.para_el_escudo(i, puntos, llega) || rompe.is_some() {
                 continue;
             }
             let e = &self.enemigos[i];
@@ -1318,9 +1343,14 @@ impl Mundo {
         canones.iter().copied().zip(aparte).collect()
     }
 
-    /// Los proyectiles de un disparo, uno por cada cañón de la nave. El triGun son siempre tres.
-    fn soltar(&mut self, arma: Arma, mira: &Mira) {
-        let (color, salen) = (arma.color(&self.config), self.andanada(arma, mira));
+    /// Los proyectiles de un disparo, uno por cada cañón de la nave. El triGun son siempre tres. Los que van contra los
+    /// escudos les quitan tanto como los otros de vida.
+    fn soltar(&mut self, arma: Arma, mira: &Mira, rompe: bool) {
+        let color = match rompe {
+            true => self.config.color_rompescudos,
+            false => arma.color(&self.config),
+        };
+        let salen = self.andanada(arma, mira);
         let entero = arma == Arma::Tridente || self.config.dano_entero;
         self.andanadas = self.andanadas.wrapping_add(1);
         self.aciertos[self.andanadas as usize] = 0;
@@ -1329,6 +1359,7 @@ impl Mundo {
             let mira = correr(mira, aparte);
             let mut disparo = Disparo::new(self.boca(canon), &mira, &self.tablero, color);
             disparo.fuerza = self.config.ficha().dano_de(arma);
+            disparo.rompe = if rompe { disparo.fuerza } else { 0 };
             (disparo.de, disparo.andanada) = (de, self.andanadas);
             match arma {
                 Arma::Canon => {
@@ -1805,7 +1836,8 @@ impl Mundo {
             Some(Blanco::Enemigo(i)) if d.rompe > 0 => {
                 let origen = suma(d.origen, d.desvio);
                 self.enemigos[i].recibir(origen, self.config.alerta_enemigos);
-                if !self.para_el_escudo(i, d.rompe, antes) {
+                let puntos = self.le_toca(d, d.rompe);
+                if !self.para_el_escudo(i, puntos, antes) {
                     self.destello(antes, d.color, 0.5);
                     self.suena(Sonido::Choque, antes, 1.0);
                 }
@@ -2074,7 +2106,7 @@ impl Mundo {
             return;
         }
         if self.con_barrera() {
-            // Lo para sin gastarse: solo lo gasta el rompescudos.
+            // Lo para sin gastarse: solo lo gastan los disparos que van contra él.
             self.desgastar(0, desde);
             return;
         }
@@ -2119,7 +2151,7 @@ impl Mundo {
     }
 
     /// Un enemigo recibe un impacto que puede parar su escudo. Devuelve si lo ha parado. Los puntos que le quita son
-    /// los del rompescudos: lo demás no lo gasta.
+    /// los de los disparos que van contra ellos: lo demás no los gasta.
     fn para_el_escudo(&mut self, i: usize, puntos: usize, punto: V3) -> bool {
         let e = &mut self.enemigos[i];
         if !e.gastar_escudo(puntos) {
@@ -2663,7 +2695,7 @@ mod tests {
         let mira = apunta(&m, punto);
         let da = m.en_linea(mira.ojo, mira.rayo, [0.0, 200.0]).unwrap();
         assert!((5.0..6.5).contains(&da), "{da}");
-        m.estallar(suma(punto, [0.0, 0.0, -2.5]));
+        m.estallar(suma(punto, [0.0, 0.0, -2.5]), None);
         assert_eq!(m.objetivos[0].vida, 25 - m.config.ficha().dano_bombas);
     }
 
@@ -3610,7 +3642,7 @@ mod tests {
             m.cuerpo.poner([5.5, alto, 7.5]);
             m.nave.velocidad = velocidad;
             let (cae, tarda) = m.donde_caeria();
-            m.bombas.push(m.bomba());
+            m.bombas.push(m.bomba(false));
             let mut pasan = 0.0;
             while m.explosiones.is_empty() {
                 m.mover_bombas(DT);
@@ -3632,7 +3664,7 @@ mod tests {
         let quedan = |mapa: &str, tipo, lejos: f32| {
             let mut m = con_enemigo(mapa, tipo, [5.5, 5.5]);
             let centro = m.enemigos[0].cuerpo.centro();
-            m.estallar([5.5 - lejos, 0.05, 5.5]);
+            m.estallar([5.5 - lejos, 0.05, 5.5], None);
             let quedan = (m.enemigos.first()).map(|e| e.cuerpo.solido.quedan());
             // Al que alcanza y sigue ahí lo pone sobre aviso.
             assert_eq!(centro[0], 5.5);
@@ -3652,13 +3684,13 @@ mod tests {
         }
         colocar(&mut m, [5.5, 6.5]);
         let placas = m.cuerpo.solido.quedan();
-        m.estallar([5.5, 0.05, 5.5]);
+        m.estallar([5.5, 0.05, 5.5], None);
         let vida = |e: &Enemigo| e.cuerpo.solido.quedan();
         assert_eq!(
             m.enemigos.iter().map(vida).collect::<Vec<_>>(),
             [1, 1, 1, 6]
         );
-        m.estallar([5.5, 0.05, 5.5]);
+        m.estallar([5.5, 0.05, 5.5], None);
         assert!(m.enemigos.len() == 1 && m.cuerpo.solido.quedan() == placas);
     }
 
@@ -3666,7 +3698,7 @@ mod tests {
     fn una_bomba_vale_por_cinco_impactos_en_una_torre_y_rompe_las_dianas() {
         let mut m = con_torres("", 31, 1, [15.5, 15.5]);
         let sitio = m.enemigos[0].cuerpo.mas_cerca([5.5, 3.0, 5.5]);
-        m.estallar(sitio);
+        m.estallar(sitio, None);
         let total = m.enemigos[0].cuerpo.solido.total() * m.config.clases[3].dureza;
         assert!((m.enemigos[0].danado() - 5.0 / total as f32).abs() < 1e-3);
 
@@ -3674,7 +3706,7 @@ mod tests {
         m.dianas = vec![[5.5, 5.5], [6.0, 5.5], [9.5, 9.5]];
         let ayuda = ayuda(&m, Premio::Salud, [5.0, 5.5]);
         m.ayudas.push(ayuda);
-        m.estallar([5.5, 0.05, 5.5]);
+        m.estallar([5.5, 0.05, 5.5], None);
         assert!(m.dianas == [[9.5, 9.5]] && m.ayudas[0].abierta);
     }
 
@@ -4667,6 +4699,7 @@ mod tests {
     #[test]
     fn el_ralentizador_da_cinco_disparos_y_los_recupera_un_90_por_ciento_mas_despacio() {
         let mut m = en_vuelo("");
+        m.config.armas_avanzadas = true;
         let dispara = Ordenes {
             disparar_auxiliar: true,
             auxiliar: Some(1),
@@ -4946,7 +4979,7 @@ mod tests {
                 let mut m = con_nave(nave, "");
                 m.cuerpo.poner([5.5, 5.0, 9.0]);
                 let mira = apunta(&m, suma(m.centro(), [0.0, 0.0, -30.0]));
-                m.soltar(arma, &mira);
+                m.soltar(arma, &mira, false);
                 if arma == Arma::Tridente {
                     assert_eq!(m.disparos.len(), 3);
                     continue;
@@ -4992,7 +5025,7 @@ mod tests {
                     e.dureza = 1000;
                     m.enemigos = vec![e];
                     let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
-                    m.soltar(arma, &mira);
+                    m.soltar(arma, &mira, false);
                     while !m.disparos.is_empty() {
                         m.mover_disparos(DT / 4.0);
                     }
@@ -5010,7 +5043,7 @@ mod tests {
         // Si solo da una parte, hace su parte.
         let mut m = con_nave(Modelo::Claw, "");
         let mira = apunta(&m, suma(m.centro(), [0.0, 0.0, -30.0]));
-        m.soltar(Arma::Canon, &mira);
+        m.soltar(Arma::Canon, &mira, false);
         let salen = std::mem::take(&mut m.disparos);
         let hechos: Vec<_> = salen.iter().map(|d| m.le_toca(d, 30)).collect();
         assert_eq!(hechos, [8, 7, 8, 7]);
@@ -5024,7 +5057,7 @@ mod tests {
         m.cuerpo.poner([x, 3.0, 8.5]);
         m.nave = Nave::de(Modelo::Harpoon, 5.0);
         let mira = apunta(&m, [x, 3.0, 7.9]);
-        m.soltar(Arma::Normal, &mira);
+        m.soltar(Arma::Normal, &mira, false);
         assert!(m.disparos.len() == 3 && m.disparos.iter().all(|d| d.sitio == m.centro()));
         // Volando contra ella, o girando a su lado, las puntas no entran.
         let puntas = |m: &Mundo| {
@@ -5064,6 +5097,7 @@ mod tests {
         };
         for lleva in [true, false] {
             let mut m = mundo("");
+            m.config.armas_avanzadas = true;
             if !lleva {
                 m.config.fichas[0].auxiliares = [None; 2];
             }
@@ -5132,7 +5166,7 @@ mod tests {
             // Un arma principal no le hace nada, por mucho daño que haga, ni una bomba. El rompescudos gasta dos.
             dar(&mut m, |d| d.fuerza = 30);
             assert_eq!((m.enemigos[0].escudo, placas(&m)), (10, antes), "{tipo:?}");
-            m.estallar(m.enemigos[0].cuerpo.centro());
+            m.estallar(m.enemigos[0].cuerpo.centro(), None);
             assert_eq!((m.enemigos[0].escudo, placas(&m)), (10, antes), "{tipo:?}");
             for queda in [8, 6, 4, 2, 0] {
                 dar(&mut m, |d| d.rompe = 2);
@@ -5194,9 +5228,113 @@ mod tests {
         assert_eq!(m.cuerpo.solido.quedan(), placas - 1);
     }
 
+    /// Con el botón derecho, sin las armas avanzadas.
+    fn a_los_escudos(m: &Mundo, blanco: V3) -> Ordenes {
+        Ordenes {
+            disparar_auxiliar: true,
+            mira: apunta(m, blanco),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn el_boton_derecho_dispara_contra_los_escudos_con_la_misma_arma() {
+        let arriba = [15.5, 60.0, 15.5];
+        for arma in ARMAS {
+            let salen = |derecho: bool| {
+                let mut m = en_vuelo("");
+                armar(&mut m, [arma, Arma::Normal, Arma::Bombas]);
+                m.arsenal.elegir(arma);
+                let orden = a_los_escudos(&m, arriba);
+                let antes = m.arsenal.queda(arma);
+                m.avanzar(
+                    DT,
+                    &Ordenes {
+                        disparar: !derecho,
+                        disparar_auxiliar: derecho,
+                        ..orden
+                    },
+                );
+                // Gastan la misma barra, y las auxiliares, nada.
+                assert_eq!(antes - m.arsenal.queda(arma), 1.0, "{arma:?}");
+                assert_eq!(m.cargador(Auxiliar::Rompescudos).queda, 10.0);
+                m
+            };
+            let [normal, contra] = [false, true].map(salen);
+            assert_eq!(normal.disparos.len(), contra.disparos.len());
+            assert_eq!(normal.espera, contra.espera);
+            let rosa = contra.config.color_rompescudos;
+            if arma == Arma::Bombas {
+                assert_eq!(normal.bombas[0].rompe, None);
+                assert_eq!(contra.bombas[0].rompe, Some(rosa));
+                continue;
+            }
+            assert!(!contra.disparos.is_empty());
+            assert!(normal.disparos.iter().all(|d| d.rompe == 0));
+            let suyo = contra.config.ficha().dano_de(arma);
+            let bien = |d: &Disparo| d.rompe == suyo && d.color == rosa && !d.frena;
+            assert!(contra.disparos.iter().all(bien));
+        }
+        // Con los dos apretados, manda el derecho. Y la E no hace nada.
+        let mut m = en_vuelo("");
+        let orden = a_los_escudos(&m, arriba);
+        m.avanzar(
+            DT,
+            &Ordenes {
+                disparar: true,
+                otra_auxiliar: true,
+                ..orden
+            },
+        );
+        assert!(m.disparos.iter().all(|d| d.rompe > 0) && m.auxiliar() == 0);
+    }
+
+    #[test]
+    fn los_del_boton_derecho_quitan_al_escudo_lo_que_los_otros_de_vida_y_nada_mas() {
+        for (arma, quita) in [(Arma::Normal, 2), (Arma::Canon, 10), (Arma::Tridente, 6)] {
+            let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 3.5]);
+            armar(&mut m, [arma, Arma::Rapida, Arma::Bombas]);
+            let mut config = sin_municiones();
+            config.clases[Tipo::Helicoptero as usize].lentitud = 100.0;
+            m.enemigos = vec![Enemigo::new(Tipo::Helicoptero, [5.5, 3.5], &config)];
+            (m.enemigos[0].escudo, m.enemigos[0].escudo_entero) = (10, 10);
+            let placas = m.enemigos[0].cuerpo.solido.quedan();
+            let tira = |m: &mut Mundo| {
+                m.espera = 0.0;
+                let orden = a_los_escudos(m, m.enemigos[0].cuerpo.centro());
+                m.avanzar(DT, &orden);
+                assert!(!m.disparos.is_empty());
+                while !m.disparos.is_empty() {
+                    m.avanzar(DT / 4.0, &Ordenes::default());
+                }
+            };
+            tira(&mut m);
+            assert_eq!(m.enemigos[0].escudo, 10 - quita, "{arma:?}");
+            // Sin escudo no le hacen nada.
+            m.enemigos[0].escudo = 0;
+            tira(&mut m);
+            assert_eq!(m.enemigos[0].cuerpo.solido.quedan(), placas, "{arma:?}");
+        }
+    }
+
+    #[test]
+    fn una_bomba_contra_los_escudos_solo_los_gasta() {
+        let mut m = con_enemigo("", Tipo::Mecha, [5.5, 5.5]);
+        let placas = m.enemigos[0].cuerpo.solido.quedan();
+        (m.enemigos[0].escudo, m.enemigos[0].escudo_entero) = (10, 10);
+        for queda in [5, 0, 0] {
+            m.estallar([5.5, 0.05, 5.5], Some(0xFF5FA8));
+            assert_eq!(m.enemigos[0].escudo, queda);
+            assert_eq!(m.enemigos[0].cuerpo.solido.quedan(), placas);
+        }
+        m.estallar([5.5, 0.05, 5.5], None);
+        assert!(m.enemigos.is_empty() || m.enemigos[0].cuerpo.solido.quedan() < placas);
+    }
+
     #[test]
     fn el_rompescudos_da_diez_disparos_y_se_dispara_con_su_boton() {
         let mut m = en_vuelo("");
+        m.config.armas_avanzadas = true;
         let mira = apunta(&m, [15.5, 60.0, 15.5]);
         // Con el botón, y después de elegir un hueco.
         let con = |auxiliar| Ordenes {

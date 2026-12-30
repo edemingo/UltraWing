@@ -15,7 +15,8 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Muros, edificios y túneles](#muros-edificios-y-túneles)
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
-- [Ayudas y armas](#ayudas-y-armas) y [las barras de las armas](#las-barras-de-las-armas)
+- [Ayudas y armas](#ayudas-y-armas), [las barras de las armas](#las-barras-de-las-armas),
+  [el disparo contra los escudos](#el-disparo-contra-los-escudos) y [las armas avanzadas](#las-armas-avanzadas)
 - [Enemigos](#enemigos): [helicópteros](#helicópteros), [mechas](#mechas), [cazas](#cazas),
   [Torres](#torres), [cómo reaccionan](#qué-ven-y-cómo-reaccionan) y [la distancia que dejan](#la-distancia-entre-las-naves)
 - [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y
@@ -27,9 +28,9 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 |---|---|
 | Ratón | Dirige la nave y mueve la mira; arriba y abajo llega casi a la vertical |
 | Botón izquierdo | Dispara; apretado, dispara sin parar hasta soltarlo o vaciar la [barra](#las-barras-de-las-armas) del arma |
-| Botón derecho | Dispara el arma auxiliar elegida |
+| Botón derecho | Dispara [contra los escudos](#el-disparo-contra-los-escudos) con la misma arma. Con las [armas avanzadas](#las-armas-avanzadas), dispara la auxiliar elegida |
 | Q | Pasa a la siguiente arma principal. Después de la última vuelve a la primera |
-| E | Lo mismo, con las [auxiliares](#las-armas-auxiliares): de serie, el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador) |
+| E | Solo con las [armas avanzadas](#las-armas-avanzadas): pasa a la siguiente auxiliar |
 | Rueda del ratón | Hacia abajo abre la cámara y se ve más; hacia arriba la cierra |
 | ↑ o W | Acelera |
 | ↓ o S | Frena, sin llegar a pararse |
@@ -57,8 +58,8 @@ aguanta y dispara a su manera:
 
 Todas llevan además un [escudo](#el-escudo) de 10 puntos, que se regenera solo.
 
-Cada una lleva tres armas principales, que se van pasando con la Q, y dos [auxiliares](#las-armas-auxiliares), que se
-pasan con la E: el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador). Entre paréntesis, el daño de cada disparo de las principales:
+Cada una lleva tres armas, que se van pasando con la Q. Con el botón izquierdo quitan vida, y con el derecho,
+[escudo](#el-disparo-contra-los-escudos). Entre paréntesis, el daño de cada disparo:
 
 | Nave | 1 | 2 | 3 |
 |---|---|---|---|
@@ -81,7 +82,7 @@ pasan con la E: el [rompescudos](#rompescudos) y el [ralentizador](#ralentizador
 - Los brazos de la Harpoon no atraviesan las paredes.
 - El Cannon de la Gunner son misiles: uno de cada lanzador, cuatro en cada disparo.
 
-![Blaster, Rapid fire, triGun, Cannon, rompescudos y ralentizador](capturas/disparos.jpg)
+![Blaster, Rapid fire, triGun y Cannon y, de las armas avanzadas, el rompescudos y el ralentizador](capturas/disparos.jpg)
 
 ![La Gunner lanza cuatro misiles de sus cajas](capturas/misiles.jpg)
 
@@ -125,24 +126,21 @@ en ella despega. BACK o Esc vuelve a la portada.
 
 ### Los huecos de las armas
 
-![La página de la Claw, en SETUP › SHIPS, con su escudo, sus tres armas y las dos auxiliares](capturas/setup-nave.jpg)
+![La página de la Claw, en SETUP › SHIPS, con su escudo y sus tres armas](capturas/setup-nave.jpg)
 
-En SETUP › SHIPS, la página de cada nave tiene tres huecos para las armas principales y dos para las auxiliares.
-La Q y la E las van pasando en ese orden, sin parar en los vacíos. Se rellenan con los iconos de debajo:
+En SETUP › SHIPS, la página de cada nave tiene tres huecos para las armas.
+La Q las va pasando en ese orden, sin parar en los vacíos. Se rellenan con los iconos de debajo:
 
 - **Con clics:** se elige un hueco y después el arma. Entra en él, y la que hubiera sale.
 - **Arrastrando** el icono hasta un hueco. También de un hueco a otro: las dos armas se cambian de sitio, y de orden.
-- **La ×** de un hueco lo vacía. Se puede jugar con menos de tres armas, y sin auxiliares.
-- Cada arma se pone una sola vez. Las que ya están puestas salen apagadas, con el número de su hueco. Las auxiliares solo van en
-  los suyos, en el orden que se quiera.
+- **La ×** de un hueco lo vacía. Se puede jugar con menos de tres armas.
+- Cada arma se pone una sola vez. Las que ya están puestas salen apagadas, con el número de su hueco.
 - Siempre tiene que quedar al menos una.
 
 ![El triGun, arrastrado al tercer hueco](capturas/huecos.jpg)
 
-Debajo salen los números del arma del hueco elegido: el daño, y los disparos que caben en su barra. Los del
-rompescudos son de cada nave: lo que quita, los que dispara por segundo y los que caben. Los del
-ralentizador son los mismos en todas las naves, y están en SETUP › ALL SHIPS › Slowdown. Con SAVE se guarda todo, y con
-DEFAULTS vuelve lo de serie de esa nave.
+Debajo salen los números del arma del hueco elegido: el daño, y los disparos que caben en su barra. Con SAVE se guarda todo, y con
+DEFAULTS vuelve lo de serie de esa nave. Con las [armas avanzadas](#las-armas-avanzadas) hay dos huecos más, para las auxiliares.
 
 ### Los parámetros de una nave
 
@@ -198,18 +196,18 @@ Son los de la Arrow. Las demás van en proporción a su velocidad.
 
 ![El círculo del estado: con la vida y el escudo enteros, y con el escudo a medias](capturas/estado.jpg)
 
-Abajo a la izquierda, un círculo dividido en cuatro enseña cómo va la nave:
+Abajo a la izquierda, un círculo enseña cómo va la nave:
 
-| Cuarto | Qué enseña |
+| Parte | Qué enseña |
 |---|---|
 | Arriba a la izquierda | La [vida](#vida-placas-y-vidas), en azul, con su tanto por ciento |
 | Arriba a la derecha | El [escudo](#el-escudo), en celeste, con el suyo. Brilla en blanco al recibir un impacto, y se ve apagado mientras no protege |
-| Abajo a la izquierda | La energía del arma elegida, de su color, y su símbolo |
-| Abajo a la derecha | Lo mismo, de la [auxiliar](#las-armas-auxiliares) elegida |
+| Abajo | La energía del arma elegida, de su color y por los dos lados, y su símbolo |
 
 - Las barras se gastan hacia la línea de en medio: lo último que queda está junto a ella.
 - El símbolo de un arma se pone gris cuando no le queda energía para disparar.
-- Si la nave no lleva escudo o auxiliares, su cuarto está vacío.
+- Si la nave no lleva escudo, su parte está vacía.
+- Con las [armas avanzadas](#las-armas-avanzadas), abajo a la izquierda va el arma, y a la derecha, la auxiliar elegida.
 - El tamaño de este círculo y el del [radar](#radar) se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Controls, y los colores de
   la vida y del escudo, en GENERAL › Colours. En el fichero son `tamano-circulos`, `color-vida` y `color-escudo`.
 
@@ -234,7 +232,7 @@ cubierta entera, con la luz de los cuatro puntos estratégicos. En un tablero pr
 
 ### El escudo
 
-![El rompescudos gasta el escudo de un helicóptero: encima, sus barras de escudo y de vida](capturas/escudos.jpg)
+![El Blaster, con el botón derecho, gasta el escudo de un helicóptero: encima, sus barras de escudo y de vida](capturas/escudos.jpg)
 
 La nave lleva un escudo de energía. Mientras está en pie, nada le quita vida: ni los disparos ni los choques. Y solo lo gasta
 el rompescudos de un enemigo:
@@ -578,7 +576,7 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 Las armas no se acaban: cada una tiene su barra, que se gasta al disparar y se recarga sola. Todas empiezan llenas en cada
 nivel y en cada vida.
 
-- Las del arma y la auxiliar que se llevan se ven grandes en el [círculo del estado](#el-estado-de-la-nave). Abajo en el centro, cada
+- La del arma que se lleva se ve grande en el [círculo del estado](#el-estado-de-la-nave). Abajo en el centro, cada
   hueco enseña la de la suya, también la de las que no se están usando.
 - **Se recargan todas a la vez,** también mientras se dispara con otra. La que se está disparando no se recarga hasta que
   se suelta el botón o se vacía.
@@ -587,6 +585,7 @@ nivel y en cada vida.
 - **La del Blaster, solo un 20 %** (`recarga-lenta`), para tener siempre con qué disparar. Caben cinco disparos
   (`disparos`), y vuelve a estar llena en unos 2 segundos.
 - Si se vacía con el botón apretado, hay que soltarlo y volver a apretar. No se cambia sola a otra arma.
+- Los dos botones del ratón gastan la misma barra: la del arma que se lleva.
 - La nave brilla en proporción a la barra del Blaster: con la mitad, la mitad de luz.
 
 Lo que tarda cada una, de serie:
@@ -598,8 +597,8 @@ Lo que tarda cada una, de serie:
 | triGun de la Gunner, 120 | 40 s | 400 s |
 | Cannon de la Arrow, 20 | 20 s | 200 s |
 | Bombs de la Claw, 3 | 3 s | 30 s |
-| Rompescudos, 10 | 3,3 s | 33 s |
-| Ralentizador, 5 | 1,7 s | 17 s |
+| Rompescudos, 10 (armas avanzadas) | 3,3 s | 33 s |
+| Ralentizador, 5 (armas avanzadas) | 1,7 s | 17 s |
 
 Las dos últimas columnas se cambian con la cadencia y la recarga, en SETUP › ALL SHIPS › Weapons. Los disparos que caben son
 de [cada nave](#los-parámetros-de-una-nave).
@@ -611,7 +610,8 @@ de [cada nave](#los-parámetros-de-una-nave).
 - No salen ayudas de bombas. En la Falcon caben seis y se tira una por segundo
   (`cadencia-bombas`).
 - Tienen su [barra](#las-barras-de-las-armas), como las demás, y vuelve una cada 10 segundos.
-- A un enemigo con el escudo en pie, una bomba no le hace nada, como las demás armas principales: antes hay que tirárselo con el [rompescudos](#rompescudos).
+- A un enemigo con el escudo en pie, una bomba no le hace nada, como los disparos normales. Con el botón derecho se suelta una rosa,
+  que hace lo contrario: gasta el [escudo](#el-disparo-contra-los-escudos) a todos los que alcanza, y nada más.
 - Su visor no está en el centro: marca el sitio del suelo, o del tejado, en el que caería la bomba si se
   soltara en ese momento. La cámara se inclina hacia abajo y sube la nave en la pantalla, para que el visor se vea separado de ella. Se pone rojo cuando no quedan.
 - La bomba sale hacia delante y con la velocidad de la nave: cuanto más alto y más deprisa se va, más lejos
@@ -622,7 +622,43 @@ de [cada nave](#los-parámetros-de-una-nave).
 - Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero; dos, a un mecha; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
 
+### El disparo contra los escudos
+
+![Blaster, Rapid fire, triGun y Cannon, con el botón derecho](capturas/disparos-escudos.jpg)
+
+Todas las armas tienen dos disparos, y no hay que cambiar de una a otra: **el botón izquierdo** quita vida, y **el derecho**
+gasta los escudos. A un enemigo se le tira primero el escudo con el derecho y, cuando cae, se le elimina con el izquierdo.
+
+- Es rosa (`color-rompescudos`) y sale igual que el normal: de los mismos cañones, al mismo ritmo y de la misma
+  [barra](#las-barras-de-las-armas).
+- **Le quita al escudo lo que el otro a la vida.** Con uno de 10 puntos, el Blaster de la Arrow necesita cinco disparos; el triGun,
+  dos; el Cannon, uno, y las bombas, dos.
+- No quita vida: a un enemigo sin escudo, a los puntos estratégicos y a las luces no les hace nada.
+- El normal, al revés: mientras el escudo está en pie, lo para todo.
+- Con los dos botones apretados sale el del derecho.
+- En el hueco del arma que se lleva, un ratón pequeño con el botón derecho en rosa lo recuerda.
+
+### Las armas avanzadas
+
+![La página Game de SETUP, con Advanced weapons arriba del todo](capturas/setup-juego.jpg)
+
+Para quien quiera más control está **Advanced weapons**, en [SETUP](#la-pantalla-setup), en GENERAL › Game. En el fichero es
+`armas-avanzadas`. De serie está apagado:
+
+| | Apagado | Encendido |
+|---|---|---|
+| Botón derecho | Dispara a los escudos, con el arma que se lleva | Dispara la auxiliar elegida, que lleva su propia barra |
+| Tecla E | Nada | Pasa a la otra auxiliar |
+| Con qué se gastan los escudos | Con cualquier arma | Solo con el rompescudos |
+| Ralentizador | No lo hay | Es una de las auxiliares |
+| Abajo en la pantalla | Los huecos de las armas | Los de las armas y los de las auxiliares |
+
+Apagado, las auxiliares tampoco salen al elegir nave ni en SETUP, pero no se pierde lo que se les hubiera cambiado. Los enemigos
+disparan igual con uno que con otro. Lo que sigue, hasta el final de este apartado, es solo con las armas avanzadas encendidas.
+
 ### Las armas auxiliares
+
+![La página de la Claw con las armas avanzadas: a la derecha, los dos huecos de las auxiliares](capturas/setup-avanzadas.jpg)
 
 Cada nave lleva dos, además de las principales, y no hay que recogerlas:
 
@@ -633,13 +669,15 @@ Cada nave lleva dos, además de las principales, y no hay que recogerlas:
 - Al empezar está elegida la primera. Se conserva al perder una vida y al pasar de nivel.
 - Van a donde señala la mira. Con las bombas, que llevan la suya en el suelo, sale otra pequeña al frente, del color
   de la auxiliar elegida.
-- Cuáles lleva, y en qué orden, se cambia en [los huecos](#los-huecos-de-las-armas) de la nave.
+- Cuáles lleva, y en qué orden, se cambia en [los huecos](#los-huecos-de-las-armas) de la nave: solo van en los dos suyos, y
+  se puede jugar sin ninguna. Los números del rompescudos son de cada nave, y los del ralentizador, los mismos en todas:
+  están en SETUP › ALL SHIPS › Slowdown.
 
 ### Rompescudos
 
 Es una de las auxiliares, rosa (`color-rompescudos`). De serie es la primera.
 
-- **Es la única arma que gasta los escudos.** Las principales y las bombas no les hacen nada: mientras el de un enemigo está en
+- **Con las armas avanzadas, es la única que gasta los escudos.** Las principales y las bombas no les hacen nada: mientras el de un enemigo está en
   pie, los para todos. Una nave que no la lleve no puede eliminar a los que tengan escudo.
 - Cada impacto quita 2 puntos del escudo de un enemigo. Con el suyo de 10, hacen falta cinco.
 - No quita vida: a un enemigo sin escudo, a los puntos estratégicos, a las luces y a las dianas no les hace nada.
@@ -681,7 +719,7 @@ laberinto y se ve [más abajo](#torres).
 - La velocidad es respecto a la de base, 5 huecos por segundo (`velocidad-enemigos`), que es lo que vuela la Arrow:
   la misma sea cual sea tu nave. El daño es la vida que quita cada disparo, sin contar el blindaje.
 - Los disparos para eliminarlos son los que hacen falta cuando ya no tienen escudo, con el Blaster de la Arrow.
-  Gastarlo cuesta antes 5 impactos del rompescudos: el Blaster no se lo quita. Después, cada uno quita 2 placas y, como con tu nave, hace
+  Gastarlo cuesta antes otros 5 disparos, con el botón derecho. Después, cada uno quita 2 placas y, como con tu nave, hace
   falta uno más cuando ya no les quedan. La Torre va aparte.
 - Sin escudo, un disparo del cañón elimina a los tres primeros.
 - Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
@@ -698,8 +736,8 @@ laberinto y se ve [más abajo](#torres).
 ### Los escudos y las armas de los enemigos
 
 Todos llevan un escudo de 10 puntos. Encima de cada uno hay dos barras: la celeste enseña lo que le queda de escudo, y la
-amarilla, de vida. La celeste desaparece cuando el escudo cae. Mientras está en pie no pierden placas. No se regenera: lo que le quites, quitado está. Solo lo gasta
-el [rompescudos](#rompescudos), 2 puntos por impacto.
+amarilla, de vida. La celeste desaparece cuando el escudo cae. Mientras está en pie no pierden placas. No se regenera: lo que le quites, quitado está. Solo lo gastan
+[los disparos del botón derecho](#el-disparo-contra-los-escudos).
 
 Cada enemigo tiene un arma principal y hasta dos auxiliares, y cada disparo es de una sola. Elige según cómo vayas:
 
@@ -774,7 +812,7 @@ llevan hélices: los sostiene el fuego de sus motores, que es rojo.
 ![Un helicóptero huye, con la señal amarilla](capturas/huida.jpg)
 
 **Cómo vencerlo:** hace poco daño, pero te deja a merced de los demás. Elimínalo primero, y si puedes de una
-ráfaga: cinco rompescudos y tres disparos. Al que escapa hay que ir a buscarlo, pero su escudo no se le recupera.
+ráfaga: cinco disparos al escudo y tres a la nave. Al que escapa hay que ir a buscarlo, pero su escudo no se le recupera.
 
 ### Mechas
 
@@ -871,7 +909,7 @@ niveles y mapas: diez, cinco en cada costado, a la misma distancia unas de otras
 
 ![Una Torre entera, con un cuarto del daño, a la mitad y a punto de caer](capturas/grietas.jpg)
 
-**Cómo vencerla:** gástale el escudo con el rompescudos y dispárale al cañón: es mucho más rápido que derribarla, y no hace falta más. Vuela bajo para
+**Cómo vencerla:** gástale el escudo con el botón derecho y dispárale al cañón: es mucho más rápido que derribarla, y no hace falta más. Vuela bajo para
 que te tapen los muros, y rómpeselo a las que vigilan el punto estratégico que vas a atacar.
 
 ### Qué ven y cómo reaccionan
@@ -1030,6 +1068,9 @@ Los disparos suenan a láser, y nunca dos veces exactamente igual. Los tuyos son
 | Rompescudos | Un láser eléctrico, que tiembla |
 | Ralentizador | El mismo silbido repetido, cada vez más flojo |
 
+Con el botón derecho, contra los escudos, el Blaster, el triGun y el Cannon suenan como el rompescudos, y Rapid fire y las bombas,
+como siempre pero más agudos.
+
 Los de los enemigos son más sucios y con más eco, también cuando usan el rompescudos o el ralentizador: así se distingue quién
 dispara. El del helicóptero es el más ligero; el caza dispara dos seguidos con un rugido debajo; el del mecha es más grave; y el de la
 Torre, el más largo y pesado.
@@ -1060,10 +1101,10 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
-| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: el color del rompescudos |
+| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color; solo sale con las armas avanzadas. **Shields**: el color de los disparos contra los escudos |
 | ENEMIES | Helicópteros, mechas, cazas y Torres, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
@@ -1128,6 +1169,8 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
   Harpoon; y Halcón, Falcon. Tu nave elegida, lo que hubieras cambiado de cada una y tus partidas pasan solos al nombre nuevo.
   En los mapas y en `serie.conf` siguen valiendo los nombres de antes.
 - **De la 1.23.0 también** desaparece `desgaste-escudo`: ya solo gasta los escudos el rompescudos.
+- **De la 1.27.0 o anterior,** las armas avanzadas quedan apagadas. Para seguir jugando como antes, con la E y las auxiliares que
+  tuvieras, enciende **Advanced weapons** en SETUP › GENERAL › Game.
 - **Si es de la 1.16.0**, cuando las naves llevaban hasta cinco armas, cada una pasa a tener las tres de serie. Los números que
   hubieras cambiado se quedan.
 - El sello evita accidentes, no trampas: no es una contraseña. Los mapas y `serie.conf` siguen siendo texto, para que
@@ -1151,7 +1194,8 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `ancho` y `alto` | El tamaño de la ventana cuando no está maximizada | 1280 y 720 |
 | `vidas` | Las vidas de cada nivel | 3 |
 | `escudo` | Los segundos de protección al aparecer | 3 |
-| `color-rompescudos` | El color del rompescudos | `FF5FA8` |
+| `armas-avanzadas` | Con 0, el botón derecho [dispara a los escudos](#el-disparo-contra-los-escudos) con el arma que se lleva; con 1, las naves llevan [auxiliares](#las-armas-avanzadas) | 0 |
+| `color-rompescudos` | El color de los disparos contra los escudos, los tuyos y los de los enemigos | `FF5FA8` |
 | `dano-choque` | La vida que se pierde al chocar. Con 0, chocar no hace daño | 1 |
 | `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar vida, y los que tarda cada punto | 5 y 2 |
 | `color` | El color de la nave, de su luz y del Blaster. No cambia el de los menús | verde |
