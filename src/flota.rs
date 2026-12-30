@@ -576,7 +576,7 @@ fn maqueta(config: &Config, tablero: &Tablero) -> Flota {
     let [ancho, largo] = medidas(tablero);
     let (color, fuego) = (rgb(config.color_casco), config.fuego());
     let plano = Plano::new(config, tablero);
-    let casco = Casco::new(plano);
+    let casco = Casco::de(config, tablero);
     for (puntas, tono) in casco.caras {
         let (color, propia) = tono.pintar(color, fuego);
         nave.caras.push(Cara {
@@ -593,7 +593,7 @@ fn maqueta(config: &Config, tablero: &Tablero) -> Flota {
             [ancho, 0.0, largo],
             [ancho, 0.0, 0.0],
         ],
-        color: rgb(config.color_suelo),
+        color: config.color_de_la_cubierta(),
         propia: false,
     });
     for (min, max, cuadro) in tablero.cajas() {

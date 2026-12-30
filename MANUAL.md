@@ -1,7 +1,7 @@
 # UltraWing
 
-Pilotas una nave que nunca se para, por la cubierta de una nave enorme, entre muros altísimos y edificios con
-túneles, y también alrededor de ella y por debajo. El objetivo de cada nivel es destruirla: primero sus seis puntos
+Pilotas una nave que nunca se para, por encima de una nave enorme, alrededor de ella y por debajo, entre sus
+construcciones y las Torres que la vigilan. El objetivo de cada nivel es destruirla: primero sus seis puntos
 estratégicos, cuatro en la cubierta y dos en el casco, y después las luces de su puente de mando. Se pierde al quedarse sin vidas.
 
 ![Un combate: un helicóptero, un caza y un mecha atacan a la nave](capturas/combate.jpg)
@@ -14,7 +14,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [La nave](#la-nave): las siete que hay, vuelo, choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
 - [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
-- [Muros, edificios y túneles](#muros-edificios-y-túneles)
+- [Las construcciones de la nave](#las-construcciones-de-la-nave) y [el laberinto](#el-laberinto), que viene apagado
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas), [las barras de las armas](#las-barras-de-las-armas),
   [el disparo contra los escudos](#el-disparo-contra-los-escudos) y [las armas avanzadas](#las-armas-avanzadas)
@@ -109,7 +109,7 @@ En cada disparo sale un proyectil por cada cañón de la nave, todos a la vez:
 - Para que cada proyectil haga el daño entero, enciende **Full damage per cannon** en [SETUP](#la-pantalla-setup), en
   ALL SHIPS › Weapons, o pon `dano-entero = 1`. Una nave con cuatro cañones pega entonces cuatro veces más.
 - Un disparo gasta uno de la barra, salgan los que salgan.
-- Se juntan alrededor de la mira y siguen en paralelo. Si un cañón queda metido en un muro, su proyectil sale del centro.
+- Se juntan alrededor de la mira y siguen en paralelo. Si un cañón queda metido en una construcción, su proyectil sale del centro.
 
 ### Elegir nave
 
@@ -181,10 +181,10 @@ Avanza siempre hacia la mira. No hay forma de pararse: solo de ir más o menos d
 
 Son los de la Arrow. Las demás van en proporción a su velocidad.
 
-- Se puede ir en cualquier dirección, también por encima de muros y edificios, y salir de la cubierta para
+- Se puede ir en cualquier dirección, también por encima de las construcciones, y salir de la cubierta para
   [volar alrededor de la nave capital](#volar-alrededor-de-la-nave).
 - En el límite de la zona la nave se queda pegada, sin hacerse daño. Al acercarse, un aviso dice que hay que volver.
-- Arriba se va más deprisa y sin esquinas, pero a la vista de todos. Entre los muros te tapan ellos.
+- Lejos de la nave estás a la vista de todos. Pegado a ella te tapan sus construcciones.
 
 ### Choques
 
@@ -262,8 +262,8 @@ ni los disparos ni los choques le gastan el escudo. Se puede disparar.
 Se juega sobre la cubierta de una nave capital enorme, con el puente de mando detrás. Hay cinco, y cada nivel tiene
 la suya: están en [Las naves capitales](#las-naves-capitales).
 
-La primera es la Daga, que se ensancha hacia popa y tiene dos antenas junto al puente y cinco motores. La proa está cortada, y en el corte lleva la turbina por la que tragan. El
-tablero, donde están los muros y los edificios, es cuatro veces más largo que ancho.
+La primera es la Daga, que se ensancha hacia popa y tiene dos antenas junto al puente y cinco motores. La proa está cortada, y en el corte lleva la turbina por la que tragan. La
+cubierta es cuatro veces más larga que ancha, y va de la misma chapa que el resto de la nave.
 
 ![La turbina de proa, con las tomas de aire a los lados](capturas/turbina.jpg)
 
@@ -273,8 +273,6 @@ Las turbinas giran a 20 vueltas por minuto. Lo cambia `giro-turbinas`, de 0, par
 `color-turbinas` cambia el color, y `fuego-turbinas`, lo que brilla, de 0, apagado, a 100. Al reventar la nave se van
 frenando, y en las destruidas están quietas.
 
-En los niveles del juego la cubierta son cuatro tramos seguidos del mismo estilo, girados o en espejo.
-
 El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con
 `color-casco` y `estrellas`. La velocidad y el fuego de las turbinas, también ahí.
 
@@ -283,11 +281,11 @@ El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), e
 ![La nave pasa por debajo de la Daga, hacia un punto estratégico de la panza](capturas/fuera-panza.jpg)
 
 La cubierta no tiene borde: se sale por cualquier lado y se vuela alrededor de toda la nave capital, por los costados,
-por detrás de los motores y por debajo.
+por detrás de los motores y por debajo. No hay un lado vacío: en todos hay construcciones, Torres y enemigos.
 
 | | |
 |---|---|
-| ![Por el costado de la Daga, junto a una Torre](capturas/fuera-costado.jpg) | ![Entre los cascos del Tridente](capturas/fuera-tridente.jpg) |
+| ![Por el costado de la Daga, con sus construcciones y sus Torres](capturas/fuera-costado.jpg) | ![Entre los cascos del Tridente](capturas/fuera-tridente.jpg) |
 | ![Por dentro del cañón de la Lanza, con uno de sus puntos](capturas/fuera-lanza.jpg) | ![Un punto estratégico de la panza, de cerca](capturas/fuera-punto.jpg) |
 
 - **El casco es macizo:** la nave resbala por él, y de frente choca como contra una pared. También para los disparos y
@@ -296,9 +294,11 @@ por detrás de los motores y por debajo.
   cañón de la Lanza.
 - **Hasta dónde:** 40 huecos más allá de la nave, por todos los lados (`margen-vuelo`, de 10 a 100). Cerca del límite
   sale **Edge of the zone: turn back to the ship**.
-- **Lo que hay fuera:** [dos puntos estratégicos](#los-puntos-del-casco), cuatro [Torres](#torres) en los costados y la
-  mitad de los [cazas](#cazas). Los helicópteros y los mechas no salen de la cubierta, pero disparan a quien ven.
-- Fuera no hay muros que te tapen: usa el propio casco.
+- **Lo que hay fuera:** [dos puntos estratégicos](#los-puntos-del-casco), cuarenta
+  [construcciones](#las-construcciones-de-la-nave), doce [Torres](#torres) y la mitad de los enemigos del nivel, de
+  todos los tipos. Los mechas andan por los costados y la panza, de pie sobre el casco.
+
+![Un mecha y una Torre disparan desde la panza de la Daga](capturas/fuera-mecha.jpg)
 
 Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
 
@@ -306,11 +306,16 @@ Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
 
 | En SETUP | En el fichero | Qué hace | De serie |
 |---|---|---|---|
-| **Fly around the ship** | `vuelo-libre` | Con 0 no se sale de la cubierta ni hay nada fuera. Una línea azul marca el borde, y el límite por arriba es lo alto de las Torres: 16,56 huecos | 1 |
+| **Fly around the ship** | `vuelo-libre` | Con 0 no se sale de la cubierta, y fuera no hay enemigos. Una línea azul marca el borde, y el límite por arriba es lo alto de las Torres: 16,56 huecos | 1 |
 | **Space around it** | `margen-vuelo` | Los huecos que hay desde la nave hasta el límite, de 10 a 100 | 40 |
 | **Points on the hull** | `puntos-fuera` | Los puntos estratégicos del casco, de 0 a 4. Con 0 se gana como si no los hubiera | 2 |
-| **Towers on the sides** | `torres-fuera` | Las Torres de los costados, de 0 a 10. En una cubierta sin Torres tampoco salen | 4 |
-| **Fighters on the outside** | `cazas-fuera` | De cada cien cazas del nivel, los que defienden los puntos del casco | 50 |
+| **Towers on the hull** | `torres-fuera` | Las Torres de los costados y la panza, de 0 a 20. En una cubierta sin Torres tampoco salen | 12 |
+| **Fighters outside** | `cazas-fuera` | De cada cien cazas del nivel, los que van por fuera de la cubierta | 50 |
+| **Helicopters outside** | `helicopteros-fuera` | Lo mismo, con los helicópteros | 50 |
+| **Mechas on the hull** | `tanques-fuera` | De cada cien mechas del nivel, los que andan por los costados y la panza | 50 |
+| **Maze on the deck** | `laberinto` | Con 1, la cubierta lleva [el laberinto](#el-laberinto) de cada mapa en vez de construcciones | 0 |
+| **Constructions on the deck** | `construcciones` | Los grupos de construcciones de la cubierta, de 0 a 24 | 10 |
+| **Constructions on the hull** | `construcciones-casco` | Los de los costados y la panza, de 0 a 60 | 40 |
 
 ### Las naves capitales
 
@@ -359,8 +364,7 @@ vida-luces-manta = 40
 
 ![Las naves de los demás niveles: enteras las que quedan, y rotas las que ya han caído](capturas/flota.jpg)
 
-Alrededor, a 2.000 metros, se ven las naves de los demás niveles de la serie, con sus edificios de verdad en la
-cubierta. Las que quedan por atacar tienen el puente iluminado, los motores encendidos y las turbinas en marcha. Las que ya has
+Alrededor, a 2.000 metros, se ven las naves de los demás niveles de la serie, con sus construcciones. Las que quedan por atacar tienen el puente iluminado, los motores encendidos y las turbinas en marcha. Las que ya has
 destruido están partidas en dos, a oscuras, con el puente caído y ardiendo.
 
 - La siguiente queda delante a la derecha al empezar, y la que acabas de destruir, delante a la izquierda.
@@ -406,7 +410,7 @@ luz sale hacia fuera, así que se ve al asomarse por ese lado.
 | **Lanza** | Encima del cañón y en la panza |
 
 - Aguantan lo mismo que los de la cubierta, y revientan igual. Se les puede dar por cualquier lado del núcleo.
-- Los defienden cazas. Al caer uno, los suyos pasan al otro, y sin ninguno, a la cubierta.
+- Los defienden los cazas de fuera. Al caer uno, los suyos pasan al otro, y sin ninguno, a la cubierta.
 - Con `puntos-fuera` hay de 0 a 4: los dos siguientes van en otros sitios del casco.
 
 ### El puente de mando
@@ -422,34 +426,43 @@ de la Arrow, o uno de su Cannon. Al romperse se quedan a oscuras. Están muy por
 Con **Attack the ship** apagado en [SETUP](#la-pantalla-setup), en GENERAL › Game (`objetivos = 0`), el objetivo es
 eliminar a todos los enemigos. También lo es en un tablero propio que no sea alargado.
 
-## Muros, edificios y túneles
+## Las construcciones de la nave
 
-![La ciudad del nivel 6, vista desde arriba](capturas/ciudad.jpg)
+![La cubierta del nivel 6, con sus construcciones y las Torres en los bordes](capturas/construcciones.jpg)
 
-Muros y edificios paran los disparos, también los de los enemigos. Sus aristas van en rojo, para que se
-distingan unos de otros. El color, la intensidad y el ancho se cambian en [SETUP](#la-pantalla-setup), en
-GENERAL › Colours, o con `color-aristas`, `intensidad-aristas` y `ancho-aristas`.
+La nave lleva por todos sus lados grupos pequeños de construcciones: una casamata con ventanas encendidas, algo encima y
+unos bultos alrededor. Son de su misma chapa y del mismo color, y siempre están en los mismos sitios.
+
+- Hay diez grupos en la cubierta (`construcciones`) y cuarenta entre los costados y la panza (`construcciones-casco`). En
+  una nave pequeña salen los que quepan.
+- Son macizas: paran los disparos, los tuyos y los de los enemigos, y sirven para esconderse.
+- Dejan libres la salida y los alrededores de los puntos estratégicos.
+- El color es el de la nave: `color-casco`, en SETUP › GENERAL › Space.
+
+### El laberinto
+
+Los mapas llevan también muros y edificios con túneles, que hacen un laberinto en la cubierta. Viene apagado. Se enciende con
+**Maze on the deck**, en [SETUP](#la-pantalla-setup) › GENERAL › Around the ship, o con `laberinto = 1`, y entonces salen en
+lugar de las construcciones de la cubierta. Vale también en el [`serie.conf`](#configuración-de-cada-serie) de una serie, para
+que solo lo lleven sus niveles. [Random maze](#niveles) lo lleva siempre.
+
+| | |
+|---|---|
+| ![El nivel 6 con el laberinto](capturas/laberinto.jpg) | ![La entrada del túnel de un edificio](capturas/tunel.jpg) |
+
+Sus aristas van en rojo, para que se distingan unos de otros. El color, la intensidad y el ancho se cambian en SETUP, en
+GENERAL › Colours, o con `color-aristas`, `intensidad-aristas` y `ancho-aristas`. Las alturas, en GENERAL › Board:
 
 | | Alto, en huecos | Se cambia con |
 |---|---|---|
 | Túneles | 3, y 3 de ancho | `altura-tuneles` |
 | Muros | 7,2 | `altura-muros` |
 | Edificios | 12,8 | `altura-bloques` |
-| Lo más alto que se vuela | 16,56 | No se cambia |
 
-![La entrada del túnel de un edificio](capturas/tunel.jpg)
-
-En los niveles del juego, cada edificio tiene un túnel que lo atraviesa. Si al otro lado está el borde del
-tablero, dobla y sale por un lado.
-
-- Dentro no te alcanza lo que vuela por encima, y sirve para perder a quien te persigue o para recuperar
-  placas.
-- Los mechas, los helicópteros y los cazas también pueden pasar por ellos.
-
-Las alturas valen para todos los niveles, y se cambian también en [SETUP](#la-pantalla-setup). Un túnel nunca
-es más alto que el 80 % de lo que atraviesa.
-
-Hay además obstáculos bajos, desactivados: solo aparecen con `con-obstaculos = 1`.
+- En los niveles del juego, cada edificio tiene un túnel que lo atraviesa. Si al otro lado está el borde del tablero, dobla
+  y sale por un lado. Dentro no te alcanza lo que vuela por encima. Los enemigos también pueden pasar.
+- Un túnel nunca es más alto que el 80 % de lo que atraviesa.
+- Hay además obstáculos bajos, desactivados: solo aparecen con `con-obstaculos = 1`.
 
 ### La luz del suelo
 
@@ -515,7 +528,7 @@ guardado se pierde.
 
 ![La pantalla de LEVELS, con las dos series y el laberinto al azar](capturas/series.jpg)
 
-La última, **Random maze**, es un laberinto al azar, distinto cada vez que se elige. Su tamaño, sus muros, sus
+La última, **Random maze**, es un laberinto al azar, distinto cada vez que se elige, aunque `laberinto` esté apagado. Su tamaño, sus muros, sus
 edificios y sus enemigos son los de la configuración: `horizontales`, `verticales`, `bloqueados`, `edificios`,
 `helicopteros`, `tanques` y `cazas`.
 
@@ -670,7 +683,7 @@ de [cada nave](#los-parámetros-de-una-nave).
   cae. También estalla si le da a un enemigo por el camino.
 - La explosión llega a 1,5 veces lo que mide de ancho un mecha con los brazos (`alcance-bombas`): 1,86 huecos en todas las
   direcciones con el modelo Cuña. La de la Claw le quita 5 placas a cada enemigo que alcance, y todas rompen
-  las dianas. Los muros protegen de ella, y a tu nave no le hace nada.
+  las dianas. Las construcciones protegen de ella, y a tu nave no le hace nada.
 - Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero; dos, a un mecha; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
 
@@ -758,15 +771,15 @@ Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-
 
 ![Un helicóptero, un mecha y un caza](capturas/enemigos.jpg)
 
-De izquierda a derecha: helicóptero, mecha y caza. El cuarto, la Torre, no cabe: es enorme, está fuera del
-laberinto y se ve [más abajo](#torres).
+De izquierda a derecha: helicóptero, mecha y caza. El cuarto, la Torre, no cabe: es enorme, y se
+ve [más abajo](#torres).
 
 | Enemigo | Color | Por dónde va | Escudo | Placas | Disparos para eliminarlo | Velocidad | Daño |
 |---|---|---|---|---|---|---|---|
 | Helicóptero | Azul | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
-| Mecha | Naranja | Por el suelo, las paredes y las azoteas de su zona | 10 | 6 | 4 | −52 % | 1, y frena |
+| Mecha | Naranja | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
 | Caza | Rojo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
-| Torre | Gris azulado | Fuera del tablero, en los bordes | 10 | 14 | 43, y su cañón, 5 | No se mueve | 2 |
+| Torre | Gris azulado | Por toda la nave, sobre una base | 10 | 14 | 43, y su cañón, 5 | No se mueve | 2 |
 
 - La velocidad es respecto a la de base, 5 huecos por segundo (`velocidad-enemigos`), que es lo que vuela la Arrow:
   la misma sea cual sea tu nave. El daño es la vida que quita cada disparo, sin contar el blindaje.
@@ -778,7 +791,7 @@ laberinto y se ve [más abajo](#torres).
   mapa: los de la configuración solo valen para los mapas que no los digan. Las Torres, en cambio, se cambian
   en la configuración, para todos a la vez.
 - **Defienden la nave:** cuatro de cada cinco helicópteros, mechas y cazas vigilan un punto estratégico o la
-  cubierta de delante del puente, a menos de 13 huecos. Los demás andan por toda la nave. Si atacas lo que
+  cubierta de delante del puente, a menos de 13 huecos. Los demás andan por toda la cubierta. Y la mitad de cada clase va [por fuera](#volar-alrededor-de-la-nave). Si atacas lo que
   defienden van hacia ti, y al destruirlo pasan a defender lo más cercano que quede.
 - Para que haya más o menos en todos los niveles, sin tocar sus mapas: `multiplicador-helicopteros`,
   `multiplicador-tanques` y `multiplicador-cazas`, de 0 a 300. Con 200 sale el doble, y con 0, ninguno.
@@ -846,9 +859,9 @@ De izquierda a derecha: Cobra, de ataque, con alas cortas y cohetes; y Libélula
 llevan hélices: los sostiene el fuego de sus motores, que es rojo.
 
 - **Cómo se mueve:** patrulla todo el mapa a cualquier altura, desde 1,8 huecos hasta el techo del juego, el mismo
-  que tiene tu nave: lo alto de las Torres. Aunque vuele por encima de los muros, sigue los pasillos. Para pasar
-  por un túnel, baja.
-- **Cómo ataca:** si te ve, te sigue por el laberinto e iguala tu altura, por mucho que subas. Se queda parado en
+  que tiene tu nave: lo alto de las Torres.
+- **Por fuera:** la mitad ronda los costados y la panza (`helicopteros-fuera`), en todas direcciones. Se porta igual.
+- **Cómo ataca:** si te ve, te sigue e iguala tu altura, por mucho que subas. Se queda parado en
   el aire a unos 6 huecos y gira para apuntarte.
 - **Qué hacen sus disparos:** cambia de arma. Primero gasta tu escudo. Cuando ya no lo tienes, te frena, y mientras vas frenado
   dispara el Blaster, que quita 1 punto (`dano-helicopteros`). El freno no quita placas: te deja un 30 % más lento durante 3,5 segundos (`freno-helicopteros`
@@ -875,13 +888,15 @@ macizo: los demás son de cristal.
 
 - **Cómo se mueve:** anda sin descanso por una zona de 6 huecos a la redonda (`zona-tanques`). Si te alejas de él o se
   aleja de ti, no te da la espalda: anda hacia atrás.
-- **Trepa** por los edificios y los muros hasta la azotea, agarrándose con las manos. Lo hace sobre todo si vuelas por encima de él.
-- **Salta** con los propulsores de la espalda: de la calle a la calle, a un muro bajo, de una azotea a otra o de vuelta
-  al suelo. Hasta 7 huecos de lejos y 3 hacia arriba. Antes se agacha un momento.
-- **Cómo ataca:** gira el torso hacia ti sin dejar de andar, y también dispara desde las azoteas y en pleno salto. Trepando,
+- **Por el casco:** la mitad anda por los costados y la panza (`tanques-fuera`), con los pies en el casco aunque quede de lado o
+  boca abajo. Cada uno tiene su trozo, y si te ve se acerca sin salir de él. Ahí ni trepan ni saltan.
+- **Trepa** por las construcciones de la cubierta hasta lo alto, agarrándose con las manos. Lo hace sobre todo si vuelas por encima de él.
+- **Salta** con los propulsores de la espalda: por la cubierta, a una construcción baja, de una a otra o de vuelta
+  abajo. Hasta 7 huecos de lejos y 3 hacia arriba. Antes se agacha un momento.
+- **Cómo ataca:** gira el torso hacia ti sin dejar de andar, y también dispara desde las construcciones y en pleno salto. Trepando,
   no: tiene las manos ocupadas. Solo dispara si te tiene delante.
 
-![Trepa, se sube a la azotea, anda por ella y salta](capturas/mecha-trepa.jpg)
+![Salta con los propulsores, trepa, llega a lo alto y anda por allí](capturas/mecha-trepa.jpg)
 
 **Su cañón usa tres municiones,** la que más le conviene en cada momento. La boca se enciende un poco antes de
 disparar, con el color de la que va a salir:
@@ -898,7 +913,7 @@ disparar, con el color de la que va a salir:
   no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
 - **Si le disparas:** no se esconde ni te persigue, pero queda en alerta y te ve desde más lejos.
 
-**Cómo vencerlo:** atácalo cuando trepa. Si no, en picado o por detrás, y con cuidado con las azoteas. Si se pone difícil,
+**Cómo vencerlo:** atácalo cuando trepa. Si no, en picado o por detrás, y con cuidado con los que están subidos a algo. Si se pone difícil,
 aléjate: no sale de su zona. Es el más numeroso en casi todos los niveles.
 
 Lo ágiles que son se cambia en SETUP › ENEMIES › Mechas, o en el fichero. Sus parámetros acaban en `-tanques`, que es lo
@@ -920,7 +935,7 @@ De izquierda a derecha: Daga, estrecho y con las alas hacia delante; Tenaza, con
 una punta con tres aletas.
 
 - **Cómo se mueve:** vuela como tu nave, alrededor de lo que defiende y sin pararse nunca, entre 1,5 y 11 huecos de alto
-  cuando patrulla la cubierta. Esquiva los muros, y si te sigue puede entrar en un túnel.
+  cuando patrulla la cubierta. Esquiva las construcciones.
 - **Por fuera:** la mitad defiende los [puntos del casco](#los-puntos-del-casco) (`cazas-fuera`). Todos pueden seguirte
   alrededor de la nave: si la tienen en medio, la rodean.
 - **Cómo ataca:** si te ve te persigue, casi tan rápido como la Arrow (`lentitud-persecucion`), y te dispara cuando te
@@ -930,26 +945,26 @@ una punta con tres aletas.
 - **Si te pierde,** vuela hacia donde te vio por última vez.
 - **Si le disparas sin que te vea,** no se esconde: va a buscarte al sitio desde el que has disparado.
 
-![Un caza ataca a la nave, en un pasillo](capturas/persecucion.jpg)
+![Un caza ataca a la nave, sobre la cubierta](capturas/persecucion.jpg)
 
-**Cómo vencerlo:** gira más despacio que tú, y acelerando lo dejas atrás. La Gunner no lo deja atrás sin acelerar. Dobla una esquina o da media vuelta, y
+**Cómo vencerlo:** gira más despacio que tú, y acelerando lo dejas atrás. La Gunner no lo deja atrás sin acelerar. Pasa al otro lado de una construcción o del casco, o da media vuelta, y
 dispárale cuando se aparte para alejarse.
 
 ### Torres
 
-![Una Torre apunta a la nave desde fuera del laberinto](capturas/torre.jpg)
+![Una Torre apunta a la nave desde el borde de la cubierta](capturas/torre.jpg)
 
-Son bloques de más de 11 huecos de alto que flotan de pie, por fuera del laberinto. Salen siempre, en todos los
-niveles y mapas: diez, cinco en cada costado, a la misma distancia unas de otras (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
+Son bloques de más de 11 huecos de alto, de pie sobre una base de la chapa de la nave. Salen siempre, en todos los
+niveles y mapas: diez en la cubierta, cinco en cada borde, a la misma distancia unas de otras (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
 
-Hay otras cuatro a los costados de la nave capital, más abajo que la cubierta y mirando hacia el espacio (`torres-fuera`,
-de 0 a 10). Son iguales en todo lo demás.
+Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen derechas del casco hacia fuera: las de
+la panza cuelgan boca abajo. Son iguales en todo lo demás.
 
 - **Cómo se mueve:** está quieta, y solo gira el cañón.
 - **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
   1,2 segundos (`espera-ortoedros`), y sin tu escudo cada proyectil quita 2 puntos (`dano-ortoedros`). No espera turno.
-- **Su frente** es el lado que da al tablero o, en las de los costados, el que da al espacio: solo te dispara si estás delante de él y tú vas hacia ella.
-- **Hasta dónde ve:** 25 huecos (`vision-ortoedros`). En medio de las cubiertas más anchas no te alcanza, pero
+- **Su frente**, en las de la cubierta, es el lado que da al centro: solo te dispara si estás delante de él y tú vas hacia ella.
+- **Hasta dónde ve:** 20 huecos (`vision-ortoedros`). En medio de las cubiertas más anchas no te alcanza, pero
   cerca de un costado te pueden ver dos a la vez.
 - **Si le das sin que te vea,** se pone en alerta y ve mucho más lejos.
 - **Cuánto aguanta:** además del escudo, que protege también el cañón, hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`). Con
@@ -966,14 +981,14 @@ de 0 a 10). Son iguales en todo lo demás.
 
 ![Una Torre entera, con un cuarto del daño, a la mitad y a punto de caer](capturas/grietas.jpg)
 
-**Cómo vencerla:** gástale el escudo con el botón derecho y dispárale al cañón: es mucho más rápido que derribarla, y no hace falta más. Vuela bajo para
-que te tapen los muros, y rómpeselo a las que vigilan el punto estratégico que vas a atacar.
+**Cómo vencerla:** gástale el escudo con el botón derecho y dispárale al cañón: es mucho más rápido que derribarla, y no hace falta más. Acércate por detrás de
+una construcción, y rómpeselo a las que vigilan el punto estratégico que vas a atacar.
 
 ### Qué ven y cómo reaccionan
 
-- Ven a 14 huecos si no hay un muro en medio (`vision-helicopteros`, `vision-tanques` y `vision-cazas`), y las
-  Torres, a 25. Cuenta la distancia
-  sobre el mapa: subir no te aleja de ellos.
+- Ven a 12 huecos si no hay nada en medio (`vision-helicopteros`, `vision-tanques` y `vision-cazas`), y las
+  Torres, a 20. En la cubierta cuenta la distancia
+  sobre el mapa: subir no te aleja de ellos. En los de fuera cuenta la distancia en todas direcciones.
 - Disparan una vez cada 3 segundos (`espera-helicopteros`, `espera-tanques` y `espera-cazas`), y las Torres, cada 1,2. Cuanto más brillan, menos les
   falta para el siguiente disparo.
 - **Solo te disparan cara a cara:** si los tienes delante de tu nave y ellos te tienen delante a ti. El frente
@@ -986,7 +1001,7 @@ que te tapen los muros, y rómpeselo a las que vigilan el punto estratégico que
 - De los que tienes cara a cara, solo dos entre mechas y cazas pueden dispararte a la vez (`atacantes`). Los
   demás esperan su turno casi apagados. Los helicópteros van aparte: otros dos (`atacantes-helicopteros`). Las Torres no esperan.
 - Quien acaba de recibir un disparo tiene preferencia para responder, y otro le cede el turno.
-- Un disparo que le pasa cerca, a menos de 1,3 huecos y sin un muro en medio, cuenta como si le diera.
+- Un disparo que le pasa cerca, a menos de 1,3 huecos y sin nada en medio, cuenta como si le diera.
 - En alerta, durante 20 segundos (`alerta-enemigos`), ven dos veces y media más lejos.
 
 ### La distancia entre las naves
@@ -995,7 +1010,7 @@ Los enemigos dejan entre ellos, y también contigo, un hueco de al menos tres cu
 mayor de las dos. De centro a centro son unos 6 huecos entre dos cazas o dos helicópteros, y 4,5 entre dos mechas.
 
 - Empiezan ya separados, y al moverse se rodean unos a otros, también por arriba y por abajo.
-- **Si te acercas tú,** se apartan. Aun así puedes alcanzarlos y chocar: si vas más deprisa, o si un muro no los deja retroceder.
+- **Si te acercas tú,** se apartan. Aun así puedes alcanzarlos y chocar: si vas más deprisa, o si algo no los deja retroceder.
 - Las Torres no se mueven, así que con ellas no cuenta.
 - Se cambia en SETUP › ENEMIES, en la fila **Distance** de los helicópteros, los mechas o los cazas: es la misma para todos. En el
   fichero es `separacion-enemigos`, de 0 a 6 cuerpos. Con 0 solo procuran no tocarse.
@@ -1044,14 +1059,15 @@ Y para que cueste más, que te disparen también desde los lados, o desde cualqu
 
 Abajo a la derecha se ven los enemigos alrededor de la nave, cada uno de su color. Lo que queda arriba en el
 radar es lo que hay delante, hacia la mira. Alcanza 20 huecos (`radar`): los que están más lejos salen más
-pequeños en el borde, en la dirección en la que están. No enseña los muros. Lo que está más de 12 huecos por
+pequeños en el borde, en la dirección en la que están. No enseña las construcciones. Lo que está más de 12 huecos por
 encima o por debajo de ti lleva al lado una punta hacia arriba o hacia abajo. Las Torres son
 cuadrados, y las ayudas, rombos. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
 escudo.
 
 ## Mapas
 
-Un mapa es un fichero de texto que se añade a una serie, o a la lista de `plantilla` en la [configuración](#los-ficheros):
+Un mapa es un fichero de texto con un nivel: su tamaño, sus enemigos y sus muros, que solo se ven con
+[`laberinto = 1`](#el-laberinto). Se añade a una serie, o a la lista de `plantilla` en la [configuración](#los-ficheros):
 
 ```text
 # Un comentario
@@ -1279,8 +1295,12 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `vuelo-libre` | Si se puede [volar alrededor](#volar-alrededor-de-la-nave) de la nave capital | 1 |
 | `margen-vuelo` | Los huecos que hay desde ella hasta el límite, de 10 a 100 | 40 |
 | `puntos-fuera` | Los puntos estratégicos del casco, de 0 a 4 | 2 |
-| `torres-fuera` | Las Torres de los costados, de 0 a 10 | 4 |
-| `cazas-fuera` | De cada cien cazas, los que defienden los puntos del casco | 50 |
+| `torres-fuera` | Las Torres de los costados y la panza, de 0 a 20 | 12 |
+| `helicopteros-fuera`, `tanques-fuera` | De cada cien, los que van por fuera de la cubierta | 50 |
+| `laberinto` | Con 1, los muros y los edificios de los mapas | 0 |
+| `construcciones` | Los grupos de construcciones de la cubierta, de 0 a 24 | 10 |
+| `construcciones-casco` | Los de los costados y la panza, de 0 a 60 | 40 |
+| `cazas-fuera` | De cada cien cazas, los que van por fuera de la cubierta | 50 |
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |
 | `secuencia` | Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, una cuenta atrás | 1 |

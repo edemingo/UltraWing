@@ -3,12 +3,14 @@
 use crate::armas::{ARMAS, Arma, Auxiliar};
 use crate::capitales::{CAPITALES, Capital};
 use crate::caza;
+use crate::construcciones::{EN_EL_CASCO, EN_LA_CUBIERTA};
 use crate::enemigos::{TIPOS, Tipo};
+use crate::escena::rgb;
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
 use crate::fichas::{self, Auxiliares, CLAVES, DE_TODAS, Ficha};
 use crate::helicoptero;
 use crate::idioma::{IDIOMAS, Idioma};
-use crate::mates::Azar;
+use crate::mates::{Azar, V3, por};
 use crate::nave::{MODELOS, Modelo};
 use crate::tablero::Cuadro;
 use crate::torre::PUESTOS;
@@ -189,6 +191,11 @@ pub struct Config {
     /// Si hay que destruir los puntos estratégicos y el puente, el daño que aguantan y su color.
     pub objetivos: bool,
     /// Si se puede volar alrededor de toda la nave capital, y los huecos que hay desde ella hasta el límite.
+    /// Si la cubierta lleva los muros y los edificios del mapa, y si no, las construcciones que tiene en ella y en el
+    /// resto del casco.
+    pub laberinto: bool,
+    pub construcciones: usize,
+    pub construcciones_casco: usize,
     pub vuelo_libre: bool,
     pub margen_vuelo: f32,
     /// Lo que hay por fuera: los objetivos pegados al casco, las torres de los costados y, de cada cien cazas, los
@@ -196,6 +203,8 @@ pub struct Config {
     pub puntos_fuera: usize,
     pub torres_fuera: usize,
     pub cazas_fuera: f32,
+    pub helicopteros_fuera: f32,
+    pub mechas_fuera: f32,
     pub vida_puntos: usize,
     pub vida_luces: usize,
     /// Lo que se ha pedido, y más abajo, la que ha salido.
@@ -367,11 +376,16 @@ impl Default for Config {
             color_aristas: 0xE53935,
             color_casco: 0x7C8696,
             objetivos: true,
+            laberinto: false,
+            construcciones: 10,
+            construcciones_casco: 40,
             vuelo_libre: true,
             margen_vuelo: 40.0,
             puntos_fuera: 2,
-            torres_fuera: 4,
+            torres_fuera: 12,
             cazas_fuera: 50.0,
+            helicopteros_fuera: 50.0,
+            mechas_fuera: 50.0,
             vida_puntos: 25,
             vida_luces: 20,
             nave_capital: Eleccion::Variadas,
@@ -457,7 +471,7 @@ impl Default for Config {
                     color,
                     multiplicador: 100.0,
                     dureza: if tipo.vigila() { 3 } else { 1 },
-                    vision: if tipo.vigila() { 25.0 } else { 14.0 },
+                    vision: if tipo.vigila() { 20.0 } else { 12.0 },
                     espera: if tipo.vigila() { 1.2 } else { 3.0 },
                 }
             }),
@@ -523,7 +537,27 @@ impl Config {
         self.ayudas = 0;
         self.objetivos = false;
         (self.vuelo_libre, self.torres_fuera) = (false, 0);
+        self.con_mapa()
+    }
+
+    /// Con los muros de su mapa, y sin nada más en la cubierta.
+    #[cfg(test)]
+    pub fn con_mapa(mut self) -> Self {
+        (self.laberinto, self.construcciones_casco) = (true, 0);
         self
+    }
+
+    /// Sin laberinto, la cubierta es de la misma chapa que el resto de la nave. Sin mapa, siempre lo hay.
+    pub fn color_de_la_cubierta(&self) -> V3 {
+        match self.laberinto || self.mapa.is_empty() {
+            true => rgb(self.color_suelo),
+            false => por(rgb(self.color_casco), 0.75),
+        }
+    }
+
+    /// Las Torres del borde de la cubierta.
+    pub fn torres_de_cubierta(&self) -> usize {
+        self.clases[Tipo::Ortoedro as usize].cuantos.min(PUESTOS)
     }
 
     pub fn aplicar(&mut self, nombre: &str, valor: &str) -> Result<(), String> {
@@ -581,11 +615,22 @@ impl Config {
             "color-aristas" => self.color_aristas = color(valor)?,
             "color-casco" => self.color_casco = color(valor)?,
             "objetivos" => self.objetivos = numero(nombre, valor, 0..=1)? == 1,
+            "laberinto" => self.laberinto = numero(nombre, valor, 0..=1)? == 1,
+            "construcciones" => {
+                self.construcciones = numero(nombre, valor, 0..=EN_LA_CUBIERTA)?;
+            }
+            "construcciones-casco" => {
+                self.construcciones_casco = numero(nombre, valor, 0..=EN_EL_CASCO)?;
+            }
             "vuelo-libre" => self.vuelo_libre = numero(nombre, valor, 0..=1)? == 1,
             "margen-vuelo" => self.margen_vuelo = numero(nombre, valor, 10.0..=100.0)?,
             "puntos-fuera" => self.puntos_fuera = numero(nombre, valor, 0..=4)?,
-            "torres-fuera" => self.torres_fuera = numero(nombre, valor, 0..=10)?,
+            "torres-fuera" => self.torres_fuera = numero(nombre, valor, 0..=20)?,
             "cazas-fuera" => self.cazas_fuera = numero(nombre, valor, 0.0..=100.0)?,
+            "helicopteros-fuera" => {
+                self.helicopteros_fuera = numero(nombre, valor, 0.0..=100.0)?;
+            }
+            "tanques-fuera" => self.mechas_fuera = numero(nombre, valor, 0.0..=100.0)?,
             "vida-puntos" => self.vida_puntos = numero(nombre, valor, 1..=500)?,
             "vida-luces" => self.vida_luces = numero(nombre, valor, 1..=500)?,
             "nave-capital" => {
@@ -768,11 +813,16 @@ impl Config {
             "color-aristas" => nombre_de_color(self.color_aristas),
             "color-casco" => nombre_de_color(self.color_casco),
             "objetivos" => (self.objetivos as u8).to_string(),
+            "laberinto" => (self.laberinto as u8).to_string(),
+            "construcciones" => self.construcciones.to_string(),
+            "construcciones-casco" => self.construcciones_casco.to_string(),
             "vuelo-libre" => (self.vuelo_libre as u8).to_string(),
             "margen-vuelo" => self.margen_vuelo.to_string(),
             "puntos-fuera" => self.puntos_fuera.to_string(),
             "torres-fuera" => self.torres_fuera.to_string(),
             "cazas-fuera" => self.cazas_fuera.to_string(),
+            "helicopteros-fuera" => self.helicopteros_fuera.to_string(),
+            "tanques-fuera" => self.mechas_fuera.to_string(),
             "vida-puntos" => self.vida_puntos.to_string(),
             "vida-luces" => self.vida_luces.to_string(),
             "nave-capital" => self.nave_capital.nombre().to_owned(),

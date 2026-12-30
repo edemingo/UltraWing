@@ -1191,22 +1191,71 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "torres-fuera",
-                            "Towers on the sides",
+                            "Towers on the hull",
                             "",
-                            "Towers beside the hull, besides those of the deck. Where the deck has none, there are none here either.",
+                            "Towers standing on the sides and the belly, besides those of the deck. Where the deck has none, there are none here either.",
                         ),
-                        [0.0, 10.0],
+                        [0.0, 20.0],
                         1.0,
                     ),
                     barra(
                         (
                             "cazas-fuera",
-                            "Fighters on the outside",
+                            "Fighters outside",
                             "% of the fighters",
-                            "How many of the fighters of the level guard the points on the hull.",
+                            "How many of the fighters of the level fly around the hull instead of over the deck.",
                         ),
                         [0.0, 100.0],
                         10.0,
+                    ),
+                    barra(
+                        (
+                            "helicopteros-fuera",
+                            "Helicopters outside",
+                            "% of the helicopters",
+                            "How many of the helicopters of the level fly around the hull instead of over the deck.",
+                        ),
+                        [0.0, 100.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "tanques-fuera",
+                            "Mechas on the hull",
+                            "% of the mechas",
+                            "How many of the mechas of the level walk on the sides and the belly of the ship.",
+                        ),
+                        [0.0, 100.0],
+                        10.0,
+                    ),
+                    con(
+                        (
+                            "laberinto",
+                            "Maze on the deck",
+                            "",
+                            "On, the deck has the walls and buildings of the maps. Off, only a few constructions of the ship itself.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "construcciones",
+                            "Constructions on the deck",
+                            "",
+                            "Small groups plated like the ship. They need the maze switched off.",
+                        ),
+                        [0.0, 24.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "construcciones-casco",
+                            "Constructions on the hull",
+                            "",
+                            "Small groups plated like the ship, all over the sides and the belly.",
+                        ),
+                        [0.0, 60.0],
+                        1.0,
                     ),
                 ],
             },

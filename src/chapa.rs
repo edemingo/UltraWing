@@ -33,7 +33,7 @@ pub struct Chapa {
     lados: [usize; 2],
     pub min: V3,
     pub max: V3,
-    plano: Plano,
+    pub plano: Plano,
     /// Por dónde se la rodea, y lo que hay de cada sitio a cada otro.
     pasos: Vec<V3>,
     lejos: Vec<f32>,
@@ -230,6 +230,22 @@ impl Chapa {
         mejor.1
     }
 
+    /// Lo primero del casco que hay por una línea, si es antes de tanto: dónde, y hacia dónde mira.
+    pub fn mira(&self, desde: V3, rumbo: V3, lejos: f32) -> Option<(V3, V3)> {
+        let hasta = self.alcanza(desde, rumbo, lejos)?;
+        let punto = suma(desde, por(rumbo, hasta));
+        let [x, _, z] = punto;
+        let suyos = self
+            .cerca_de([x, z], [x, z])
+            .flat_map(|celda| self.en(celda));
+        let suyo = suyos.min_by(|a, b| {
+            let lejos = |t: &Triangulo| largo(resta(mas_cerca(punto, *t), punto));
+            lejos(a).total_cmp(&lejos(b))
+        })?;
+        let mira = unitario(vectorial(resta(suyo[1], suyo[0]), resta(suyo[2], suyo[0])));
+        Some((punto, mira))
+    }
+
     /// Lo que se avanza por una línea, que mide 1, hasta dar con el casco, si es antes de tanto.
     pub fn alcanza(&self, desde: V3, rumbo: V3, lejos: f32) -> Option<f32> {
         // Solo el trozo que pasa por donde hay nave.
@@ -381,7 +397,7 @@ impl Chapa {
 
 impl Capital {
     /// Desde dónde y hacia dónde se busca el casco para poner cada objetivo de fuera, con las medidas del dibujo.
-    fn anclajes(self) -> &'static [(V3, V3); 4] {
+    pub fn anclajes(self) -> &'static [(V3, V3); 4] {
         const SUBE: V3 = [0.0, 1.0, 0.0];
         const BAJA: V3 = [0.0, -1.0, 0.0];
         const IZQUIERDA: V3 = [-1.0, 0.0, 0.0];
@@ -428,13 +444,8 @@ mod tests {
 
     fn chapas() -> impl Iterator<Item = Chapa> {
         CAPITALES.into_iter().flat_map(|capital| {
-            [[60.0, 240.0], [20.0, 80.0]].map(|[ancho, largo]| {
-                Chapa::new(Plano {
-                    capital,
-                    ancho,
-                    largo,
-                })
-            })
+            [[60.0, 240.0], [20.0, 80.0]]
+                .map(|[ancho, largo]| Chapa::new(Plano::pelado(capital, [ancho, largo])))
         })
     }
 

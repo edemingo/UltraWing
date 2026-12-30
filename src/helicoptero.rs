@@ -1,7 +1,9 @@
 //! Los helicópteros, que no llevan hélices: vuelan hasta lo más alto, se paran en el aire y giran
 //! sobre sí mismos para apuntar.
 
+use crate::caza::{alrededor, despejar};
 use crate::cuerpo::{Obstaculos, sin_acercarse};
+use crate::enemigos::se_ven;
 use crate::mates::*;
 use crate::mecha::piezas::unir;
 use crate::nave::direccion;
@@ -37,6 +39,14 @@ const PASO: f32 = 0.08;
 /// Lo cerca de otro cuerpo a lo que se separa, y a qué velocidad.
 const JUNTO: f32 = 1.0;
 const SEPARARSE: f32 = 3.0;
+
+/// Los que van por fuera de la cubierta: lo cerca que se quedan de la nave, los segundos que dedican a llegar a un
+/// sitio y a cuánto dan por alcanzado, cada cuánto piensan el camino y los sitios que prueban para esconderse.
+const A_TIRO: f32 = 6.0;
+const TRAMO: f32 = 9.0;
+const LLEGA: f32 = 1.5;
+const PENSAR: f32 = 0.25;
+const ESCONDITES: usize = 16;
 
 /// Los modelos que se pueden elegir. Solo cambia cómo se ven y de dónde sale el disparo.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -78,6 +88,23 @@ pub struct Helicoptero {
     agachado: f32,
     /// Por dónde va su vaivén.
     fase: f32,
+    /// Si va por fuera: adónde, los segundos que le quedan para llegar, hacia dónde tira para no chocar y los que
+    /// faltan para volver a pensarlo; y lo que sube o baja.
+    meta: V3,
+    queda: f32,
+    hacia: V3,
+    pensar: f32,
+    sube: f32,
+}
+
+/// Lo que quiere hacer en un instante uno que va por fuera de la cubierta.
+pub struct PorFuera {
+    /// Alrededor de qué ronda.
+    pub punto: V3,
+    /// A quién ataca, y de dónde le han disparado si huye.
+    pub mira: Option<V3>,
+    pub esconderse: Option<V3>,
+    pub rapidez: f32,
 }
 
 /// Lo que quiere hacer en un instante.
@@ -108,6 +135,11 @@ impl Helicoptero {
             cambia: 0.0,
             agachado: 0.0,
             fase: fase.rem_euclid(TAU),
+            meta: [0.0; 3],
+            queda: 0.0,
+            hacia: [0.0; 3],
+            pensar: 0.0,
+            sube: 0.0,
         }
     }
 
@@ -222,15 +254,99 @@ impl Helicoptero {
                 lleva = suma(lleva, por(unitario(hasta), SEPARARSE));
             }
         }
-        let queda = self.avanzar(desde, por(lleva, segundos), tablero);
+        let queda = self.avanzar(desde, por(lleva, segundos), &|p| cabe(tablero, p));
         let mut sitio = sin_acercarse(desde, queda, otros);
         if !cabe(tablero, sitio) {
             sitio = desde;
         }
 
-        // Mira a su blanco, o hacia donde va; y se inclina hacia donde se mueve.
+        self.encarar(segundos, sitio, plan.mira);
+        sitio
+    }
+
+    /// Lo mismo por fuera de la cubierta, donde puede ir en todas direcciones: ronda alrededor de un punto del casco, se
+    /// acerca a quien ataca y se pone detrás de algo si le disparan.
+    pub fn volar_por_fuera(
+        &mut self,
+        segundos: f32,
+        desde: V3,
+        plan: &PorFuera,
+        tablero: &Tablero,
+        otros: &Obstaculos,
+        azar: &mut Azar,
+    ) -> V3 {
+        self.fase = (self.fase + 2.0 * segundos) % TAU;
+        (self.queda, self.pensar) = (self.queda - segundos, self.pensar - segundos);
+        if let Some((hacia, _)) = tablero.sale(desde, CASCO) {
+            // El casco lo echa hacia fuera.
+            return suma(desde, por(hacia, SUBE * segundos));
+        }
+        let llega = largo(resta(self.meta, desde)) < LLEGA;
+        let mut quieto = false;
+        let destino = if let Some(mira) = plan.mira {
+            self.queda = 0.0;
+            quieto = largo(resta(mira, desde)) < A_TIRO;
+            mira
+        } else {
+            if let Some(peligro) = plan.esconderse {
+                quieto = llega && !se_ven(tablero, desde, peligro);
+                if !quieto && (self.queda <= 0.0 || llega) {
+                    self.queda = TRAMO / 2.0;
+                    self.pensar = 0.0;
+                    // Si no hay ninguno a cubierto, el que lo deja más lejos.
+                    let mut mejor = f32::MIN;
+                    for _ in 0..ESCONDITES {
+                        let sitio = alrededor(tablero, plan.punto, azar);
+                        let tapado = !se_ven(tablero, sitio, peligro);
+                        let vale = largo(resta(sitio, peligro)) + if tapado { 1e3 } else { 0.0 };
+                        if vale > mejor {
+                            (mejor, self.meta) = (vale, sitio);
+                        }
+                        if tapado {
+                            break;
+                        }
+                    }
+                }
+            } else if self.queda <= 0.0 || llega {
+                (self.queda, self.pensar) = (TRAMO, 0.0);
+                self.meta = alrededor(tablero, plan.punto, azar);
+            }
+            self.meta
+        };
+        if self.pensar <= 0.0 {
+            self.pensar = PENSAR;
+            let paso = (tablero.fuera.as_ref()).map_or(destino, |f| f.chapa.rodeo(desde, destino));
+            self.hacia = despejar(tablero, otros, desde, paso);
+        }
+        let quiere = if quieto { 0.0 } else { plan.rapidez };
+        let acerca = 1.0 - (-ACELERA * segundos).exp();
+        let [x, y, z] = por(self.hacia, quiere);
+        for (va, quiere) in self.velocidad.iter_mut().zip([x, z]) {
+            *va += (quiere - *va) * acerca;
+        }
+        self.sube += (y + 0.3 * VAIVEN * self.fase.cos() - self.sube) * acerca;
+        let mut lleva = [self.velocidad[0], self.sube, self.velocidad[1]];
+        for o in otros {
+            let hasta = resta(desde, o.centro);
+            if largo(hasta) < JUNTO || o.echa(desde).is_some() {
+                lleva = suma(lleva, por(unitario(hasta), SEPARARSE));
+            }
+        }
+        let libre = |p: V3| !tablero.choca_bola(p, CASCO);
+        let queda = self.avanzar(desde, por(lleva, segundos), &libre);
+        let mut sitio = sin_acercarse(desde, queda, otros);
+        if !libre(sitio) {
+            sitio = desde;
+        }
+        self.encarar(segundos, sitio, plan.mira);
+        sitio
+    }
+
+    /// Mira a su blanco, o hacia donde va; y se inclina hacia donde se mueve.
+    fn encarar(&mut self, segundos: f32, sitio: V3, mira: Option<V3>) {
+        let acerca = |rapidez: f32| 1.0 - (-rapidez * segundos).exp();
         let [vx, vz] = self.velocidad;
-        let rumbo = if let Some(mira) = plan.mira {
+        let rumbo = if let Some(mira) = mira {
             let hacia = resta(mira, sitio);
             Some(hacia[0].atan2(-hacia[2]))
         } else {
@@ -246,20 +362,19 @@ impl Helicoptero {
         let morro = (-0.1 * delante).clamp(-0.4, 0.25);
         self.alza += (morro - self.alza) * acerca(ACELERA);
         self.alabeo += ((-0.12 * lado).clamp(-0.5, 0.5) - self.alabeo) * acerca(ACELERA);
-        sitio
     }
 
     /// Avanza lo que le dejen, cada eje por su lado. Si lo para un techo, se agacha.
-    fn avanzar(&mut self, desde: V3, paso: V3, tablero: &Tablero) -> V3 {
+    fn avanzar(&mut self, desde: V3, paso: V3, cabe: &dyn Fn(V3) -> bool) -> V3 {
         let veces = (largo(paso) / PASO).ceil().max(1.0);
         let mut sitio = desde;
         for _ in 0..veces as usize {
             for eje in 0..3 {
                 let mut nuevo = sitio;
                 nuevo[eje] += paso[eje] / veces;
-                if cabe(tablero, nuevo) {
+                if cabe(nuevo) {
                     sitio = nuevo;
-                } else if eje != 1 && cabe(tablero, [nuevo[0], BAJO, nuevo[2]]) {
+                } else if eje != 1 && cabe([nuevo[0], BAJO, nuevo[2]]) {
                     self.agachado = AGACHARSE;
                 }
             }

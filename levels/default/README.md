@@ -17,7 +17,8 @@ su puente de mando. Se pierde al quedarse sin las 3 vidas.
 
 ## Características
 
-El tamaño va en huecos. Los muros miden 7,2 de alto y los edificios, 12,8. Cada edificio tiene un túnel de
+El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con el laberinto encendido (`laberinto = 1`, o
+**Maze on the deck** en SETUP): de serie, la cubierta lleva las construcciones de la nave. Los muros miden 7,2 de alto y los edificios, 12,8. Cada edificio tiene un túnel de
 3 de ancho y 3 de alto que lo atraviesa.
 
 | Nivel | Nombre | Tamaño | Edificios | Cómo es |
@@ -50,7 +51,10 @@ El tamaño va en huecos. Los muros miden 7,2 de alto y los edificios, 12,8. Cada
 | 10 | 20 | 32 | 30 | 10 | 92 |
 | 11 | 24 | 32 | 32 | 10 | 98 |
 
-Las Torres salen siempre: son 10 en todos los niveles. No las dicen los mapas, sino la
+La mitad de los helicópteros, los mechas y los cazas va por fuera de la cubierta, por los costados y la panza.
+
+Las Torres salen siempre: son 10 en la cubierta de todos los niveles, y otras 12 por los costados y la panza que no están en
+la tabla (`torres-fuera`). No las dicen los mapas, sino la
 configuración, con `ortoedros` y `dureza-ortoedros`.
 
 Todos llevan además un escudo de 10 puntos, que hay que gastar antes: son 5 disparos del Blaster de la Arrow con el botón derecho.
@@ -58,9 +62,9 @@ Todos llevan además un escudo de 10 puntos, que hay que gastar antes: son 5 dis
 | Enemigo | Color | Disparos para eliminarlo, sin escudo | Placas que quita | Qué hace |
 |---|---|---|---|---|
 | Helicóptero | Azul | 3 | 1 | Sin hélices: vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas. Si le disparas, huye y se esconde |
-| Mecha | Naranja | 4 | 1 | Un robot que patrulla sin parar una zona, trepa por los edificios y salta de uno a otro. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas: la boca del cañón lo avisa con su color. Trepando no dispara. No alcanza a quien tiene justo encima |
+| Mecha | Naranja | 4 | 1 | Un robot que patrulla sin parar una zona, trepa por las construcciones y salta de una a otra, o anda por los costados y la panza. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas: la boca del cañón lo avisa con su color. Trepando no dispara. No alcanza a quien tiene justo encima |
 | Caza | Rojo | 7 | 2 | Vuela alrededor de lo que defiende. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
-| Torre | Gris azulado | 43 | 2 | Una torre enorme que vigila desde fuera del laberinto: hay cinco en cada costado, quietas. Cada 1,2 segundos dispara a quien tiene delante. Con 5 disparos se le rompe el cañón y deja de hacerlo |
+| Torre | Gris azulado | 43 | 2 | Una torre enorme, quieta: hay cinco en cada borde de la cubierta, y otras por los costados y la panza. Cada 1,2 segundos dispara a quien tiene delante. Con 5 disparos se le rompe el cañón y deja de hacerlo |
 
 Cómo reaccionan, y todo lo demás: [MANUAL.md](../../MANUAL.md).
 

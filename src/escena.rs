@@ -443,12 +443,8 @@ impl Malla {
 fn malla_tablero(config: &Config, tablero: &Tablero) -> Malla {
     let mut malla = Malla::default();
     let (ancho, largo) = (tablero.columnas as f32, tablero.filas as f32);
-    malla.caja(
-        [0.0, -0.3, 0.0],
-        [ancho, 0.0, largo],
-        rgb(config.color_suelo),
-        Some(SUELO),
-    );
+    let suelo = config.color_de_la_cubierta();
+    malla.caja([0.0, -0.3, 0.0], [ancho, 0.0, largo], suelo, Some(SUELO));
 
     for (min, max, cuadro) in tablero.cajas() {
         let color = rgb(config.color_de(cuadro));
@@ -480,7 +476,7 @@ fn malla_aristas(config: &Config, tablero: &Tablero) -> Malla {
 /// La nave que lleva el tablero.
 fn poner_casco(malla: &mut Malla, config: &Config, tablero: &Tablero) {
     let color = rgb(config.color_casco);
-    let casco = Casco::new(Plano::new(config, tablero));
+    let casco = Casco::de(config, tablero);
     for (cara, tono) in &casco.caras {
         let (color, propia) = tono.pintar(color, config.fuego());
         let extra = if propia { PROPIA } else { LISA };
@@ -538,7 +534,7 @@ fn poner_juntas(malla: &mut Malla, config: &Config, tablero: &Tablero) {
 fn poner_filos(malla: &mut Malla, config: &Config, tablero: &Tablero) {
     let largo_de = largo;
     let (ancho, largo) = (tablero.columnas as f32, tablero.filas as f32);
-    for filo in Casco::new(Plano::new(config, tablero)).filos {
+    for filo in Casco::de(config, tablero).filos {
         // No se ven de cerca: valen trozos más largos que los de los muros.
         let trozos = (largo_de(resta(filo[1], filo[0])) / 5.0).ceil().max(1.0) as usize;
         malla.cinta_en(trozos, filo, rgb(config.color_casco), 1.0, 0.06);
@@ -1652,10 +1648,10 @@ fn malla_dianas(mundo: &Mundo, ojo: V3, color: V3, color_objetivos: V3) -> Malla
     malla_misiles(&mut malla, mundo);
     malla_objetivos(&mut malla, mundo, color_objetivos);
     for e in &mundo.enemigos {
-        let [x, y, z] = e.cuerpo.cabeza();
+        let cabeza = e.cuerpo.cabeza();
         // La de las torres, grande, que está lejos.
         let tamano = if e.tipo.vigila() { 3.0 } else { 1.0 };
-        let base = [x, y + e.alto_de_la_senal(), z];
+        let base = suma(cabeza, por(e.cuerpo.arriba(), e.alto_de_la_senal()));
         poner_senal(&mut malla, &e.atencion, base, ojo, tamano);
     }
     let cerradas = mundo.ayudas.iter().filter(|a| !a.abierta);
@@ -1740,7 +1736,10 @@ impl Estampa {
             suyos.copy_from_slice(&[r, g, b, brillo]);
         }
         Self {
-            huesos: mecha.huesos().iter().flat_map(mecha::matriz).collect(),
+            huesos: (mecha.huesos().iter())
+                .map(|hueso| cuerpo.marco.map_or(*hueso, |m| mecha::en(&m, hueso)))
+                .flat_map(|hueso| mecha::matriz(&hueso))
+                .collect(),
             tonos,
             vivas: std::array::from_fn(|i| cuerpo.solido.conserva(i) as u8 as f32),
             cerca,
@@ -1771,17 +1770,25 @@ fn malla_del_mecha() -> (Malla, i32) {
 
 /// Una torre: un bloque de una pieza, con la cabeza y el cañón, que apunta hacia donde sea.
 fn poner_torre(malla: &mut Malla, cuerpo: &Cuerpo, torre: &Torre, color: V3, e: &Enemigo) {
-    let dano = e.danado();
-    poner_bloque(malla, cuerpo.centro(), torre.medios(), color, dano);
+    let (dano, desde) = (e.danado(), malla.0.len());
+    let cabeza = cuerpo.cabeza_suya();
+    poner_bloque(malla, cuerpo.centro_suyo(), torre.medios(), color, dano);
     if e.desarmada() {
         // Solo queda la mitad de la cabeza, quemada.
         let [x, y, z] = CABEZA;
-        let resto = suma(cuerpo.cabeza(), [0.0, -y / 2.0, 0.0]);
+        let resto = suma(cabeza, [0.0, -y / 2.0, 0.0]);
         poner_bloque(malla, resto, [x, y / 2.0, z], por(color, 0.35), 1.0);
-        return;
+    } else {
+        poner_bloque(malla, cabeza, CABEZA, color, dano);
+        poner_canon(malla, cabeza, torre.canon);
     }
-    poner_bloque(malla, cuerpo.cabeza(), CABEZA, color, dano);
-    poner_canon(malla, cuerpo.cabeza(), torre.canon);
+    let Some(marco) = cuerpo.marco else { return };
+    // Las del casco, como estén de tumbadas.
+    for v in malla.0[desde..].chunks_exact_mut(POR_VERTICE) {
+        let (sitio, normal) = ([v[0], v[1], v[2]], [v[3], v[4], v[5]]);
+        v[..3].copy_from_slice(&marco.en(sitio));
+        v[3..6].copy_from_slice(&marco.hacia(normal));
+    }
 }
 
 /// Una caja con los filos marcados. En el extra va cada punto respecto al centro, para las grietas.
@@ -1994,7 +2001,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         }
         if mecha.chorro > 0.03 {
             let fuego = rgb(mundo.motores_de(e));
-            for [sale, hacia] in mecha.toberas() {
+            for tobera in mecha.toberas() {
+                let [sale, hacia] = tobera.map(|p| e.cuerpo.marco.map_or(p, |m| m.en(p)));
                 let punta = suma(sale, por(resta(hacia, sale), 1.2 * mecha.chorro));
                 fuegos.halo(camara, sale, 0.32, fuego, -1.6 * mecha.chorro);
                 fuegos.estela(camara, punta, sale, 0.13, fuego, -2.2 * mecha.chorro);
@@ -2002,7 +2010,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         }
         if let Some(carga) = mecha.carga {
             // Avisa de lo que va a disparar.
-            fuegos.halo(camara, mecha.boca(), 0.3, rgb(carga), -1.3);
+            fuegos.halo(camara, e.cuerpo.boca(), 0.3, rgb(carga), -1.3);
         }
     }
     for e in &mundo.enemigos {
@@ -2025,7 +2033,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             }
         }
         if se_ven(&mundo.tablero, camara.ojo, e.cuerpo.cabeza()) {
-            let base = suma(e.cuerpo.cabeza(), [0.0, e.alto_de_la_senal(), 0.0]);
+            let arriba = por(e.cuerpo.arriba(), e.alto_de_la_senal());
+            let base = suma(e.cuerpo.cabeza(), arriba);
             senales.extend(e.atencion.senal().map(|s| (base, s)));
         }
     }
@@ -3045,7 +3054,7 @@ mod tests {
         let config = Config {
             columnas: 21,
             filas: 21,
-            ..Config::default().sin_escudos()
+            ..Config::default().sin_escudos().con_mapa()
         };
         // Un muro de lado a lado en la fila 5. La cámara, en medio, mira hacia él.
         let tablero = Tablero::new(&config, Some("1-21,5")).unwrap();
@@ -3162,7 +3171,7 @@ mod tests {
             color_aristas: 0x0000FF,
             intensidad_aristas: 40.0,
             ancho_aristas: 10.0,
-            ..Config::default().sin_escudos()
+            ..Config::default().sin_escudos().con_mapa()
         };
         let tablero = Tablero::new(&config, Some("3,3")).unwrap();
         let malla = malla_aristas(&config, &tablero);

@@ -10,7 +10,8 @@ El objetivo es el mismo: los puntos estratégicos, los cuatro de la cubierta y l
 
 ## Características
 
-El tamaño va en huecos. Cada edificio tiene un túnel que lo atraviesa.
+El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con el laberinto encendido (`laberinto = 1`, o
+**Maze on the deck** en SETUP): de serie, la cubierta lleva las construcciones de la nave. Cada edificio tiene un túnel que lo atraviesa.
 
 | Nivel | Nombre | Tamaño | Edificios | Inspirado en el | Cómo es |
 |---|---|---|---|---|---|

@@ -1,9 +1,9 @@
-//! Lo que tienen en común el jugador y los enemigos: flotar, saltar, caer y estorbarse.
+//! Lo que tienen en común el jugador y los enemigos: saltar, caer y estorbarse.
 
 use crate::mates::*;
 use crate::mecha::{self, Mecha};
 use crate::solido::{Solido, Triangulo};
-use crate::torre::{ALTO, ALTURA, CABEZA, CANON, GRUESO, Torre};
+use crate::torre::{ALTO, CABEZA, CANON, GRUESO, Torre};
 
 /// Altura del salto, en huecos, y segundos que dura.
 const ALTURA_SALTO: f32 = 0.6;
@@ -17,12 +17,6 @@ pub const ESCALON: f32 = 0.04;
 const ENCIMA: f32 = 0.62;
 /// Lo más cerca que están los centros de dos cuerpos.
 pub const HOLGURA: f32 = 0.64;
-/// Los que flotan: lo que se separa su punta del suelo, lo que sube y baja, y los radianes por
-/// segundo de ese vaivén y de sus vueltas.
-const FLOTA: f32 = 0.12;
-const VAIVEN: f32 = 0.05;
-const MECERSE: f32 = 2.4;
-const VUELTAS: f32 = 1.1;
 
 /// Otro cuerpo: su sitio, la altura de sus pies, su centro y lo que hay que separarse de él, de centro a
 /// centro. Con 0, basta con no tocarlo.
@@ -81,13 +75,13 @@ pub fn sin_acercarse(desde: V3, hasta: V3, otros: &Obstaculos) -> V3 {
 
 pub struct Cuerpo {
     pub solido: Solido,
-    /// Posición sobre el tablero y altura del punto en el que se apoya.
+    /// Posición sobre el tablero, o en su trozo del casco, y altura del punto en el que se apoya.
     pub sitio: [f32; 2],
     pub pies: f32,
+    /// El trozo del casco en el que está de pie, si no es la cubierta.
+    pub marco: Option<Marco>,
     subida: f32,
     en_el_aire: bool,
-    /// Si flota: por dónde va su vaivén.
-    flota: Option<f32>,
     /// Si es una torre, de las que vigilan desde fuera del tablero.
     pub torre: Option<Torre>,
     /// Si es un mecha, lo que hace con el cuerpo.
@@ -102,9 +96,9 @@ impl Cuerpo {
             solido,
             sitio,
             pies: 0.0,
+            marco: None,
             subida: 0.0,
             en_el_aire: false,
-            flota: None,
             torre: None,
             mecha: None,
             nave: false,
@@ -136,13 +130,17 @@ impl Cuerpo {
         cuerpo
     }
 
-    /// Una torre que flota de pie.
-    pub fn vigilante(mut solido: Solido, torre: Torre, sitio: [f32; 2]) -> Self {
+    /// Una torre, de pie en la cubierta o en un sitio del casco.
+    pub fn vigilante(
+        mut solido: Solido,
+        torre: Torre,
+        sitio: [f32; 2],
+        marco: Option<Marco>,
+    ) -> Self {
         // De lado: mira a lo ancho del tablero.
         solido.girar([0.0, 1.0, 0.0], std::f32::consts::FRAC_PI_2);
         Self {
-            pies: ALTURA - FLOTA,
-            flota: Some(sitio[0] * 1.7 + sitio[1] * 2.3),
+            marco,
             torre: Some(torre),
             ..Self::new(solido, sitio)
         }
@@ -151,51 +149,83 @@ impl Cuerpo {
     /// Lo que estorba a los demás: las torres, fuera del tablero, nada.
     pub fn estorbo(&self, margen: f32) -> Option<Estorbo> {
         self.torre.is_none().then(|| Estorbo {
-            sitio: self.sitio,
-            pies: self.pies,
+            sitio: self.donde(),
+            pies: self.suelo()[1],
             centro: self.centro(),
             margen,
         })
+    }
+
+    /// Un punto de los suyos, donde está de verdad, y al revés.
+    fn llevar(&self, punto: V3) -> V3 {
+        self.marco.map_or(punto, |m| m.en(punto))
+    }
+
+    fn traer(&self, punto: V3) -> V3 {
+        self.marco.map_or(punto, |m| m.desde(punto))
+    }
+
+    /// Hacia dónde tiene lo alto.
+    pub fn arriba(&self) -> V3 {
+        self.marco.map_or([0.0, 1.0, 0.0], |m| m.e[1])
+    }
+
+    /// Lo que pisa.
+    pub fn suelo(&self) -> V3 {
+        let [x, z] = self.sitio;
+        self.llevar([x, self.pies, z])
+    }
+
+    /// Su sitio visto desde arriba.
+    pub fn donde(&self) -> [f32; 2] {
+        match self.marco {
+            Some(_) => {
+                let [x, _, z] = self.centro();
+                [x, z]
+            }
+            None => self.sitio,
+        }
     }
 
     /// Lo más alto que tiene: el centro, o el de la cabeza si es una torre.
     pub fn cabeza(&self) -> V3 {
         let alto = ALTO / 2.0 + CABEZA[1];
         let sube = self.torre.as_ref().map_or(0.0, |_| alto);
-        suma(self.centro(), [0.0, sube, 0.0])
+        suma(self.centro(), por(self.arriba(), sube))
     }
 
     /// De dónde salen sus disparos.
     pub fn boca(&self) -> V3 {
         if let Some(mecha) = &self.mecha {
-            return mecha.boca();
+            return self.llevar(mecha.boca());
         }
         let canon = self.torre.as_ref().map_or([0.0; 3], |t| t.canon);
+        let canon = self.marco.map_or(canon, |m| m.hacia(canon));
         suma(self.cabeza(), por(canon, CANON))
     }
 
     /// Lo más cercano a un punto de su línea central, o su centro si no es una torre.
     pub fn mas_cerca(&self, punto: V3) -> V3 {
-        let [x, y, z] = self.centro();
         if self.torre.is_none() {
-            return [x, y, z];
+            return self.centro();
         }
-        [x, punto[1].clamp(y - ALTO / 2.0, y + ALTO / 2.0), z]
+        let ([x, y, z], alto) = (self.centro_suyo(), self.traer(punto)[1]);
+        self.llevar([x, alto.clamp(y - ALTO / 2.0, y + ALTO / 2.0), z])
     }
 
     /// Si algo que está en un punto lo toca. `radio` es el de los que no son torres.
     pub fn toca(&self, punto: V3, radio: f32, margen: f32) -> bool {
         if let Some(mecha) = &self.mecha {
-            return mecha.toca(resta(punto, self.centro()), margen);
+            return mecha.toca(resta(self.traer(punto), self.centro_suyo()), margen);
         }
         let Some(torre) = &self.torre else {
             return largo(resta(punto, self.centro())) < radio + margen;
         };
         let dentro = |centro: V3, medios: V3| {
-            let d = resta(punto, centro);
+            let d = resta(self.traer(punto), centro);
             (0..3).all(|i| d[i].abs() < medios[i] + margen)
         };
-        dentro(self.centro(), torre.medios()) || self.toca_canon(punto, margen)
+        dentro(self.centro_suyo(), torre.medios()) || self.toca_canon(punto, margen)
     }
 
     /// Si algo que está en un punto toca el cañón de una torre, o la cabeza en la que gira.
@@ -203,7 +233,7 @@ impl Cuerpo {
         let Some(torre) = &self.torre else {
             return false;
         };
-        let d = resta(punto, self.cabeza());
+        let d = resta(self.traer(punto), self.cabeza_suya());
         let a_lo_largo = escalar(d, torre.canon).clamp(0.0, CANON);
         largo(resta(d, por(torre.canon, a_lo_largo))) < GRUESO + margen
             || (0..3).all(|i| d[i].abs() < CABEZA[i] + margen)
@@ -212,30 +242,25 @@ impl Cuerpo {
     /// Pierde la cara que recibe un impacto: viene de una dirección y le ha dado en un punto.
     /// Devuelve dónde está, respecto al centro, y hacia dónde miraba.
     pub fn perder(&mut self, desde: V3, punto: V3) -> Option<(V3, V3)> {
-        if self.torre.is_some() {
-            self.solido.perder_cerca(resta(punto, self.centro()))
+        let suya = |v: V3| self.marco.map_or(v, |m| m.traer(v));
+        let perdida = if self.torre.is_some() {
+            let punto = suya(resta(punto, self.centro()));
+            self.solido.perder_cerca(punto)
         } else {
+            let desde = suya(desde);
             self.solido.perder(desde)
-        }
+        };
+        let fuera = |v: V3| self.marco.map_or(v, |m| m.hacia(v));
+        perdida.map(|(sitio, mira)| (fuera(sitio), fuera(mira)))
     }
 
     /// Los triángulos de sus caras, cada uno en su sitio. Los de un mecha son los de sus piezas.
     pub fn triangulos(&self) -> impl Iterator<Item = Triangulo> {
-        let centro = self.centro();
+        let centro = self.centro_suyo();
         self.solido.triangulos().map(move |mut t| {
-            t.esquinas = t.esquinas.map(|v| suma(v, centro));
+            t.esquinas = t.esquinas.map(|v| self.llevar(suma(v, centro)));
             t
         })
-    }
-
-    /// Se mece y da vueltas despacio, si es de los que flotan.
-    pub fn flotar(&mut self, segundos: f32) {
-        if let Some(fase) = &mut self.flota {
-            *fase = (*fase + MECERSE * segundos) % std::f32::consts::TAU;
-            if self.torre.is_none() {
-                self.solido.girar([0.0, 1.0, 0.0], VUELTAS * segundos);
-            }
-        }
     }
 
     /// Altura del centro sobre los pies.
@@ -246,13 +271,29 @@ impl Cuerpo {
         if self.mecha.is_some() {
             return mecha::CENTRO;
         }
-        let flota = (self.flota).map_or(0.0, |fase| FLOTA + VAIVEN * fase.sin());
-        self.solido.altura() + flota
+        self.solido.altura()
     }
 
     pub fn centro(&self) -> V3 {
+        self.llevar(self.centro_suyo())
+    }
+
+    /// Lo mismo y su cabeza, con los ejes de su trozo del casco.
+    pub fn centro_suyo(&self) -> V3 {
         let [x, z] = self.sitio;
         [x, self.pies + self.altura(), z]
+    }
+
+    pub fn cabeza_suya(&self) -> V3 {
+        self.traer(self.cabeza())
+    }
+
+    /// Un mecha que ha dado un paso mira hacia donde va.
+    pub fn girar_al_andar(&mut self, paso: [f32; 2], segundos: f32) {
+        if let Some(mecha) = &mut self.mecha {
+            mecha.girar(paso, segundos);
+            self.solido.orientar(mecha.giro());
+        }
     }
 
     pub fn en_el_aire(&self) -> bool {
@@ -337,9 +378,6 @@ impl Cuerpo {
                 }
             }
         }
-        if let Some(mecha) = &mut self.mecha {
-            mecha.girar([0, 1].map(|i| self.sitio[i] - antes[i]), segundos);
-            self.solido.orientar(mecha.giro());
-        }
+        self.girar_al_andar([0, 1].map(|i| self.sitio[i] - antes[i]), segundos);
     }
 }

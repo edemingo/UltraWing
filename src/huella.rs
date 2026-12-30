@@ -166,7 +166,7 @@ mod tests {
         let config = Config {
             columnas: 11,
             filas: 11,
-            ..Config::default()
+            ..Config::default().con_mapa()
         };
         Tablero::new(&config, Some(mapa)).unwrap()
     }

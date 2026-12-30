@@ -1,16 +1,26 @@
 ---
 name: ultrawing
-description: Tercer juego, UltraWing, una nave que nunca se para; cómo quedó (2026-12-29), qué pidió el usuario, decisiones sin confirmar y qué falta. Leer primero al retomarlo
+description: Tercer juego, UltraWing, una nave que nunca se para; cómo quedó (2026-12-30), qué pidió el usuario, decisiones sin confirmar y qué falta. Leer primero al retomarlo
 metadata:
   type: project
 ---
 
-**v1.29.0 HECHA Y PROBADA, SIN COMMIT NI PUBLICAR (2026-12-30): volar alrededor de toda la nave capital.** Encargo y permiso especial en [[ultrawing-volar-por-toda-la-nave]].
+**v1.30.0 PUBLICADA (2026-12-30), nada a medias: sin laberinto.** Todo en [[ultrawing-sin-laberinto]].
+
+**DÓNDE QUEDÓ (sesión guardada el 2026-12-30, después de la 1.29.0):** nada a medias. Commit `9ddf82e` = `origin/main` = etiqueta `v1.29.0`; sha256 del paquete `1f72e532…`, comprobado. `dist/UltraWing` ya es la 1.29.0, con lo del usuario intacto. Solo `ultrawing.conf` sale modificado, por sus trucos (`godMode`, `noReload` = 1): ni quitarlos ni meterlos en un commit; el juego los apaga solo al crear la configuración (`config::de_fabrica`), así que el paquete va bien aunque el ejecutable los lleve dentro.
+- **Descartado por él (2026-12-30): hexágonos de cualquier tipo** (rejilla, edificios o dibujo). No volver a proponerlo.
+- **Pendiente de él:** decir cómo ve la dificultad por fuera de la nave (`cazas-fuera`, `torres-fuera`).
+- Siguiente versión: 1.30.1 si es un retoque, 1.31.0 si es algo nuevo. Vuelve la regla de enseñar el diseño en imagen antes.
+- La copia de estas notas en `claude-notes/` del repositorio va por detrás: se pone al día con el próximo commit.
+- Las herramientas de `herramientas/` apuntan a una carpeta temporal (`S=/tmp/claude-1000/...`): al retomar, cambiar `S` por la de la sesión nueva y rehacer la copia de capturas (`copia3.sh`).
+- Para leer un `ultrawing.dat`: `ultrawing-abrir-dat.py <copia> 8`.
+
+**v1.29.0 PUBLICADA (2026-12-30, commit `9ddf82e`), nada a medias: volar alrededor de toda la nave capital.** Encargo y permiso especial en [[ultrawing-volar-por-toda-la-nave]].
 - `src/chapa.rs`: el casco macizo (triángulos en rejilla; `dentro`, `roza`, `alcanza`, `suelo`, `anclajes`, `rodeo` para que los cazas no lo atraviesen). Se saca de `Casco.macizo`; lo que sea luz o dibujo va con `Obra::pegada`, que no cuenta. `Tablero::rodear` lo pone; `Tablero.fuera` es `None` con `vuelo-libre = 0`.
 - Parámetros: `vuelo-libre` 1, `margen-vuelo` 40, `puntos-fuera` 2 (de 0 a 4), `torres-fuera` 4, `cazas-fuera` 50. SETUP › GENERAL › Around the ship, la última página: en medio rompe las pruebas que van por índice.
 - Decidido por mí, dentro del permiso: helicópteros y mechas no salen de la cubierta; en el radar, punta arriba o abajo a más de 12 huecos; líneas de plancha y más luz solo en costados y panza; tapa delante de las toberas (en la Manta había un agujero que solo se ve por debajo).
 - Medido: 60 fps también fuera; crear un nivel, 24 ms (antes 9). 15 tandas de 260 pruebas sin fallos. Sin jugar una partida entera: la dificultad de fuera está sin juzgar.
-- Capturas: `herramientas/capt128.sh` + `capt129.sh` + `capf4.sh`; `capf5.sh` es un vuelo de verdad. Trampa: `sort -n` con la coma decimal del español desordena los guiones y parece que el juego se para: `LC_ALL=C`.
+- El código de las capturas: `ultrawing-escenas-129.diff` y `ultrawing-captura.rs` (va en `examples/captura.rs`). Capturas: `herramientas/capt128.sh` + `capt129.sh` + `capf4.sh`; `capf5.sh` es un vuelo de verdad. Trampa: `sort -n` con la coma decimal del español desordena los guiones y parece que el juego se para: `LC_ALL=C`.
 
 **v1.28.0 PUBLICADA (2026-12-30), nada a medias: interruptor «Armas Avanzado».** Pidió: en los parámetros generales; encendido, como hasta ahora (armas y auxiliares aparte); apagado, cada arma con dos disparos (izquierdo, el de siempre; derecho, contra el escudo) y las auxiliares como si no existieran.
 - `armas-avanzadas` (0 de serie), SETUP › GENERAL › Game. `Config::auxiliares()` da vacío si está apagado: usar eso y no `ficha().auxiliares`.
@@ -29,7 +39,7 @@ metadata:
 
 **v1.26.0 PUBLICADA (2026-12-30), nada a medias: un proyectil por cañón.** Pidió, SIN TOCAR EL DISEÑO: Arrow 2 (puntas de las alas), Claw 4, Gunner 4 (lanzadores de misiles), Harpoon 3, Falcon 2, Kross 4, FlatWing 2. `Modelo::canones`, `Mundo::andanada`/`soltar`; van en paralelo a 0,16 de la mira (`JUNTOS`). Vale para Blaster, Rapid fire y Cannon; el triGun sigue en 3 y las auxiliares en 1. Decidido por mí y dicho: el daño del disparo se reparte entre los proyectiles (`le_toca`, sin perder nada; a las Torres les cuentan los golpes, 43 como antes); `dano-entero = 1` (ALL SHIPS › Weapons) hace que cada uno haga el entero. En la FlatWing no hay tubos: puntas del ala, elegido por mí. La compilación está en el disco grande: `tultra` es un enlace (el tmpfs de /tmp se llenó).
 
-**DÓNDE QUEDÓ (sesión guardada el 2026-12-29, después de la 1.25.0):** nada a medias. v1.25.0 publicada: commit `a0989e2` = `origin/main` = etiqueta, sha256 del paquete `03c853e4…` comprobado al descargarlo; `dist/UltraWing` ya es la 1.25.0, con lo del usuario intacto. Solo `ultrawing.conf` sale modificado, por sus trucos (`godMode`, `noReload` = 1): ni quitarlos ni meterlos en un commit. Siguiente: 1.25.1 si es un retoque, 1.26.0 si es algo nuevo. Dicho al usuario y sin respuesta: el rompescudos puede quedarse corto (10 disparos, 5 por enemigo; propuse 20); los motores de las naves capitales siguen con el color de cada diseño; las cuatro escenas suenan igual, y puede pedir retoques de cualquiera. Tiras de fotos de una escena: `herramientas/ultrawing-tira-escena.sh nombre "tiempos" --escena-final Cruce` (con `--plantilla levels/default/mapa1.txt`, la del último nivel).
+**Antes, después de la 1.25.0 (2026-12-29):** nada a medias. v1.25.0 publicada: commit `a0989e2` = `origin/main` = etiqueta, sha256 del paquete `03c853e4…` comprobado al descargarlo; `dist/UltraWing` ya es la 1.25.0, con lo del usuario intacto. Solo `ultrawing.conf` sale modificado, por sus trucos (`godMode`, `noReload` = 1): ni quitarlos ni meterlos en un commit. Siguiente: 1.25.1 si es un retoque, 1.26.0 si es algo nuevo. Dicho al usuario y sin respuesta: el rompescudos puede quedarse corto (10 disparos, 5 por enemigo; propuse 20); los motores de las naves capitales siguen con el color de cada diseño; las cuatro escenas suenan igual, y puede pedir retoques de cualquiera. Tiras de fotos de una escena: `herramientas/ultrawing-tira-escena.sh nombre "tiempos" --escena-final Cruce` (con `--plantilla levels/default/mapa1.txt`, la del último nivel).
 
 **v1.25.0 PUBLICADA (2026-12-29), nada a medias: cuatro escenas finales.** Pidió «otras tres diferentes para hacer la salida y la entrada al siguiente stage»; vio los vídeos y las aprobó: `viaje::Escena` = Adelanto (la de siempre), Cruce (cortes de cámara), Picado (desde arriba), Quilla (desde abajo). Al azar sin repetir la última (`Juego::ultima_escena`); `escena-final` = Aleatoria o el nombre de una. `secuencia` y ella, en SETUP › GENERAL › Space (en Game no caben más de 16 filas). Para los vídeos: `herramientas/ultrawing-video-escena.sh`; si salen menos de 180 fotos, la ventana estaba tapada: repetir, y de una en una.
 

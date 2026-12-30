@@ -5,6 +5,7 @@
 use crate::casco::Plano;
 use crate::chapa::Chapa;
 use crate::config::Config;
+use crate::construcciones::{self, ESCALONES, Puesto};
 use crate::mates::*;
 use crate::mundo::RADIO;
 use crate::objetivos::{self, Objetivo};
@@ -26,6 +27,8 @@ pub enum Cuadro {
     Tocon,
     /// Un túnel que atraviesa un muro o, si es verdad, un edificio.
     Tunel(bool),
+    /// Una construcción de la nave, con su altura en escalones. La dibuja el casco.
+    Chapa(u8),
 }
 
 /// Por dónde entra un túnel: el tramo de cuadros que lleva a un edificio y hacia dónde.
@@ -47,6 +50,8 @@ pub struct Tablero {
     altura_muro: f32,
     pub altura_obstaculo: f32,
     altura_bloque: f32,
+    /// La de la construcción más alta.
+    mas_alta: f32,
     /// Lo que mide de alto un túnel por dentro.
     altura_tunel: f32,
     /// Lo más alto que se puede volar.
@@ -58,6 +63,8 @@ pub struct Tablero {
     pub altura_tocon: f32,
     /// Altura a la que se está en cada cuadro; infinita si un muro lo impide.
     apoyos: Vec<f32>,
+    /// Las construcciones que tiene encima.
+    pub construcciones: Vec<Puesto>,
     /// Si se puede volar alrededor de la nave que lo lleva.
     pub fuera: Option<Fuera>,
 }
@@ -108,20 +115,27 @@ impl Tablero {
             altura_muro: config.altura_muros,
             altura_obstaculo: config.altura_obstaculos,
             altura_bloque: 2.0 * RADIO * config.altura_bloques,
+            mas_alta: 0.0,
             altura_tunel: config.altura_tuneles,
             techo: TECHO,
             cuadros: vec![Cuadro::Libre; config.columnas * config.filas * d * d],
             puntos: Vec::new(),
             altura_tocon: Objetivo::tocon(config.rotura_puntos),
             apoyos: Vec::new(),
+            construcciones: Vec::new(),
             fuera: None,
         };
         let con_puntos = config.objetivos && tablero.alargado();
+        // El que sale al azar es un laberinto siempre: es lo que se ha elegido.
+        let con_muros = config.laberinto || mapa.is_none();
         match mapa {
             Some(texto) => {
                 tablero
                     .leer(texto, config.con_obstaculos)
                     .map_err(|e| format!("{}, {e}", config.mapa))?;
+                if !con_muros {
+                    tablero.despejar();
+                }
                 if con_puntos {
                     tablero.plantar();
                 }
@@ -138,6 +152,9 @@ impl Tablero {
                 };
                 tablero.sortear(config.edificios, config.bloqueados, obstaculos)
             }
+        }
+        if !con_muros && tablero.alargado() {
+            tablero.construir(config);
         }
         if tablero.tope(tablero.inicio(), CUERPO) > 0.0 {
             let [x, z] = tablero.inicio();
@@ -184,6 +201,43 @@ impl Tablero {
             std::f32::consts::PI
         } else {
             0.0
+        }
+    }
+
+    /// Quita los muros y los edificios de un mapa.
+    fn despejar(&mut self) {
+        for c in &mut self.cuadros {
+            if matches!(c, Cuadro::Muro | Cuadro::Bloque | Cuadro::Tunel(_)) {
+                *c = Cuadro::Libre;
+            }
+        }
+    }
+
+    /// Levanta las construcciones de la nave donde no estorban a los puntos estratégicos ni a la salida.
+    fn construir(&mut self, config: &Config) {
+        self.construcciones = construcciones::de_la_cubierta(
+            config.construcciones,
+            config.capital as usize,
+            [self.columnas, self.filas].map(|n| n as f32),
+            &self.puntos,
+            self.inicio(),
+        );
+        let d = self.divisiones as f32;
+        for puesto in std::mem::take(&mut self.construcciones) {
+            let [min, max] = puesto
+                .rectangulo()
+                .map(|p| p.map(|n| (n * d).max(0.0) as usize));
+            for f in min[1]..=max[1].min(self.largo() - 1) {
+                for c in min[0]..=max[0].min(self.ancho() - 1) {
+                    let alto = puesto.altura(self.centro_de(c, f));
+                    if alto > 0.0 {
+                        let i = f * self.ancho() + c;
+                        self.mas_alta = self.mas_alta.max(alto);
+                        self.cuadros[i] = Cuadro::Chapa((alto * ESCALONES).round() as u8);
+                    }
+                }
+            }
+            self.construcciones.push(puesto);
         }
     }
 
@@ -284,7 +338,11 @@ impl Tablero {
         let mut muros = 0;
         for i in self.en_circulo(sitio, radio) {
             match self.cuadros[i] {
-                Cuadro::Bloque | Cuadro::Tunel(_) | Cuadro::Pedestal | Cuadro::Tocon => {
+                Cuadro::Bloque
+                | Cuadro::Tunel(_)
+                | Cuadro::Pedestal
+                | Cuadro::Tocon
+                | Cuadro::Chapa(_) => {
                     return None;
                 }
                 Cuadro::Muro => muros += 1,
@@ -307,6 +365,7 @@ impl Tablero {
             Cuadro::Bloque => self.altura_bloque,
             Cuadro::Pedestal => objetivos::ALTO,
             Cuadro::Tocon => self.altura_tocon,
+            Cuadro::Chapa(escalones) => escalones as f32 / ESCALONES,
             // Por el suelo se pasa.
             Cuadro::Tunel(_) => 0.0,
         }
@@ -342,8 +401,10 @@ impl Tablero {
                 let libre = |hechos: &[bool], c: usize, f: usize| {
                     self.cuadro(c, f) == cuadro && !hechos[f * w + c]
                 };
-                if matches!(cuadro, Cuadro::Libre | Cuadro::Pedestal | Cuadro::Tocon)
-                    || hechos[z * w + x]
+                if matches!(
+                    cuadro,
+                    Cuadro::Libre | Cuadro::Pedestal | Cuadro::Tocon | Cuadro::Chapa(_)
+                ) || hechos[z * w + x]
                 {
                     continue;
                 }
@@ -514,7 +575,8 @@ impl Tablero {
         let alto = self
             .altura_muro
             .max(self.altura_bloque)
-            .max(objetivos::ALTO);
+            .max(objetivos::ALTO)
+            .max(self.mas_alta);
         let lados = [
             (0, self.columnas as f32),
             (1, alto.max(self.altura_obstaculo)),
@@ -707,7 +769,7 @@ impl Tablero {
         let mut alto = None;
         for (cuadro, _) in self.cuadros_cerca([x, z], radio) {
             let suyo = match cuadro {
-                Cuadro::Muro | Cuadro::Bloque => self.altura_de(cuadro),
+                Cuadro::Muro | Cuadro::Bloque | Cuadro::Chapa(_) => self.altura_de(cuadro),
                 _ => return None,
             };
             if *alto.get_or_insert(suyo) != suyo {
@@ -720,7 +782,10 @@ impl Tablero {
     /// Altura a la que se está en un sitio; infinita si un muro lo impide.
     fn apoyo(&self, sitio: [f32; 2]) -> f32 {
         match self.lo_mas_alto(sitio, CUERPO) {
-            (_, Cuadro::Muro | Cuadro::Bloque | Cuadro::Pedestal | Cuadro::Tocon) => f32::INFINITY,
+            (
+                _,
+                Cuadro::Muro | Cuadro::Bloque | Cuadro::Pedestal | Cuadro::Tocon | Cuadro::Chapa(_),
+            ) => f32::INFINITY,
             (altura, _) => altura,
         }
     }
@@ -1367,7 +1432,7 @@ mod tests {
             columnas: 9,
             filas: 7,
             con_obstaculos: true,
-            ..Config::default()
+            ..Config::default().con_mapa()
         };
         Tablero::new(&config, Some(mapa))
     }
@@ -1378,7 +1443,7 @@ mod tests {
             columnas: 9,
             filas: 9,
             con_obstaculos: true,
-            ..Config::default()
+            ..Config::default().con_mapa()
         };
         let aristas = |mapa: &str| Tablero::new(&config, Some(mapa)).unwrap().aristas();
         assert!(aristas("").is_empty());
@@ -1399,7 +1464,7 @@ mod tests {
 
     #[test]
     fn todas_las_aristas_de_los_niveles_estan_en_el_borde_de_algo() {
-        let config = Config::default();
+        let config = Config::default().con_mapa();
         for _ in 0..5 {
             let t = Tablero::new(&config, None).unwrap();
             for [a, b] in t.aristas() {
@@ -1419,7 +1484,7 @@ mod tests {
     fn alcanza_lo_mismo_que_yendo_pasito_a_pasito() {
         let config = Config {
             con_obstaculos: true,
-            ..Config::default()
+            ..Config::default().con_mapa()
         };
         let t = Tablero::new(&config, None).unwrap();
         let mut azar = Azar::new();
@@ -1491,7 +1556,7 @@ mod tests {
                     filas: 240,
                     con_obstaculos,
                     objetivos: false,
-                    ..Config::default()
+                    ..Config::default().con_mapa()
                 };
                 let t = Tablero::new(&config, mapa).unwrap();
                 assert!(!t.aislados());
@@ -1508,7 +1573,7 @@ mod tests {
     fn se_llega_a_todas_partes_en_todos_los_niveles_y_cada_edificio_tiene_su_tunel() {
         // Las pruebas se ejecutan en la carpeta del proyecto, donde están los mapas.
         for (serie, total) in [("levels/default", 11), ("levels/theHunt", 6)] {
-            let args = ["--plantilla".to_owned(), serie.to_owned()];
+            let args = ["--plantilla", serie, "--laberinto", "1"].map(str::to_owned);
             let niveles = Config::leer("", &args, |mapa| {
                 std::fs::read_to_string(mapa).map_err(|e| format!("{mapa}: {e}"))
             });
@@ -1654,7 +1719,7 @@ mod tests {
                 obstaculos: 10,
                 con_obstaculos: true,
                 edificios: 0,
-                ..Config::default()
+                ..Config::default().con_mapa()
             };
             let t = Tablero::new(&config, None).unwrap();
             assert!(!t.aislados());
@@ -1682,7 +1747,7 @@ mod tests {
                     divisiones,
                     bloqueados: lado,
                     edificios,
-                    ..Config::default()
+                    ..Config::default().con_mapa()
                 };
                 let t = Tablero::new(&config, None).unwrap();
                 assert!(!t.aislados(), "{lado} {divisiones}");
@@ -1707,7 +1772,7 @@ mod tests {
         let config = Config {
             altura_muros: 0.8,
             altura_tuneles: 6.0,
-            ..Config::default()
+            ..Config::default().con_mapa()
         };
         let t = Tablero::new(&config, Some("")).unwrap();
         let [tunel, techo] = t.con_techo(t.altura_muro);

@@ -120,7 +120,7 @@ fn libre(tablero: &Tablero, otros: &[&Estorbo], desde: V3, hacia: V3, tope: f32)
 }
 
 /// Hacia dónde ir para acercarse a un sitio sin darse con nada por el camino.
-fn despejar(tablero: &Tablero, otros: &Obstaculos, desde: V3, destino: V3) -> V3 {
+pub fn despejar(tablero: &Tablero, otros: &Obstaculos, desde: V3, destino: V3) -> V3 {
     let alcanza =
         |o: &&Estorbo| o.margen > 0.0 && largo(resta(desde, o.centro)) < o.margen + ALCANCE;
     let otros: Vec<_> = otros.iter().filter(alcanza).collect();

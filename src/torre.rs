@@ -1,7 +1,6 @@
-//! Los ortoedros: torres que flotan de pie por fuera del tablero, quietas y repartidas por igual a lo largo de
-//! los dos costados. Disparan con el cañón giratorio que llevan encima, que se les puede romper.
+//! Los ortoedros: torres de pie sobre la nave capital, quietas: unas en el borde de la cubierta, repartidas por igual a
+//! lo largo de los dos costados, y otras por el resto del casco, perpendiculares a él. Disparan con el cañón giratorio que llevan encima, que se les puede romper.
 
-use crate::casco::Plano;
 use crate::mates::*;
 use crate::mundo::RADIO;
 use crate::tablero::Tablero;
@@ -12,17 +11,14 @@ pub const PUESTOS: usize = 10;
 pub const ALTO: f32 = 11.16;
 pub const MEDIO_ANCHO: f32 = 1.32;
 pub const MEDIO_FONDO: f32 = 1.14;
-/// A qué altura flota su base: cinco veces la de la nave.
-pub const ALTURA: f32 = 5.0 * 2.0 * RADIO;
+/// Lo que se puede volar por encima de una.
+const HOLGURA: f32 = 5.0 * 2.0 * RADIO;
 /// Lo que hay del borde del tablero a su centro.
 pub const FUERA: f32 = 2.2;
 /// La mitad de lo que mide la cabeza en la que gira el cañón, y lo que hay de su centro a la boca.
 pub const CABEZA: V3 = [0.85, 0.7, 0.85];
-/// En los costados de la nave capital: lo que hay hasta su centro, y a qué altura está su base.
-const APARTADA: f32 = 5.0;
-const BASE: f32 = -14.0;
-/// Lo más alto que llegan, que es lo más alto que se puede volar.
-pub const TECHO: f32 = ALTURA + ALTO + 2.0 * CABEZA[1];
+/// Lo más alto que se puede volar encima de la cubierta.
+pub const TECHO: f32 = HOLGURA + ALTO + 2.0 * CABEZA[1];
 pub const CANON: f32 = 2.7;
 /// La mitad de lo que mide de ancho.
 pub const GRUESO: f32 = 0.42;
@@ -45,6 +41,16 @@ fn girar_hacia(de: V3, a: V3, maximo: f32) -> V3 {
     unitario(Giro::new(eje, angulo.min(maximo)).girar(de))
 }
 
+/// Si una de las de la cubierta está a la derecha, y su sitio: dice qué puesto ocupa y cuántas hay en total. Van una a
+/// cada costado por turnos.
+pub fn en_el_borde([puesto, total]: [usize; 2], [ancho, largo]: [f32; 2]) -> (bool, [f32; 2]) {
+    let derecha = puesto % 2 == 1;
+    let suyas = (total.max(puesto + 1) - derecha as usize).div_ceil(2);
+    let x = if derecha { ancho + FUERA } else { -FUERA };
+    let z = ((puesto / 2) as f32 + 0.5) * largo / suyas as f32;
+    (derecha, [x, z])
+}
+
 #[derive(Clone)]
 pub struct Torre {
     /// Si está a la derecha, mirando hacia la proa del revés: en la x más alta.
@@ -54,37 +60,21 @@ pub struct Torre {
 }
 
 impl Torre {
-    /// Dice qué puesto ocupa y cuántas hay en total: van una a cada costado por turnos.
-    pub fn new([puesto, total]: [usize; 2], tablero: &Tablero) -> (Self, [f32; 2]) {
-        let derecha = puesto % 2 == 1;
-        let suyas = (total.max(puesto + 1) - derecha as usize).div_ceil(2);
+    /// Una de las del borde de la cubierta, y su sitio.
+    pub fn new(puesto: [usize; 2], tablero: &Tablero) -> (Self, [f32; 2]) {
+        let medidas = [tablero.columnas, tablero.filas].map(|n| n as f32);
+        let (derecha, sitio) = en_el_borde(puesto, medidas);
+        (Self::mirando(derecha), sitio)
+    }
+
+    /// Una quieta, que mira hacia un lado de donde está.
+    pub fn mirando(derecha: bool) -> Self {
         let mut torre = Self {
             derecha,
             canon: [0.0; 3],
         };
         torre.canon = torre.al_frente();
-        let [ancho, largo] = [tablero.columnas, tablero.filas].map(|n| n as f32);
-        let x = if derecha { ancho + FUERA } else { -FUERA };
-        let z = ((puesto / 2) as f32 + 0.5) * largo / suyas as f32;
-        (torre, [x, z])
-    }
-
-    /// Una de las de fuera, en un costado de la nave: también por turnos. Dice dónde está su base.
-    pub fn de_costado([puesto, total]: [usize; 2], plano: &Plano) -> (Self, V3) {
-        let derecha = puesto % 2 == 1;
-        let suyas = (total.max(puesto + 1) - derecha as usize).div_ceil(2);
-        let z = ((puesto / 2) as f32 + 0.5) * plano.largo / suyas as f32;
-        // Lo más ancha que es por ahí: el costado puede ir en cuesta.
-        let cerca = [-MEDIO_ANCHO, 0.0, MEDIO_ANCHO].map(|mas| plano.manga(z + 2.0 * mas));
-        let lejos = cerca.into_iter().fold(0.0, f32::max) + APARTADA;
-        let x = plano.ancho / 2.0 + if derecha { lejos } else { -lejos };
-        let mut torre = Self {
-            // Al revés que las de la cubierta: miran hacia el espacio.
-            derecha: !derecha,
-            canon: [0.0; 3],
-        };
-        torre.canon = torre.al_frente();
-        (torre, [x, BASE, z])
+        torre
     }
 
     /// Lo que mide desde el centro hasta cada lado.

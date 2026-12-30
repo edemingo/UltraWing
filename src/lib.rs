@@ -9,6 +9,7 @@ mod caza;
 mod chapa;
 mod config;
 mod configurador;
+mod construcciones;
 mod cuerpo;
 mod enemigos;
 mod escena;

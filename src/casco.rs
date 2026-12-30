@@ -4,10 +4,12 @@
 
 use crate::capitales::Capital;
 use crate::config::Config;
+use crate::construcciones::{Sitio, del_casco};
 use crate::flota::azar;
 use crate::mates::*;
 use crate::tablero::Tablero;
 use std::f32::consts::TAU;
+use std::sync::Arc;
 
 /// Lo que se le parece al color del casco cada trozo.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -145,15 +147,44 @@ pub struct Plano {
     pub capital: Capital,
     pub ancho: f32,
     pub largo: f32,
+    /// Las construcciones y las Torres que lleva repartidas por el casco, y las Torres del borde de la cubierta.
+    pub grupos: usize,
+    pub torres: usize,
+    pub en_el_borde: usize,
 }
 
 impl Plano {
     pub fn new(config: &Config, tablero: &Tablero) -> Self {
+        let en_el_borde = config.torres_de_cubierta();
+        let medidas = [tablero.columnas, tablero.filas].map(|n| n as f32);
         Self {
-            capital: config.capital,
-            ancho: tablero.columnas as f32,
-            largo: tablero.filas as f32,
+            grupos: config.construcciones_casco,
+            // Donde la cubierta no las lleva, por fuera tampoco.
+            torres: match config.vuelo_libre && en_el_borde > 0 {
+                true => config.torres_fuera,
+                false => 0,
+            },
+            en_el_borde,
+            ..Self::pelado(config.capital, medidas)
         }
+    }
+
+    /// Una nave sin construcciones ni Torres.
+    pub fn pelado(capital: Capital, [ancho, largo]: [f32; 2]) -> Self {
+        Self {
+            capital,
+            ancho,
+            largo,
+            grupos: 0,
+            torres: 0,
+            en_el_borde: 0,
+        }
+    }
+
+    /// Los sitios del casco que llevan algo.
+    pub fn sitios(&self) -> Arc<Vec<Sitio>> {
+        let pelado = Self::pelado(self.capital, [self.ancho, self.largo]);
+        del_casco(self, &Casco::new(pelado).macizo)
     }
 
     pub fn escala(&self) -> f32 {
@@ -244,6 +275,15 @@ impl Plano {
         suyas
             .map(|(centro, radio)| (self.punto(*centro), radio * self.escala()))
             .collect()
+    }
+
+    /// Si un punto está junto a la boca de una turbina o a un motor.
+    pub fn junto_a_una_boca(&self, [x, y, z]: V3) -> bool {
+        let motores = self.motores().into_iter().map(|(c, r, _)| (c, r));
+        let mut bocas = motores.chain(self.turbinas());
+        bocas.any(|([a, b, c], radio)| {
+            (x - a).hypot(y - b) < 1.5 * radio && (z - c).abs() < 1.5 * radio
+        })
     }
 
     /// Si debajo de un punto está la cubierta, y no el espacio.
@@ -657,11 +697,19 @@ impl Casco {
         for ([min, max], tono) in puente(plano.ancho, plano.largo).into_iter().zip(tonos) {
             casco.caja(min, max, tono);
         }
+        casco.construir(&plano);
+        casco
+    }
+
+    /// La de un nivel, con lo que tiene construido encima del tablero.
+    pub fn de(config: &Config, tablero: &Tablero) -> Self {
+        let mut casco = Self::new(Plano::new(config, tablero));
+        casco.sobre_la_cubierta(&tablero.construcciones);
         casco
     }
 
     /// Añade una cara, vuelta hacia el lado contrario al de un punto de dentro.
-    fn cara(&mut self, mut cara: Vec<V3>, tono: Tono, dentro: V3) {
+    pub fn cara(&mut self, mut cara: Vec<V3>, tono: Tono, dentro: V3) {
         if escalar(normal(&cara), resta(cara[0], dentro)) < 0.0 {
             cara.reverse();
         }
@@ -706,13 +754,7 @@ mod tests {
     ];
 
     fn planos() -> impl Iterator<Item = Plano> {
-        let de = |capital| {
-            TABLEROS.map(|[ancho, largo]| Plano {
-                capital,
-                ancho,
-                largo,
-            })
-        };
+        let de = |capital| TABLEROS.map(|medidas| Plano::pelado(capital, medidas));
         CAPITALES.into_iter().flat_map(de)
     }
 
@@ -752,11 +794,7 @@ mod tests {
     #[test]
     fn lo_que_ocupa_cada_nave_es_lo_que_mide_su_casco() {
         for capital in CAPITALES {
-            let plano = Plano {
-                capital,
-                ancho: 60.0,
-                largo: 240.0,
-            };
+            let plano = Plano::pelado(capital, [60.0, 240.0]);
             let casco = Casco::new(plano);
             for i in 0..27 {
                 // Lo más ancho de todo lo que pasa por ese sitio.
@@ -798,11 +836,7 @@ mod tests {
 
     #[test]
     fn entre_los_cascos_del_tridente_no_hay_nada() {
-        let plano = Plano {
-            capital: Capital::Tridente,
-            ancho: 60.0,
-            largo: 240.0,
-        };
+        let plano = Plano::pelado(Capital::Tridente, [60.0, 240.0]);
         // El centro está en 30: a 45 de él está el hueco, y a 53 empieza el casco de al lado.
         for (x, donde) in [(30.0, 30.0), (-20.0, -23.0), (77.0, 83.0), (200.0, 109.0)] {
             assert!((plano.arrimar(x, 100.0) - donde).abs() < 1.0, "{x}");

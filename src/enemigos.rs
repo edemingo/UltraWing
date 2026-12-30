@@ -2,20 +2,20 @@
 
 use crate::armas::{Arma, Auxiliar};
 use crate::atencion::{Atencion, DUDA};
-use crate::casco::Plano;
 use crate::caza::{self, Caza};
 use crate::config::Config;
+use crate::construcciones;
 use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
 use crate::fichas::{Auxiliares, repartido};
 use crate::freno::Freno;
-use crate::helicoptero::{self, Helicoptero, Plan};
+use crate::helicoptero::{self, Helicoptero, Plan, PorFuera};
 use crate::mates::*;
 use crate::mecha;
 use crate::mundo::{IMPACTO, VELOCIDAD_DISPARO};
 use crate::solido::{Forma, Solido};
 use crate::sonido::Sonido;
 use crate::tablero::{CUERPO, PEGADO, Tablero};
-use crate::torre::{ALTURA, Torre};
+use crate::torre::Torre;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tipo {
@@ -250,8 +250,10 @@ pub struct Enemigo {
 }
 
 mod maniobras;
+mod por_el_casco;
 
 use maniobras::Acrobacias;
+pub use por_el_casco::buscar_trozo;
 
 /// Si dos puntos se ven, sin muros de por medio.
 pub fn se_ven(tablero: &Tablero, a: V3, b: V3) -> bool {
@@ -318,7 +320,7 @@ fn repartir(enemigos: &mut [&mut Enemigo], atacantes: usize, jugador: Option<Jug
     let mut esperan: Vec<_> = (enemigos.iter_mut())
         .filter(|e| e.puede_atacar() && !e.turno)
         .collect();
-    let lejos = |e: &Enemigo| separacion(e.cuerpo.sitio, jugador.sitio);
+    let lejos = |e: &Enemigo| largo(resta(e.cuerpo.centro(), jugador.centro));
     esperan.sort_by(|a, b| {
         let antes = responde(b).cmp(&responde(a));
         antes.then(lejos(a).total_cmp(&lejos(b)))
@@ -398,21 +400,19 @@ impl Enemigo {
     /// Un ortoedro: el puesto que ocupa y cuántos hay.
     pub fn torre(puesto: [usize; 2], config: &Config, tablero: &Tablero) -> Self {
         let (torre, sitio) = Torre::new(puesto, tablero);
-        Self::con_torre(torre, sitio, config)
+        Self::con_torre(torre, sitio, None, config)
     }
 
-    /// Una de las que van por fuera, a los costados de la nave capital.
-    pub fn torre_de_fuera(puesto: [usize; 2], config: &Config, plano: &Plano) -> Self {
-        let (torre, [x, base, z]) = Torre::de_costado(puesto, plano);
-        let mut suya = Self::con_torre(torre, [x, z], config);
-        suya.cuerpo.pies += base - ALTURA;
-        suya
+    /// Una de las del casco, sobre su base y perpendicular a él.
+    pub fn torre_del_casco(cual: usize, marco: Marco, config: &Config) -> Self {
+        let marco = marco.mueve([0.0, construcciones::BASE, 0.0]);
+        Self::con_torre(Torre::mirando(cual % 2 == 1), [0.0; 2], Some(marco), config)
     }
 
-    fn con_torre(torre: Torre, sitio: [f32; 2], config: &Config) -> Self {
+    fn con_torre(torre: Torre, sitio: [f32; 2], marco: Option<Marco>, config: &Config) -> Self {
         let tipo = Tipo::Ortoedro;
         Self {
-            cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio),
+            cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio, marco),
             canon: config.vida_canones,
             ..Self::new(tipo, sitio, config)
         }
@@ -587,8 +587,13 @@ impl Enemigo {
     pub fn cara_a_cara(&self, jugador: Jugador) -> bool {
         let hacia = resta(jugador.centro, self.cuerpo.centro());
         let [suyo, mio] = jugador.frentes;
-        let llano = |[x, _, z]: V3| [x, 0.0, z];
         let me_mira = dentro_del_cono(jugador.frente, por(hacia, -1.0), suyo);
+        if let (Some(marco), true) = (self.cuerpo.marco, self.tipo.vigila()) {
+            // Una Torre del casco mira a todos los lados, menos por debajo de donde se apoya.
+            return me_mira && marco.desde(jugador.centro)[1] > 0.0;
+        }
+        let hacia = (self.cuerpo.marco).map_or(hacia, |m| m.traer(hacia));
+        let llano = |[x, _, z]: V3| [x, 0.0, z];
         let (mecha, torre) = (&self.cuerpo.mecha, &self.cuerpo.torre);
         me_mira
             && match (&self.caza, &self.helicoptero, mecha, torre) {
@@ -639,7 +644,6 @@ impl Enemigo {
         self.tocado += segundos;
         self.agredido = (self.agredido - segundos).max(0.0);
         if self.desarmada() {
-            self.cuerpo.flotar(segundos);
             return false;
         }
         self.mirar(segundos, tablero, jugador);
@@ -648,7 +652,6 @@ impl Enemigo {
         self.sorprendido = self.atencion.avanzar(segundos, ataca);
         self.hostigado &= self.huyendo();
         if self.tipo.vigila() {
-            self.cuerpo.flotar(segundos);
             let dispara =
                 self.vigilar(segundos, jugador) && self.puede_atacar() && self.espera == 0.0;
             if dispara {
@@ -668,6 +671,8 @@ impl Enemigo {
         }
         if self.helicoptero.is_some() {
             self.volar_despacio(segundos, tablero, jugador, otros, azar);
+        } else if self.cuerpo.marco.is_some() {
+            self.andar_por_el_casco(segundos, tablero, jugador, otros, azar);
         } else if !self.acrobacias(segundos, tablero, jugador, otros, azar) {
             let suelo = tablero.tope(self.cuerpo.sitio, CUERPO);
             self.cuerpo.caer(segundos, self.cuerpo.debajo(suelo, otros));
@@ -691,6 +696,7 @@ impl Enemigo {
         }
         let boca = self.cuerpo.boca();
         let blanco = (jugador.filter(|_| self.ve)).map(|j| j.donde_estara(boca));
+        let blanco = blanco.map(|b| self.cuerpo.marco.map_or(b, |m| m.desde(b)));
         let (sitio, pies) = (self.cuerpo.sitio, self.cuerpo.pies);
         let Some(mecha) = &mut self.cuerpo.mecha else {
             return true;
@@ -733,6 +739,23 @@ impl Enemigo {
         azar: &mut Azar,
     ) {
         let desde = self.cuerpo.centro();
+        if let Some(punto) = self.fuera {
+            let blanco = jugador.filter(|_| self.ataca());
+            let peligro = self.peligro.filter(|_| self.atencion.en_alerta());
+            let plan = PorFuera {
+                punto,
+                mira: blanco.map(|j| j.donde_estara(desde)),
+                esconderse: peligro.filter(|_| blanco.is_none()),
+                rapidez: self.rapidez(),
+            };
+            if let Some(h) = &mut self.helicoptero {
+                let queda = h.volar_por_fuera(segundos, desde, &plan, tablero, otros, azar);
+                self.cuerpo.poner(queda);
+                self.cuerpo.solido.orientar(h.giro());
+                self.se_mueve = true;
+            }
+            return;
+        }
         let destino = self.decidir(segundos, tablero, jugador, otros, azar);
         let plan = Plan {
             destino,
@@ -800,7 +823,8 @@ impl Enemigo {
     fn vigilar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
         let sabe = self.ve || self.atencion.en_alerta();
         let blanco = self.peligro.filter(|_| sabe && jugador.is_some());
-        let desde = self.cuerpo.cabeza();
+        let blanco = blanco.map(|b| self.cuerpo.marco.map_or(b, |m| m.desde(b)));
+        let desde = self.cuerpo.cabeza_suya();
         let Some(torre) = &mut self.cuerpo.torre else {
             return false;
         };
@@ -854,7 +878,12 @@ impl Enemigo {
         let alerta = self.atencion.en_alerta();
         let vision = self.vision * if alerta { ATENTO } else { 1.0 };
         self.ve = jugador.is_some_and(|j| {
-            separacion(j.sitio, self.cuerpo.sitio) <= vision && se_ven(tablero, ojo, j.centro)
+            // En la cubierta da igual lo alto que vaya; por fuera hay sitio en todas direcciones.
+            let lejos = match self.cuerpo.marco.is_some() || self.fuera.is_some() {
+                true => largo(resta(j.centro, ojo)),
+                false => separacion(j.sitio, self.cuerpo.sitio),
+            };
+            lejos <= vision && se_ven(tablero, ojo, j.centro)
         });
         let estaba = self.de_frente;
         self.de_frente = self.ve && jugador.is_some_and(|j| self.cara_a_cara(j));

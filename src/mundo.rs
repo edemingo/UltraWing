@@ -4,8 +4,9 @@ use crate::armas::{AUXILIARES, Arma, Arsenal, Auxiliar, Ayuda, PREMIOS, Premio, 
 use crate::casco::{self, Plano};
 use crate::caza::alrededor;
 use crate::config::{Clase, Config};
+use crate::construcciones::Lleva;
 use crate::cuerpo::{Cuerpo, Estorbo, margen};
-use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, repartir_turnos, se_ven};
+use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, buscar_trozo, repartir_turnos, se_ven};
 use crate::fichas::{golpes, repartido};
 use crate::freno::{Frenazo, Freno};
 use crate::huella::{Foco, Huella};
@@ -637,6 +638,12 @@ impl Mundo {
             f.nudos.clone_from(&de_fuera);
         }
         let plano = Plano::new(config, &tablero);
+        let sitios_del_casco = plano.sitios();
+        // Por dónde rondan los de fuera: los puntos del casco y, entre ellos, lo que hay por toda la nave.
+        let rondas = match tablero.fuera.is_some() {
+            true => sitios_del_casco.iter().map(|s| s.marco.o).collect(),
+            false => Vec::new(),
+        };
         let zonas = zonas(&objetivos, &tablero);
         // Dónde hay ya alguien, y lo largo que es.
         let mut ocupados = vec![(entera(config, &tablero).centro(), 2.0 * TAMANO)];
@@ -646,26 +653,56 @@ impl Mundo {
                 if clase.cuantos > PUESTOS {
                     eprintln!("aviso: solo caben {PUESTOS} {}", tipo.nombre());
                 }
-                let total = clase.cuantos.min(PUESTOS);
+                let total = config.torres_de_cubierta();
                 enemigos.extend((0..total).map(|i| Enemigo::torre([i, total], config, &tablero)));
-                if tablero.fuera.is_some() && total > 0 {
-                    let total = config.torres_fuera;
-                    let suya = |i| Enemigo::torre_de_fuera([i, total], config, &plano);
-                    enemigos.extend((0..total).map(suya));
+                if tablero.fuera.is_some() {
+                    let suyas = sitios_del_casco.iter();
+                    let suyas = suyas
+                        .filter(|s| matches!(s.lleva, Lleva::Torre))
+                        .enumerate();
+                    enemigos
+                        .extend(suyas.map(|(i, s)| Enemigo::torre_del_casco(i, s.marco, config)));
                 }
                 continue;
             }
             // Casi todos defienden algo, por turnos; los demás andan por toda la nave.
             let desde = enemigos.len();
-            // De los cazas, unos cuantos defienden lo de fuera.
-            let salen = match (tipo, de_fuera.is_empty()) {
-                (Tipo::Caza, false) => {
-                    (multiplicados(clase) as f32 * config.cazas_fuera / 100.0).round() as usize
-                }
-                _ => 0,
+            // Una parte de cada clase va por fuera de la cubierta.
+            let parte = match tipo {
+                Tipo::Caza => config.cazas_fuera,
+                Tipo::Helicoptero => config.helicopteros_fuera,
+                _ => config.mechas_fuera,
             };
-            for i in 0..salen {
-                let punto = de_fuera[i % de_fuera.len()];
+            let hay_fuera = match tipo {
+                Tipo::Mecha => tablero.fuera.is_some(),
+                _ => !(de_fuera.is_empty() && rondas.is_empty()),
+            };
+            let mut salen = match hay_fuera {
+                true => (multiplicados(clase) as f32 * parte / 100.0).round() as usize,
+                false => 0,
+            };
+            if tipo == Tipo::Mecha {
+                let mut hay: Vec<V3> = Vec::new();
+                for i in 0..salen {
+                    let trozo = buscar_trozo(&tablero, i, &hay, &mut azar);
+                    let Some(trozo) = trozo else {
+                        continue;
+                    };
+                    let mecha = Enemigo::en_el_casco(trozo, config);
+                    hay.push(trozo.o);
+                    ocupados.push((mecha.cuerpo.centro(), tipo.largo()));
+                    enemigos.push(mecha);
+                }
+                // El que no ha encontrado sitio, en la cubierta.
+                salen = hay.len();
+            }
+            for i in 0..if tipo == Tipo::Mecha { 0 } else { salen } {
+                // Unos defienden los puntos del casco y los otros lo demás.
+                let defiende = rondas.is_empty() || i % 2 == 0 && !de_fuera.is_empty();
+                let punto = match defiende {
+                    true => de_fuera[i / 2 % de_fuera.len()],
+                    false => rondas[(2 * i + 1) * rondas.len() / (2 * salen)],
+                };
                 let mut enemigo = Enemigo::new(tipo, [0.0; 2], config);
                 enemigo.fuera = Some(punto);
                 // El sitio en el que queda más lejos de los demás, o el primero en el que ya basta.
@@ -1050,7 +1087,7 @@ impl Mundo {
         let [x, z] = self.cuerpo.sitio;
         let cerca = |c: &Cuerpo| (c.sitio[0] - x).hypot(c.sitio[1] - z) < HUELLAS_LEJOS;
         let suyos = (self.enemigos.iter())
-            .filter(|e| !e.tipo.vigila() && cerca(&e.cuerpo))
+            .filter(|e| !e.tipo.vigila() && e.cuerpo.marco.is_none() && cerca(&e.cuerpo))
             .map(|e| Foco {
                 sitio: e.cuerpo.sitio,
                 pies: e.cuerpo.pies,
@@ -1610,8 +1647,7 @@ impl Mundo {
                     Tiro::Frena => self.config.color_ralentizador,
                 });
                 let ruidos = std::mem::take(&mut mecha.ruidos);
-                let [x, z] = e.cuerpo.sitio;
-                self.ruidos_de_mecha(&ruidos, [x, e.cuerpo.pies, z]);
+                self.ruidos_de_mecha(&ruidos, e.cuerpo.suelo());
             }
             if let (true, Some(jugador)) = (dispara, jugador) {
                 let mut boca = e.boca();
@@ -2039,8 +2075,12 @@ impl Mundo {
         let quedan: Vec<V3> = (quedan.filter(|o| o.fuera.is_some()))
             .map(|o| o.centro)
             .collect();
-        // Si no queda ninguno fuera, patrullan por toda la cubierta.
+        // Si no queda ninguno fuera, los cazas patrullan por toda la cubierta. Los helicópteros se quedan por ahí.
+        let sigue = |e: &Enemigo| quedan.is_empty() && e.helicoptero.is_some();
         for e in self.enemigos.iter_mut().filter(|e| e.fuera == Some(centro)) {
+            if sigue(e) {
+                continue;
+            }
             let lejos = |p: &V3| largo(resta(*p, centro));
             e.fuera = (quedan.iter().copied()).min_by(|a, b| lejos(a).total_cmp(&lejos(b)));
         }
@@ -2288,7 +2328,13 @@ impl Mundo {
         if caras.is_empty() {
             let e = self.enemigos.remove(i);
             if let Some(torre) = &e.cuerpo.torre {
-                self.despedazar_torre(centro, torre.medios(), color);
+                // Tumbada, ocupa hacia otros lados.
+                let [x, y, z] = torre.medios();
+                let medios = e.cuerpo.marco.map_or([x, y, z], |m| {
+                    [0, 1, 2]
+                        .map(|i| m.e[0][i].abs() * x + m.e[1][i].abs() * y + m.e[2][i].abs() * z)
+                });
+                self.despedazar_torre(centro, medios, color);
                 if !e.desarmada() {
                     self.despedazar_canon(e.cuerpo.cabeza(), color);
                 }
@@ -2485,7 +2531,7 @@ mod tests {
     use crate::atencion::Senal;
     use crate::capitales::{CAPITALES, Capital};
     use crate::caza::Caza;
-    use crate::torre::{ALTO, ALTURA, FUERA};
+    use crate::torre::{ALTO, FUERA};
 
     const DT: f32 = 1.0 / 60.0;
 
@@ -2862,8 +2908,13 @@ mod tests {
     }
 
     #[test]
-    fn casi_todos_los_enemigos_defienden_los_objetivos() {
-        let config = Config::default().sin_escudos();
+    fn casi_todos_los_enemigos_de_la_cubierta_defienden_los_objetivos() {
+        let mut config = Config::default().sin_escudos();
+        (
+            config.cazas_fuera,
+            config.helicopteros_fuera,
+            config.mechas_fuera,
+        ) = (0.0, 0.0, 0.0);
         let tablero = Tablero::new(&config, Some("")).unwrap();
         let mut m = Mundo::new(&config, tablero);
         let moviles = |m: &Mundo| m.enemigos.iter().filter(|e| !e.tipo.vigila()).count();
@@ -2902,8 +2953,8 @@ mod tests {
         };
         let tablero = Tablero::new(&config, Some("")).unwrap();
         let mut m = Mundo::new(&config, tablero);
-        // Las de la configuración, y las cuatro torres de los costados.
-        assert_eq!((m.enemigos.len(), m.dianas.len()), (42, 5));
+        // Los de la configuración, y las doce Torres del casco.
+        assert_eq!((m.enemigos.len(), m.dianas.len()), (50, 5));
         m.config.sin_dano = true;
         while !m.enemigos.is_empty() {
             pasar(&mut m, 1.0, Ordenes::default());
@@ -4402,7 +4453,8 @@ mod tests {
             m.enemigos = vec![Enemigo::new(tipo, [15.5, 8.5], &config)];
             colocar(&mut m, [15.5, 17.5]);
             let (mut tiros, mut cerca) = (0, f32::MAX);
-            for _ in 0..(30.0 / DT) as usize {
+            // Un minuto: en medio, uno de cada cuatrocientos cazas dispara una sola vez.
+            for _ in 0..(60.0 / DT) as usize {
                 m.sucesos.clear();
                 m.avanzar(DT, &Ordenes::default());
                 tiros += m.sucesos.iter().filter(|s| s.sonido.de_enemigo()).count();
@@ -4455,7 +4507,8 @@ mod tests {
             filas: lado,
             bloqueados,
             obstaculos: 12,
-            ..Config::default().sin_escudos()
+            vuelo_libre: false,
+            ..Config::default().sin_escudos().con_mapa()
         };
         for clase in &mut config.clases {
             clase.cuantos = 3;
@@ -4547,10 +4600,10 @@ mod tests {
                     assert!(fuera, "{s:?}");
                     assert!(sitios[..i].iter().all(|o| separacion(*o, *s) > 2.5));
                 }
-                // Su base va siempre a la misma altura, salvo lo que se mece.
+                // Se apoyan en la cubierta.
                 for e in &m.enemigos {
                     let base = e.cuerpo.centro()[1] - ALTO / 2.0;
-                    assert!((base - ALTURA).abs() < 0.06, "{base}");
+                    assert!(base.abs() < 1e-3, "{base}");
                 }
             }
         }
@@ -4569,7 +4622,7 @@ mod tests {
                 assert_eq!(m.disparos.len(), habia + 1);
                 salen.push(m.reloj);
                 // Sale de lo alto, por encima de la torre.
-                assert!(m.disparos[habia].sitio[1] > ALTURA + ALTO - 2.7);
+                assert!(m.disparos[habia].sitio[1] > ALTO - 2.7);
             }
         }
         assert!(salen.len() >= 5, "{salen:?}");
@@ -4642,7 +4695,7 @@ mod tests {
                 );
                 // De abajo arriba, sin llegar al cañón, que tiene su propia vida.
                 let c = &m.enemigos[0].cuerpo;
-                let alto = ALTURA + 0.4 + (tiro % 7) as f32 * 1.6;
+                let alto = 0.4 + (tiro % 7) as f32 * 1.6;
                 let blanco = [c.sitio[0], alto, c.sitio[1]];
                 m.vaciar_y_disparar(blanco);
             }
@@ -5628,6 +5681,7 @@ mod tests {
         assert_eq!(m.quedan(Meta::Punto), [4, 4]);
         assert!(m.objetivos.iter().all(|o| o.fuera.is_none()));
         assert!(m.enemigos.iter().all(|e| e.fuera.is_none()));
+        assert!(m.enemigos.iter().all(|e| e.cuerpo.marco.is_none()));
         let torres = m.enemigos.iter().filter(|e| e.tipo.vigila()).count();
         assert_eq!(torres, config.clases[Tipo::Ortoedro as usize].cuantos);
         for _ in 0..600 {
@@ -5646,7 +5700,18 @@ mod tests {
             let mut m = alrededor_de(capital, [20, 80]);
             assert_eq!(m.quedan(Meta::Punto), [6, 6]);
             let guardan = |m: &Mundo| m.enemigos.iter().filter(|e| e.fuera.is_some()).count();
-            assert_eq!(guardan(&m), 3);
+            // La mitad de los seis cazas y de los doce helicópteros.
+            assert_eq!(guardan(&m), 9);
+            let mios: Vec<V3> = (m.objetivos.iter())
+                .filter(|o| o.fuera.is_some())
+                .map(|o| o.centro)
+                .collect();
+            let cazas = |m: &Mundo| {
+                (m.enemigos.iter())
+                    .filter(|e| e.caza.is_some() && e.fuera.is_some_and(|f| mios.contains(&f)))
+                    .count()
+            };
+            assert_eq!(cazas(&m), 2);
             for i in 0..m.objetivos.len() {
                 let Objetivo {
                     clase,
@@ -5669,40 +5734,154 @@ mod tests {
                 assert!(!m.tablero.choca(centro), "{capital:?} {i}");
             }
             assert!(!m.puente_protegido());
-            assert_eq!(guardan(&m), 0);
+            assert_eq!(cazas(&m), 0);
         }
     }
 
     #[test]
-    fn las_torres_de_los_costados_estan_por_fuera_del_casco_y_ven_a_quien_pasa() {
+    fn las_torres_del_casco_se_apoyan_en_el_por_todos_los_lados_y_ven_a_quien_pasa() {
         for capital in CAPITALES {
-            for medidas in [[20, 80], [60, 240]] {
-                let mut m = alrededor_de(capital, medidas);
-                let suyas: Vec<usize> = (0..m.enemigos.len())
-                    .filter(|i| {
-                        let e = &m.enemigos[*i];
-                        e.tipo.vigila() && e.cuerpo.centro()[1] < 0.0
-                    })
-                    .collect();
-                assert_eq!(suyas.len(), 4);
-                for i in suyas {
-                    let (centro, cabeza) = {
-                        let c = &m.enemigos[i].cuerpo;
-                        (c.centro(), c.cabeza())
-                    };
-                    for y in [-0.5, 0.0, 0.5, 0.62] {
-                        let punto = suma(centro, [0.0, y * ALTO, 0.0]);
-                        assert!(!m.tablero.choca_bola(punto, 1.0), "{capital:?} {punto:?}");
-                    }
-                    let medio = medidas[0] as f32 / 2.0;
-                    let lado = (centro[0] - medio).signum();
-                    llevar(&mut m, suma(cabeza, [lado * 12.0, 2.0, 0.0]));
-                    m.escudo = 0.0;
-                    pasar(&mut m, 0.2, Ordenes::default());
-                    assert!(m.enemigos[i].ve, "{capital:?}");
+            let mut m = alrededor_de(capital, [60, 240]);
+            let f = m.tablero.fuera.clone().unwrap();
+            let suyas: Vec<usize> = (0..m.enemigos.len())
+                .filter(|i| {
+                    let e = &m.enemigos[*i];
+                    e.tipo.vigila() && e.cuerpo.marco.is_some()
+                })
+                .collect();
+            assert_eq!(suyas.len(), 12, "{capital:?}");
+            // Hacia abajo, y hacia un lado y el otro.
+            let miran = |vale: &dyn Fn(V3) -> bool| {
+                let arriba = suyas.iter().map(|i| m.enemigos[*i].cuerpo.arriba());
+                arriba.filter(|a| vale(*a)).count()
+            };
+            let lados = [
+                miran(&|a| a[1] < -0.5),
+                miran(&|a| a[0] < -0.3),
+                miran(&|a| a[0] > 0.3),
+            ];
+            assert!(lados.iter().all(|n| *n > 0), "{capital:?} {lados:?}");
+            for i in suyas {
+                let (pies, arriba, cabeza) = {
+                    let c = &m.enemigos[i].cuerpo;
+                    (c.suelo(), c.arriba(), c.cabeza())
+                };
+                // Debajo tiene su base, y por encima, nada.
+                assert!(f.chapa.roza(pies, 0.1).is_some(), "{capital:?} {pies:?}");
+                for parte in [0.2, 0.5, 1.0] {
+                    let punto = suma(pies, por(arriba, parte * ALTO));
+                    assert!(!m.tablero.choca_bola(punto, 0.9), "{capital:?} {punto:?}");
                 }
+                llevar(&mut m, suma(cabeza, por(arriba, 5.0)));
+                m.escudo = 0.0;
+                pasar(&mut m, 0.2, Ordenes::default());
+                assert!(m.enemigos[i].ve, "{capital:?}");
             }
         }
+    }
+
+    #[test]
+    fn una_torre_tumbada_recibe_y_dispara_como_las_de_pie() {
+        let mut m = alrededor_de(Capital::Daga, [60, 240]);
+        m.enemigos
+            .retain(|e| e.tipo.vigila() && e.cuerpo.arriba()[1] < 0.5);
+        m.enemigos.truncate(1);
+        let (arriba, boca) = {
+            let c = &m.enemigos[0].cuerpo;
+            (c.arriba(), c.boca())
+        };
+        let c = &m.enemigos[0].cuerpo;
+        assert!(c.toca(c.centro(), 0.0, 0.0) && c.toca(c.cabeza(), 0.0, 0.0));
+        let punta = suma(c.centro(), por(arriba, 0.45 * ALTO));
+        assert!(c.toca(punta, 0.0, 0.0) && !c.toca(suma(punta, por(arriba, 4.0)), 0.0, 0.0));
+        assert!(largo(resta(c.mas_cerca(punta), punta)) < 1e-3);
+        assert!(c.toca_canon(boca, 0.1));
+        // Apunta a quien tiene enfrente, y sus disparos salen hacia él.
+        let yo = suma(c.cabeza(), por(arriba, 12.0));
+        llevar(&mut m, yo);
+        (m.escudo, m.config.frente_nave, m.nave.velocidad) = (0.0, 360.0, [0.0; 3]);
+        let jugador = Jugador {
+            sitio: [yo[0], yo[2]],
+            centro: yo,
+            velocidad: [0.0; 3],
+            frente: [0.0, 0.0, 1.0],
+            frentes: [360.0, 360.0],
+        };
+        let dispara = (0..300).any(|_| {
+            repartir_turnos(&mut m.enemigos, [1, 1], Some(jugador));
+            let e = &mut m.enemigos[0];
+            e.avanzar(DT, &m.tablero, Some(jugador), &[], &mut m.azar)
+        });
+        let c = &m.enemigos[0].cuerpo;
+        let sale = unitario(resta(c.boca(), c.cabeza()));
+        assert!(dispara && escalar(sale, unitario(resta(yo, c.cabeza()))) > 0.99);
+    }
+
+    #[test]
+    fn los_enemigos_se_reparten_por_toda_la_nave() {
+        for capital in CAPITALES {
+            let mut m = alrededor_de(capital, [60, 240]);
+            // De cada clase, la mitad por fuera de la cubierta.
+            for (tipo, cuantos) in [(Tipo::Helicoptero, 6), (Tipo::Caza, 3), (Tipo::Mecha, 6)] {
+                let suyos = m.enemigos.iter().filter(|e| e.tipo == tipo);
+                let fuera = suyos.filter(|e| e.fuera.is_some() || e.cuerpo.marco.is_some());
+                assert_eq!(fuera.count(), cuantos, "{capital:?} {tipo:?}");
+            }
+            // Los mechas andan pegados al casco, los hay debajo y no se paran.
+            let f = m.tablero.fuera.clone().unwrap();
+            m.enemigos
+                .retain(|e| e.cuerpo.marco.is_some() && !e.tipo.vigila());
+            let debajo = m.enemigos.iter().filter(|e| e.cuerpo.arriba()[1] < 0.0);
+            assert!(debajo.count() > 0, "{capital:?}");
+            // Desde el principio, su cañón está donde él.
+            for e in &m.enemigos {
+                assert!(largo(resta(e.boca(), e.cuerpo.centro())) < 2.5);
+            }
+            let mut anda = vec![0.0; m.enemigos.len()];
+            for _ in 0..1200 {
+                let antes: Vec<V3> = m.enemigos.iter().map(|e| e.cuerpo.suelo()).collect();
+                m.mover_enemigos(DT);
+                for (i, e) in m.enemigos.iter().enumerate() {
+                    let pies = e.cuerpo.suelo();
+                    let paso = largo(resta(pies, antes[i]));
+                    assert!(paso < 0.2, "{capital:?} {paso}");
+                    anda[i] += paso;
+                    assert!(f.chapa.roza(pies, 0.3).is_some(), "{capital:?} {pies:?}");
+                    assert!(!f.chapa.dentro(e.cuerpo.centro()), "{capital:?} {pies:?}");
+                }
+            }
+            let quietos = anda.iter().filter(|a| **a < 5.0).count();
+            assert!(quietos <= 1, "{capital:?} {anda:?}");
+        }
+    }
+
+    #[test]
+    fn los_helicopteros_de_fuera_van_a_por_el_jugador_y_huyen_si_les_disparan() {
+        let mut m = alrededor_de(Capital::Daga, [60, 240]);
+        m.enemigos
+            .retain(|e| e.helicoptero.is_some() && e.fuera.is_some());
+        m.enemigos.truncate(1);
+        let suyo = m.enemigos[0].cuerpo.centro();
+        // A su vista, donde quepa.
+        let yo = (0..500)
+            .map(|_| suma(suyo, por(unitario(m.azar.flecha()), 9.5)))
+            .find(|p| !m.tablero.choca_bola(*p, 1.0) && se_ven(&m.tablero, *p, suyo))
+            .unwrap();
+        llevar(&mut m, yo);
+        m.escudo = 0.0;
+        let lejos = |m: &Mundo| largo(resta(m.enemigos[0].cuerpo.centro(), yo));
+        for _ in 0..600 {
+            m.mover_enemigos(DT);
+        }
+        assert!(lejos(&m) < 9.0, "{}", lejos(&m));
+        m.enemigos[0].recibir(yo, 20.0);
+        // En algún momento deja de estar a la vista.
+        let huye = (0..900).any(|_| {
+            m.mover_enemigos(DT);
+            let c = m.enemigos[0].cuerpo.centro();
+            lejos(&m) > 14.0 || !se_ven(&m.tablero, c, yo)
+        });
+        assert!(huye, "{}", lejos(&m));
     }
 
     #[test]
@@ -5779,7 +5958,8 @@ mod tests {
                 for e in &m.enemigos {
                     let c = e.cuerpo.centro();
                     assert!(!m.tablero.choca(c), "{capital:?} {:?} {c:?}", e.tipo);
-                    let anda = !e.tipo.vigila() && e.caza.is_none();
+                    let suyo = e.fuera.is_some() || e.cuerpo.marco.is_some();
+                    let anda = !suyo && !e.tipo.vigila() && e.caza.is_none();
                     assert!(!anda || m.tablero.a_bordo(c), "{:?} {c:?}", e.tipo);
                 }
             }

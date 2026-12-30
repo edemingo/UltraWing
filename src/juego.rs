@@ -1115,7 +1115,7 @@ impl Juego {
             let (centro, _) = e.bulto();
             let lejos = largo(resta(centro, mundo.centro()));
             // El que acaba de recibir uno, también de lejos.
-            let encima = suma(centro, [0.0, e.alto_de_las_barras(), 0.0]);
+            let encima = suma(centro, por(e.cuerpo.arriba(), e.alto_de_las_barras()));
             if (lejos > LEJOS && e.tocado > 2.0)
                 || !self.camara.delante(encima)
                 || !se_ven(&mundo.tablero, mundo.centro(), centro)
@@ -1155,7 +1155,7 @@ impl Juego {
                 self.mundo.cuerpo.sitio,
                 self.camara.frente,
                 self.config.radar,
-                e.cuerpo.sitio,
+                e.cuerpo.donde(),
             );
             let punto = centro + sitio * (radio - 6.0);
             // Las torres, cuadradas.

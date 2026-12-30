@@ -814,6 +814,11 @@ pub fn llevar((ejes, sitio): &Hueso, punto: V3) -> V3 {
     suma(*sitio, ejes.llevar(por(punto, TAMANO)))
 }
 
+/// Un hueso de un mecha que está en un trozo del casco, donde está de verdad.
+pub fn en(marco: &Marco, (Ejes(ejes), sitio): &Hueso) -> Hueso {
+    (Ejes(ejes.map(|eje| marco.hacia(eje))), marco.en(*sitio))
+}
+
 /// Lo mismo que hace `llevar`, como lo quiere la tarjeta gráfica.
 pub fn matriz((Ejes([x, y, z]), sitio): &Hueso) -> [f32; 16] {
     let mut m = [0.0; 16];

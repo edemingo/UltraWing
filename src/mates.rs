@@ -84,6 +84,48 @@ impl Giro {
     }
 }
 
+/// Un sitio con sus propios ejes: dónde está, y hacia dónde van en él lo ancho, lo alto y lo largo.
+#[derive(Clone, Copy, Debug)]
+pub struct Marco {
+    pub o: V3,
+    pub e: [V3; 3],
+}
+
+impl Marco {
+    /// Uno con los ejes de siempre.
+    pub fn recto(o: V3) -> Self {
+        Self {
+            o,
+            e: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        }
+    }
+
+    /// Una dirección suya, en las de fuera, y al revés.
+    pub fn hacia(&self, v: V3) -> V3 {
+        (0..3).fold([0.0; 3], |s, i| suma(s, por(self.e[i], v[i])))
+    }
+
+    pub fn traer(&self, v: V3) -> V3 {
+        self.e.map(|eje| escalar(eje, v))
+    }
+
+    /// Un punto suyo, en el espacio de fuera, y al revés.
+    pub fn en(&self, p: V3) -> V3 {
+        suma(self.o, self.hacia(p))
+    }
+
+    pub fn desde(&self, p: V3) -> V3 {
+        self.traer(resta(p, self.o))
+    }
+
+    pub fn mueve(&self, p: V3) -> Self {
+        Self {
+            o: self.en(p),
+            ..*self
+        }
+    }
+}
+
 /// Números al azar, distintos en cada ejecución.
 pub struct Azar(u64);
 

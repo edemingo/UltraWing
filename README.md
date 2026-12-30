@@ -1,8 +1,8 @@
 # UltraWing
 
-Juego en 3D para Linux, hecho en Rust con IA. Pilotas una nave que nunca se para sobre la
-cubierta de un destructor espacial, entre laberintos de muros y edificios altísimos con túneles por los que colarse, y
-también alrededor de él y por debajo. El objetivo es destruir
+Juego en 3D para Linux, hecho en Rust con IA. Pilotas una nave que nunca se para por encima de
+un destructor espacial, alrededor de él y por debajo, entre sus construcciones y las Torres que lo vigilan por todos
+los lados. El objetivo es destruir
 la nave: sus seis puntos estratégicos y, después, el puente de mando. Hay siete naves para elegir, cada una con sus
 armas, su vida y su velocidad. Está empezando: el motor viene de ICO Adventures 1.8.10.
 
