@@ -13,7 +13,7 @@ use crate::huella::Ventana;
 use crate::mates::*;
 use crate::mecha::{
     self, Mecha,
-    piezas::{Tono as DelMecha, piezas as piezas_del_mecha},
+    piezas::{Pieza as PiezaDeMecha, Tono as DelMecha, piezas as piezas_del_mecha},
 };
 use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
 use crate::nave::{ENDEREZA, Modelo, TAMANO, ladeo_de};
@@ -1766,6 +1766,7 @@ struct Estampa {
     vivas: [f32; PLACAS],
     /// De lejos, sin los detalles, que no se distinguen.
     cerca: bool,
+    ligero: bool,
 }
 
 const TONOS: usize = 6;
@@ -1776,6 +1777,7 @@ const _: () = assert!(mecha::piezas::HUESOS == 19);
 impl Estampa {
     fn new(mecha: &Mecha, cuerpo: &Cuerpo, color: V3, brillo: f32, cerca: bool) -> Self {
         let brillo = brillo.min(1.0);
+        let ligero = mecha.talle.ligero;
         let mut tonos = [0.0; 4 * TONOS];
         for (suyos, tono) in tonos.chunks_exact_mut(4).zip([
             DelMecha::Blindaje,
@@ -1786,6 +1788,14 @@ impl Estampa {
             DelMecha::Luz,
         ]) {
             let ([r, g, b], brillo) = match tono {
+                // El ligero es de un solo color, en tres tonos; lo demás son sus agujeros.
+                DelMecha::Claro if ligero => (suma(por(color, 0.95), [0.08; 3]), brillo),
+                DelMecha::Blindaje if ligero => (suma(por(color, 0.7), [0.02; 3]), brillo),
+                DelMecha::Oscuro if ligero => (suma(por(color, 0.47), [0.03; 3]), brillo),
+                DelMecha::Canon if ligero => ([0.05, 0.055, 0.07], 0.9),
+                DelMecha::Boca if ligero && mecha.carga.is_none() => {
+                    (suma(por(color, 0.47), [0.03; 3]), brillo)
+                }
                 DelMecha::Blindaje => (color, brillo),
                 DelMecha::Claro => (suma(por(color, 0.68), [0.32; 3]), brillo),
                 DelMecha::Oscuro => (suma(por(color, 0.3), [0.07; 3]), brillo),
@@ -1798,23 +1808,24 @@ impl Estampa {
         Self {
             huesos: (mecha.huesos().iter())
                 .map(|hueso| cuerpo.marco.map_or(*hueso, |m| mecha::en(&m, hueso)))
-                .flat_map(|hueso| mecha::matriz(&hueso))
+                .flat_map(|hueso| mecha::matriz(&hueso, mecha.talle.tamano))
                 .collect(),
             tonos,
             vivas: std::array::from_fn(|i| cuerpo.solido.conserva(i) as u8 as f32),
             cerca,
+            ligero,
         }
     }
 }
 
 /// Las piezas de un mecha, cada una como la ve su hueso; en el color van su hueso, su tono y su placa. Al
 /// final, los detalles: también se devuelve dónde empiezan.
-fn malla_del_mecha() -> (Malla, i32) {
+fn malla_del_mecha(piezas: &[PiezaDeMecha]) -> (Malla, i32) {
     let mut malla = Malla::default();
     let mut detalles = 0;
     for fina in [false, true] {
         detalles = (malla.0.len() / POR_VERTICE) as i32;
-        for pieza in piezas_del_mecha().iter().filter(|p| p.fina == fina) {
+        for pieza in piezas.iter().filter(|p| p.fina == fina) {
             let datos = [pieza.hueso, pieza.tono as usize, pieza.placa].map(|n| n as f32);
             for (esquinas, lisos) in &pieza.triangulos {
                 let mut bordes = ESQUINAS;
@@ -2716,6 +2727,9 @@ struct Pintor {
     huellas: [glow::Texture; 2],
     /// Las piezas de un mecha, y el vértice en el que empiezan los detalles.
     mecha: Buffer,
+    /// Las del ligero, igual.
+    ligero: Buffer,
+    detalles_de_ligero: i32,
     detalles: i32,
     /// Lo mismo, de una torre.
     torre: Buffer,
@@ -2876,12 +2890,12 @@ impl Pintor {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &m.huesos);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &m.tonos);
                 gl.uniform_1_f32_slice(donde[2].as_ref(), &m.vivas);
-                let cuantos = if m.cerca {
-                    self.mecha.vertices
-                } else {
-                    self.detalles
+                let (malla, detalles) = match m.ligero {
+                    true => (&self.ligero, self.detalles_de_ligero),
+                    false => (&self.mecha, self.detalles),
                 };
-                self.mecha.dibujar_solo(gl, cuantos);
+                let cuantos = if m.cerca { malla.vertices } else { detalles };
+                malla.dibujar_solo(gl, cuantos);
             }
 
             modo(3);
@@ -2977,9 +2991,12 @@ impl Escena {
     ) -> Result<Self, String> {
         let (config, tablero) = &niveles[nivel];
         let flota = Flota::new(niveles, nivel);
-        let (piezas, detalles) = malla_del_mecha();
+        let (piezas, detalles) = malla_del_mecha(piezas_del_mecha());
         let mut mecha = Buffer::new(gl)?;
         mecha.cargar(gl, &piezas);
+        let (piezas, detalles_de_ligero) = malla_del_mecha(mecha::ligero::piezas());
+        let mut ligero = Buffer::new(gl)?;
+        ligero.cargar(gl, &piezas);
         let (piezas, detalles_de_torre) = malla_de_la_torre(piezas_de_la_torre());
         let mut torre = Buffer::new(gl)?;
         torre.cargar(gl, &piezas);
@@ -3003,6 +3020,8 @@ impl Escena {
             huellas: unsafe { [gl.create_texture()?, gl.create_texture()?] },
             mecha,
             detalles,
+            ligero,
+            detalles_de_ligero,
             torre,
             detalles_de_torre,
             lanzacohetes,

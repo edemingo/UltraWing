@@ -24,14 +24,17 @@ pub enum Tipo {
     Caza,
     Ortoedro,
     Lanzacohetes,
+    /// El mecha ligero: corre más, ve más lejos y hace menos daño.
+    Ligero,
 }
 
-pub const TIPOS: [Tipo; 5] = [
+pub const TIPOS: [Tipo; 6] = [
     Tipo::Helicoptero,
     Tipo::Mecha,
     Tipo::Caza,
     Tipo::Ortoedro,
     Tipo::Lanzacohetes,
+    Tipo::Ligero,
 ];
 
 impl Tipo {
@@ -43,6 +46,7 @@ impl Tipo {
             Self::Caza => "cazas",
             Self::Ortoedro => "ortoedros",
             Self::Lanzacohetes => "lanzacohetes",
+            Self::Ligero => "ligeros",
         }
     }
 
@@ -53,7 +57,7 @@ impl Tipo {
                 helicoptero::forma(config.modelo_helicopteros),
                 helicoptero::TAMANO,
             ),
-            Self::Mecha => (mecha::forma(), 1.0),
+            Self::Mecha | Self::Ligero => (mecha::forma(self == Self::Ligero), 1.0),
             Self::Caza => (
                 Forma::nave(&caza::piezas(config.modelo_cazas)),
                 caza::TAMANO,
@@ -68,7 +72,7 @@ impl Tipo {
     pub fn largo(self) -> f32 {
         match self {
             Self::Helicoptero => 2.0 * helicoptero::TAMANO,
-            Self::Mecha => mecha::ANCHO,
+            Self::Mecha | Self::Ligero => mecha::ANCHO,
             Self::Caza => 2.0 * caza::TAMANO,
             Self::Ortoedro | Self::Lanzacohetes => 2.0,
         }
@@ -94,6 +98,7 @@ impl Tipo {
         match self {
             Self::Helicoptero => 1.3,
             Self::Mecha => 1.0,
+            Self::Ligero => 1.4,
             Self::Caza => 0.78,
             Self::Ortoedro => 0.55,
             Self::Lanzacohetes => 0.7,
@@ -104,7 +109,7 @@ impl Tipo {
     pub fn tiro(self) -> Sonido {
         match self {
             Self::Helicoptero => Sonido::TiroHelicoptero,
-            Self::Mecha => Sonido::TiroMecha,
+            Self::Mecha | Self::Ligero => Sonido::TiroMecha,
             Self::Caza => Sonido::TiroCaza,
             Self::Ortoedro => Sonido::TiroTorre,
             Self::Lanzacohetes => Sonido::TiroCohete,
@@ -115,9 +120,22 @@ impl Tipo {
     pub fn zumbido(self) -> Option<Sonido> {
         match self {
             Self::Helicoptero => Some(Sonido::Levita),
-            Self::Mecha | Self::Lanzacohetes => None,
+            Self::Mecha | Self::Ligero | Self::Lanzacohetes => None,
             Self::Ortoedro => Some(Sonido::LevitaOrtoedro),
             Self::Caza => Some(Sonido::PasaCaza),
+        }
+    }
+
+    /// Los que andan, trepan y saltan.
+    pub fn es_mecha(self) -> bool {
+        matches!(self, Self::Mecha | Self::Ligero)
+    }
+
+    /// Las medidas de un mecha.
+    fn talle(self) -> &'static mecha::Talle {
+        match self {
+            Self::Ligero => &mecha::LIGERO,
+            _ => &mecha::PESADO,
         }
     }
 
@@ -254,6 +272,8 @@ pub struct Enemigo {
     auxiliares: Auxiliares,
     danos: [usize; 4],
     rompe: usize,
+    /// La parte de ese daño que hace de verdad, a la vida y al escudo.
+    pub fuerza: f32,
     /// Los puntos que le quedan de escudo y los que tenía, y los segundos desde el último impacto en él.
     pub escudo: usize,
     pub escudo_entero: usize,
@@ -271,7 +291,7 @@ pub struct Enemigo {
     /// Segundos entre disparos.
     cadencia: f32,
     /// Centro de la zona que patrulla y su radio, si se limita a una. Quien la tiene no se para.
-    zona: Option<([f32; 2], f32)>,
+    pub(crate) zona: Option<([f32; 2], f32)>,
     ruta: Vec<[f32; 2]>,
     pub ve: bool,
     pub atencion: Atencion,
@@ -400,7 +420,9 @@ impl Enemigo {
         Self {
             tipo,
             cuerpo: match tipo {
-                Tipo::Mecha => Cuerpo::mecha(tipo.solido(config), sitio),
+                Tipo::Mecha | Tipo::Ligero => {
+                    Cuerpo::mecha(tipo.solido(config), tipo.talle(), sitio)
+                }
                 // En el suelo no cabe: al empezar a volar busca una altura.
                 Tipo::Caza => Cuerpo::nave(tipo.solido(config), [sitio[0], 0.0, sitio[1]]),
                 Tipo::Helicoptero | Tipo::Ortoedro | Tipo::Lanzacohetes => {
@@ -418,6 +440,7 @@ impl Enemigo {
             auxiliares: clase.auxiliares,
             danos: clase.danos,
             rompe: clase.rompe,
+            fuerza: clase.fuerza / 100.0,
             escudo: clase.escudo,
             escudo_entero: clase.escudo,
             tocado: f32::INFINITY,
@@ -436,7 +459,7 @@ impl Enemigo {
             atras: 0.0,
             rezago: 0.0,
             cadencia: clase.espera,
-            zona: (tipo == Tipo::Mecha).then_some((sitio, config.zona_tanques)),
+            zona: (tipo.es_mecha()).then(|| (sitio, config.de_mecha(tipo).zona)),
             ruta: Vec::new(),
             ve: false,
             atencion: Atencion::NINGUNA,
@@ -460,7 +483,7 @@ impl Enemigo {
             fuera: None,
             canon: 0,
             freno: Freno::default(),
-            acrobacias: (tipo == Tipo::Mecha).then(|| Acrobacias::new(config, sitio)),
+            acrobacias: (tipo.es_mecha()).then(|| Acrobacias::new(tipo, config, sitio)),
         }
     }
 
@@ -673,7 +696,7 @@ impl Enemigo {
         let radio = match self.tipo {
             Tipo::Helicoptero => helicoptero::BLANCO,
             Tipo::Caza => caza::BLANCO,
-            Tipo::Mecha => 0.95,
+            Tipo::Mecha | Tipo::Ligero => 0.95,
             Tipo::Ortoedro => 1.3,
             Tipo::Lanzacohetes => 2.2,
         };
@@ -749,6 +772,10 @@ impl Enemigo {
         } else {
             self.rapidez
         }
+    }
+
+    fn al_doblar(&self, hacia: [f32; 2]) -> f32 {
+        (self.cuerpo.mecha.as_ref()).map_or(1.0, |m| m.al_doblar(hacia))
     }
 
     #[cfg(test)]
@@ -1295,8 +1322,8 @@ impl Enemigo {
 
     fn ir(&mut self, destino: [f32; 2], segundos: f32, tablero: &Tablero, otros: &Obstaculos) {
         let falta = separacion(destino, self.cuerpo.sitio).max(1e-4);
-        let distancia = (self.rapidez() * segundos).min(falta);
         let rumbo = [0, 1].map(|i| (destino[i] - self.cuerpo.sitio[i]) / falta);
+        let distancia = (self.al_doblar(rumbo) * self.rapidez() * segundos).min(falta);
         // Salta lo que se puede saltar. Las cuestas suben menos que un escalón.
         let delante = [0, 1].map(|i| self.cuerpo.sitio[i] + rumbo[i] * 0.05);
         let sube = tablero.tope(delante, CUERPO) - self.cuerpo.pies;

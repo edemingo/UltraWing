@@ -6,32 +6,105 @@ use crate::nave::direccion;
 use crate::solido::Forma;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
+pub mod ligero;
 pub mod piezas;
 
 use piezas::*;
 
-/// Lo que mide, en veces el modelo: en pie, 1,6 huecos.
+/// Lo que mide el pesado, en veces el modelo: en pie, 1,6 huecos.
 const TAMANO: f32 = 0.9;
-/// La altura de su centro, que es la de la cadera de pie.
+/// La altura de su centro, que es la de la cadera de pie. La del ligero, igual.
 pub const CENTRO: f32 = 0.95 * TAMANO;
 /// Lo que mide de lado a lado.
 pub const ANCHO: f32 = 1.12;
-/// Desde su centro hasta cada lado, para recibir los disparos.
-const MEDIOS: V3 = [0.5, 0.82, 0.38];
-/// Los largos de los huesos: el muslo y la espinilla, el brazo y el antebrazo con la mano.
-const PIERNA: [f32; 2] = [0.47 * TAMANO, 0.47 * TAMANO];
+/// Los largos del brazo y del antebrazo con la mano del pesado.
 const BRAZOS: [f32; 2] = [0.37 * TAMANO, 0.52 * TAMANO];
-/// Del tobillo a la suela, y lo que se separa cada pie del centro.
-const TOBILLO: f32 = 0.11 * TAMANO;
-const PASO: f32 = 0.29 * TAMANO;
+
+/// Lo que distingue a un mecha de otro. Los largos, ya a su tamaño.
+#[derive(Debug)]
+pub struct Talle {
+    pub ligero: bool,
+    /// Lo que mide, en veces su modelo.
+    pub tamano: f32,
+    /// Desde su centro hasta cada lado, para recibir los disparos.
+    medios: V3,
+    /// Los largos del muslo y de la espinilla, y del tobillo a la suela.
+    pierna: [f32; 2],
+    tobillo: f32,
+    /// Lo que se separan del centro la cadera y el pie, y lo que pisa por delante de ella.
+    cadera: f32,
+    paso: f32,
+    delante: f32,
+    /// Radianes por segundo que giran las piernas y el torso.
+    giros: [f32; 2],
+    /// Lo que tarda como poco en dar un paso.
+    prisa: f32,
+    /// Lo que se agacha para saltar, y lo que baja el cañón como mucho.
+    agacha: f32,
+    baja: f32,
+    /// En veces el modelo: dónde empieza el torso sobre la cadera, los ejes del cañón y de la antena, y la boca.
+    torso: f32,
+    eje_del_canon: V3,
+    antena: V3,
+    boca: f32,
+    /// De dónde sale el fuego de los propulsores de la derecha, y hacia dónde.
+    tobera: [V3; 2],
+}
+
+pub static PESADO: Talle = Talle {
+    ligero: false,
+    tamano: TAMANO,
+    medios: [0.5, 0.82, 0.38],
+    pierna: [0.47 * TAMANO, 0.47 * TAMANO],
+    tobillo: 0.11 * TAMANO,
+    cadera: 0.27 * TAMANO,
+    paso: 0.29 * TAMANO,
+    delante: 0.0,
+    giros: [5.0, 4.0],
+    prisa: 0.2,
+    agacha: 0.34 * TAMANO,
+    // Al que tiene justo encima no le llega.
+    baja: -0.75,
+    torso: 0.2,
+    eje_del_canon: EJE_DEL_CANON,
+    antena: BASE_DE_ANTENA,
+    boca: BOCA,
+    tobera: [
+        [TOBERAS[1], BOCA_DE_TOBERA[0], BOCA_DE_TOBERA[1]],
+        [0.0, -1.0, 0.25],
+    ],
+};
+
+/// Las rodillas, hacia atrás; sin manos: trepa solo con las patas.
+pub static LIGERO: Talle = Talle {
+    ligero: true,
+    tamano: 1.0,
+    medios: [0.5, 0.82, 0.5],
+    pierna: ligero::PATA,
+    tobillo: ligero::SUELA,
+    cadera: ligero::LADOS[0],
+    paso: ligero::LADOS[1],
+    delante: 0.15,
+    giros: [7.0, 5.5],
+    prisa: 0.15,
+    agacha: 0.27,
+    baja: -0.6,
+    torso: 0.0,
+    eje_del_canon: ligero::EJE_DEL_CANON,
+    antena: ligero::BASE_DE_ANTENA,
+    boca: ligero::BOCA,
+    tobera: [ligero::TOBERA, [0.0, -0.8, 0.6]],
+};
+
+/// Lo que levanta el morro el ligero para subir por una pared, y al acercarse a ella.
+const MORRO_ARRIBA: f32 = 1.25;
+const SE_ACERCA: f32 = 0.7;
+/// La parte de su velocidad que no pierde el ligero ni al dar media vuelta.
+const AL_DOBLAR: f32 = 0.4;
 /// Lo que se separa de la pared al trepar.
 pub const A_LA_PARED: f32 = 0.6;
-/// Radianes por segundo que giran las piernas y el torso, y lo que se tuerce el torso como mucho.
-const GIRO: f32 = 5.0;
-const GIRO_TORSO: f32 = 4.0;
+/// Lo que se tuerce el torso como mucho, y lo que sube el cañón.
 const TORCER: f32 = 2.5;
-/// Lo que baja y sube el cañón: al que tiene justo encima no le llega.
-const BAJA: f32 = -0.75;
 const SUBE: f32 = 1.35;
 /// Lo que se puede desviar para disparar.
 const PUNTERIA: f32 = 0.04;
@@ -83,8 +156,9 @@ impl Ejes {
 pub type Hueso = (Ejes, V3);
 
 /// De una cadera a un pie, o de un hombro a una mano: los dos huesos, doblados hacia un lado. Si no llega, se
-/// estira hasta donde puede, y cerca de ese punto se va frenando para no dar un tirón.
-fn doblar(desde: V3, hasta: V3, [a, b]: [f32; 2], hacia: V3) -> ([Hueso; 2], V3) {
+/// estira hasta donde puede, y cerca de ese punto se va frenando para no dar un tirón. `reves` es que se dobla
+/// hacia atrás: la bisagra va al contrario.
+fn doblar(desde: V3, hasta: V3, [a, b]: [f32; 2], hacia: V3, reves: bool) -> ([Hueso; 2], V3) {
     const SUAVE: f32 = 0.055;
     let tope = (a + b) * 0.997;
     let d = resta(hasta, desde);
@@ -100,7 +174,7 @@ fn doblar(desde: V3, hasta: V3, [a, b]: [f32; 2], hacia: V3) -> ([Hueso; 2], V3)
     let codo = suma(desde, suma(por(u, a * coseno), por(p, a * seno)));
     let fin = suma(desde, por(u, lejos));
     // Cada hueso va hacia -y, y la bisagra es x.
-    let x = unitario(vectorial(u, p));
+    let x = por(unitario(vectorial(u, p)), if reves { -1.0 } else { 1.0 });
     let ejes = |hueso: V3| {
         let y = por(unitario(hueso), -1.0);
         Ejes([x, y, unitario(vectorial(x, y))])
@@ -261,6 +335,7 @@ impl Muelle {
 
 #[derive(Clone)]
 pub struct Mecha {
+    pub talle: &'static Talle,
     /// Hacia dónde van las piernas; 0 es hacia -z.
     rumbo: f32,
     /// Hacia dónde apunta el cañón: el ángulo en horizontal, que es el del torso, y sobre el horizonte.
@@ -288,6 +363,10 @@ pub struct Mecha {
     antena: [Muelle; 2],
     /// Segundos desde el último disparo: el cañón retrocede.
     disparo: f32,
+    /// Del ligero: lo que levanta el morro para subir por una pared, si va hacia ella, y lo que echa atrás cada brazo.
+    morro: f32,
+    se_acerca: bool,
+    vaiven: [f32; 2],
     /// El color de la munición que está a punto de disparar.
     pub carga: Option<u32>,
     /// La fuerza de los propulsores, de 0 a 1.
@@ -298,7 +377,7 @@ pub struct Mecha {
 }
 
 impl Mecha {
-    pub fn new(rumbo: f32) -> Self {
+    pub fn new(talle: &'static Talle, rumbo: f32) -> Self {
         let rumbo = recortar(rumbo);
         let quieto = Apoyo {
             parte: 1.0,
@@ -306,6 +385,7 @@ impl Mecha {
             ..Default::default()
         };
         Self {
+            talle,
             rumbo,
             torso: rumbo,
             alza: 0.05,
@@ -324,6 +404,9 @@ impl Mecha {
             cabeceo: Muelle::default(),
             antena: [Muelle::default(); 2],
             disparo: f32::INFINITY,
+            morro: 0.0,
+            se_acerca: false,
+            vaiven: [0.0; 2],
             carga: None,
             chorro: 0.0,
             ruidos: Vec::new(),
@@ -358,10 +441,21 @@ impl Mecha {
         }
     }
 
+    /// La parte de su velocidad a la que puede ir hacia un lado: el ligero, que corre, frena al doblar hasta que mira
+    /// hacia allí.
+    pub fn al_doblar(&self, [dx, dz]: [f32; 2]) -> f32 {
+        if !self.talle.ligero {
+            return 1.0;
+        }
+        let espalda = if self.de_espaldas { PI } else { 0.0 };
+        let falta = recortar(dx.atan2(-dz) - self.rumbo + espalda);
+        AL_DOBLAR + (1.0 - AL_DOBLAR) * falta.cos().max(0.0)
+    }
+
     /// Las gira hacia una dirección. Devuelve si ya mira hacia ella.
     pub fn encarar(&mut self, [dx, dz]: [f32; 2], segundos: f32) -> bool {
         let falta = recortar(dx.atan2(-dz) - self.rumbo);
-        let tope = GIRO * segundos;
+        let tope = self.talle.giros[0] * segundos;
         self.rumbo = recortar(self.rumbo + falta.clamp(-tope, tope));
         falta.abs() <= tope + 0.01
     }
@@ -377,12 +471,12 @@ impl Mecha {
             (x.atan2(-z), y.atan2(x.hypot(z)))
         });
         self.apunta = blanco.map(|_| quiere);
-        let tope = GIRO_TORSO * segundos * if trepa { 2.0 } else { 1.0 };
+        let tope = self.talle.giros[1] * segundos * if trepa { 2.0 } else { 1.0 };
         let torcido = recortar(self.torso - self.rumbo);
         let hasta = recortar(quiere - self.rumbo).clamp(-TORCER, TORCER);
         let ahora = torcido + (hasta - torcido).clamp(-tope, tope);
         self.torso = recortar(self.rumbo + ahora.clamp(-TORCER, TORCER));
-        self.alza += (alza.clamp(BAJA, SUBE) - self.alza).clamp(-tope, tope);
+        self.alza += (alza.clamp(self.talle.baja, SUBE) - self.alza).clamp(-tope, tope);
         let desvio = recortar(quiere - self.torso).abs() * alza.cos();
         // De cerca lo ve más grande.
         let vale = hacia.map_or(0.0, |v| (BLANCO / largo(v).max(0.3)).clamp(PUNTERIA, 0.5));
@@ -391,7 +485,8 @@ impl Mecha {
 
     /// Levanta el cañón: va a trepar.
     pub fn levantar_canon(&mut self, segundos: f32) {
-        self.alza += (1.3 - self.alza).clamp(0.0, 2.0 * GIRO_TORSO * segundos);
+        self.alza += (1.3 - self.alza).clamp(0.0, 2.0 * self.talle.giros[1] * segundos);
+        self.se_acerca = true;
     }
 
     /// La boca del cañón.
@@ -409,7 +504,7 @@ impl Mecha {
     /// Si algo que está en un punto, desde su centro, lo toca.
     pub fn toca(&self, punto: V3, margen: f32) -> bool {
         let suyo = Ejes::rumbo(self.rumbo).traer(punto);
-        (0..3).all(|i| suyo[i].abs() < MEDIOS[i] + margen) && suyo[1] > -CENTRO - margen
+        (0..3).all(|i| suyo[i].abs() < self.talle.medios[i] + margen) && suyo[1] > -CENTRO - margen
     }
 
     pub fn huesos(&self) -> &[Hueso; HUESOS] {
@@ -419,8 +514,11 @@ impl Mecha {
     /// Las llamas de los propulsores: de dónde salen y hacia dónde.
     pub fn toberas(&self) -> [[V3; 2]; 2] {
         let hueso = self.huesos[TORSO];
-        let [y, z] = BOCA_DE_TOBERA;
-        TOBERAS.map(|x| [[x, y, z], [x, y - 1.0, z + 0.25]].map(|p| llevar(&hueso, p)))
+        let [[x, y, z], hacia] = self.talle.tobera;
+        [-x, x].map(|x| {
+            let sale = [x, y, z];
+            [sale, suma(sale, hacia)].map(|p| llevar(&hueso, p, self.talle.tamano))
+        })
     }
 
     /// Mueve el cuerpo entero con lo que ha hecho en este instante: su sitio y la altura a la que pisa.
@@ -450,8 +548,14 @@ impl Mecha {
         self.antes = Some(ahora);
         self.velocidad = [0.0; 3];
         let giro = Ejes::rumbo(self.rumbo);
+        let Talle {
+            paso,
+            tobillo,
+            delante,
+            ..
+        } = *self.talle;
         for (i, s) in [1.0, -1.0].into_iter().enumerate() {
-            self.pies[i].punto = suma(ahora, giro.llevar([s * PASO, TOBILLO, -s * 0.12]));
+            self.pies[i].punto = suma(ahora, giro.llevar([s * paso, tobillo, -delante - s * 0.12]));
             (self.pies[i].parte, self.pies[i].cabeceo) = (1.0, 0.0);
             self.pies[i].rumbo = self.rumbo;
             self.manos[i].suelto = mano_en_reposo(s, 0.0);
@@ -472,13 +576,26 @@ impl Mecha {
 
         let (hacia, inclina, chorro) = match self.modo {
             Modo::Suelo => (0.0, -0.035 * -giro.traer(self.velocidad)[2], 0.0),
-            Modo::Carga(t) => (-0.34 * TAMANO * suave(t), -0.42 * suave(t), 0.0),
+            Modo::Carga(t) => (-self.talle.agacha * suave(t), -0.42 * suave(t), 0.0),
             // Empuja al salir, y otra vez para no caer a plomo.
             Modo::Aire(t) if !(0.4..0.68).contains(&t) => (0.0, -0.16, 1.0),
             Modo::Aire(_) => (0.0, -0.16, 0.0),
+            // El ligero se ayuda con los propulsores.
+            Modo::Trepa(_) if self.talle.ligero => (0.0, 0.0, 0.55),
             Modo::Trepa(_) => (0.0, 0.03, 0.0),
             Modo::Corona(_, t, _) => (0.0, -0.28 * (PI * t).sin(), 0.0),
         };
+        if self.talle.ligero {
+            // Por la pared va con el morro hacia arriba y la panza contra ella.
+            let morro = match self.modo {
+                Modo::Trepa(_) => MORRO_ARRIBA,
+                Modo::Corona(_, t, _) if t < 0.4 => MORRO_ARRIBA,
+                _ if self.se_acerca => SE_ACERCA,
+                _ => 0.0,
+            };
+            self.morro += (morro - self.morro) * arrimo(8.0, segundos);
+            self.se_acerca = false;
+        }
         (self.hunde).avanzar(segundos, [190.0, 19.0], hacia, 0.0);
         self.inclina += (inclina - self.inclina) * arrimo(9.0, segundos);
         self.chorro += (chorro - self.chorro) * arrimo(16.0, segundos);
@@ -503,9 +620,9 @@ impl Mecha {
             if !pie.quieto() {
                 lado = -s * 0.045;
             } else if matches!(self.modo, Modo::Suelo | Modo::Carga(_)) {
-                let cadera = suma(base, giro.llevar([s * 0.27 * TAMANO, 0.0, 0.0]));
+                let cadera = suma(base, giro.llevar([s * self.talle.cadera, 0.0, 0.0]));
                 let [dx, _, dz] = resta(pie.punto, cadera);
-                let llega = 0.95 * (PIERNA[0] + PIERNA[1]);
+                let llega = 0.95 * (self.talle.pierna[0] + self.talle.pierna[1]);
                 let tope = (llega * llega - dx * dx - dz * dz).max(0.04).sqrt();
                 baja = baja.min(pie.punto[1] + tope - base[1]);
             }
@@ -518,13 +635,22 @@ impl Mecha {
 
     fn mover_pies(&mut self, segundos: f32, ahora: V3, base: V3) {
         let giro = Ejes::rumbo(self.rumbo);
+        let Talle {
+            ligero,
+            tamano,
+            tobillo,
+            paso,
+            delante,
+            prisa,
+            ..
+        } = *self.talle;
         match self.modo {
             Modo::Suelo | Modo::Carga(_) => {
                 let [vx, _, vz] = self.velocidad;
                 let rapidez = vx.hypot(vz);
-                let dura = (0.36 - 0.06 * rapidez).clamp(0.2, 0.36);
+                let dura = (0.36 - 0.06 * rapidez).clamp(prisa, 0.36);
                 // Con el pie en el suelo, el cuerpo le pasa por encima: pisa por delante.
-                let bajo_el = |s: f32| suma(ahora, giro.llevar([s * PASO, TOBILLO, 0.0]));
+                let bajo_el = |s: f32| suma(ahora, giro.llevar([s * paso, tobillo, -delante]));
                 let pisa = [bajo_el(1.0), bajo_el(-1.0)];
                 let camina = |i: usize, queda: f32| {
                     let adelanto = queda + 0.45 * dura;
@@ -562,7 +688,13 @@ impl Mecha {
                 }
             }
             Modo::Aire(t) => {
-                let sueltos = if t < 0.12 {
+                let sueltos = if ligero {
+                    match t {
+                        ..0.12 => [([0.25, -0.86, 0.1], -0.6), ([-0.25, -0.86, 0.2], -0.7)],
+                        ..0.7 => [([0.25, -0.52, -0.25], -0.2), ([-0.25, -0.62, 0.2], -0.7)],
+                        _ => [([0.25, -0.72, -0.28], 0.1), ([-0.25, -0.72, -0.04], 0.0)],
+                    }
+                } else if t < 0.12 {
                     [([0.27, -0.88, 0.04], -0.6), ([-0.29, -0.88, 0.16], -0.7)]
                 } else if t < 0.7 {
                     [([0.27, -0.55, -0.3], -0.35), ([-0.29, -0.7, 0.28], -0.75)]
@@ -576,12 +708,12 @@ impl Mecha {
                         pie.parte = 2.0;
                     }
                     let cuanto = arrimo(11.0, segundos);
-                    pie.suelto = mezcla(pie.suelto, por(hacia, TAMANO), cuanto);
+                    pie.suelto = mezcla(pie.suelto, por(hacia, tamano), cuanto);
                     pie.cabeceo += (cabeceo - pie.cabeceo) * cuanto;
                     pie.punto = suma(base, giro.llevar(pie.suelto));
                     // Al llegar no se mete en el suelo.
                     if t > 0.9 {
-                        pie.punto[1] = pie.punto[1].max(ahora[1] + TOBILLO);
+                        pie.punto[1] = pie.punto[1].max(ahora[1] + tobillo);
                     }
                     pie.rumbo = self.rumbo;
                 }
@@ -596,8 +728,8 @@ impl Mecha {
                     }
                     if !pie.quieto() {
                         let hasta = suma(
-                            [x, pared.alto + TOBILLO, z],
-                            giro.llevar([s * PASO, 0.0, 0.0]),
+                            [x, pared.alto + tobillo, z],
+                            giro.llevar([s * paso, 0.0, -delante]),
                         );
                         let [nx, nz] = pared.normal;
                         if pie.llevar(segundos, hasta, 0.0, [0.16 * nx, 0.34, 0.16 * nz]) {
@@ -615,7 +747,7 @@ impl Mecha {
         // A lo largo de la pared, hacia su derecha.
         let lado = [nz, 0.0, -nx];
         let sube = self.velocidad[1].max(0.0);
-        let dura = (0.36 - 0.05 * sube).clamp(0.2, 0.32);
+        let dura = (0.36 - 0.05 * sube).clamp(self.talle.prisa, 0.32);
         let en = |s: f32, fuera: f32, y: f32| {
             let [x, z] = pared.punto;
             suma([x + nx * fuera, y, z + nz * fuera], por(lado, s))
@@ -630,6 +762,11 @@ impl Mecha {
             }
         };
         let pie = |s: f32, mas: f32| {
+            if self.talle.ligero {
+                // Debajo de él, que va tumbado contra la pared; en lo alto, hasta el borde.
+                let y = (base[1] + mas * TAMANO).min(pared.alto - 0.08);
+                return en(s * self.talle.paso, self.talle.tobillo, y);
+            }
             let y = base[1] + (mas - 0.56) * TAMANO;
             en(s * 0.33 * TAMANO, 0.115 * TAMANO, y)
         };
@@ -663,7 +800,12 @@ impl Mecha {
             if !a.quieto() {
                 let hasta = pie(signo(i), adelanto(a));
                 a.rumbo = self.rumbo;
-                a.llevar(segundos, hasta, FRAC_PI_2, alza(0.13));
+                let abre = match self.talle.ligero {
+                    // Hacia fuera: si pasara junto a la cadera, la pata no se podría doblar tanto.
+                    true => por(lado, signo(i) * 0.24),
+                    false => alza(0.13),
+                };
+                a.llevar(segundos, hasta, FRAC_PI_2, abre);
             }
         }
         if agarra {
@@ -678,7 +820,7 @@ impl Mecha {
                 // Cae: los pies se quedan donde pisan, y el cuerpo sigue bajando.
                 if let Some([_, y, _]) = self.antes {
                     for pie in &mut self.pies {
-                        pie.punto[1] = y + TOBILLO;
+                        pie.punto[1] = y + self.talle.tobillo;
                         (pie.parte, pie.cabeceo) = (1.0, 0.0);
                     }
                 }
@@ -688,7 +830,7 @@ impl Mecha {
             (Modo::Suelo, Modo::Trepa(_)) => {
                 // El que iba de camino sale hacia la pared desde donde está.
                 for pie in self.pies.iter_mut().filter(|p| !p.quieto()) {
-                    pie.levantar(0.3);
+                    pie.levantar(1.5 * self.talle.prisa);
                 }
             }
             (Modo::Trepa(_), Modo::Corona(..)) => {
@@ -709,21 +851,26 @@ impl Mecha {
     }
 
     fn poner_huesos(&mut self, segundos: f32, giro: Ejes, pelvis: V3) {
-        let en = |(ejes, sitio): &Hueso, p: V3| suma(*sitio, ejes.llevar(por(p, TAMANO)));
+        let talle = self.talle;
+        let en = |(ejes, sitio): &Hueso, p: V3| suma(*sitio, ejes.llevar(por(p, talle.tamano)));
         let cuerpo = giro
             .con(Ejes::ladeo(self.lado * 0.9))
-            .con(Ejes::alza(0.55 * self.inclina));
+            .con(Ejes::alza(0.55 * self.inclina + self.morro));
         self.huesos[PELVIS] = (cuerpo, pelvis);
         let tope = 9.0 * segundos;
         // Las piernas.
         for (i, s) in [1.0, -1.0].into_iter().enumerate() {
-            let cadera = en(&self.huesos[PELVIS], [s * 0.27, 0.0, 0.0]);
+            let cadera = suma(pelvis, cuerpo.llevar([s * talle.cadera, 0.0, 0.0]));
             let pie = self.pies[i];
-            let hacia = cuerpo.llevar([s * 0.16, 0.0, -1.0]);
+            let hacia = match talle.ligero {
+                true => cuerpo.llevar([0.0, 0.0, 1.0]),
+                false => cuerpo.llevar([s * 0.16, 0.0, -1.0]),
+            };
             let pierna = resta(pie.punto, cadera);
             let hacia = self.dobleces[i].seguir(giro.traer(pierna), giro.traer(hacia), tope);
             let hacia = giro.llevar(hacia);
-            let ([muslo, tibia], tobillo) = doblar(cadera, pie.punto, PIERNA, hacia);
+            let ([muslo, tibia], tobillo) =
+                doblar(cadera, pie.punto, talle.pierna, hacia, talle.ligero);
             // El faldón sigue al muslo solo a medias.
             let [_, y, z] = cuerpo.traer(resta(tibia.1, cadera));
             let abre = 0.55 * (-z).atan2(-y);
@@ -734,15 +881,20 @@ impl Mecha {
             self.huesos[PIE + i] = (suela, tobillo);
         }
         // El torso, que gira como una torreta.
-        let echado = 0.45 * self.inclina + self.cabeceo.0;
+        let mut echado = 0.45 * self.inclina + self.cabeceo.0;
+        if talle.ligero {
+            // Sin cuello: para mirar arriba o abajo ladea el cuerpo entero, un poco.
+            let mira = self.alza * (1.0 - self.morro / MORRO_ARRIBA).max(0.0);
+            echado += (0.35 * mira).clamp(-0.3, 0.35) - 0.05;
+        }
         let torso = cuerpo
             .con(Ejes::rumbo(recortar(self.torso - self.rumbo)))
             .con(Ejes::alza(echado));
-        let hueso = (torso, en(&self.huesos[PELVIS], [0.0, 0.2, 0.0]));
+        let hueso = (torso, en(&self.huesos[PELVIS], [0.0, talle.torso, 0.0]));
         self.huesos[TORSO] = hueso;
         // El cañón apunta de verdad adonde tiene que apuntar, se incline lo que se incline el cuerpo.
         let canon = Ejes::rumbo(self.torso).con(Ejes::alza(self.alza + 0.4 * self.cabeceo.0));
-        let eje = en(&hueso, EJE_DEL_CANON);
+        let eje = en(&hueso, talle.eje_del_canon);
         self.huesos[CANON] = (canon, eje);
         let culata = if self.disparo < 0.035 {
             0.26 * self.disparo / 0.035
@@ -751,11 +903,15 @@ impl Mecha {
         };
         let atras = en(&(canon, eje), [0.0, 0.0, culata]);
         self.huesos[TUBO] = (canon, atras);
-        self.boca = en(&(canon, eje), [0.0, 0.0, BOCA]);
+        self.boca = en(&(canon, eje), [0.0, 0.0, talle.boca]);
         let cimbreo = torso
             .con(Ejes::alza(0.35 * self.antena[0].0))
             .con(Ejes::ladeo(0.35 * self.antena[1].0));
-        self.huesos[ANTENA] = (cimbreo, en(&hueso, BASE_DE_ANTENA));
+        self.huesos[ANTENA] = (cimbreo, en(&hueso, talle.antena));
+        if talle.ligero {
+            self.brazos_con_canones(segundos, giro, pelvis);
+            return;
+        }
         // Los brazos: agarrados o sueltos.
         let sueltas = match self.modo {
             Modo::Trepa(_) => false,
@@ -791,7 +947,7 @@ impl Mecha {
             let brazo = suma(brazo, torso.llevar([0.4 * s * aparta, 0.0, -aparta]));
             let hacia = self.dobleces[2 + i].seguir(giro.traer(brazo), giro.traer(hacia), tope);
             let hacia = giro.llevar(hacia);
-            let ([brazo, ante], _) = doblar(hombro, suma(hombro, brazo), BRAZOS, hacia);
+            let ([brazo, ante], _) = doblar(hombro, suma(hombro, brazo), BRAZOS, hacia, false);
             let sube = escalar(torso.llevar([0.0, 1.0, 0.0]), brazo.0.0[1])
                 .clamp(-1.0, 1.0)
                 .acos();
@@ -799,6 +955,35 @@ impl Mecha {
             self.huesos[HOMBRERA + i] = (torso.con(Ejes::ladeo(abre)), hombro);
             self.huesos[BRAZO + i] = brazo;
             self.huesos[ANTEBRAZO + i] = ante;
+        }
+    }
+
+    /// Los del ligero, que llevan cañones y no se agarran: al andar van con el pie contrario, y apuntan adonde mira.
+    fn brazos_con_canones(&mut self, segundos: f32, giro: Ejes, pelvis: V3) {
+        let hueso = self.huesos[TORSO];
+        for (i, s) in [1.0, -1.0].into_iter().enumerate() {
+            let hacia = match self.modo {
+                Modo::Carga(_) => -0.7,
+                Modo::Aire(t) if t < 0.45 => 0.55,
+                Modo::Aire(_) => 0.2,
+                _ => {
+                    let pie = giro.traer(resta(self.pies[1 - i].punto, pelvis))[2];
+                    (-0.55 * (pie + self.talle.delante)).clamp(-0.35, 0.35)
+                }
+            };
+            self.vaiven[i] += (hacia - self.vaiven[i]) * arrimo(12.0, segundos);
+            let espejo = |[x, y, z]: V3| por([s * x, y, z], self.talle.tamano);
+            let hombro = suma(hueso.1, hueso.0.llevar(espejo(ligero::HOMBRO)));
+            let brazo = hueso.0.con(Ejes::alza(self.vaiven[i]));
+            let codo = suma(hombro, brazo.llevar(espejo(ligero::CODO)));
+            let apunta = 0.45 * self.vaiven[i] + (0.4 * self.alza).clamp(-0.25, 0.3);
+            self.huesos[HOMBRERA + i] = (hueso.0, hombro);
+            self.huesos[BRAZO + i] = (brazo, hombro);
+            self.huesos[ANTEBRAZO + i] = (hueso.0.con(Ejes::alza(apunta)), codo);
+            // Por si trepa: de ahí saldrían las manos que no tiene.
+            if !matches!(self.modo, Modo::Trepa(_)) {
+                (self.manos[i].punto, self.manos[i].parte) = (codo, 1.0);
+            }
         }
     }
 }
@@ -810,8 +995,8 @@ fn mano_en_reposo(s: f32, delante: f32) -> V3 {
 }
 
 /// Un punto de una pieza, donde está.
-pub fn llevar((ejes, sitio): &Hueso, punto: V3) -> V3 {
-    suma(*sitio, ejes.llevar(por(punto, TAMANO)))
+pub fn llevar((ejes, sitio): &Hueso, punto: V3, tamano: f32) -> V3 {
+    suma(*sitio, ejes.llevar(por(punto, tamano)))
 }
 
 /// Un hueso de un mecha que está en un trozo del casco, donde está de verdad.
@@ -820,21 +1005,21 @@ pub fn en(marco: &Marco, (Ejes(ejes), sitio): &Hueso) -> Hueso {
 }
 
 /// Lo mismo que hace `llevar`, como lo quiere la tarjeta gráfica.
-pub fn matriz((Ejes([x, y, z]), sitio): &Hueso) -> [f32; 16] {
+pub fn matriz((Ejes([x, y, z]), sitio): &Hueso, tamano: f32) -> [f32; 16] {
     let mut m = [0.0; 16];
     for (i, (eje, w)) in [(x, 0.0), (y, 0.0), (z, 0.0), (sitio, 1.0)]
         .into_iter()
         .enumerate()
     {
-        let t = if i < 3 { TAMANO } else { 1.0 };
+        let t = if i < 3 { tamano } else { 1.0 };
         m[4 * i..4 * i + 3].copy_from_slice(&por(*eje, t));
         m[4 * i + 3] = w;
     }
     m
 }
 
-/// Las seis placas que pierde, cada una donde está con el mecha de pie: lo que se ve lo llevan los huesos.
-pub fn forma() -> Forma {
+/// Las placas que pierde, seis el pesado y cuatro el ligero, cada una donde está con el mecha de pie: lo que se ve lo llevan los huesos.
+pub fn forma(ligero: bool) -> Forma {
     let placa = |centro: V3, normal: V3| {
         let u = unitario(vectorial(normal, [0.3, 0.2, 1.0]));
         let v = vectorial(normal, u);
@@ -847,6 +1032,14 @@ pub fn forma() -> Forma {
         ];
         (vec![borde], normal)
     };
+    if ligero {
+        return Forma::de_placas(vec![
+            placa([0.0, 0.2, -0.55], [0.0, 0.2, -0.98]),
+            placa([0.45, 0.3, 0.1], [0.98, 0.2, 0.0]),
+            placa([-0.45, 0.3, 0.1], [-0.98, 0.2, 0.0]),
+            placa([0.0, 0.35, 0.5], [0.0, 0.3, 0.95]),
+        ]);
+    }
     Forma::de_placas(vec![
         placa([0.0, 0.35, -0.35], [0.0, 0.2, -0.98]),
         placa([0.5, 0.3, 0.0], [0.98, 0.2, 0.0]),

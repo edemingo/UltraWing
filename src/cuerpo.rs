@@ -2,7 +2,7 @@
 
 use crate::gravedad::ARRIBA;
 use crate::mates::*;
-use crate::mecha::{self, Mecha};
+use crate::mecha::{self, Mecha, Talle};
 use crate::solido::{Solido, Triangulo};
 use crate::torre::cohetes::Lanzadera;
 use crate::torre::{CABEZA, CANON, Torre};
@@ -126,8 +126,8 @@ impl Cuerpo {
     }
 
     /// Un mecha, mirando hacia donde sea.
-    pub fn mecha(solido: Solido, sitio: [f32; 2]) -> Self {
-        let mut mecha = Mecha::new(sitio[0] * 1.7 + sitio[1] * 2.3);
+    pub fn mecha(solido: Solido, talle: &'static Talle, sitio: [f32; 2]) -> Self {
+        let mut mecha = Mecha::new(talle, sitio[0] * 1.7 + sitio[1] * 2.3);
         let mut cuerpo = Self::new(solido, sitio);
         cuerpo.solido.orientar(mecha.giro());
         mecha.animar(0.0, sitio, 0.0);

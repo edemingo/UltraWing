@@ -106,12 +106,12 @@ fn largo_de(v: V3) -> f32 {
 
 impl Enemigo {
     /// Un mecha en un trozo del casco.
-    pub fn en_el_casco(marco: Marco, config: &Config) -> Self {
+    pub fn en_el_casco(tipo: Tipo, marco: Marco, config: &Config) -> Self {
         let [x, _, z] = marco.o;
-        let mut suyo = Self::new(Tipo::Mecha, [0.0; 2], config);
+        let mut suyo = Self::new(tipo, [0.0; 2], config);
         (suyo.zona, suyo.acrobacias) = (None, None);
         // Cada uno, mirando hacia un lado.
-        let mut mecha = Mecha::new(x * 1.7 + z * 2.3);
+        let mut mecha = Mecha::new(tipo.talle(), x * 1.7 + z * 2.3);
         mecha.animar(0.0, [0.0; 2], 0.0);
         let cuerpo = &mut suyo.cuerpo;
         cuerpo.solido.orientar(mecha.giro());
@@ -137,7 +137,8 @@ impl Enemigo {
         let mut sigue = false;
         if let Some(destino) = self.ruta.first().copied() {
             let falta = separacion(destino, sitio);
-            let anda = (self.rapidez() * segundos).min(falta);
+            let hacia = [0, 1].map(|i| destino[i] - sitio[i]);
+            let anda = (self.al_doblar(hacia) * self.rapidez() * segundos).min(falta);
             let nuevo = [0, 1].map(|i| sitio[i] + (destino[i] - sitio[i]) / falta.max(1e-4) * anda);
             let [antes, ahora] = [sitio, nuevo].map(|[x, z]| marco.en([x, pies + CENTRO, z]));
             let choca = otros.iter().any(|o| {

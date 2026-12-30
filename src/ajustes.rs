@@ -57,6 +57,7 @@ pub fn de_combate(nombre: &str) -> bool {
     let suyos = [
         "escudo-",
         "dureza-",
+        "fuerza-",
         "espera-",
         "atacantes",
         "vida-canones",
@@ -304,6 +305,11 @@ macro_rules! capital {
                 ),
                 barra(
                     (concat!("tanques-", $clave), "Mechas", "", DEFENSA),
+                    [-1.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (concat!("ligeros-", $clave), "Light mechas", "", DEFENSA),
                     [-1.0, 50.0],
                     1.0,
                 ),
@@ -1267,6 +1273,16 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.0, 100.0],
                         10.0,
                     ),
+                    barra(
+                        (
+                            "ligeros-fuera",
+                            "Light mechas on the hull",
+                            "% of the light mechas",
+                            "How many of the light mechas of the level walk on the sides and the belly of the ship.",
+                        ),
+                        [0.0, 100.0],
+                        10.0,
+                    ),
                     con(
                         (
                             "laberinto",
@@ -1726,6 +1742,105 @@ pub const SECCIONES: &[Seccion] = &[
                         ALERTA,
                         SEPARACION,
                         color("color-tanques", "Colour"),
+                    ]
+                ),
+            },
+            Pagina {
+                nombre: "Light mechas",
+                foto: Some("ligeros"),
+                ajustes: combate!(
+                    "ligeros",
+                    [
+                        barra(
+                            ("dureza-ligeros", "Toughness", "", DUREZA),
+                            [1.0, 50.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "fuerza-ligeros",
+                                "Damage strength",
+                                "%",
+                                "How much of the damage of its weapons it really does, to your life and to your shield. At 60, each shot does 40 % less than the same one of a mecha.",
+                            ),
+                            [0.0, 300.0],
+                            5.0,
+                        ),
+                        barra(
+                            ("espera-ligeros", "Time between shots", "seconds", ESPERA),
+                            [0.2, 60.0],
+                            0.2,
+                        )
+                    ],
+                    [
+                        barra(
+                            ("multiplicador-ligeros", "Multiplier", "%", MULTIPLICADOR),
+                            [0.0, 300.0],
+                            10.0,
+                        ),
+                        barra(("ligeros", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        rapidez(
+                            ("lentitud-ligeros", "Speed", "% of the base", RAPIDEZ),
+                            90.0,
+                        ),
+                        barra(
+                            (
+                                "zona-ligeros",
+                                "Patrol area",
+                                "cells",
+                                "Each mecha patrols this far around the place where it starts.",
+                            ),
+                            [1.0, 20.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "maniobra-ligeros",
+                                "Time between moves",
+                                "seconds",
+                                "How often it climbs a wall or jumps, more or less.",
+                            ),
+                            [1.0, 60.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "trepa-ligeros",
+                                "Climbing speed",
+                                "cells per second",
+                                "How fast it climbs the buildings. While it climbs, it cannot shoot. With 0 it does not climb.",
+                            ),
+                            [0.0, 8.0],
+                            0.2,
+                        ),
+                        barra(
+                            (
+                                "salto-ligeros",
+                                "Jump length",
+                                "cells",
+                                "How far its jumps reach. With less than 2 it does not jump.",
+                            ),
+                            [0.0, 15.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "alto-salto-ligeros",
+                                "Jump height",
+                                "cells",
+                                "How much higher than where it stands it can land.",
+                            ),
+                            [0.0, 10.0],
+                            0.5,
+                        ),
+                        barra(
+                            ("vision-ligeros", "Sight", "cells", VISION),
+                            [1.0, 50.0],
+                            1.0,
+                        ),
+                        ALERTA,
+                        SEPARACION,
+                        color("color-ligeros", "Colour"),
                     ]
                 ),
             },

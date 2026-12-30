@@ -145,6 +145,8 @@ pub struct Disparo {
     pub recorrido: f32,
     vida: f32,
     pub color: u32,
+    /// La parte de su daño que hace de verdad.
+    parte: f32,
     /// Lo grande que se ve.
     pub tamano: f32,
     /// Lo que quita, si es de un enemigo.
@@ -205,6 +207,7 @@ impl Disparo {
             recorrido: 0.0,
             vida: VIDA_DISPARO,
             color,
+            parte: 1.0,
             tamano: 1.0,
             dano: None,
             frena: false,
@@ -608,7 +611,7 @@ impl Puesto {
         ocupados: &[(V3, f32)],
     ) -> Option<Self> {
         let lejos = |s: &[f32; 2]| de_la_salida(tablero, *s) > LEJOS_DE_LA_SALIDA;
-        let vuela = tipo != Tipo::Mecha && config.separacion_enemigos > 0.0;
+        let vuela = !tipo.es_mecha() && config.separacion_enemigos > 0.0;
         let alturas = if vuela { &Self::ALTURAS[..] } else { &[0.3] };
         let cabe = |en: V3| !vuela || !tablero.choca_bola(en, CASCO);
         // Lo que le sobra de separación con el que tiene más cerca.
@@ -684,6 +687,8 @@ impl Mundo {
         // Dónde hay ya alguien, y lo largo que es.
         let mut ocupados = vec![(entera(config, &tablero).centro(), 2.0 * TAMANO)];
         let mut enemigos: Vec<Enemigo> = Vec::new();
+        // Los trozos del casco por los que ya anda un mecha.
+        let mut trozos: Vec<V3> = Vec::new();
         for (clase, tipo) in config.clases.iter().zip(TIPOS) {
             if tipo.vigila() {
                 if clase.cuantos > PUESTOS {
@@ -717,32 +722,32 @@ impl Mundo {
             let parte = match tipo {
                 Tipo::Caza => config.cazas_fuera,
                 Tipo::Helicoptero => config.helicopteros_fuera,
-                _ => config.mechas_fuera,
+                _ => config.de_mecha(tipo).fuera,
             };
             let hay_fuera = match tipo {
-                Tipo::Mecha => tablero.fuera.is_some(),
+                Tipo::Mecha | Tipo::Ligero => tablero.fuera.is_some(),
                 _ => !(de_fuera.is_empty() && rondas.is_empty()),
             };
             let mut salen = match hay_fuera {
                 true => (multiplicados(clase) as f32 * parte / 100.0).round() as usize,
                 false => 0,
             };
-            if tipo == Tipo::Mecha {
-                let mut hay: Vec<V3> = Vec::new();
+            if tipo.es_mecha() {
+                let habia = trozos.len();
                 for i in 0..salen {
-                    let trozo = buscar_trozo(&tablero, i, &hay, &mut azar);
+                    let trozo = buscar_trozo(&tablero, i, &trozos, &mut azar);
                     let Some(trozo) = trozo else {
                         continue;
                     };
-                    let mecha = Enemigo::en_el_casco(trozo, config);
-                    hay.push(trozo.o);
+                    let mecha = Enemigo::en_el_casco(tipo, trozo, config);
+                    trozos.push(trozo.o);
                     ocupados.push((mecha.cuerpo.centro(), tipo.largo()));
                     enemigos.push(mecha);
                 }
                 // El que no ha encontrado sitio, en la cubierta.
-                salen = hay.len();
+                salen = trozos.len() - habia;
             }
-            for i in 0..if tipo == Tipo::Mecha { 0 } else { salen } {
+            for i in 0..if tipo.es_mecha() { 0 } else { salen } {
                 // Unos defienden los puntos del casco y los otros lo demás.
                 let defiende = rondas.is_empty() || i % 2 == 0 && !de_fuera.is_empty();
                 let punto = match defiende {
@@ -1774,7 +1779,8 @@ impl Mundo {
                     Tiro::Frena => self.config.color_ralentizador,
                 });
                 let ruidos = std::mem::take(&mut mecha.ruidos);
-                self.ruidos_de_mecha(&ruidos, e.cuerpo.suelo());
+                let tono = if mecha.talle.ligero { 1.45 } else { 1.0 };
+                self.ruidos_de_mecha(&ruidos, e.cuerpo.suelo(), tono);
             }
             if let (true, Some(jugador), Tipo::Lanzacohetes) = (dispara, jugador, e.tipo) {
                 self.lanzar_cohete(e, jugador);
@@ -1793,7 +1799,7 @@ impl Mundo {
                 };
                 let (color, dano) = match tiro {
                     // El del mecha, del color con el que ha avisado.
-                    Tiro::Dano(_, dano) if e.tipo == Tipo::Mecha => (COLOR_DANO, dano),
+                    Tiro::Dano(_, dano) if e.tipo.es_mecha() => (COLOR_DANO, dano),
                     Tiro::Dano(_, dano) => (e.color, dano),
                     Tiro::Rompe(_) => (self.config.color_rompescudos, 0),
                     Tiro::Frena => (self.config.color_ralentizador, 0),
@@ -1812,6 +1818,7 @@ impl Mundo {
                     let blanco = jugador.donde_estara(*sale);
                     let mut disparo = Disparo::enemigo(*sale, blanco, color, dano);
                     (disparo.de, disparo.andanada) = (bocas.len(), andanadas[0]);
+                    disparo.parte = e.fuerza;
                     disparo.frena = tiro == Tiro::Frena;
                     if let Tiro::Rompe(puntos) = tiro {
                         disparo.rompe = puntos;
@@ -1825,7 +1832,7 @@ impl Mundo {
                     }
                     if let Some(mecha) = &mut e.cuerpo.mecha {
                         mecha.retroceder();
-                        disparo.tamano = 1.3;
+                        disparo.tamano = if mecha.talle.ligero { 1.0 } else { 1.3 };
                         self.destello(*sale, color, 0.7);
                     }
                     if let Tiro::Dano(Arma::Tridente, dano) = tiro {
@@ -1841,6 +1848,7 @@ impl Mundo {
                             let otro = Disparo::enemigo(sale, suma(sale, hasta), color, dano);
                             self.disparos.push(Disparo {
                                 tamano: disparo.tamano,
+                                parte: disparo.parte,
                                 de: disparo.de,
                                 andanada,
                                 ..otro
@@ -1864,7 +1872,8 @@ impl Mundo {
                     Tiro::Rompe(_) => Sonido::RompescudosEnemigo,
                     Tiro::Frena => Sonido::RalentizadorEnemigo,
                 };
-                self.suena(sonido, boca, 1.0);
+                let tono = if e.tipo == Tipo::Ligero { 1.3 } else { 1.0 };
+                self.suena(sonido, boca, tono);
             }
         }
         self.enemigos = enemigos;
@@ -1875,7 +1884,7 @@ impl Mundo {
     }
 
     /// Los pasos y los saltos de un mecha, si está cerca, y el polvo que levanta.
-    fn ruidos_de_mecha(&mut self, ruidos: &[Ruido], sitio: V3) {
+    fn ruidos_de_mecha(&mut self, ruidos: &[Ruido], sitio: V3, suyo: f32) {
         let lejos = largo(resta(sitio, self.centro()));
         for ruido in ruidos {
             match ruido {
@@ -1883,7 +1892,7 @@ impl Mundo {
                     if self.paso == 0.0 {
                         self.paso = ENTRE_PASOS;
                         let tono = if *ruido == Ruido::Pisa { 1.0 } else { 1.7 };
-                        let tono = tono * (0.94 + 0.12 * self.azar.parte());
+                        let tono = suyo * tono * (0.94 + 0.12 * self.azar.parte());
                         self.suena(Sonido::PisaMecha, sitio, tono);
                     }
                 }
@@ -1892,7 +1901,7 @@ impl Mundo {
                         Ruido::Cae => Sonido::CaeMecha,
                         _ => Sonido::SaltaMecha,
                     };
-                    self.suena(sonido, sitio, 1.0);
+                    self.suena(sonido, sitio, suyo);
                     let polvo = self.particulas.len();
                     self.particulas(suma(sitio, [0.0, 0.08, 0.0]), [0.0; 3], POLVO, 14);
                     for p in &mut self.particulas[polvo..] {
@@ -2053,15 +2062,15 @@ impl Mundo {
                 if d.cohete {
                     self.estallar_cohete(antes);
                     match self.con_barrera() {
-                        true => self.desgastar(d.rompe, por(d.rumbo, -1.0)),
+                        true => self.desgastar(d.rompe as f32, por(d.rumbo, -1.0)),
                         false => self.herir(dano, por(d.rumbo, -1.0)),
                     }
                     return true;
                 }
                 let suyo = self.le_toca(d, if d.rompe > 0 { d.rompe } else { dano });
                 match d.rompe {
-                    0 => self.herir(suyo, por(d.rumbo, -1.0)),
-                    _ => self.desgastar(suyo, por(d.rumbo, -1.0)),
+                    0 => self.herir_con(suyo as f32 * d.parte, por(d.rumbo, -1.0)),
+                    _ => self.desgastar(suyo as f32 * d.parte, por(d.rumbo, -1.0)),
                 }
                 return true;
             }
@@ -2441,8 +2450,13 @@ impl Mundo {
 
     /// El jugador recibe un impacto que viene de una dirección.
     fn herir(&mut self, dano: usize, desde: V3) {
+        self.herir_con(dano as f32, desde);
+    }
+
+    /// Lo mismo, con un daño que puede no ser entero.
+    fn herir_con(&mut self, dano: f32, desde: V3) {
         let centro = self.centro();
-        if dano == 0 {
+        if dano <= 0.0 {
             return;
         }
         if self.config.sin_dano && !self.a_salvo() {
@@ -2455,7 +2469,7 @@ impl Mundo {
         }
         if self.con_barrera() {
             // Lo para sin gastarse: solo lo gastan los disparos que van contra él.
-            self.desgastar(0, desde);
+            self.desgastar(0.0, desde);
             return;
         }
         (self.herido, self.tranquilo) = (0.0, 0.0);
@@ -2471,9 +2485,9 @@ impl Mundo {
             return;
         }
         // Cuanto más daño, más grave.
-        self.suena(Sonido::HierePropio, centro, 1.1 - 0.06 * dano.min(6) as f32);
+        self.suena(Sonido::HierePropio, centro, 1.1 - 0.06 * dano.min(6.0));
         // Lo que no para el blindaje, sin perder las fracciones.
-        self.mella += dano as f32 * (1.0 - self.config.ficha().blindaje / 100.0);
+        self.mella += dano * (1.0 - self.config.ficha().blindaje / 100.0);
         let quita = (self.mella + 1e-3).floor();
         self.mella = (self.mella - quita).max(0.0);
         self.vida = self.vida.saturating_sub(quita as usize);
@@ -2485,13 +2499,13 @@ impl Mundo {
     }
 
     /// El escudo de la nave recibe un impacto que viene de una dirección. Si no queda, no pasa nada.
-    fn desgastar(&mut self, puntos: usize, desde: V3) {
+    fn desgastar(&mut self, puntos: f32, desde: V3) {
         let centro = self.centro();
         if self.a_salvo() || self.ganada() || !self.con_barrera() || self.config.sin_dano {
             self.suena(Sonido::Choque, centro, 1.0);
             return;
         }
-        let queda = self.barrera - puntos as f32;
+        let queda = self.barrera - puntos;
         self.barrera = if queda < 1.0 { 0.0 } else { queda };
         self.tocada = 0.0;
         let punto = suma(centro, por(desde, RADIO * 1.4));
@@ -2778,6 +2792,11 @@ mod tests {
         Config {
             trepa_tanques: 0.0,
             salto_tanques: 0.0,
+            ligeros: crate::config::DeMecha {
+                trepa: 0.0,
+                salto: 0.0,
+                ..Config::default().ligeros
+            },
             ..Config::default().sin_escudos()
         }
     }
@@ -2785,18 +2804,18 @@ mod tests {
     /// Y que solo dispara lo que hace daño.
     fn sin_municiones() -> Config {
         let mut config = solo_anda();
-        config.clases[Tipo::Mecha as usize].auxiliares = [None; 2];
+        for tipo in MECHAS {
+            config.clases[tipo as usize].auxiliares = [None; 2];
+        }
         config
     }
 
+    const MECHAS: [Tipo; 2] = [Tipo::Mecha, Tipo::Ligero];
+
     /// Un mundo de 11 x 11 con un mecha que trepa y salta.
-    fn con_mecha(mapa: &str, sitio: [f32; 2]) -> Mundo {
+    fn con_mecha(tipo: Tipo, mapa: &str, sitio: [f32; 2]) -> Mundo {
         let mut m = mundo(mapa);
-        m.enemigos = vec![Enemigo::new(
-            Tipo::Mecha,
-            sitio,
-            &Config::default().sin_escudos(),
-        )];
+        m.enemigos = vec![Enemigo::new(tipo, sitio, &Config::default().sin_escudos())];
         m.total_enemigos = 1;
         m.config.sin_dano = true;
         m
@@ -2952,7 +2971,7 @@ mod tests {
 
     #[test]
     fn un_enemigo_pierde_dos_caras_por_disparo_y_cae_con_uno_mas() {
-        for (tipo, caras) in TIPOS.into_iter().zip([4, 6, 12]) {
+        for (tipo, caras) in TIPOS.into_iter().zip([4, 6, 12]).chain([(Tipo::Ligero, 4)]) {
             let mut m = con_enemigo("", tipo, [5.5, 2.5]);
             for disparos in 1..=caras / 2 {
                 m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.config.ficha().dano);
@@ -3136,13 +3155,14 @@ mod tests {
             config.cazas_fuera,
             config.helicopteros_fuera,
             config.mechas_fuera,
-        ) = (0.0, 0.0, 0.0);
+            config.ligeros.fuera,
+        ) = (0.0, 0.0, 0.0, 0.0);
         let tablero = Tablero::new(&config, Some("")).unwrap();
         let mut m = Mundo::new(&config, tablero);
         let moviles = |m: &Mundo| m.enemigos.iter().filter(|e| !e.tipo.vigila()).count();
         let guardias = |m: &Mundo| m.enemigos.iter().filter(|e| e.guardia.is_some()).count();
-        assert_eq!(moviles(&m), 28);
-        assert!(guardias(&m) >= 20, "{}", guardias(&m));
+        assert_eq!(moviles(&m), 34);
+        assert!(guardias(&m) >= 25, "{}", guardias(&m));
         // Sin ver a nadie, siguen cerca de lo suyo.
         m.config.sin_dano = true;
         m.cuerpo.poner([1.0, 15.0, 1.0]);
@@ -3176,7 +3196,7 @@ mod tests {
         let tablero = Tablero::new(&config, Some("")).unwrap();
         let mut m = Mundo::new(&config, tablero);
         // Los de la configuración, y las del casco: doce Torres y seis de cohetes.
-        assert_eq!((m.enemigos.len(), m.dianas.len()), (62, 5));
+        assert_eq!((m.enemigos.len(), m.dianas.len()), (68, 5));
         m.config.sin_dano = true;
         while !m.enemigos.is_empty() {
             pasar(&mut m, 1.0, Ordenes::default());
@@ -3301,6 +3321,10 @@ mod tests {
     fn le_tira(tipo: Tipo, mut rumbo: f32, frentes: [f32; 2]) -> bool {
         let mut m = con_enemigo("", tipo, [5.5, 2.5]);
         colocar(&mut m, [5.5, 8.5]);
+        if tipo == Tipo::Ligero {
+            // Corre tanto que daría la vuelta a la nave: que se quede en su lado.
+            m.enemigos[0].zona = Some(([5.5, 2.5], 2.0));
+        }
         (m.config.frente_nave, m.config.frente_enemigos) = (frentes[0], frentes[1]);
         m.config.sin_dano = true;
         if tipo.vigila() {
@@ -4365,8 +4389,12 @@ mod tests {
 
     #[test]
     fn el_mecha_anda_sin_que_le_resbalen_los_pies() {
+        MECHAS.into_iter().for_each(anda_sin_resbalar);
+    }
+
+    fn anda_sin_resbalar(tipo: Tipo) {
         let mut m = mundo("");
-        m.enemigos = vec![Enemigo::new(Tipo::Mecha, [5.5, 2.5], &solo_anda())];
+        m.enemigos = vec![Enemigo::new(tipo, [5.5, 2.5], &solo_anda())];
         m.total_enemigos = 1;
         m.config.sin_dano = true;
         m.escudo = 100.0;
@@ -4407,10 +4435,15 @@ mod tests {
         assert!(anda > 600 && bien * 10 > anda * 6, "{bien} de {anda}");
         alza.sort_by(f32::total_cmp);
         // El que pisa solo levanta un poco el talón, y pocas veces.
-        assert!(alza[1080] < 0.14 && alza[1199] < 0.2);
-        assert!(quietos > 980 && resbala < 0.05, "{quietos} {resbala}");
-        // Entre dos y seis pasos por segundo.
-        assert!((40..=120).contains(&pasos), "{pasos}");
+        let suela = alza[0];
+        let casi = if tipo == Tipo::Ligero { 0.06 } else { 0.04 };
+        assert!(alza[1080] < suela + casi && alza[1199] < suela + 0.13);
+        // Al ligero, que corre más, alguna vez se le va un poco.
+        let tope = if tipo == Tipo::Ligero { 0.12 } else { 0.05 };
+        assert!(quietos > 980 && resbala < tope, "{quietos} {resbala}");
+        // Entre dos y seis pasos por segundo; el ligero, hasta siete.
+        let muchos = if tipo == Tipo::Ligero { 140 } else { 120 };
+        assert!((40..=muchos).contains(&pasos), "{pasos}");
     }
 
     #[test]
@@ -4455,8 +4488,14 @@ mod tests {
 
     #[test]
     fn el_mecha_trepa_hasta_la_azotea_y_mientras_no_dispara() {
+        trepa_sin_disparar(Tipo::Mecha, 2.0..6.0);
+        // El ligero, bastante más deprisa.
+        trepa_sin_disparar(Tipo::Ligero, 1.0..3.6);
+    }
+
+    fn trepa_sin_disparar(tipo: Tipo, tarda: std::ops::Range<f32>) {
         // Un edificio en medio, y la nave volando por encima.
-        let mut m = con_mecha("4-8,3-5", [5.5, 6.5]);
+        let mut m = con_mecha(tipo, "4-8,3-5", [5.5, 6.5]);
         let alto = m.config.altura_muros;
         let (mut trepa, mut arriba) = (0, false);
         let mut antes = 0.0;
@@ -4480,12 +4519,17 @@ mod tests {
         }
         assert!(arriba, "no ha subido");
         let segundos = trepa as f32 * DT;
-        assert!((2.0..6.0).contains(&segundos), "{segundos}");
+        assert!(tarda.contains(&segundos), "{tipo:?} {segundos}");
     }
 
     #[test]
     fn el_mecha_salta_y_cae_de_pie_donde_cabe() {
-        let mut m = con_mecha("1-3,3-9 7-11,3-9", [5.5, 2.0]);
+        salta_y_cae_de_pie(Tipo::Mecha, 2.0..7.5);
+        salta_y_cae_de_pie(Tipo::Ligero, 2.0..9.5);
+    }
+
+    fn salta_y_cae_de_pie(tipo: Tipo, salta: std::ops::Range<f32>) {
+        let mut m = con_mecha(tipo, "1-3,3-9 7-11,3-9", [5.5, 2.0]);
         let (mut saltos, mut cae, mut lejos) = (0, 0, 0f32);
         let mut sale = [0.0; 2];
         for i in 0..(120.0 / DT) as usize {
@@ -4511,13 +4555,46 @@ mod tests {
             }
         }
         assert!(saltos >= 5 && cae + 1 >= saltos, "{saltos} {cae}");
-        assert!((2.0..7.5).contains(&lejos), "{lejos}");
+        assert!(salta.contains(&lejos), "{tipo:?} {lejos}");
+    }
+
+    #[test]
+    fn el_mecha_ligero_es_mas_rapido_ve_mas_lejos_y_hace_menos_dano() {
+        let c = Config::default();
+        let [pesado, ligero] = MECHAS.map(|t| &c.clases[t as usize]);
+        assert!(ligero.lentitud < pesado.lentitud - 30.0);
+        assert!((ligero.vision - 1.3 * pesado.vision).abs() < 1e-3);
+        // El mismo disparo hace un 40 % menos, a la vida y al escudo, y se nota aunque el daño sea entero.
+        for barrera in [0.0, 50.0] {
+            let quita = MECHAS.map(|tipo| {
+                let mut m = mundo("");
+                let e = Enemigo::new(tipo, [5.5, 2.5], &c);
+                (m.vida, m.barrera, m.escudo) = (50, barrera, 0.0);
+                m.mella = 0.0;
+                let antes = m.vida as f32 + m.barrera;
+                for _ in 0..10 {
+                    let golpe = 2.0 * e.fuerza;
+                    match barrera > 0.0 {
+                        true => m.desgastar(golpe, ARRIBA),
+                        false => m.herir_con(golpe, ARRIBA),
+                    }
+                    m.escudo = 0.0;
+                }
+                antes - m.vida as f32 - m.barrera
+            });
+            assert!((quita[0] - 20.0).abs() < 1e-3, "{quita:?}");
+            assert!((quita[1] - 12.0).abs() < 1.0, "{quita:?}");
+        }
     }
 
     #[test]
     fn el_mecha_no_da_tirones() {
+        MECHAS.into_iter().for_each(no_da_tirones);
+    }
+
+    fn no_da_tirones(tipo: Tipo) {
         // Ningún hueso recorre de golpe más de lo que puede en un fotograma.
-        let mut m = con_mecha("4-8,3-5", [5.5, 6.5]);
+        let mut m = con_mecha(tipo, "4-8,3-5", [5.5, 6.5]);
         let mut antes: Option<Vec<V3>> = None;
         let mut mayor = (0f32, 0, 0.0);
         for i in 0..(60.0 / DT) as usize {
@@ -4537,8 +4614,9 @@ mod tests {
             }
             antes = Some(sitios);
         }
-        // Al saltar va a unos ocho huecos por segundo.
-        assert!(mayor.0 < 0.4, "{mayor:?}");
+        // Al saltar va a unos ocho huecos por segundo. El ligero corre y trepa casi el doble de rápido que el otro.
+        let tope = if tipo == Tipo::Ligero { 0.8 } else { 0.4 };
+        assert!(mayor.0 < tope, "{tipo:?} {mayor:?}");
     }
 
     #[test]
@@ -4622,7 +4700,7 @@ mod tests {
                 for (otro, b) in &ahora[..i] {
                     let (d, minimo) = (largo(resta(*a, *b)), m.separados(*tipo, otro.largo()));
                     // A un mecha que salta o que sube a una azotea se le puede cruzar alguien.
-                    let salta = [*tipo, *otro].contains(&Tipo::Mecha);
+                    let salta = tipo.es_mecha() || otro.es_mecha();
                     arrimados += usize::from(salta && d < 0.98 * minimo);
                     parejas += 1;
                     assert!(
@@ -4740,7 +4818,7 @@ mod tests {
         config.clases[Tipo::Lanzacohetes as usize].cuantos = 0;
         let tablero = Tablero::new(&config, None).unwrap();
         let mut m = Mundo::new(&config, tablero);
-        assert_eq!(m.enemigos.len(), 9);
+        assert_eq!(m.enemigos.len(), 12);
         for i in 0..1800 {
             let frente = (i / 90) as f32;
             let ordenes = Ordenes {
@@ -5663,9 +5741,9 @@ mod tests {
         );
         m.arrollar([0.0; 3], 3);
         assert_eq!((m.barrera()[0], m.cuerpo.solido.quedan()), (4.0, placas));
-        m.desgastar(2, arriba);
+        m.desgastar(2.0, arriba);
         assert_eq!(m.barrera()[0], 2.0);
-        m.desgastar(2, arriba);
+        m.desgastar(2.0, arriba);
         assert!(!m.con_barrera());
         // Medio punto por segundo: hasta que no tiene uno entero, no protege.
         pasar(&mut m, 1.0, Ordenes::default());
@@ -6295,7 +6373,12 @@ mod tests {
         for capital in CAPITALES {
             let mut m = alrededor_de(capital, [60, 240]);
             // De cada clase, la mitad por fuera de la cubierta.
-            for (tipo, cuantos) in [(Tipo::Helicoptero, 6), (Tipo::Caza, 3), (Tipo::Mecha, 6)] {
+            for (tipo, cuantos) in [
+                (Tipo::Helicoptero, 6),
+                (Tipo::Caza, 3),
+                (Tipo::Mecha, 6),
+                (Tipo::Ligero, 3),
+            ] {
                 let suyos = m.enemigos.iter().filter(|e| e.tipo == tipo);
                 let fuera = suyos.filter(|e| e.fuera.is_some() || e.cuerpo.marco.is_some());
                 assert_eq!(fuera.count(), cuantos, "{capital:?} {tipo:?}");

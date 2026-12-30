@@ -84,7 +84,7 @@ impl Eleccion {
 /// vida de los puntos y de las luces.
 #[derive(Clone, Copy, Debug)]
 pub struct DelNivel {
-    clases: [(usize, f32); 5],
+    clases: [(usize, f32); 6],
     vida_puntos: usize,
     vida_luces: usize,
 }
@@ -115,6 +115,8 @@ pub struct Clase {
     /// quita su rompescudos.
     pub danos: [usize; 4],
     pub rompe: usize,
+    /// El tanto por ciento de ese daño que hace de verdad, a la vida y al escudo. Solo se cambia en los mechas ligeros.
+    pub fuerza: f32,
     /// Los puntos que aguanta su escudo.
     pub escudo: usize,
     pub color: u32,
@@ -152,11 +154,26 @@ pub struct Cohetes {
     pub trozos_cabezas: usize,
 }
 
+/// Cómo se mueve un mecha, y cuántos andan por el casco.
+#[derive(Clone, Copy, Debug)]
+pub struct DeMecha {
+    /// De cada cien, los que andan por los costados y la panza de la nave.
+    pub fuera: f32,
+    /// Radio de la zona que vigila.
+    pub zona: f32,
+    /// Huecos por segundo a los que trepa; hasta dónde llegan sus saltos y cuánto suben; y los segundos entre dos
+    /// maniobras, más o menos. Con 0, no trepa o no salta.
+    pub trepa: f32,
+    pub salto: f32,
+    pub alto_salto: f32,
+    pub maniobra: f32,
+}
+
 /// Lo que se puede cambiar de cada nave capital. Lo que no se dice es lo que diga el nivel.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Rasgos {
     /// Los enemigos de cada tipo que la defienden.
-    pub cuantos: [Option<usize>; 5],
+    pub cuantos: [Option<usize>; 6],
     /// El daño que aguantan cada punto estratégico y cada luz del puente.
     pub vida_puntos: Option<usize>,
     pub vida_luces: Option<usize>,
@@ -339,7 +356,7 @@ pub struct Config {
     pub atras_ortoedros: f32,
     pub cohetes: Cohetes,
     /// Por tipo de enemigo, en el orden de `TIPOS`.
-    pub clases: [Clase; 5],
+    pub clases: [Clase; 6],
     /// Trucos: no recibir daño, y no gastar la barra de ningún arma.
     pub sin_dano: bool,
     pub sin_gasto: bool,
@@ -369,6 +386,8 @@ pub struct Config {
     pub salto_tanques: f32,
     pub alto_salto_tanques: f32,
     pub maniobra_tanques: f32,
+    /// Lo mismo, de los ligeros.
+    pub ligeros: DeMecha,
     /// Los cuerpos que dejan los enemigos entre ellos, y con la nave. Con 0 solo procuran no tocarse.
     pub separacion_enemigos: f32,
 }
@@ -508,6 +527,7 @@ impl Default for Config {
                     Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
                     Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
                     Tipo::Lanzacohetes => (6, 30.0, 1, 0x8F9C58),
+                    Tipo::Ligero => (6, 10.0, 1, 0xDBBD85),
                 };
                 Clase {
                     cuantos,
@@ -515,11 +535,15 @@ impl Default for Config {
                     principal: Some(Arma::Normal),
                     auxiliares: [
                         Some(Auxiliar::Rompescudos),
-                        (tipo.frena() || tipo == Tipo::Mecha).then_some(Auxiliar::Ralentizador),
+                        (tipo.frena() || tipo.es_mecha()).then_some(Auxiliar::Ralentizador),
                     ],
                     danos: [dano, 1, 1, 5],
                     rompe: if tipo == Tipo::Lanzacohetes { 1 } else { 2 },
-                    escudo: if tipo == Tipo::Lanzacohetes { 5 } else { 10 },
+                    fuerza: if tipo == Tipo::Ligero { 60.0 } else { 100.0 },
+                    escudo: match tipo {
+                        Tipo::Lanzacohetes | Tipo::Ligero => 5,
+                        _ => 10,
+                    },
                     color,
                     multiplicador: 100.0,
                     dureza: match tipo {
@@ -530,6 +554,8 @@ impl Default for Config {
                     vision: match tipo {
                         Tipo::Ortoedro => 30.0,
                         Tipo::Lanzacohetes => 24.0,
+                        // Un 30 % más que el pesado.
+                        Tipo::Ligero => 15.6,
                         _ => 12.0,
                     },
                     espera: if tipo == Tipo::Ortoedro { 1.2 } else { 3.0 },
@@ -552,6 +578,14 @@ impl Default for Config {
             salto_tanques: 7.0,
             alto_salto_tanques: 3.0,
             maniobra_tanques: 4.0,
+            ligeros: DeMecha {
+                fuera: 50.0,
+                zona: 9.0,
+                trepa: 3.6,
+                salto: 9.0,
+                alto_salto: 4.0,
+                maniobra: 3.0,
+            },
             separacion_enemigos: 3.0,
         }
     }
@@ -612,6 +646,21 @@ impl Config {
         match self.laberinto || self.mapa.is_empty() {
             true => rgb(self.color_suelo),
             false => por(rgb(self.color_casco), 0.75),
+        }
+    }
+
+    /// Lo de cada mecha: el pesado o el ligero.
+    pub fn de_mecha(&self, tipo: Tipo) -> DeMecha {
+        match tipo {
+            Tipo::Ligero => self.ligeros,
+            _ => DeMecha {
+                fuera: self.mechas_fuera,
+                zona: self.zona_tanques,
+                trepa: self.trepa_tanques,
+                salto: self.salto_tanques,
+                alto_salto: self.alto_salto_tanques,
+                maniobra: self.maniobra_tanques,
+            },
         }
     }
 
@@ -700,6 +749,7 @@ impl Config {
                 self.helicopteros_fuera = numero(nombre, valor, 0.0..=100.0)?;
             }
             "tanques-fuera" => self.mechas_fuera = numero(nombre, valor, 0.0..=100.0)?,
+            "ligeros-fuera" => self.ligeros.fuera = numero(nombre, valor, 0.0..=100.0)?,
             "vida-puntos" => self.vida_puntos = numero(nombre, valor, 1..=500)?,
             "vida-luces" => self.vida_luces = numero(nombre, valor, 1..=500)?,
             "nave-capital" => {
@@ -844,6 +894,11 @@ impl Config {
             "maniobra-tanques" => {
                 self.maniobra_tanques = numero(nombre, valor, 1.0..=60.0)?;
             }
+            "zona-ligeros" => self.ligeros.zona = numero(nombre, valor, 1.0..=20.0)?,
+            "trepa-ligeros" => self.ligeros.trepa = numero(nombre, valor, 0.0..=8.0)?,
+            "salto-ligeros" => self.ligeros.salto = numero(nombre, valor, 0.0..=15.0)?,
+            "alto-salto-ligeros" => self.ligeros.alto_salto = numero(nombre, valor, 0.0..=10.0)?,
+            "maniobra-ligeros" => self.ligeros.maniobra = numero(nombre, valor, 1.0..=60.0)?,
             "separacion-enemigos" => self.separacion_enemigos = numero(nombre, valor, 0.0..=6.0)?,
             _ => {
                 if !self.aplicar_ficha(nombre, valor)? && !self.aplicar_rasgo(nombre, valor)? {
@@ -910,6 +965,7 @@ impl Config {
             "cazas-fuera" => self.cazas_fuera.to_string(),
             "helicopteros-fuera" => self.helicopteros_fuera.to_string(),
             "tanques-fuera" => self.mechas_fuera.to_string(),
+            "ligeros-fuera" => self.ligeros.fuera.to_string(),
             "vida-puntos" => self.vida_puntos.to_string(),
             "vida-luces" => self.vida_luces.to_string(),
             "nave-capital" => self.nave_capital.nombre().to_owned(),
@@ -995,6 +1051,11 @@ impl Config {
             "salto-tanques" => self.salto_tanques.to_string(),
             "alto-salto-tanques" => self.alto_salto_tanques.to_string(),
             "maniobra-tanques" => self.maniobra_tanques.to_string(),
+            "zona-ligeros" => self.ligeros.zona.to_string(),
+            "trepa-ligeros" => self.ligeros.trepa.to_string(),
+            "salto-ligeros" => self.ligeros.salto.to_string(),
+            "alto-salto-ligeros" => self.ligeros.alto_salto.to_string(),
+            "maniobra-ligeros" => self.ligeros.maniobra.to_string(),
             "separacion-enemigos" => self.separacion_enemigos.to_string(),
             "nave" => self.nave.nombre().to_owned(),
             "modelo-helicopteros" => self.modelo_helicopteros.nombre().to_owned(),
@@ -1140,6 +1201,7 @@ impl Config {
                 "dano-tridente-" => clase.danos[2].to_string(),
                 "dano-canon-" => clase.danos[3].to_string(),
                 "dano-rompescudos-" => clase.rompe.to_string(),
+                "fuerza-" if tipo == Tipo::Ligero => clase.fuerza.to_string(),
                 "escudo-" => clase.escudo.to_string(),
                 "arma-" => fichas::escribir_principal(clase.principal),
                 "auxiliares-" => fichas::escribir_auxiliares(&clase.auxiliares),
@@ -1176,6 +1238,9 @@ impl Config {
                 "dano-tridente-" => clase.danos[2] = numero(nombre, valor, 0..=20)?,
                 "dano-canon-" => clase.danos[3] = numero(nombre, valor, 0..=50)?,
                 "dano-rompescudos-" => clase.rompe = numero(nombre, valor, 1..=50)?,
+                "fuerza-" if tipo == Tipo::Ligero => {
+                    clase.fuerza = numero(nombre, valor, 0.0..=300.0)?;
+                }
                 "escudo-" => clase.escudo = numero(nombre, valor, 0..=200)?,
                 "arma-" => clase.principal = fichas::leer_principal(nombre, valor)?,
                 "auxiliares-" => clase.auxiliares = fichas::leer_auxiliares(nombre, valor)?,
@@ -1367,10 +1432,36 @@ pub fn al_dia(texto: &str) -> Option<String> {
         naves_al_dia,
         barras_al_dia,
         mechas_al_dia,
+        ligeros_al_dia,
     ];
     pasos.into_iter().fold(None, |nuevo, paso| {
         paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
     })
+}
+
+/// Lo de cuando no había mechas ligeros: ven un 30 % más lejos que los pesados que tuviera puestos, y sus armas son las
+/// mismas, que ya hacen menos daño.
+fn ligeros_al_dia(texto: &str) -> Option<String> {
+    // Unas líneas sueltas dicen justo lo que quieren.
+    en_mapa(texto, "espera-tanques")?;
+    let falta = en_mapa(texto, "vision-ligeros").is_none();
+    let veia: f32 = (en_mapa(texto, "vision-tanques").filter(|_| falta)?)
+        .parse()
+        .ok()?;
+    let ve = (veia * 13.0).round() / 10.0;
+    let mut nuevas = format!("{veia}\nvision-ligeros = {}", ve.clamp(1.0, 50.0));
+    for que in [
+        "dano-",
+        "dano-rompescudos-",
+        "dano-rapida-",
+        "dano-tridente-",
+        "dano-canon-",
+    ] {
+        if let Some(n) = en_mapa(texto, &format!("{que}tanques")) {
+            nuevas += &format!("\n{que}ligeros = {n}");
+        }
+    }
+    Some(escribir_en_mapa(texto, "vision-tanques", Some(&nuevas)))
 }
 
 /// Lo de cuando las Torres disparaban a todo lo que veían: ahora ven la mitad más lejos de lo que tuvieran puesto, y
@@ -2404,6 +2495,26 @@ mod tests {
         }
     }
 
+    #[test]
+    fn los_mechas_ligeros_ven_un_30_mas_que_los_pesados_que_hubiera() {
+        let vieja = (de_fabrica().lines())
+            .filter(|l| !l.contains("ligeros"))
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace("vision-tanques = 12", "vision-tanques = 14")
+            .replace("dano-tanques = 1", "dano-tanques = 3");
+        let nueva = al_dia(&vieja).unwrap();
+        assert_eq!(al_dia(&nueva), None);
+        let mut c = Config::default();
+        c.aplicar_fichero(&nueva).unwrap();
+        let ligero = &c.clases[Tipo::Ligero as usize];
+        assert_eq!(
+            (ligero.vision, ligero.danos[0], ligero.fuerza),
+            (18.2, 3, 60.0)
+        );
+        assert_eq!(c.clases[Tipo::Mecha as usize].vision, 14.0);
+    }
+
     /// Como la de la 1.17.0: un solo hueco para la auxiliar, y los enemigos sin escudo ni armas para elegir.
     fn de_la_1_17() -> String {
         let nueva = de_fabrica();
@@ -2412,7 +2523,7 @@ mod tests {
         let sin = ["escudo-", "regeneracion-"];
         let vieja = (antes.lines().chain(naves.lines()))
             .filter(|l| !sin.iter().any(|s| l.starts_with(s)))
-            .filter(|l| !l.contains("-rompescudos-"))
+            .filter(|l| !l.contains("-rompescudos-") && !l.contains("ligeros"))
             .map(|l| match l.strip_prefix("auxiliares-") {
                 Some(l) => {
                     format!("auxiliar-{}", l.replace("Rompescudos, ", ""))

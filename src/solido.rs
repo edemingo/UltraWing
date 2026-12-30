@@ -210,7 +210,7 @@ impl Solido {
 
     /// Si conserva una cara.
     pub fn conserva(&self, cara: usize) -> bool {
-        self.vivas[cara]
+        self.vivas.get(cara).is_none_or(|v| *v)
     }
 
     /// Caras que le quedan.
@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn pierde_las_caras_de_una_en_una_empezando_por_la_que_recibe() {
         let cazas = (caza::MODELOS.iter()).map(|m| (Forma::nave(&caza::piezas(*m)), 12));
-        let mechas = std::iter::once((mecha::forma(), 6));
+        let mechas = [(mecha::forma(false), 6), (mecha::forma(true), 4)];
         let helicopteros = (helicoptero::MODELOS.iter()).map(|m| (helicoptero::forma(*m), 4));
         let todas = cazas.chain(mechas).chain(helicopteros);
         for (forma, caras) in todas {

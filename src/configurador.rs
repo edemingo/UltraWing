@@ -4,6 +4,7 @@ use crate::ajustes::{self, Ajuste, Barra, Control, Pagina, SECCIONES};
 use crate::armas::Pieza;
 use crate::capitales::CAPITALES;
 use crate::config::{self, ALEATORIA, COLORES, Config, FICHERO, en_mapa, escribir_en_mapa};
+use crate::enemigos::TIPOS;
 use crate::idioma::{Idioma, con, t};
 use crate::juego::{opaco, placa, rotulo, titular};
 use crate::nave::Modelo;
@@ -22,7 +23,7 @@ use std::path::{Path, PathBuf};
 mod armeria;
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
-const FOTOS: [(&str, &str, &[u8]); 20] = [
+const FOTOS: [(&str, &str, &[u8]); 21] = [
     ("nave-arrow", "", include_bytes!("modelos/arrow.png")),
     ("nave-claw", "", include_bytes!("modelos/claw.png")),
     ("nave-gunner", "", include_bytes!("modelos/gunner.png")),
@@ -41,6 +42,7 @@ const FOTOS: [(&str, &str, &[u8]); 20] = [
         include_bytes!("modelos/libelula.png"),
     ),
     ("tanques", "", include_bytes!("modelos/mecha.png")),
+    ("ligeros", "", include_bytes!("modelos/ligero.png")),
     ("modelo-cazas", "Daga", include_bytes!("modelos/daga.png")),
     (
         "modelo-cazas",
@@ -198,7 +200,13 @@ struct Mapa {
 }
 
 /// Lo que se cambia de cada mapa: la nave y, por su puesto en `Config::clases`, los enemigos.
-const DE_MAPA: [&str; 4] = ["nave-capital", "helicopteros", "tanques", "cazas"];
+const DE_MAPA: [&str; 5] = [
+    "nave-capital",
+    "helicopteros",
+    "tanques",
+    "ligeros",
+    "cazas",
+];
 /// Los niveles que caben en una hoja.
 const NIVELES_POR_HOJA: usize = 14;
 
@@ -281,7 +289,7 @@ impl Lienzo {
 }
 
 /// Los centros de las columnas de la página de los niveles.
-const COLUMNAS: [f32; 4] = [588.0, 818.0, 978.0, 1138.0];
+const COLUMNAS: [f32; 5] = [578.0, 772.0, 904.0, 1036.0, 1168.0];
 
 /// Lo que mide una fila.
 const ALTO: f32 = 33.0;
@@ -922,7 +930,7 @@ impl Configurador {
     fn foto(&self, parametro: &str) -> Option<&TextureHandle> {
         let modelo = match parametro {
             "nave" => return self.foto_de_nave(self.config.nave),
-            "ortoedros" | "lanzacohetes" | "tanques" => String::new(),
+            "ortoedros" | "lanzacohetes" | "tanques" | "ligeros" => String::new(),
             p if p.starts_with("capital-") || p.starts_with("nave-") => String::new(),
             _ => ajustes::valor(&self.config, parametro),
         };
@@ -1031,7 +1039,13 @@ impl Configurador {
             (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, l.letra(15.0), color);
         };
         l.escribe(ui, (298.0, 100.0), 15.0, SUAVE, t("Level"));
-        let titulos = ["Capital ship", "Helicopters", "Mechas", "Fighters"];
+        let titulos = [
+            "Capital ship",
+            "Helicopters",
+            "Mechas",
+            "Light mechas",
+            "Fighters",
+        ];
         for (x, titulo) in COLUMNAS.into_iter().zip(titulos) {
             centrado(ui, x, 100.0, SUAVE, t(titulo));
         }
@@ -1124,22 +1138,22 @@ impl Configurador {
             (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, l.letra(15.0), color);
         };
         escribe(x, color(DE_MAPA[0]), &texto);
-        for (clase, nombre) in DE_MAPA[1..].iter().enumerate() {
-            let x = COLUMNAS[clase + 1];
-            if let Some(cuantos) = suya.fija(nivel).and_then(|c| general.los_de(c, clase)) {
+        for (nombre, x) in DE_MAPA.into_iter().zip(COLUMNAS).skip(1) {
+            let clase = (TIPOS.iter()).position(|t| t.nombre() == nombre);
+            if let Some(cuantos) = suya.fija(nivel).and_then(|c| general.los_de(c, clase?)) {
                 escribe(x, Color32::from_gray(140), &cuantos.to_string());
                 continue;
             }
             let ahora: Option<i32> = en_mapa(&mapa.texto, nombre).and_then(|n| n.parse().ok());
             let mut pasos = 0;
             let id = format!("{nombre} {fichero}");
-            for (signo, corre, paso) in [("-", -66.0, -1), ("+", 40.0, 1)] {
+            for (signo, corre, paso) in [("-", -58.0, -1), ("+", 32.0, 1)] {
                 let sitio = l.rect(x + corre, medio - 12.5, 26.0, 25.0);
                 if pulsador(ui, l, sitio, signo, &id).clicked() {
                     pasos += paso;
                 }
             }
-            if ui.rect_contains_pointer(l.rect(x - 66.0, medio - 16.0, 132.0, 32.0)) {
+            if ui.rect_contains_pointer(l.rect(x - 58.0, medio - 16.0, 116.0, 32.0)) {
                 pasos += vueltas(ui) as i32;
             }
             escribe(

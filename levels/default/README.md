@@ -37,21 +37,24 @@ El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con e
 
 ## Enemigos
 
-| Nivel | Helicópteros | Mechas | Cazas | Torres | Torres de cohetes | Total |
-|---|---|---|---|---|---|---|
-| 1 | 14 | 24 | 6 | 10 | 6 | 60 |
-| 2 | 14 | 26 | 6 | 10 | 6 | 62 |
-| 3 | 14 | 28 | 8 | 10 | 6 | 66 |
-| 4 | 16 | 28 | 8 | 10 | 6 | 68 |
-| 5 | 16 | 32 | 8 | 10 | 6 | 72 |
-| 6 | 18 | 30 | 12 | 10 | 6 | 76 |
-| 7 | 18 | 30 | 14 | 10 | 6 | 78 |
-| 8 | 18 | 32 | 18 | 10 | 6 | 84 |
-| 9 | 20 | 30 | 24 | 10 | 6 | 90 |
-| 10 | 20 | 32 | 30 | 10 | 6 | 98 |
-| 11 | 24 | 32 | 32 | 10 | 6 | 104 |
+| Nivel | Helicópteros | Mechas | Mechas ligeros | Cazas | Torres | Torres de cohetes | Total |
+|---|---|---|---|---|---|---|---|
+| 1 | 14 | 24 | 6 | 6 | 10 | 6 | 66 |
+| 2 | 14 | 26 | 6 | 6 | 10 | 6 | 68 |
+| 3 | 14 | 28 | 6 | 8 | 10 | 6 | 72 |
+| 4 | 16 | 28 | 6 | 8 | 10 | 6 | 74 |
+| 5 | 16 | 32 | 6 | 8 | 10 | 6 | 78 |
+| 6 | 18 | 30 | 6 | 12 | 10 | 6 | 82 |
+| 7 | 18 | 30 | 6 | 14 | 10 | 6 | 84 |
+| 8 | 18 | 32 | 6 | 18 | 10 | 6 | 90 |
+| 9 | 20 | 30 | 6 | 24 | 10 | 6 | 96 |
+| 10 | 20 | 32 | 6 | 30 | 10 | 6 | 104 |
+| 11 | 24 | 32 | 6 | 32 | 10 | 6 | 110 |
 
-La mitad de los helicópteros, los mechas y los cazas va por fuera de la cubierta, por los costados y la panza.
+La mitad de los helicópteros, los mechas, los mechas ligeros y los cazas va por fuera de la cubierta, por los costados y la panza.
+
+Los mechas ligeros son 6 en todos los niveles: tampoco los dicen los mapas, sino la configuración (`ligeros`). Un mapa puede poner los
+suyos en SETUP › LEVELS.
 
 Las Torres salen siempre: son 10 en la cubierta de todos los niveles, y otras 12 por los costados y la panza que no están en
 la tabla (`torres-fuera`). No las dicen los mapas, sino la

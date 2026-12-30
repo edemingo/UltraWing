@@ -3285,24 +3285,24 @@ mod tests {
             let c = &j.niveles[1].0;
             (c.capital, c.clases.each_ref().map(|c| c.cuantos))
         };
-        let (_, [helicopteros, tanques, cazas, torres, cohetes]) = suyo(&j);
+        let (_, [helicopteros, tanques, cazas, torres, cohetes, ligeros]) = suyo(&j);
         pulsar(&ctx, &mut j, &PORTADA, 3);
         let seccion = crate::ajustes::SECCIONES.len() - 1;
         j.configurador.ir_a(seccion, 0, None);
         // La segunda fila: la nave, una hacia atrás y otra más (al azar y la Lanza); y dos cazas más.
         let y = 116.0 + 33.0 * 1.5;
         for _ in 0..2 {
-            en_setup(&ctx, &mut j, 588.0 - 105.0, y);
-            en_setup(&ctx, &mut j, 1138.0 + 53.0, y);
+            en_setup(&ctx, &mut j, 578.0 - 105.0, y);
+            en_setup(&ctx, &mut j, 1168.0 + 45.0, y);
         }
         // Los mechas los pone la Lanza: ahí ya no hay botón.
-        en_setup(&ctx, &mut j, 978.0 + 53.0, y);
+        en_setup(&ctx, &mut j, 904.0 + 45.0, y);
         assert_eq!(std::fs::read_to_string(&ruta).unwrap(), antes);
         // BACK juega con ello sin guardarlo.
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         let quiero = (
             crate::capitales::Capital::Lanza,
-            [helicopteros, 3, cazas + 2, torres, cohetes],
+            [helicopteros, 3, cazas + 2, torres, cohetes, ligeros],
         );
         assert!(!j.configurando && suyo(&j) == quiero);
         assert_eq!(std::fs::read_to_string(&ruta).unwrap(), antes);
@@ -3321,7 +3321,7 @@ mod tests {
         assert!(ahora.contains(&format!("\ntanques = {tanques}\n")));
         assert_eq!(sin_esas(&ahora), sin_esas(&antes));
         // Una más y se guarda antes de volver: también se juega con ella.
-        en_setup(&ctx, &mut j, 1138.0 + 53.0, y);
+        en_setup(&ctx, &mut j, 1168.0 + 45.0, y);
         en_setup(&ctx, &mut j, 512.0, 670.0);
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         assert_eq!(suyo(&j).1[2], cazas + 3);

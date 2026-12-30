@@ -28,4 +28,4 @@ c('src/escena.rs',[
 s=open('src/escena.rs').read()
 i=s.index("{ malla_dianas("); j=s.index(")",i); s=s[:j+1]+" }"+s[j+1:]; open('src/escena.rs','w').write(s)
 P
-touch src/lib.rs; sh $S/c.sh build --example captura 2>&1 | grep -E "^error" -A9 | head -60; cp $S/tultra/debug/examples/captura $S/cap_v
+[ -n "$SINCOMPILAR" ] && exit 0; touch src/lib.rs; sh $S/c.sh build --example captura 2>&1 | grep -E "^error" -A9 | head -60; cp $S/tultra/debug/examples/captura $S/cap_v

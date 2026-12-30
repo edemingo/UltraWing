@@ -105,13 +105,14 @@ pub struct Acrobacias {
 }
 
 impl Acrobacias {
-    pub fn new(config: &Config, sitio: [f32; 2]) -> Self {
-        let cada = config.maniobra_tanques;
+    pub fn new(tipo: Tipo, config: &Config, sitio: [f32; 2]) -> Self {
+        let suyo = config.de_mecha(tipo);
+        let cada = suyo.maniobra;
         Self {
             agilidad: Agilidad {
-                trepa: config.trepa_tanques,
-                salto: config.salto_tanques,
-                alto: config.alto_salto_tanques,
+                trepa: suyo.trepa,
+                salto: suyo.salto,
+                alto: suyo.alto_salto,
                 cada,
             },
             ahora: None,

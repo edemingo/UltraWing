@@ -18,7 +18,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas), [las barras de las armas](#las-barras-de-las-armas),
   [el disparo contra los escudos](#el-disparo-contra-los-escudos) y [las armas avanzadas](#las-armas-avanzadas)
-- [Enemigos](#enemigos): [helicópteros](#helicópteros), [mechas](#mechas), [cazas](#cazas),
+- [Enemigos](#enemigos): [helicópteros](#helicópteros), [mechas](#mechas), [mechas ligeros](#mechas-ligeros), [cazas](#cazas),
   [Torres](#torres), [torres de cohetes](#torres-de-cohetes), [cómo reaccionan](#qué-ven-y-cómo-reaccionan) y [la distancia que dejan](#la-distancia-entre-las-naves)
 - [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y
   [configuración](#configuración), con la pantalla SETUP
@@ -307,7 +307,7 @@ das la vuelta a la nave.
   sale **Edge of the zone: turn back to the ship**.
 - **Lo que hay fuera:** [dos puntos estratégicos](#los-puntos-del-casco), cuarenta
   [construcciones](#las-construcciones-de-la-nave), doce [Torres](#torres), seis [de cohetes](#torres-de-cohetes) y la mitad de los enemigos del nivel, de
-  todos los tipos. Los mechas andan por los costados y la panza, de pie sobre el casco.
+  todos los tipos. Los mechas y los mechas ligeros andan por los costados y la panza, de pie sobre el casco.
 
 ![Un mecha y dos Torres, de pie en la panza de la Daga](capturas/fuera-mecha.jpg)
 
@@ -326,6 +326,7 @@ Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
 | **Fighters outside** | `cazas-fuera` | De cada cien cazas del nivel, los que van por fuera de la cubierta | 50 |
 | **Helicopters outside** | `helicopteros-fuera` | Lo mismo, con los helicópteros | 50 |
 | **Mechas on the hull** | `tanques-fuera` | De cada cien mechas del nivel, los que andan por los costados y la panza | 50 |
+| **Light mechas on the hull** | `ligeros-fuera` | Lo mismo, con los mechas ligeros | 50 |
 | **Maze on the deck** | `laberinto` | Con 1, la cubierta lleva [el laberinto](#el-laberinto) de cada mapa en vez de construcciones | 0 |
 | **Constructions on the deck** | `construcciones` | Los grupos de construcciones de la cubierta, de 0 a 24 | 10 |
 | **Constructions on the hull** | `construcciones-casco` | Los de los costados y la panza, de 0 a 60 | 40 |
@@ -346,7 +347,7 @@ Salen por ese orden, y después de la quinta se vuelve a empezar. El tablero no 
 
 En SETUP › CAPITAL SHIPS, cada una tiene su página, con lo que la defiende:
 
-- **Helicopters**, **Mechas**, **Fighters** y **Towers**: cuántos hay en ella, en todos los niveles en los que sale.
+- **Helicopters**, **Mechas**, **Light mechas**, **Fighters**, **Towers** y **Rocket towers**: cuántos hay en ella, en todos los niveles en los que sale.
 - **Strategic point toughness** y **Bridge toughness**: el daño que aguantan cada punto estratégico y cada luz del
   puente.
 
@@ -485,7 +486,7 @@ Es solo un adorno, y no les sirve para encontrarte.
 
 ## Niveles
 
-Hay once, con cada vez más enemigos: de 26 en el primero a 48 en el último. Al superar uno se ve
+Hay once, con cada vez más enemigos: de 66 en el primero a 110 en el último. Al superar uno se ve
 [reventar la nave](#la-destrucción-y-el-rumbo-a-la-siguiente), y se pone rumbo al siguiente, con todas las vidas y
 las placas. Las armas recogidas se conservan. Al perder, o con RESTART en la pausa, se repite el nivel con las
 armas que se tenían al entrar en él. Después del último se gana la partida, y PLAY AGAIN vuelve al primero,
@@ -557,7 +558,7 @@ diga `plantilla`. Lo que se pida con `--plantilla` al arrancar va siempre antes.
 ![La página LEVELS de SETUP, con todos los niveles de la serie](capturas/niveles.jpg)
 
 En SETUP › LEVELS están todos los niveles de la serie elegida, uno en cada fila, con su nave capital y cuántos
-helicópteros, mechas y cazas la defienden.
+helicópteros, mechas, mechas ligeros y cazas la defienden.
 
 - La nave se cambia con < y >, y los números, con − y + o con la rueda del ratón encima.
 - **General** es lo que digan las otras páginas: el mapa no dice nada de eso. Con la nave se ve cuál sale. Un número
@@ -697,7 +698,7 @@ de [cada nave](#los-parámetros-de-una-nave).
 - La explosión llega a 1,5 veces lo que mide de ancho un mecha con los brazos (`alcance-bombas`): 1,86 huecos en todas las
   direcciones con el modelo Cuña. La de la Claw le quita 5 placas a cada enemigo que alcance, y todas rompen
   las dianas. Las construcciones protegen de ella, y a tu nave no le hace nada.
-- Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero; dos, a un mecha; y tres, a un caza. En una Torre cuenta como 5 impactos,
+- Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero o a un mecha ligero; dos, a un mecha; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a sus cañones, a un punto estratégico o a una luz del puente les quita 5 puntos.
 
 ### El disparo contra los escudos
@@ -782,15 +783,16 @@ Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-
 
 ## Enemigos
 
-![Un helicóptero, un mecha y un caza](capturas/enemigos.jpg)
+![Un helicóptero, un mecha, un mecha ligero y un caza](capturas/enemigos.jpg)
 
-De izquierda a derecha: helicóptero, mecha y caza. Los otros dos son la Torre y
+De izquierda a derecha: helicóptero, mecha, mecha ligero y caza. Los otros dos son la Torre y
 la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes](#torres-de-cohetes).
 
 | Enemigo | Color | Por dónde va | Escudo | Placas | Disparos para eliminarlo | Velocidad | Daño |
 |---|---|---|---|---|---|---|---|
 | Helicóptero | Azul | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
 | Mecha | Naranja | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
+| Mecha ligero | Arena | Como el mecha | 5 | 4 | 3 | −10 % | 0,6, y frena |
 | Caza | Rojo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
 | Torre | Gris azulado | Por toda la nave, de pie sobre el casco | 10 | 14 | 43, y sus cañones, 5 | No se mueve | 2 |
 | Torre de cohetes | Verde oliva | Por toda la nave, de pie sobre el casco | 5 | 10 | 21, y cada lanzadera, 3 | No se mueve | 1 cada cohete |
@@ -798,23 +800,23 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 - La velocidad es respecto a la de base, 5 huecos por segundo (`velocidad-enemigos`), que es lo que vuela la Arrow:
   la misma sea cual sea tu nave. El daño es la vida que quita cada disparo, sin contar el blindaje.
 - Los disparos para eliminarlos son los que hacen falta cuando ya no tienen escudo, con el Blaster de la Arrow.
-  Gastarlo cuesta antes otros 5 disparos, con el botón derecho. Después, cada uno quita 2 placas y, como con tu nave, hace
+  Gastarlo cuesta antes otros 5 disparos, o 3 si es de 5 puntos, con el botón derecho. Después, cada uno quita 2 placas y, como con tu nave, hace
   falta uno más cuando ya no les quedan. Las torres van aparte.
-- Sin escudo, un disparo del cañón elimina a los tres primeros.
+- Sin escudo, un disparo del cañón elimina a los cuatro primeros.
 - Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
-  mapa: los de la configuración solo valen para los mapas que no los digan. Las Torres y las de cohetes, en cambio, se cambian
-  en la configuración, para todos a la vez.
-- **Defienden la nave:** cuatro de cada cinco helicópteros, mechas y cazas vigilan un punto estratégico o la
+  mapa: los de la configuración solo valen para los mapas que no los digan. Las Torres, las de cohetes y los mechas ligeros, en cambio, se cambian
+  en la configuración, para todos a la vez. Los ligeros, además, se pueden poner nivel a nivel en SETUP › LEVELS.
+- **Defienden la nave:** cuatro de cada cinco helicópteros, mechas, mechas ligeros y cazas vigilan un punto estratégico o la
   cubierta de delante del puente, a menos de 13 huecos. Los demás andan por toda la cubierta. Y la mitad de cada clase va [por fuera](#volar-alrededor-de-la-nave). Si atacas lo que
   defienden van hacia ti, y al destruirlo pasan a defender lo más cercano que quede.
 - Para que haya más o menos en todos los niveles, sin tocar sus mapas: `multiplicador-helicopteros`,
-  `multiplicador-tanques` y `multiplicador-cazas`, de 0 a 300. Con 200 sale el doble, y con 0, ninguno.
-- Para que aguanten más: `dureza-helicopteros`, `dureza-tanques` y `dureza-cazas`. Con 2, hace falta el doble de
+  `multiplicador-tanques`, `multiplicador-ligeros` y `multiplicador-cazas`, de 0 a 300. Con 200 sale el doble, y con 0, ninguno.
+- Para que aguanten más: `dureza-helicopteros`, `dureza-tanques`, `dureza-ligeros` y `dureza-cazas`. Con 2, hace falta el doble de
   daño para quitarles cada placa.
 
 ### Los escudos y las armas de los enemigos
 
-Todos llevan un escudo de 10 puntos, menos las torres de cohetes, que lo llevan de 5. Encima de cada uno hay dos barras: la celeste enseña lo que le queda de escudo, y la
+Todos llevan un escudo de 10 puntos, menos los mechas ligeros y las torres de cohetes, que lo llevan de 5. Encima de cada uno hay dos barras: la celeste enseña lo que le queda de escudo, y la
 amarilla, de vida. La celeste desaparece cuando el escudo cae. Mientras está en pie no pierden placas. No se regenera: lo que le quites, quitado está. Solo lo gastan
 [los disparos del botón derecho](#el-disparo-contra-los-escudos).
 
@@ -831,6 +833,7 @@ Si le quitas el rompescudos a un enemigo, dispara la principal también contra t
 |---|---|---|
 | Helicóptero | Blaster (1) | Rompescudos y ralentizador |
 | Mecha | Blaster (1) | Rompescudos y ralentizador |
+| Mecha ligero | Blaster (0,6) | Rompescudos y ralentizador |
 | Caza | Blaster (2) | Rompescudos |
 | Torre | Blaster (2) | Rompescudos |
 | Torre de cohetes | Cohetes (1) | Ninguna: los cohetes también gastan el escudo |
@@ -840,17 +843,18 @@ Si le quitas el rompescudos a un enemigo, dispara la principal también contra t
 Se cambian en SETUP › ENEMIES, en la pestaña **Shield and weapons** de cada uno, con clics o arrastrando, como
 [las de tu nave](#los-huecos-de-las-armas). No pueden llevar bombas. Con más armas no disparan más a menudo, salvo que se
 les ponga Rapid fire, que va tres veces más deprisa; con el Cannon, la mitad. En el fichero, cada parámetro lleva detrás
-`-helicopteros`, `-tanques`, `-cazas` u `-ortoedros`, que son las Torres:
+`-helicopteros`, `-tanques`, `-ligeros`, `-cazas` u `-ortoedros`, que son las Torres:
 
 | Parámetro | Qué es | Límites | De serie |
 |---|---|---|---|
-| `escudo-tanques` | Los puntos que aguanta su escudo. Con 0 no lleva | 0 a 200 | 10 |
+| `escudo-tanques` | Los puntos que aguanta su escudo. Con 0 no lleva | 0 a 200 | 10, y 5 en los mechas ligeros |
 | `arma-tanques` | La principal: `Blaster`, `Rapida`, `Tridente`, `Canon` o `Ninguna` | Una | `Blaster` |
-| `auxiliares-tanques` | `Rompescudos`, `Ralentizador` o `Ninguna` | Dos, sin repetir | `Rompescudos, Ralentizador` en helicópteros y mechas; `Rompescudos, Ninguna` en los demás |
+| `auxiliares-tanques` | `Rompescudos`, `Ralentizador` o `Ninguna` | Dos, sin repetir | `Rompescudos, Ralentizador` en helicópteros, mechas y mechas ligeros; `Rompescudos, Ninguna` en los demás |
 | `dano-rompescudos-tanques` | Los puntos de escudo que quita cada impacto | 1 a 50 | 2 |
 | `dano-tanques` | El daño de cada disparo del Blaster | 0 a 20 | 1, y 2 en cazas y Torres |
 | `dano-rapida-tanques`, `dano-tridente-tanques` | El de cada proyectil de Rapid fire y del triGun | 0 a 20 | 1 |
 | `dano-canon-tanques` | El del Cannon | 0 a 50 | 5 |
+| `fuerza-ligeros` | Solo de los mechas ligeros: el tanto por ciento de todos esos daños que hacen de verdad | 0 a 300 | 60 |
 
 Las torres de cohetes no llevan más arma que la suya, y en su página están [sus propios parámetros](#torres-de-cohetes).
 
@@ -942,6 +946,50 @@ que eran antes: así siguen valiendo los mapas y las configuraciones que ya ten�
 | `salto-tanques` | Hasta dónde llegan sus saltos, en huecos. Con menos de 2 no salta | 0 a 15 | 7 |
 | `alto-salto-tanques` | Lo que puede subir de un salto, en huecos | 0 a 10 | 3 |
 | `maniobra-tanques` | Los segundos, más o menos, entre una maniobra y la siguiente | 1 a 60 | 4 |
+
+### Mechas ligeros
+
+![Un mecha ligero por detrás, de lado y por delante, con la boca del cañón encendida](capturas/mechas-ligeros.jpg)
+
+Más pequeño de cuerpo que el otro y siempre agachado, con las rodillas hacia atrás, dos cañones cortos por brazos y uno muy largo en el
+techo, que es con el que dispara. De un solo color, con el visor amarillo. Son 6 en cada nivel, además de los otros mechas, y la mitad anda por el casco.
+
+Hace lo mismo que [el mecha](#mechas), con estas diferencias:
+
+| | Mecha | Mecha ligero |
+|---|---|---|
+| Velocidad | 2,4 huecos por segundo | 4,5; frena al doblar las esquinas |
+| Hasta dónde te ve y te dispara | 12 huecos | 15,6: un 30 % más |
+| Daño de cada disparo | 1 de vida, o 2 de escudo | Un 40 % menos: 0,6 de vida, o 1,2 de escudo |
+| Lo que aguanta | 10 de escudo y 4 disparos | 5 de escudo y 3 disparos |
+| Trepa a | 2,4 huecos por segundo | 3,6, con las patas y los propulsores |
+| Salta | 7 huecos de lejos y 3 hacia arriba | 9 y 4, y más a menudo |
+| Zona por la que anda | 6 huecos a la redonda | 9 |
+
+![Corre, salta, trepa y llega a lo alto](capturas/mecha-ligero-trepa.jpg)
+
+- **Los decimales cuentan:** lo que quita de menos no se pierde. Cinco disparos suyos quitan 3 puntos de vida.
+- **Cómo vencerlo:** te ve antes que nadie y no se está quieto, pero aguanta poco. Un disparo del cañón o una bomba, ya sin escudo, lo eliminan.
+
+Se cambia en SETUP › ENEMIES › Light mechas, con las mismas filas que el otro y una más, **Damage strength**. En el fichero, sus parámetros
+acaban en `-ligeros`:
+
+![La página de los mechas ligeros, en la pestaña del escudo y las armas](capturas/setup-ligeros.jpg)
+
+| Parámetro | Qué es | Límites | De serie |
+|---|---|---|---|
+| `ligeros` | Cuántos hay en cada nivel, si no lo dice su mapa | 0 a 50 | 6 |
+| `ligeros-fuera` | De cada cien, los que andan por los costados y la panza | 0 a 100 | 50 |
+| `lentitud-ligeros` | Cuánto más lentos son que la velocidad de base, en tanto por ciento | 0 a 90 | 10 |
+| `vision-ligeros` | Los huecos a los que ve y dispara | 1 a 50 | 15,6 |
+| `fuerza-ligeros` | El tanto por ciento del daño de sus armas que hace de verdad, a la vida y al escudo | 0 a 300 | 60 |
+| `espera-ligeros` | Los segundos entre dos disparos | 0,2 a 60 | 3 |
+| `escudo-ligeros` y `dureza-ligeros` | Los puntos de su escudo, y los impactos que aguanta cada placa | 0 a 200, y 1 a 50 | 5 y 1 |
+| `zona-ligeros` | Los huecos a la redonda de su zona | 1 a 20 | 9 |
+| `trepa-ligeros` | Los huecos por segundo a los que trepa. Con 0 no trepa | 0 a 8 | 3,6 |
+| `salto-ligeros` y `alto-salto-ligeros` | Hasta dónde llegan sus saltos y lo que puede subir, en huecos | 0 a 15, y 0 a 10 | 9 y 4 |
+| `maniobra-ligeros` | Los segundos, más o menos, entre una maniobra y la siguiente | 1 a 60 | 3 |
+| `color-ligeros` | Su color, del que salen los tres tonos | Un color | `DBBD85` |
 
 ### Cazas
 
@@ -1075,7 +1123,7 @@ Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 - Al quedar cara a cara tardan 0,6 segundos en disparar, y mientras no lo están se ven casi apagados.
 - **Apuntan a donde estarás** si sigues recto y a la misma velocidad. Las de cohetes cuentan además con tu giro. Para esquivarlos hay que cambiar de rumbo,
   acelerar o frenar.
-- De los que tienes cara a cara, solo dos entre mechas y cazas pueden dispararte a la vez (`atacantes`). Los
+- De los que tienes cara a cara, solo dos entre mechas, mechas ligeros y cazas pueden dispararte a la vez (`atacantes`). Los
   demás esperan su turno casi apagados. Los helicópteros van aparte: otros dos (`atacantes-helicopteros`). Las Torres no esperan.
 - Quien acaba de recibir un disparo tiene preferencia para responder, y otro le cede el turno.
 - Un disparo que le pasa cerca, a menos de 1,3 huecos y sin nada en medio, cuenta como si le diera.
@@ -1089,7 +1137,7 @@ mayor de las dos. De centro a centro son unos 6 huecos entre dos cazas o dos hel
 - Empiezan ya separados, y al moverse se rodean unos a otros, también por arriba y por abajo.
 - **Si te acercas tú,** se apartan. Aun así puedes alcanzarlos y chocar: si vas más deprisa, o si algo no los deja retroceder.
 - Las Torres no se mueven, así que con ellas no cuenta.
-- Se cambia en SETUP › ENEMIES, en la fila **Distance** de los helicópteros, los mechas o los cazas: es la misma para todos. En el
+- Se cambia en SETUP › ENEMIES, en la fila **Distance** de los helicópteros, los mechas, los mechas ligeros o los cazas: es la misma para todos. En el
   fichero es `separacion-enemigos`, de 0 a 6 cuerpos. Con 0 solo procuran no tocarse.
 
 ### Las señales
@@ -1201,6 +1249,7 @@ más próximos de cada tipo:
 |---|---|
 | Helicóptero | Un zumbido suave |
 | Mecha | Sus pasos, el golpe de las manos al trepar, los propulsores al saltar y el porrazo al caer |
+| Mecha ligero | Lo mismo, más agudo y con los pasos más seguidos |
 | Caza | Un silbido de reactor |
 | Torre | Un zumbido grave, como las máquinas de un barco |
 | Torre de cohetes | No zumba: solo se oye el soplido de cada cohete al salir |
@@ -1224,7 +1273,7 @@ Con el botón derecho, contra los escudos, el Blaster, el triGun y el Cannon sue
 como siempre pero más agudos.
 
 Los de los enemigos son más sucios y con más eco, también cuando usan el rompescudos o el ralentizador: así se distingue quién
-dispara. El del helicóptero es el más ligero; el caza dispara dos seguidos con un rugido debajo; el del mecha es más grave; y el de la
+dispara. El del helicóptero es el más ligero; el caza dispara dos seguidos con un rugido debajo; el del mecha es más grave, y el del ligero, el mismo más agudo; y el de la
 Torre, el más largo y pesado.
 
 Un impacto en un escudo suena más agudo que en una pared, y cuando cae se oye romperse.
@@ -1257,7 +1306,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color; solo sale con las armas avanzadas. **Shields**: el color de los disparos contra los escudos |
-| ENEMIES | Helicópteros, mechas, cazas, Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
+| ENEMIES | Helicópteros, mechas, mechas ligeros, cazas, Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 
@@ -1320,6 +1369,8 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
 - **Si es de la 1.32.0 o anterior**, las Torres pasan a ver un 50 % más lejos de lo que tuvieras puesto, y a disparar a un
   40 % más. Quien tenía 20 huecos se queda con 30 y 28, y quien tenía 25, con 38 y 35. Las torres de cohetes,
   que son nuevas, salen con un 20 % menos que ellas: 24 y 22, o 30 y 28.
+- **Si es de la 1.33.0 o anterior**, los mechas ligeros, que son nuevos, ven un 30 % más lejos que los mechas que tuvieras puestos:
+  si los tuyos veían 14 huecos, 18,2. Sus armas empiezan con el mismo daño que las de ellos, y de ahí hacen el 60 %.
 - **Si es de la 1.23.0 o anterior**, cinco naves cambian de nombre: Flecha es ahora Arrow; Garra, Claw; Bastión, Gunner; Arpón,
   Harpoon; y Halcón, Falcon. Tu nave elegida, lo que hubieras cambiado de cada una y tus partidas pasan solos al nombre nuevo.
   En los mapas y en `serie.conf` siguen valiendo los nombres de antes.
@@ -1370,7 +1421,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `fuego-turbinas` | Lo que brilla ese fuego, de 0 (apagado) a 100 | 100 |
 | `estrellas` | Las estrellas que hay en el cielo, de 0 a 5000 | 1500 |
 | `nave-capital` | `Variadas`, una distinta en cada nivel, o la de todos: `Daga`, `Martillo`, `Tridente`, `Manta` o `Lanza`. Con `Aleatoria` se sortean en cada partida | `Variadas` |
-| `helicopteros-daga`, `tanques-daga`, `cazas-daga` | Los que defienden a esa nave, de 0 a 50. Con -1, los del nivel. Igual con `-martillo`, `-tridente`, `-manta` y `-lanza` | -1 |
+| `helicopteros-daga`, `tanques-daga`, `ligeros-daga`, `cazas-daga` | Los que defienden a esa nave, de 0 a 50. Con -1, los del nivel. Igual con `-martillo`, `-tridente`, `-manta` y `-lanza` | -1 |
 | `ortoedros-daga`... | Sus Torres, de 0 a 10. Con -1, las del nivel | -1 |
 | `lanzacohetes-daga`... | Sus torres de cohetes, igual | -1 |
 | `vida-puntos-daga`, `vida-luces-daga`... | El daño que aguantan cada punto estratégico y cada luz de su puente, de 1 a 500. Con 0, lo que digan `vida-puntos` y `vida-luces` | 0 |

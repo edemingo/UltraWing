@@ -1629,8 +1629,11 @@ mod tests {
                 let clases = config.clases.each_ref().map(|c| c.cuantos);
                 let cuantos = clases.iter().sum();
                 // La ficha de los niveles dice los mismos.
-                let [a, b, c, f, g] = clases;
-                let fila = format!("| {} | {a} | {b} | {c} | {f} | {g} | {cuantos} |", i + 1);
+                let [a, b, c, f, g, h] = clases;
+                let fila = format!(
+                    "| {} | {a} | {b} | {h} | {c} | {f} | {g} | {cuantos} |",
+                    i + 1
+                );
                 assert!(ficha.contains(&fila), "{fila}");
                 // Cada nivel tiene más enemigos que el anterior, y caben todos. El 6 de la
                 // primera serie tiene menos, pero más duros. Las torres salen en todos.
