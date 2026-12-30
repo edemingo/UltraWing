@@ -225,7 +225,7 @@ impl Obra {
         for signo in [1.0, -1.0] {
             let en = |a: f32, b: f32| [signo * x, y + a * medio[0], z + b * medio[1]];
             let cara = [en(-1.0, -1.0), en(-1.0, 1.0), en(1.0, 1.0), en(1.0, -1.0)];
-            self.cara(&cara, Tono::Luz(color), [0.0, y, z]);
+            self.pegada(&cara, Tono::Luz(color), [0.0, y, z]);
         }
     }
 
@@ -313,7 +313,7 @@ impl Obra {
         self.cuerpo(0.0, &cabeza, &[c, c, n]);
         let ranura = [[-24.0, -7.5], [24.0, -7.5], [24.0, -10.0], [-24.0, -10.0]];
         let ranura = ranura.map(|[x, y]| [x, y, -34.4]);
-        self.cara(&ranura, Tono::Luz(ROJO), [0.0, -9.0, 0.0]);
+        self.pegada(&ranura, Tono::Luz(ROJO), [0.0, -9.0, 0.0]);
         for i in 0..4 {
             let i = i as f32;
             self.luz([47.3, -5.0 - 3.4 * i, -20.5], [0.5, 4.5 - 0.4 * i], AMBAR);
@@ -424,7 +424,7 @@ impl Obra {
                     [signo * x, ay + (by - ay) * t + 0.5, z + dz]
                 };
                 let vena = [en(0.0, -0.9), en(1.0, -0.15), en(1.0, 0.15), en(0.0, 0.9)];
-                self.cara(&vena, Tono::Luz(VIOLETA), [0.0, -60.0, *z]);
+                self.pegada(&vena, Tono::Luz(VIOLETA), [0.0, -60.0, *z]);
             }
         }
         for signo in [1.0, -1.0] {
@@ -437,7 +437,7 @@ impl Obra {
         }
         let rendija = [[-27.0, -9.5], [27.0, -9.5], [20.0, -13.5], [-20.0, -13.5]];
         let rendija = rendija.map(|[x, y]| [x, y, 272.4]);
-        self.cara(&rendija, Tono::Luz(CLARO), [0.0, -11.0, 200.0]);
+        self.pegada(&rendija, Tono::Luz(CLARO), [0.0, -11.0, 200.0]);
     }
 
     /// Un cañón a lo largo de toda la nave, con el casco por anillos de blindaje y baterías a los costados.

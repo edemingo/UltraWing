@@ -307,6 +307,10 @@ const DETALLE: f32 = 9.0;
 const MACIZO: f32 = 2.0;
 const FILOS: f32 = 3.0;
 
+/// Lo que se aclara la panza de la nave capital, y cada cuántos huecos del dibujo tiene una junta.
+const PANZA: f32 = 1.6;
+const JUNTAS: f32 = 8.0;
+
 /// La línea del borde del tablero.
 const BORDE_DE_LUZ: V3 = [0.47, 0.78, 1.0];
 /// Los rayos que echan las bombas al estallar.
@@ -480,8 +484,52 @@ fn poner_casco(malla: &mut Malla, config: &Config, tablero: &Tablero) {
     for (cara, tono) in &casco.caras {
         let (color, propia) = tono.pintar(color, config.fuego());
         let extra = if propia { PROPIA } else { LISA };
+        // La luz viene de arriba: si se puede volar por debajo, la panza tiene que verse.
+        let mira = unitario(vectorial(resta(cara[1], cara[0]), resta(cara[2], cara[0])));
+        let clara = if config.vuelo_libre && !propia {
+            1.0 + PANZA * (-mira[1]).max(0.0)
+        } else {
+            1.0
+        };
+        let color = color.map(|c| (c * clara).min(1.0));
         for i in 1..cara.len() - 1 {
             malla.triangulo([cara[0], cara[i], cara[i + 1]], color, 1.0, [extra; 3]);
+        }
+    }
+}
+
+/// Las juntas de la chapa, a lo ancho de los costados y la panza: sin ellas, volando cerca no se nota lo que se
+/// corre ni lo lejos que está. Desde la cubierta no se ven.
+fn poner_juntas(malla: &mut Malla, config: &Config, tablero: &Tablero) {
+    let plano = Plano::new(config, tablero);
+    let cada = JUNTAS * plano.escala();
+    let color = por(rgb(config.color_casco), 0.6);
+    for t in Casco::new(plano).macizo {
+        let mira = unitario(vectorial(resta(t[1], t[0]), resta(t[2], t[0])));
+        if mira[1] > 0.3 {
+            continue;
+        }
+        let z = t.map(|p| p[2]);
+        let [de, a] = [
+            z.into_iter().fold(f32::MAX, f32::min),
+            z.into_iter().fold(f32::MIN, f32::max),
+        ];
+        for i in (de / cada).ceil() as i32..=(a / cada).floor() as i32 {
+            let corte = i as f32 * cada;
+            // Por dónde cruza cada lado.
+            let puntas: Vec<V3> = (0..3)
+                .filter_map(|i| {
+                    let (p, q) = (t[i], t[(i + 1) % 3]);
+                    let parte = (corte - p[2]) / (q[2] - p[2]);
+                    ((p[2] < corte) != (q[2] < corte)).then(|| suma(p, por(resta(q, p), parte)))
+                })
+                .map(|p| suma(p, por(mira, 0.03)))
+                .collect();
+            if let [p, q] = puntas[..]
+                && largo(resta(q, p)) > 0.5
+            {
+                malla.cinta_en(1, [p, q], color, 1.0, 0.045);
+            }
         }
     }
 }
@@ -494,6 +542,11 @@ fn poner_filos(malla: &mut Malla, config: &Config, tablero: &Tablero) {
         // No se ven de cerca: valen trozos más largos que los de los muros.
         let trozos = (largo_de(resta(filo[1], filo[0])) / 5.0).ceil().max(1.0) as usize;
         malla.cinta_en(trozos, filo, rgb(config.color_casco), 1.0, 0.06);
+    }
+    // Si se puede salir, no hay borde que marcar.
+    if config.vuelo_libre {
+        poner_juntas(malla, config, tablero);
+        return;
     }
     let esquinas = [[0.0, 0.0], [ancho, 0.0], [ancho, largo], [0.0, largo]];
     for i in 0..4 {
@@ -1364,6 +1417,72 @@ fn brasa(color: V3, parte: f32, reloj: f32) -> V3 {
     por(mezcla, late)
 }
 
+/// Uno de los objetivos pegados al casco: una base, el núcleo que gira y cuatro garras que lo sujetan.
+fn malla_de_fuera(
+    malla: &mut Malla,
+    centro: V3,
+    hacia: V3,
+    vivo: bool,
+    encendido: (V3, V3),
+    reloj: f32,
+) {
+    const GRIS: V3 = [0.36, 0.39, 0.45];
+    const CLARO: V3 = [0.55, 0.6, 0.67];
+    const OSCURO: V3 = [0.2, 0.22, 0.27];
+    const QUEMADO: V3 = [0.09, 0.08, 0.08];
+    let otro = if hacia[1].abs() > 0.7 {
+        [0.0, 0.0, 1.0]
+    } else {
+        [0.0, 1.0, 0.0]
+    };
+    let u = unitario(vectorial(hacia, otro));
+    let v = vectorial(hacia, u);
+    // Los altos se cuentan desde el casco.
+    let en = |x: f32, y: f32, alto: f32| {
+        let plano = suma(por(u, x), por(v, y));
+        suma(suma(centro, plano), por(hacia, alto - objetivos::SOBRESALE))
+    };
+    let anillo = |alto: f32, radio: f32, giro: f32| -> [V3; 8] {
+        std::array::from_fn(|i| {
+            let (s, c) = (giro + (i as f32 + 0.5) * TAU / 8.0).sin_cos();
+            en(c * radio, s * radio, alto)
+        })
+    };
+    let mut trozo = |altos: [f32; 2], radios: [f32; 2], giro: f32, (color, extra): (V3, V3)| {
+        let [a, b] = [0, 1].map(|i| anillo(altos[i], radios[i], giro));
+        poner_trozo(malla, &a, &b, color, extra);
+    };
+    // Se hunde un poco: el casco puede ir en cuesta.
+    trozo([-1.2, 0.5], [3.2, 2.7], 0.0, (GRIS, LISA));
+    if vivo {
+        trozo([0.5, 1.0], [1.5, 1.2], 0.0, (OSCURO, LISA));
+        let giro = reloj * 0.8;
+        trozo([1.0, 2.8], [0.7, 1.7], giro, encendido);
+        trozo([2.8, 4.4], [1.7, 0.6], giro, encendido);
+        trozo([4.5, 4.9], [1.0, 0.7], 0.0, (CLARO, LISA));
+    } else {
+        trozo([0.5, 1.3], [1.6, 0.3], 0.4, (QUEMADO, LISA));
+    }
+    for i in 0..4 {
+        let (s, c) = (i as f32 * TAU / 4.0).sin_cos();
+        let mut garra = |de: [f32; 2], a: [f32; 2], medio: f32| {
+            let cara = |[lejos, alto]: [f32; 2]| {
+                [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[x, y]| {
+                    let (r, t) = (lejos + x * medio, y * medio);
+                    en(c * r - s * t, s * r + c * t, alto)
+                })
+            };
+            poner_trozo(malla, &cara(de), &cara(a), GRIS, LISA);
+        };
+        // Rotas, cada una por un sitio.
+        let corte = if vivo { 1.0 } else { [0.5, 0.9, 0.3, 0.7][i] };
+        garra([2.3, 0.4], [2.3, 0.4 + 2.6 * corte], 0.24);
+        if vivo {
+            garra([2.3, 3.0], [1.1, 4.6], 0.2);
+        }
+    }
+}
+
 /// Los condensadores y las luces del puente, también los que ya están rotos.
 fn malla_objetivos(malla: &mut Malla, mundo: &Mundo, color: V3) {
     const GRIS: V3 = [0.36, 0.39, 0.45];
@@ -1393,6 +1512,10 @@ fn malla_objetivos(malla: &mut Malla, mundo: &Mundo, color: V3) {
                 encendido.0,
                 encendido.1,
             );
+            continue;
+        }
+        if let Some(hacia) = o.fuera {
+            malla_de_fuera(malla, o.centro, hacia, o.vivo(), encendido, mundo.reloj);
             continue;
         }
         let sitio = [o.centro[0], o.centro[2]];
@@ -1477,7 +1600,8 @@ fn luz_de_objetivos(malla: &mut Malla, mundo: &Mundo, camara: &Camara, color: V3
         if o.clase == Meta::Punto {
             let lejos = largo(resta(o.centro, camara.ojo));
             // De lejos, más ancho: así se ve igual de bien.
-            let cielo = |alto: f32| suma(o.centro, [0.0, alto, 0.0]);
+            let sube = o.fuera.unwrap_or([0.0, 1.0, 0.0]);
+            let cielo = |alto: f32| suma(o.centro, por(sube, alto));
             let blanco = suma(por(suyo, 0.6), [0.4; 3]);
             malla.estela(
                 camara,

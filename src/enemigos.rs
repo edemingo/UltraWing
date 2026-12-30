@@ -2,6 +2,7 @@
 
 use crate::armas::{Arma, Auxiliar};
 use crate::atencion::{Atencion, DUDA};
+use crate::casco::Plano;
 use crate::caza::{self, Caza};
 use crate::config::Config;
 use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
@@ -14,7 +15,7 @@ use crate::mundo::{IMPACTO, VELOCIDAD_DISPARO};
 use crate::solido::{Forma, Solido};
 use crate::sonido::Sonido;
 use crate::tablero::{CUERPO, PEGADO, Tablero};
-use crate::torre::Torre;
+use crate::torre::{ALTURA, Torre};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tipo {
@@ -238,6 +239,8 @@ pub struct Enemigo {
     golpes: usize,
     /// Lo que defiende: el centro de la zona por la que ronda, y su radio.
     pub guardia: Option<([f32; 2], f32)>,
+    /// Lo que defiende, si es un objetivo de los de fuera: su centro.
+    pub fuera: Option<V3>,
     /// El daño que aún aguanta su cañón, si es una torre.
     pub canon: usize,
     /// Si el jugador lo ha ralentizado.
@@ -385,6 +388,7 @@ impl Enemigo {
             dureza: clase.dureza,
             golpes: 0,
             guardia: None,
+            fuera: None,
             canon: 0,
             freno: Freno::default(),
             acrobacias: (tipo == Tipo::Mecha).then(|| Acrobacias::new(config, sitio)),
@@ -394,6 +398,18 @@ impl Enemigo {
     /// Un ortoedro: el puesto que ocupa y cuántos hay.
     pub fn torre(puesto: [usize; 2], config: &Config, tablero: &Tablero) -> Self {
         let (torre, sitio) = Torre::new(puesto, tablero);
+        Self::con_torre(torre, sitio, config)
+    }
+
+    /// Una de las que van por fuera, a los costados de la nave capital.
+    pub fn torre_de_fuera(puesto: [usize; 2], config: &Config, plano: &Plano) -> Self {
+        let (torre, [x, base, z]) = Torre::de_costado(puesto, plano);
+        let mut suya = Self::con_torre(torre, [x, z], config);
+        suya.cuerpo.pies += base - ALTURA;
+        suya
+    }
+
+    fn con_torre(torre: Torre, sitio: [f32; 2], config: &Config) -> Self {
         let tipo = Tipo::Ortoedro;
         Self {
             cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio),
@@ -753,7 +769,10 @@ impl Enemigo {
         } else if self.atencion.en_alerta() {
             self.peligro
         } else {
-            self.visto.map(|[x, z]| [x, desde[1], z])
+            let a_su_altura = |[x, z]: [f32; 2]| [x, desde[1], z];
+            // Si se puede ir por debajo de la nave, importa a qué altura estaba.
+            let ultimo = self.peligro.filter(|_| tablero.fuera.is_some());
+            self.visto.map(|v| ultimo.unwrap_or(a_su_altura(v)))
         };
         let Some(caza) = &mut self.caza else {
             return false;
@@ -763,6 +782,7 @@ impl Enemigo {
             desde,
             presa,
             self.guardia,
+            self.fuera,
             rapidez,
             tablero,
             otros,
@@ -887,6 +907,11 @@ impl Enemigo {
         } else {
             self.visto
         };
+        // Al que está por fuera de la cubierta se le acerca lo que puede.
+        let blanco = blanco.map(|b| match tablero.fuera {
+            Some(_) => tablero.meter(b),
+            None => b,
+        });
         if let Some(blanco) = blanco {
             if self.ve && separacion(blanco, sitio) <= self.cerca(blanco, otros) {
                 return None;

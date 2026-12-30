@@ -6,7 +6,7 @@ Se elige en la portada, con LEVELS, o al arrancar:
 
     cargo run -- --plantilla levels/theHunt
 
-El objetivo es el mismo: los cuatro puntos estratégicos y el puente de mando de cada uno.
+El objetivo es el mismo: los puntos estratégicos, los cuatro de la cubierta y los dos del casco, y el puente de mando de cada uno.
 
 ## Características
 

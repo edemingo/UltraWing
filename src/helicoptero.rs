@@ -224,7 +224,7 @@ impl Helicoptero {
         }
         let queda = self.avanzar(desde, por(lleva, segundos), tablero);
         let mut sitio = sin_acercarse(desde, queda, otros);
-        if tablero.choca_bola(sitio, CASCO) {
+        if !cabe(tablero, sitio) {
             sitio = desde;
         }
 
@@ -257,15 +257,20 @@ impl Helicoptero {
             for eje in 0..3 {
                 let mut nuevo = sitio;
                 nuevo[eje] += paso[eje] / veces;
-                if !tablero.choca_bola(nuevo, CASCO) {
+                if cabe(tablero, nuevo) {
                     sitio = nuevo;
-                } else if eje != 1 && !tablero.choca_bola([nuevo[0], BAJO, nuevo[2]], CASCO) {
+                } else if eje != 1 && cabe(tablero, [nuevo[0], BAJO, nuevo[2]]) {
                     self.agachado = AGACHARSE;
                 }
             }
         }
         sitio
     }
+}
+
+/// Si puede estar en un sitio. Aunque se pueda volar por fuera de la cubierta, los helicópteros no salen de ella.
+fn cabe(tablero: &Tablero, sitio: V3) -> bool {
+    tablero.en_la_cubierta(sitio, CASCO) && !tablero.choca_bola(sitio, CASCO)
 }
 
 /// Un cuerpo de seis lados, por secciones: su z, su altura y lo que mide a los lados y a lo alto.

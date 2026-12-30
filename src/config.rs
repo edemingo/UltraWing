@@ -188,6 +188,14 @@ pub struct Config {
     pub color_casco: u32,
     /// Si hay que destruir los puntos estratégicos y el puente, el daño que aguantan y su color.
     pub objetivos: bool,
+    /// Si se puede volar alrededor de toda la nave capital, y los huecos que hay desde ella hasta el límite.
+    pub vuelo_libre: bool,
+    pub margen_vuelo: f32,
+    /// Lo que hay por fuera: los objetivos pegados al casco, las torres de los costados y, de cada cien cazas, los
+    /// que lo defienden.
+    pub puntos_fuera: usize,
+    pub torres_fuera: usize,
+    pub cazas_fuera: f32,
     pub vida_puntos: usize,
     pub vida_luces: usize,
     /// Lo que se ha pedido, y más abajo, la que ha salido.
@@ -359,6 +367,11 @@ impl Default for Config {
             color_aristas: 0xE53935,
             color_casco: 0x7C8696,
             objetivos: true,
+            vuelo_libre: true,
+            margen_vuelo: 40.0,
+            puntos_fuera: 2,
+            torres_fuera: 4,
+            cazas_fuera: 50.0,
             vida_puntos: 25,
             vida_luces: 20,
             nave_capital: Eleccion::Variadas,
@@ -509,6 +522,7 @@ impl Config {
         self.clases.iter_mut().for_each(|c| c.cuantos = 0);
         self.ayudas = 0;
         self.objetivos = false;
+        (self.vuelo_libre, self.torres_fuera) = (false, 0);
         self
     }
 
@@ -567,6 +581,11 @@ impl Config {
             "color-aristas" => self.color_aristas = color(valor)?,
             "color-casco" => self.color_casco = color(valor)?,
             "objetivos" => self.objetivos = numero(nombre, valor, 0..=1)? == 1,
+            "vuelo-libre" => self.vuelo_libre = numero(nombre, valor, 0..=1)? == 1,
+            "margen-vuelo" => self.margen_vuelo = numero(nombre, valor, 10.0..=100.0)?,
+            "puntos-fuera" => self.puntos_fuera = numero(nombre, valor, 0..=4)?,
+            "torres-fuera" => self.torres_fuera = numero(nombre, valor, 0..=10)?,
+            "cazas-fuera" => self.cazas_fuera = numero(nombre, valor, 0.0..=100.0)?,
             "vida-puntos" => self.vida_puntos = numero(nombre, valor, 1..=500)?,
             "vida-luces" => self.vida_luces = numero(nombre, valor, 1..=500)?,
             "nave-capital" => {
@@ -749,6 +768,11 @@ impl Config {
             "color-aristas" => nombre_de_color(self.color_aristas),
             "color-casco" => nombre_de_color(self.color_casco),
             "objetivos" => (self.objetivos as u8).to_string(),
+            "vuelo-libre" => (self.vuelo_libre as u8).to_string(),
+            "margen-vuelo" => self.margen_vuelo.to_string(),
+            "puntos-fuera" => self.puntos_fuera.to_string(),
+            "torres-fuera" => self.torres_fuera.to_string(),
+            "cazas-fuera" => self.cazas_fuera.to_string(),
             "vida-puntos" => self.vida_puntos.to_string(),
             "vida-luces" => self.vida_luces.to_string(),
             "nave-capital" => self.nave_capital.nombre().to_owned(),

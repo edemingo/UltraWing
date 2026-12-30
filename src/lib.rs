@@ -6,6 +6,7 @@ mod atencion;
 mod capitales;
 mod casco;
 mod caza;
+mod chapa;
 mod config;
 mod configurador;
 mod cuerpo;

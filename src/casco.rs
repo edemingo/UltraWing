@@ -66,6 +66,8 @@ type Cara = (Vec<V3>, Tono);
 #[derive(Default)]
 pub struct Casco {
     pub caras: Vec<Cara>,
+    /// Las que encierran algo, en triángulos: todas menos las luces, que van pegadas encima.
+    pub macizo: Vec<[V3; 3]>,
     /// Los filos que se marcan.
     pub filos: Vec<[V3; 2]>,
 }
@@ -159,7 +161,7 @@ impl Plano {
     }
 
     /// Un punto del dibujo, en la nave de verdad.
-    fn punto(&self, [x, y, z]: V3) -> V3 {
+    pub fn punto(&self, [x, y, z]: V3) -> V3 {
         let k = self.escala();
         [
             self.ancho / 2.0 + x * k,
@@ -335,6 +337,15 @@ pub struct Obra {
 impl Obra {
     /// Una cara en triángulos: al estirarla puede dejar de ser plana.
     pub fn cara(&mut self, cara: &[V3], tono: Tono, dentro: V3) {
+        let desde = self.casco.caras.len();
+        self.pegada(cara, tono, dentro);
+        let nuevas = self.casco.caras[desde..].iter();
+        let nuevas = nuevas.map(|(cara, _)| [cara[0], cara[1], cara[2]]);
+        self.casco.macizo.extend(nuevas);
+    }
+
+    /// Una luz o un dibujo encima del casco: no encierra nada.
+    pub fn pegada(&mut self, cara: &[V3], tono: Tono, dentro: V3) {
         let dentro = self.plano.punto(dentro);
         for i in 1..cara.len() - 1 {
             let t = [cara[0], cara[i], cara[i + 1]].map(|p| self.plano.punto(p));
@@ -377,7 +388,11 @@ impl Obra {
                 } else {
                     (i + 1).min(2 * n - 1 - i)
                 };
-                self.cara(&[a[i], b[i], b[j], a[j]], tono(banda), dentro);
+                let cara = [a[i], b[i], b[j], a[j]];
+                self.pegada(&cara, tono(banda), dentro);
+                // En este orden ya miran hacia fuera.
+                let [p, q, r, s] = cara.map(|p| self.plano.punto(p));
+                self.casco.macizo.extend([[p, q, r], [p, r, s]]);
                 self.filo(a[i], b[i]);
             }
         }
@@ -423,7 +438,7 @@ impl Obra {
                     en(-6.6, z + 2.8),
                     en(-6.6, z - 2.8),
                 ];
-                self.cara(&cara, Tono::Luz(color), [0.0, -8.0, z]);
+                self.pegada(&cara, Tono::Luz(color), [0.0, -8.0, z]);
             }
         }
         // El conducto que lleva a los motores lo que traga la turbina.
@@ -592,7 +607,7 @@ impl Obra {
                     en(x + 6.3, y - 1.2),
                     en(x - 6.3, y - 1.2),
                 ];
-                self.cara(&lama, Tono::Luz(AZUL), [x, y, 0.0]);
+                self.pegada(&lama, Tono::Luz(AZUL), [x, y, 0.0]);
             }
         }
     }
@@ -603,6 +618,9 @@ impl Obra {
             let fin = z + radio * 0.7;
             let tobera = [[radio * 0.95, z], [radio * 1.15, fin]];
             self.aro(x, y, tobera, Tono::Oscuro, true);
+            // Por delante también se cierra: en la Manta asoman por debajo del casco.
+            let tapa = corona([x, y, z], radio * 0.95);
+            self.cara(&tapa, Tono::Oscuro, [x, y, fin]);
             for (parte, sale, tono) in [
                 (1.15, 0.0, Tono::Oscuro),
                 (0.95, 0.15, Tono::Luz(color)),
@@ -650,6 +668,11 @@ impl Casco {
         self.caras.push((cara, tono));
     }
 
+    /// Una caja más de las que encierran algo.
+    pub fn losa(&mut self, min: V3, max: V3) {
+        self.caja(min, max, Tono::Casco);
+    }
+
     fn caja(&mut self, min: V3, max: V3, tono: Tono) {
         let dentro = por(suma(min, max), 0.5);
         // Cada esquina, según el lado de cada eje en el que está.
@@ -659,6 +682,9 @@ impl Casco {
             for lado in [0, 1 << eje] {
                 let cara = [0, a, a | b, b].map(|i| esquina(lado | i));
                 self.cara(cara.to_vec(), tono, dentro);
+                // Ya vuelta hacia fuera.
+                let c = &self.caras[self.caras.len() - 1].0;
+                self.macizo.extend([[c[0], c[1], c[2]], [c[0], c[2], c[3]]]);
             }
             let puntas = [0, a, b, a | b];
             (self.filos).extend(puntas.map(|i| [esquina(i), esquina(i | 1 << eje)]));

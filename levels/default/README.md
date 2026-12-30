@@ -2,7 +2,7 @@
 
 Los once niveles que trae UltraWing, con cada vez más enemigos. Se juegan por orden de número.
 
-El objetivo es siempre el mismo: destruir los cuatro puntos estratégicos de la nave y, después, las luces de
+El objetivo es siempre el mismo: destruir los puntos estratégicos de la nave, cuatro en la cubierta y dos en el casco, y, después, las luces de
 su puente de mando. Se pierde al quedarse sin las 3 vidas.
 
 - Al superar un nivel hay 5 segundos de cuenta atrás y se pasa al siguiente, con todas las vidas y las

@@ -126,9 +126,12 @@ const ESQUINA: f32 = 11.0;
 
 const OBJETIVO: &str = "Objective: destroy all the enemies on the deck";
 const OBJETIVO_PUENTE: &str =
-    "Objective: destroy the four strategic points, and then the lights of the bridge";
+    "Objective: destroy the strategic points, and then the lights of the bridge";
 /// La barra de la vida de los enemigos.
 const VIDA: Color32 = Color32::from_rgb(255, 214, 51);
+/// A cuántos huecos del límite de la zona se avisa, y a partir de cuántos algo está a otra altura.
+const AL_LIMITE: f32 = 14.0;
+const OTRA_ALTURA: f32 = 12.0;
 /// Los segundos que se avisa de que ha caído el escudo del puente.
 const AVISO: f32 = 5.0;
 
@@ -879,6 +882,13 @@ impl Juego {
                 texto(pintor, arriba, Align2::CENTER_BOTTOM, 15.0, &linea);
             }
         }
+        // Cerca del límite, que no se ve, hay que decirlo.
+        let falta = mundo.tablero.al_limite(mundo.centro());
+        if falta.is_some_and(|f| f < AL_LIMITE) {
+            let sitio = zona.center_top() + vec2(0.0, zona.height() * 0.3);
+            let linea = t("Edge of the zone: turn back to the ship");
+            texto(pintor, sitio, Align2::CENTER_CENTER, 20.0, linea);
+        }
         if let Some(hace) = mundo.sin_escudo
             && hace < AVISO
         {
@@ -915,6 +925,8 @@ impl Juego {
             15.0,
             &linea,
         );
+        let sube = o.centro[1] - mundo.centro()[1];
+        altura(pintor, atras - hacia * 16.0 + vec2(24.0, 0.0), sube, color);
     }
 
     /// Lo que miden de radio el círculo del estado y el del radar.
@@ -1161,6 +1173,8 @@ impl Juego {
                 }
                 continue;
             }
+            let sube = e.cuerpo.centro()[1] - self.mundo.centro()[1];
+            altura(pintor, punto + vec2(9.0, 0.0), sube, opaco(e.color));
             let punta = if cerca { 4.5 } else { 3.0 };
             pintor.circle_filled(punto, punta + 1.0, Color32::BLACK);
             pintor.circle_filled(punto, punta, opaco(e.color));
@@ -1168,9 +1182,7 @@ impl Juego {
         // Los puntos estratégicos y el puente, un aro.
         let color = opaco(self.config.color_objetivos);
         let puntos = (self.mundo.objetivos.iter()).filter(|o| o.clase == Meta::Punto && o.vivo());
-        let mut aros: Vec<_> = puntos
-            .map(|o| ([o.centro[0], o.centro[2]], color))
-            .collect();
+        let mut aros: Vec<_> = puntos.map(|o| (o.centro, color)).collect();
         if self.mundo.quedan(Meta::Luz)[0] > 0 {
             let tablero = &self.mundo.tablero;
             let suyo = if self.mundo.puente_protegido() {
@@ -1179,14 +1191,17 @@ impl Juego {
                 color
             };
             let [ancho, largo] = [tablero.columnas, tablero.filas].map(|n| n as f32);
-            aros.push(([ancho / 2.0, largo + 8.0], suyo));
+            aros.push(([ancho / 2.0, 20.0, largo + 8.0], suyo));
         }
         for (donde, color) in aros {
             let yo = self.mundo.cuerpo.sitio;
-            let (sitio, _) = en_radar(yo, self.camara.frente, self.config.radar, donde);
+            let plano = [donde[0], donde[2]];
+            let (sitio, _) = en_radar(yo, self.camara.frente, self.config.radar, plano);
             let punto = centro + sitio * (radio - 8.0);
             pintor.circle_stroke(punto, 6.5, Stroke::new(6.0, Color32::BLACK));
             pintor.circle_stroke(punto, 6.5, Stroke::new(3.0, color));
+            let sube = donde[1] - self.mundo.centro()[1];
+            altura(pintor, punto + vec2(13.0, 0.0), sube, color);
         }
         // Las ayudas, un rombo.
         for a in &self.mundo.ayudas {
@@ -1958,6 +1973,20 @@ fn en_radar(yo: [f32; 2], frente: f32, alcance: f32, sitio: [f32; 2]) -> (egui::
     let v = vec2(fx * dz - fz * dx, -(dx * fx + dz * fz)) / alcance;
     let largo = v.length();
     (v / largo.max(1.0), largo <= 1.0)
+}
+
+/// Una punta hacia arriba o hacia abajo junto a algo que está a otra altura.
+fn altura(pintor: &egui::Painter, sitio: egui::Pos2, sube: f32, color: Color32) {
+    if sube.abs() < OTRA_ALTURA {
+        return;
+    }
+    let s = -sube.signum();
+    let puntas = [(0.0, 4.5), (4.0, -3.0), (-4.0, -3.0)];
+    pintor.add(egui::Shape::convex_polygon(
+        puntas.map(|(x, y)| sitio + vec2(x, y * s)).to_vec(),
+        color,
+        Stroke::new(1.0, Color32::BLACK),
+    ));
 }
 
 /// Texto blanco con sombra. Las líneas se alinean como el conjunto.
@@ -2946,7 +2975,7 @@ mod tests {
         pulsar(&ctx, &mut j, &PORTADA, 3);
         assert!(j.configurando);
         // Un truco, y el multiplicador de los mechas al 200 %.
-        en_setup(&ctx, &mut j, 149.0, 405.0);
+        en_setup(&ctx, &mut j, 149.0, 438.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 149.0, 291.0);
         en_setup(&ctx, &mut j, 160.0, 388.0);
@@ -3031,7 +3060,7 @@ mod tests {
             |j: &mut Juego, algo: &str| letreros(&ctx, j).iter().any(|(t, _)| t.contains(algo));
         // Un truco sin guardar: se exporta también, con los comentarios.
         pulsar(&ctx, &mut j, &PORTADA, 3);
-        en_setup(&ctx, &mut j, 149.0, 405.0);
+        en_setup(&ctx, &mut j, 149.0, 438.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 1029.0, 670.0);
         en_setup(&ctx, &mut j, 525.0, 657.0);

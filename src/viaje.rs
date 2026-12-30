@@ -101,6 +101,8 @@ pub struct Viaje {
     traia: [f32; 3],
     rumbo: f32,
     alabeo: f32,
+    /// Si la nave está en medio, lo que se aparta antes de subir.
+    rodea: Option<V3>,
 }
 
 /// Un resplandor en la escena.
@@ -182,7 +184,9 @@ impl Viaje {
             traia: [nave.rumbo, nave.alza, 0.0],
             rumbo,
             alabeo: 0.0,
+            rodea: None,
         };
+        viaje.rodea = viaje.salida(tablero);
         if let Some(c) = camino {
             let lejos = |t: f32| {
                 let [x, _, z] = resta(viaje.recta(t), desde);
@@ -193,6 +197,30 @@ impl Viaje {
             viaje.fuera = fuera.unwrap_or(REVIENTA);
         }
         viaje
+    }
+
+    /// Si al subir atravesaría la nave, porque está debajo o a un lado, por dónde rodearla.
+    fn salida(&self, tablero: &Tablero) -> Option<V3> {
+        let chapa = &tablero.fuera.as_ref()?.chapa;
+        // Lo que recorre dentro del casco, en pasos.
+        let mete = |rodea: Option<V3>| {
+            let en = |i: usize| self.recta_por(REVIENTA * i as f32 / 80.0, rodea);
+            (0..80)
+                .filter(|i| {
+                    let hasta = resta(en(i + 1), en(*i));
+                    let da = chapa.alcanza(en(*i), unitario(hasta), largo(hasta));
+                    da.is_some() || chapa.dentro(en(i + 1))
+                })
+                .count()
+        };
+        if mete(None) == 0 {
+            return None;
+        }
+        let aire = 10.0 * self.escala;
+        let mut lados = [chapa.min[0] - aire, chapa.max[0] + aire].map(|x| x - self.desde[0]);
+        lados.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+        let lados = lados.map(|x| [x, 0.0, 0.0]);
+        lados.into_iter().min_by_key(|lado| mete(Some(*lado)))
     }
 
     pub fn avanzar(&mut self, segundos: f32) {
@@ -260,6 +288,10 @@ impl Viaje {
     }
 
     fn recta(&self, t: f32) -> V3 {
+        self.recta_por(t, self.rodea)
+    }
+
+    fn recta_por(&self, t: f32, rodea: Option<V3>) -> V3 {
         let camino = resta(self.hasta, self.desde);
         let llano = [camino[0], 0.0, camino[2]];
         if t > REVIENTA {
@@ -272,11 +304,16 @@ impl Viaje {
         }
         let u = t / REVIENTA;
         // Primero sube, y después se aleja: así no se da contra el puente.
-        let sube = 1.0 - (1.0 - u.powf(1.5)).powi(3);
+        let sube = match rodea {
+            Some(_) => suave(u, 0.3, 0.9),
+            None => 1.0 - (1.0 - u.powf(1.5)).powi(3),
+        };
+        let aparta = suave(u, 0.0, 0.42) - suave(u, 0.72, 1.0);
+        let aparta = por(rodea.unwrap_or_default(), aparta);
         let acaba = self.corre * REVIENTA / largo(llano).max(1.0);
         let aleja = (4.0 - acaba) * u.powi(3) + (acaba - 3.0) * u.powi(4);
         let lleva = 1.0 - (-t / IMPULSO).exp();
-        let sitio = suma(self.desde, por(llano, aleja));
+        let sitio = suma(suma(self.desde, por(llano, aleja)), aparta);
         suma(
             suma(sitio, [0.0, camino[1] * sube, 0.0]),
             por(self.impulso, lleva),
@@ -859,6 +896,41 @@ mod tests {
             let mut otra = nuevo(&niveles, nivel, [10.0, 5.0, 70.0]);
             otra.saltar();
             assert!(otra.acabado());
+        }
+    }
+
+    #[test]
+    fn ganando_por_debajo_de_la_nave_sale_sin_atravesarla() {
+        for capital in crate::capitales::CAPITALES {
+            for medidas in [[20, 80], [60, 240]] {
+                let [columnas, filas] = medidas;
+                let mut config = Config {
+                    columnas,
+                    filas,
+                    ..Config::default()
+                };
+                config.poner_capital(capital);
+                let mut tablero = Tablero::new(&config, Some("")).unwrap();
+                tablero.rodear(&config);
+                let chapa = tablero.fuera.clone().unwrap().chapa;
+                let [ancho, largo] = medidas.map(|n| n as f32);
+                for [x, z] in [[0.5, 0.3], [0.2, 0.6], [0.9, 0.9]] {
+                    let desde = [x * ancho, chapa.min[1] - 6.0, z * largo];
+                    let nave = Nave::new(6.0);
+                    let viaje = Viaje::new(desde, &nave, &tablero, 0, None, Escena::Adelanto);
+                    assert!(viaje.rodea.is_some());
+                    let dentro = (0..=200)
+                        .map(|i| viaje.recta(REVIENTA * i as f32 / 200.0))
+                        .filter(|p| chapa.dentro(*p))
+                        .count();
+                    assert!(dentro == 0, "{capital:?} {medidas:?} {x} {z}: {dentro}");
+                }
+                // Por encima, como siempre.
+                let nave = Nave::new(6.0);
+                let desde = [ancho / 2.0, 15.0, largo / 2.0];
+                let viaje = Viaje::new(desde, &nave, &tablero, 0, None, Escena::Adelanto);
+                assert!(viaje.rodea.is_none(), "{capital:?}");
+            }
         }
     }
 }

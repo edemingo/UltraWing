@@ -1,4 +1,4 @@
-//! Lo que hay que destruir: los cuatro condensadores que están repartidos por la cubierta y las luces del
+//! Lo que hay que destruir: los cuatro condensadores que están repartidos por la cubierta, los del casco y las luces del
 //! puente de mando. Los condensadores alimentan el escudo del puente, que cae con el último.
 
 use crate::casco;
@@ -11,6 +11,8 @@ pub const NUCLEO: [f32; 2] = [6.3, 10.3];
 /// Lo que mide desde su eje, y lo que mide de alto.
 pub const RADIO: f32 = 2.0;
 pub const ALTO: f32 = 11.6;
+/// Lo que sobresale del casco el centro de uno de los de fuera.
+pub const SOBRESALE: f32 = 2.8;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Meta {
@@ -28,6 +30,8 @@ pub struct Objetivo {
     pub medios: V3,
     pub vida: usize,
     pub total: usize,
+    /// En los que van pegados al casco, por fuera del tablero, hacia dónde sobresalen.
+    pub fuera: Option<V3>,
 }
 
 impl Objetivo {
@@ -43,6 +47,9 @@ impl Objetivo {
     /// Si un punto, o lo que esté a menos de un margen de él, le da.
     pub fn toca(&self, punto: V3, margen: f32) -> bool {
         let d = resta(punto, self.centro);
+        if self.fuera.is_some() {
+            return largo(d) < RADIO + margen;
+        }
         match self.clase {
             // Es redondo.
             Meta::Punto => {
@@ -76,6 +83,7 @@ pub fn colocar(config: &Config, tablero: &Tablero) -> Vec<Objetivo> {
         medios: [RADIO, (arriba - abajo) / 2.0, RADIO],
         vida: config.vida_puntos,
         total: config.vida_puntos,
+        fuera: None,
     });
     let luces = casco::ventanas(tablero.columnas as f32, tablero.filas as f32);
     let luces = luces.into_iter().map(|[min, max]| Objetivo {
@@ -84,8 +92,19 @@ pub fn colocar(config: &Config, tablero: &Tablero) -> Vec<Objetivo> {
         medios: por(resta(max, min), 0.5),
         vida: config.vida_luces,
         total: config.vida_luces,
+        fuera: None,
     });
-    puntos.chain(luces).collect()
+    let anclajes = (tablero.fuera.as_ref()).map_or(Vec::new(), |f| f.chapa.anclajes());
+    let de_fuera = anclajes.into_iter().take(config.puntos_fuera);
+    let de_fuera = de_fuera.map(|a| Objetivo {
+        clase: Meta::Punto,
+        centro: suma(a.sitio, por(a.hacia, SOBRESALE)),
+        medios: [RADIO; 3],
+        vida: config.vida_puntos,
+        total: config.vida_puntos,
+        fuera: Some(a.hacia),
+    });
+    puntos.chain(luces).chain(de_fuera).collect()
 }
 
 /// Lo que se avanza por una línea hasta entrar en una caja, si la cruza.

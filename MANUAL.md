@@ -1,8 +1,8 @@
 # UltraWing
 
 Pilotas una nave que nunca se para, por la cubierta de una nave enorme, entre muros altísimos y edificios con
-túneles. El objetivo de cada nivel es destruirla: primero sus cuatro puntos estratégicos y después las luces de
-su puente de mando. Se pierde al quedarse sin vidas.
+túneles, y también alrededor de ella y por debajo. El objetivo de cada nivel es destruirla: primero sus seis puntos
+estratégicos, cuatro en la cubierta y dos en el casco, y después las luces de su puente de mando. Se pierde al quedarse sin vidas.
 
 ![Un combate: un helicóptero, un caza y un mecha atacan a la nave](capturas/combate.jpg)
 
@@ -12,6 +12,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 
 - [Controles](#controles)
 - [La nave](#la-nave): las siete que hay, vuelo, choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
+- [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Muros, edificios y túneles](#muros-edificios-y-túneles)
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
@@ -180,9 +181,9 @@ Avanza siempre hacia la mira. No hay forma de pararse: solo de ir más o menos d
 
 Son los de la Arrow. Las demás van en proporción a su velocidad.
 
-- Se puede ir en cualquier dirección, también por encima de muros y edificios. El límite está a 16,56
-  huecos, que es lo alto de las Torres.
-- Del borde del tablero no se sale: la nave se queda pegada a él, sin hacerse daño.
+- Se puede ir en cualquier dirección, también por encima de muros y edificios, y salir de la cubierta para
+  [volar alrededor de la nave capital](#volar-alrededor-de-la-nave).
+- En el límite de la zona la nave se queda pegada, sin hacerse daño. Al acercarse, un aviso dice que hay que volver.
 - Arriba se va más deprisa y sin esquinas, pero a la vista de todos. Entre los muros te tapan ellos.
 
 ### Choques
@@ -227,7 +228,7 @@ Abajo a la izquierda, un círculo enseña cómo va la nave:
 
 ### La salida
 
-Se sale desde la proa, mirando hacia el puente de mando, y a lo más alto que se puede volar: desde ahí se ve la
+Se sale desde la proa, mirando hacia el puente de mando, a la altura de las Torres: desde ahí se ve la
 cubierta entera, con la luz de los cuatro puntos estratégicos. En un tablero propio que no sea alargado se sale del centro.
 
 ### El escudo
@@ -261,8 +262,8 @@ ni los disparos ni los choques le gastan el escudo. Se puede disparar.
 Se juega sobre la cubierta de una nave capital enorme, con el puente de mando detrás. Hay cinco, y cada nivel tiene
 la suya: están en [Las naves capitales](#las-naves-capitales).
 
-La primera es la Daga, que se ensancha hacia popa y tiene dos antenas junto al puente y cinco motores. La proa está cortada, y en el corte lleva la turbina por la que tragan. Una línea
-azul marca el borde del tablero, cuatro veces más largo que ancho: por fuera no se puede volar.
+La primera es la Daga, que se ensancha hacia popa y tiene dos antenas junto al puente y cinco motores. La proa está cortada, y en el corte lleva la turbina por la que tragan. El
+tablero, donde están los muros y los edificios, es cuatro veces más largo que ancho.
 
 ![La turbina de proa, con las tomas de aire a los lados](capturas/turbina.jpg)
 
@@ -276,6 +277,40 @@ En los niveles del juego la cubierta son cuatro tramos seguidos del mismo estilo
 
 El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con
 `color-casco` y `estrellas`. La velocidad y el fuego de las turbinas, también ahí.
+
+### Volar alrededor de la nave
+
+![La nave pasa por debajo de la Daga, hacia un punto estratégico de la panza](capturas/fuera-panza.jpg)
+
+La cubierta no tiene borde: se sale por cualquier lado y se vuela alrededor de toda la nave capital, por los costados,
+por detrás de los motores y por debajo.
+
+| | |
+|---|---|
+| ![Por el costado de la Daga, junto a una Torre](capturas/fuera-costado.jpg) | ![Entre los cascos del Tridente](capturas/fuera-tridente.jpg) |
+| ![Por dentro del cañón de la Lanza, con uno de sus puntos](capturas/fuera-lanza.jpg) | ![Un punto estratégico de la panza, de cerca](capturas/fuera-punto.jpg) |
+
+- **El casco es macizo:** la nave resbala por él, y de frente choca como contra una pared. También para los disparos y
+  las bombas, y tapa a los enemigos y a ti.
+- **Por los huecos se pasa:** entre los cascos del Tridente, por debajo de sus brazos, o por dentro de los aros del
+  cañón de la Lanza.
+- **Hasta dónde:** 40 huecos más allá de la nave, por todos los lados (`margen-vuelo`, de 10 a 100). Cerca del límite
+  sale **Edge of the zone: turn back to the ship**.
+- **Lo que hay fuera:** [dos puntos estratégicos](#los-puntos-del-casco), cuatro [Torres](#torres) en los costados y la
+  mitad de los [cazas](#cazas). Los helicópteros y los mechas no salen de la cubierta, pero disparan a quien ven.
+- Fuera no hay muros que te tapen: usa el propio casco.
+
+Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
+
+![La página Around the ship de SETUP](capturas/setup-alrededor.jpg)
+
+| En SETUP | En el fichero | Qué hace | De serie |
+|---|---|---|---|
+| **Fly around the ship** | `vuelo-libre` | Con 0 no se sale de la cubierta ni hay nada fuera. Una línea azul marca el borde, y el límite por arriba es lo alto de las Torres: 16,56 huecos | 1 |
+| **Space around it** | `margen-vuelo` | Los huecos que hay desde la nave hasta el límite, de 10 a 100 | 40 |
+| **Points on the hull** | `puntos-fuera` | Los puntos estratégicos del casco, de 0 a 4. Con 0 se gana como si no los hubiera | 2 |
+| **Towers on the sides** | `torres-fuera` | Las Torres de los costados, de 0 a 10. En una cubierta sin Torres tampoco salen | 4 |
+| **Fighters on the outside** | `cazas-fuera` | De cada cien cazas del nivel, los que defienden los puntos del casco | 50 |
 
 ### Las naves capitales
 
@@ -337,14 +372,14 @@ destruido están partidas en dos, a oscuras, con el puente caído y ardiendo.
 
 ## El objetivo
 
-Para superar un nivel hay que destruir cuatro puntos estratégicos y, después, las once luces del puente. No hace
-falta eliminar a los enemigos: al romperse la última luz se gana, queden los que queden.
+Para superar un nivel hay que destruir seis puntos estratégicos, cuatro en la cubierta y dos en el casco, y, después,
+las once luces del puente. No hace falta eliminar a los enemigos: al romperse la última luz se gana, queden los que queden.
 
 ### Los puntos estratégicos
 
 ![Un punto estratégico entero, dañado y destruido](capturas/puntos.jpg)
 
-Son cuatro condensadores, columnas blindadas con un núcleo dorado a la vista. Hay uno en cada cuarto de la nave, a
+Los de la cubierta son cuatro condensadores, columnas blindadas con un núcleo dorado a la vista. Hay uno en cada cuarto de la nave, a
 un lado y a otro. Un haz de luz dorada sube desde cada uno hasta el cielo: se ven desde cualquier sitio.
 
 - **Dónde se les da:** en el núcleo, a media altura, entre 6 y 10 huecos. La columna de debajo no sufre daño.
@@ -357,15 +392,32 @@ un lado y a otro. Un haz de luz dorada sube desde cada uno hasta el cielo: se ve
 - Encima del más cercano se ve lo lejos que está y la vida que le queda. Si queda fuera de la imagen, una flecha
   dorada dice hacia dónde está.
 
+### Los puntos del casco
+
+Hay otros dos por fuera de la cubierta, pegados al casco: un núcleo dorado que gira, sujeto por cuatro garras. Su haz de
+luz sale hacia fuera, así que se ve al asomarse por ese lado.
+
+| Nave | Dónde están los dos |
+|---|---|
+| **Daga** | En la panza y en un costado, hacia popa |
+| **Martillo** | Debajo de los motores y en un hangar |
+| **Tridente** | Debajo de un casco lateral y en el costado del otro |
+| **Manta** | En la panza y encima de un ala |
+| **Lanza** | Encima del cañón y en la panza |
+
+- Aguantan lo mismo que los de la cubierta, y revientan igual. Se les puede dar por cualquier lado del núcleo.
+- Los defienden cazas. Al caer uno, los suyos pasan al otro, y sin ninguno, a la cubierta.
+- Con `puntos-fuera` hay de 0 a 4: los dos siguientes van en otros sitios del casco.
+
 ### El puente de mando
 
 ![El puente con el escudo, y sin él con algunas luces rotas](capturas/puente.jpg)
 
 Los puntos estratégicos alimentan el escudo azul del puente: mientras quede uno, los disparos a sus luces no hacen
-nada. Al caer el cuarto, el escudo se apaga y sale **Bridge shield down**.
+nada. Al caer el último, también los del casco, el escudo se apaga y sale **Bridge shield down**.
 
 Entonces hay que romper las once luces de lo alto. Cada una aguanta 20 puntos (`vida-luces`): 10 disparos del Blaster
-de la Arrow, o uno de su Cannon. Al romperse se quedan a oscuras. Están por encima de donde se puede volar: apunta hacia arriba.
+de la Arrow, o uno de su Cannon. Al romperse se quedan a oscuras. Están muy por encima de la cubierta: apunta hacia arriba, o sube hasta ellas.
 
 Con **Attack the ship** apagado en [SETUP](#la-pantalla-setup), en GENERAL › Game (`objetivos = 0`), el objetivo es
 eliminar a todos los enemigos. También lo es en un tablero propio que no sea alargado.
@@ -868,7 +920,9 @@ De izquierda a derecha: Daga, estrecho y con las alas hacia delante; Tenaza, con
 una punta con tres aletas.
 
 - **Cómo se mueve:** vuela como tu nave, alrededor de lo que defiende y sin pararse nunca, entre 1,5 y 11 huecos de alto
-  cuando patrulla. Esquiva los muros, y si te sigue puede entrar en un túnel.
+  cuando patrulla la cubierta. Esquiva los muros, y si te sigue puede entrar en un túnel.
+- **Por fuera:** la mitad defiende los [puntos del casco](#los-puntos-del-casco) (`cazas-fuera`). Todos pueden seguirte
+  alrededor de la nave: si la tienen en medio, la rodean.
 - **Cómo ataca:** si te ve te persigue, casi tan rápido como la Arrow (`lentitud-persecucion`), y te dispara cuando te
   tiene delante del morro. Sin tu escudo, cada disparo quita 2 puntos (`dano-cazas`).
 - **Al llegar cerca,** a menos de 6,7 huecos, se aparta, se aleja 1,6 segundos y vuelve a la carga. Mientras se
@@ -888,10 +942,13 @@ dispárale cuando se aparte para alejarse.
 Son bloques de más de 11 huecos de alto que flotan de pie, por fuera del laberinto. Salen siempre, en todos los
 niveles y mapas: diez, cinco en cada costado, a la misma distancia unas de otras (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
 
+Hay otras cuatro a los costados de la nave capital, más abajo que la cubierta y mirando hacia el espacio (`torres-fuera`,
+de 0 a 10). Son iguales en todo lo demás.
+
 - **Cómo se mueve:** está quieta, y solo gira el cañón.
 - **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
   1,2 segundos (`espera-ortoedros`), y sin tu escudo cada proyectil quita 2 puntos (`dano-ortoedros`). No espera turno.
-- **Su frente** es el lado que da al tablero: solo te dispara si estás delante de él y tú vas hacia ella.
+- **Su frente** es el lado que da al tablero o, en las de los costados, el que da al espacio: solo te dispara si estás delante de él y tú vas hacia ella.
 - **Hasta dónde ve:** 25 huecos (`vision-ortoedros`). En medio de las cubiertas más anchas no te alcanza, pero
   cerca de un costado te pueden ver dos a la vez.
 - **Si le das sin que te vea,** se pone en alerta y ve mucho más lejos.
@@ -987,7 +1044,8 @@ Y para que cueste más, que te disparen también desde los lados, o desde cualqu
 
 Abajo a la derecha se ven los enemigos alrededor de la nave, cada uno de su color. Lo que queda arriba en el
 radar es lo que hay delante, hacia la mira. Alcanza 20 huecos (`radar`): los que están más lejos salen más
-pequeños en el borde, en la dirección en la que están. No enseña los muros ni la altura. Las Torres son
+pequeños en el borde, en la dirección en la que están. No enseña los muros. Lo que está más de 12 huecos por
+encima o por debajo de ti lleva al lado una punta hacia arriba o hacia abajo. Las Torres son
 cuadrados, y las ayudas, rombos. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
 escudo.
 
@@ -1101,7 +1159,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma) |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color; solo sale con las armas avanzadas. **Shields**: el color de los disparos contra los escudos |
@@ -1218,6 +1276,11 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `helicopteros-daga`, `tanques-daga`, `cazas-daga` | Los que defienden a esa nave, de 0 a 50. Con -1, los del nivel. Igual con `-martillo`, `-tridente`, `-manta` y `-lanza` | -1 |
 | `ortoedros-daga`... | Sus Torres, de 0 a 10. Con -1, las del nivel | -1 |
 | `vida-puntos-daga`, `vida-luces-daga`... | El daño que aguantan cada punto estratégico y cada luz de su puente, de 1 a 500. Con 0, lo que digan `vida-puntos` y `vida-luces` | 0 |
+| `vuelo-libre` | Si se puede [volar alrededor](#volar-alrededor-de-la-nave) de la nave capital | 1 |
+| `margen-vuelo` | Los huecos que hay desde ella hasta el límite, de 10 a 100 | 40 |
+| `puntos-fuera` | Los puntos estratégicos del casco, de 0 a 4 | 2 |
+| `torres-fuera` | Las Torres de los costados, de 0 a 10 | 4 |
+| `cazas-fuera` | De cada cien cazas, los que defienden los puntos del casco | 50 |
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |
 | `secuencia` | Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, una cuenta atrás | 1 |

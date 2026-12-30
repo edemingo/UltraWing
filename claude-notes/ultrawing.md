@@ -5,6 +5,13 @@ metadata:
   type: project
 ---
 
+**v1.29.0 HECHA Y PROBADA, SIN COMMIT NI PUBLICAR (2026-12-30): volar alrededor de toda la nave capital.** Encargo y permiso especial en [[ultrawing-volar-por-toda-la-nave]].
+- `src/chapa.rs`: el casco macizo (triángulos en rejilla; `dentro`, `roza`, `alcanza`, `suelo`, `anclajes`, `rodeo` para que los cazas no lo atraviesen). Se saca de `Casco.macizo`; lo que sea luz o dibujo va con `Obra::pegada`, que no cuenta. `Tablero::rodear` lo pone; `Tablero.fuera` es `None` con `vuelo-libre = 0`.
+- Parámetros: `vuelo-libre` 1, `margen-vuelo` 40, `puntos-fuera` 2 (de 0 a 4), `torres-fuera` 4, `cazas-fuera` 50. SETUP › GENERAL › Around the ship, la última página: en medio rompe las pruebas que van por índice.
+- Decidido por mí, dentro del permiso: helicópteros y mechas no salen de la cubierta; en el radar, punta arriba o abajo a más de 12 huecos; líneas de plancha y más luz solo en costados y panza; tapa delante de las toberas (en la Manta había un agujero que solo se ve por debajo).
+- Medido: 60 fps también fuera; crear un nivel, 24 ms (antes 9). 15 tandas de 260 pruebas sin fallos. Sin jugar una partida entera: la dificultad de fuera está sin juzgar.
+- Capturas: `herramientas/capt128.sh` + `capt129.sh` + `capf4.sh`; `capf5.sh` es un vuelo de verdad. Trampa: `sort -n` con la coma decimal del español desordena los guiones y parece que el juego se para: `LC_ALL=C`.
+
 **v1.28.0 PUBLICADA (2026-12-30), nada a medias: interruptor «Armas Avanzado».** Pidió: en los parámetros generales; encendido, como hasta ahora (armas y auxiliares aparte); apagado, cada arma con dos disparos (izquierdo, el de siempre; derecho, contra el escudo) y las auxiliares como si no existieran.
 - `armas-avanzadas` (0 de serie), SETUP › GENERAL › Game. `Config::auxiliares()` da vacío si está apagado: usar eso y no `ficha().auxiliares`.
 - El del derecho: misma arma, cañones, ritmo y barra; rosa; quita al escudo lo que el normal a la vida (`Mundo::soltar(.., rompe)`, `Bomba::rompe`). El normal sigue sin gastar escudos.

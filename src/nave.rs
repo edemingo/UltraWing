@@ -25,6 +25,8 @@ const GIRO: f32 = 3.4;
 const LADEO: f32 = 1.1;
 /// Lo más que se avanza de una vez sin mirar si hay algo.
 const PASO: f32 = 0.08;
+/// Lo que se separa del casco de la nave capital: algo más que de lo demás, para que no metan las alas.
+const ALEROS: f32 = 0.75;
 /// La parte de su velocidad que tiene que ir contra algo para que sea un golpe: de refilón, resbala.
 const DE_FRENTE: f32 = 0.5;
 /// Los huecos por segundo y los segundos que rebota, y lo que tarda en poder darse otro golpe.
@@ -301,8 +303,12 @@ impl Nave {
         let veces = (largo(paso) / PASO).ceil().max(1.0);
         let giro = self.giro();
         let puntas: Vec<_> = self.puntas.iter().map(|p| giro.girar(*p)).collect();
-        let clavada = |en: V3| puntas.iter().any(|p| tablero.choca(suma(en, *p)));
-        let choca = |en: V3| tablero.choca_bola(en, CASCO) || clavada(en);
+        let clavada = |en: V3| {
+            puntas
+                .iter()
+                .any(|p| tablero.choca_a_bordo(suma(en, *p)) && tablero.a_bordo(en))
+        };
+        let choca = |en: V3| tablero.topa(en, CASCO) || clavada(en);
         let (mut sitio, mut golpe) = (desde, None);
         if clavada(sitio) {
             // Al girar ha metido la punta en algo: se echa atrás hasta que sale.
@@ -316,7 +322,7 @@ impl Nave {
         }
         // Si ni así sale, que al menos no se quede atascada.
         let metida = clavada(sitio);
-        let choca = |en: V3| tablero.choca_bola(en, CASCO) || !metida && clavada(en);
+        let choca = |en: V3| tablero.topa(en, CASCO) || !metida && clavada(en);
         for _ in 0..veces as usize {
             // Cada eje por su lado: contra una pared, resbala a lo largo de ella.
             for eje in 0..3 {
@@ -329,6 +335,25 @@ impl Nave {
                     let mut normal = [0.0; 3];
                     normal[eje] = -total[eje].signum();
                     golpe = Some(normal);
+                }
+            }
+            // El casco es liso y curvo: la echa hacia fuera, y así resbala por él.
+            let radio = if tablero.a_bordo(sitio) {
+                CASCO
+            } else {
+                ALEROS
+            };
+            for _ in 0..3 {
+                let Some((fuera, mete)) = tablero.sale(sitio, radio) else {
+                    break;
+                };
+                let nuevo = suma(sitio, por(fuera, mete.min(PASO)));
+                if choca(nuevo) {
+                    break;
+                }
+                sitio = nuevo;
+                if escalar(total, fuera) < -DE_FRENTE * velocidad {
+                    golpe = Some(fuera);
                 }
             }
         }

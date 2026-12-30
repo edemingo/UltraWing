@@ -17,6 +17,8 @@ const SALIDAS: [f32; 8] = [3.0, 2.0, 4.0, 1.2, 0.6, 6.0, 8.5, 12.0];
 const PATRULLA: [f32; 2] = [1.5, 11.0];
 /// Segundos que va como mucho hacia un sitio de su patrulla, y lo cerca que se da por llegado.
 const TRAMO: f32 = 8.0;
+/// Lo cerca y lo lejos que patrullan de un objetivo de fuera.
+const RONDA: [f32; 2] = [6.0, 20.0];
 const LLEGA: f32 = 1.5;
 /// Lo cerca de su presa a lo que se aparta para no chocar, y los segundos que se aleja.
 const APARTARSE: f32 = 2.6;
@@ -139,6 +141,16 @@ fn despejar(tablero: &Tablero, otros: &Obstaculos, desde: V3, destino: V3) -> V3
     mejor
 }
 
+/// Un sitio al azar cerca de un objetivo de fuera, en el que cabe.
+pub fn alrededor(tablero: &Tablero, punto: V3, azar: &mut Azar) -> V3 {
+    let sitios = (0..12).map(|_| {
+        let lejos = RONDA[0] + (RONDA[1] - RONDA[0]) * azar.parte();
+        suma(punto, por(unitario(azar.flecha()), lejos))
+    });
+    let cabe = |p: &V3| !tablero.choca_bola(*p, 2.0 * CASCO);
+    sitios.into_iter().find(cabe).unwrap_or(punto)
+}
+
 impl Caza {
     pub fn new(rumbo: f32, velocidad: f32) -> Self {
         let mut nave = Nave::new(velocidad);
@@ -176,12 +188,22 @@ impl Caza {
         desde: V3,
         presa: Option<V3>,
         guardia: Option<([f32; 2], f32)>,
+        fuera: Option<V3>,
         velocidad: f32,
         tablero: &Tablero,
         otros: &Obstaculos,
         azar: &mut Azar,
     ) -> V3 {
         let [x, y, z] = desde;
+        if tablero.choca_bola(desde, CASCO) && !tablero.a_bordo(desde) {
+            // El casco lo echa hacia fuera, y desde el límite vuelve hacia la nave.
+            let vuelve = |hacia: V3| suma(desde, por(hacia, 4.0 * segundos));
+            let medio = [tablero.columnas as f32 / 2.0, y, tablero.filas as f32 / 2.0];
+            return match tablero.sale(desde, CASCO) {
+                Some((hacia, _)) => vuelve(hacia),
+                None => vuelve(unitario(resta(medio, desde))),
+            };
+        }
         if tablero.choca_bola(desde, CASCO) {
             // Acaba de aparecer, y no cabe a esa altura.
             let cabe = |y: &f32| !tablero.choca_bola([x, *y, z], CASCO);
@@ -214,7 +236,10 @@ impl Caza {
                         Some(zona) => rondar(zona, [ancho, fondo], azar),
                         None => [azar.parte() * ancho, azar.parte() * fondo],
                     };
-                    self.meta = [a, alto, b];
+                    self.meta = match fuera {
+                        Some(punto) => alrededor(tablero, punto, azar),
+                        None => [a, alto, b],
+                    };
                     (self.queda, self.pensar) = (TRAMO, 0.0);
                 }
                 self.meta
@@ -222,7 +247,9 @@ impl Caza {
         };
         if self.pensar <= 0.0 {
             self.pensar = PENSAR;
-            self.hacia = despejar(tablero, otros, desde, destino);
+            // Con la nave en medio, primero la rodea.
+            let paso = (tablero.fuera.as_ref()).map_or(destino, |f| f.chapa.rodeo(desde, destino));
+            self.hacia = despejar(tablero, otros, desde, paso);
         }
         for o in otros {
             let hasta = resta(desde, [o.sitio[0], o.pies + 0.3, o.sitio[1]]);
@@ -395,7 +422,7 @@ mod tests {
         let (mut vistos, mut golpes) = (std::collections::HashSet::new(), 0);
         let mut altos = (f32::MAX, 0f32);
         for i in 0..28800 {
-            sitio = caza.volar(DT, sitio, None, None, 2.4, &t, &[], &mut azar);
+            sitio = caza.volar(DT, sitio, None, None, None, 2.4, &t, &[], &mut azar);
             assert!(!t.choca_bola(sitio, CASCO - 1e-3), "{sitio:?}");
             vistos.insert([sitio[0] as i32, sitio[2] as i32]);
             if i > 60 {
@@ -415,7 +442,7 @@ mod tests {
         let (mut caza, mut sitio) = (Caza::new(0.0, 5.0), [5.5, 6.0, 10.0]);
         let (mut pasadas, mut apuntaba, mut cerca) = (0, false, f32::MAX);
         for _ in 0..3600 {
-            sitio = caza.volar(DT, sitio, Some(presa), None, 4.5, &t, &[], &mut azar);
+            sitio = caza.volar(DT, sitio, Some(presa), None, None, 4.5, &t, &[], &mut azar);
             let apunta = caza.apunta(sitio, presa);
             pasadas += (apunta && !apuntaba) as usize;
             apuntaba = apunta;

@@ -1,6 +1,7 @@
 //! Los ortoedros: torres que flotan de pie por fuera del tablero, quietas y repartidas por igual a lo largo de
 //! los dos costados. Disparan con el cañón giratorio que llevan encima, que se les puede romper.
 
+use crate::casco::Plano;
 use crate::mates::*;
 use crate::mundo::RADIO;
 use crate::tablero::Tablero;
@@ -17,6 +18,9 @@ pub const ALTURA: f32 = 5.0 * 2.0 * RADIO;
 pub const FUERA: f32 = 2.2;
 /// La mitad de lo que mide la cabeza en la que gira el cañón, y lo que hay de su centro a la boca.
 pub const CABEZA: V3 = [0.85, 0.7, 0.85];
+/// En los costados de la nave capital: lo que hay hasta su centro, y a qué altura está su base.
+const APARTADA: f32 = 5.0;
+const BASE: f32 = -14.0;
 /// Lo más alto que llegan, que es lo más alto que se puede volar.
 pub const TECHO: f32 = ALTURA + ALTO + 2.0 * CABEZA[1];
 pub const CANON: f32 = 2.7;
@@ -63,6 +67,24 @@ impl Torre {
         let x = if derecha { ancho + FUERA } else { -FUERA };
         let z = ((puesto / 2) as f32 + 0.5) * largo / suyas as f32;
         (torre, [x, z])
+    }
+
+    /// Una de las de fuera, en un costado de la nave: también por turnos. Dice dónde está su base.
+    pub fn de_costado([puesto, total]: [usize; 2], plano: &Plano) -> (Self, V3) {
+        let derecha = puesto % 2 == 1;
+        let suyas = (total.max(puesto + 1) - derecha as usize).div_ceil(2);
+        let z = ((puesto / 2) as f32 + 0.5) * plano.largo / suyas as f32;
+        // Lo más ancha que es por ahí: el costado puede ir en cuesta.
+        let cerca = [-MEDIO_ANCHO, 0.0, MEDIO_ANCHO].map(|mas| plano.manga(z + 2.0 * mas));
+        let lejos = cerca.into_iter().fold(0.0, f32::max) + APARTADA;
+        let x = plano.ancho / 2.0 + if derecha { lejos } else { -lejos };
+        let mut torre = Self {
+            // Al revés que las de la cubierta: miran hacia el espacio.
+            derecha: !derecha,
+            canon: [0.0; 3],
+        };
+        torre.canon = torre.al_frente();
+        (torre, [x, BASE, z])
     }
 
     /// Lo que mide desde el centro hasta cada lado.

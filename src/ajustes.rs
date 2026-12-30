@@ -801,7 +801,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "vida-puntos",
                             "Strategic point life",
                             "points",
-                            "Damage each of the four strategic points takes. They feed the shield of the bridge.",
+                            "Damage each strategic point takes. They feed the shield of the bridge.",
                         ),
                         [1.0, 500.0],
                         1.0,
@@ -1154,6 +1154,61 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     Control::Lista(&[("Inglés", "English"), ("Español", "Español")]),
                 )],
+            },
+            Pagina {
+                nombre: "Around the ship",
+                foto: None,
+                ajustes: &[
+                    con(
+                        (
+                            "vuelo-libre",
+                            "Fly around the ship",
+                            "",
+                            "On, you can leave the deck and fly around the whole command ship, underneath too. Off, you stay above the deck.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "margen-vuelo",
+                            "Space around it",
+                            "cells",
+                            "How far from the ship you can go, on every side.",
+                        ),
+                        [10.0, 100.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "puntos-fuera",
+                            "Points on the hull",
+                            "",
+                            "Strategic points on the sides and the belly of the ship, besides the four on the deck. At 0 there are none.",
+                        ),
+                        [0.0, 4.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "torres-fuera",
+                            "Towers on the sides",
+                            "",
+                            "Towers beside the hull, besides those of the deck. Where the deck has none, there are none here either.",
+                        ),
+                        [0.0, 10.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cazas-fuera",
+                            "Fighters on the outside",
+                            "% of the fighters",
+                            "How many of the fighters of the level guard the points on the hull.",
+                        ),
+                        [0.0, 100.0],
+                        10.0,
+                    ),
+                ],
             },
         ],
     },

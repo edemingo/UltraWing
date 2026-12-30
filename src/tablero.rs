@@ -2,12 +2,15 @@
 //!
 //! Un hueco mide 1 x 1. La columna crece hacia +x y la fila hacia +z.
 
+use crate::casco::Plano;
+use crate::chapa::Chapa;
 use crate::config::Config;
-use crate::mates::{Azar, V3};
+use crate::mates::*;
 use crate::mundo::RADIO;
 use crate::objetivos::{self, Objetivo};
 use crate::torre::TECHO;
 use std::ops::RangeInclusive;
+use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cuadro {
@@ -55,7 +58,22 @@ pub struct Tablero {
     pub altura_tocon: f32,
     /// Altura a la que se está en cada cuadro; infinita si un muro lo impide.
     apoyos: Vec<f32>,
+    /// Si se puede volar alrededor de la nave que lo lleva.
+    pub fuera: Option<Fuera>,
 }
+
+/// Lo que hay por fuera del tablero cuando se puede salir de él.
+#[derive(Clone, Debug)]
+pub struct Fuera {
+    pub chapa: Arc<Chapa>,
+    /// Los huecos que hay alrededor de la nave hasta donde se puede llegar.
+    pub margen: f32,
+    /// Los objetivos que hay pegados al casco y siguen en pie: su centro. Son macizos.
+    pub nudos: Vec<V3>,
+}
+
+/// Lo que se puede hundir una bola en la cubierta antes de que la eche fuera: así pasa por su borde sin engancharse.
+const HUNDIRSE: f32 = 0.02;
 
 /// Las veces que tiene que ser más larga que ancha una cubierta para que sea la de una nave, y los huecos
 /// que hay desde la proa hasta la salida.
@@ -70,6 +88,14 @@ const LEJOS_DE_LA_SALIDA: f32 = 5.0;
 pub const CUERPO: f32 = 0.3;
 /// Lo más que se acerca al peligro quien busca refugio: más cerca, chocaría con él.
 pub const PEGADO: f32 = 1.0;
+
+impl Fuera {
+    /// De dónde a dónde se puede volar, en cada eje.
+    pub fn limites(&self) -> [[f32; 2]; 3] {
+        let Chapa { min, max, .. } = &*self.chapa;
+        std::array::from_fn(|i| [min[i] - self.margen, max[i] + self.margen])
+    }
+}
 
 impl Tablero {
     /// Con un mapa, lo que diga; si no, muros y obstáculos al azar.
@@ -88,6 +114,7 @@ impl Tablero {
             puntos: Vec::new(),
             altura_tocon: Objetivo::tocon(config.rotura_puntos),
             apoyos: Vec::new(),
+            fuera: None,
         };
         let con_puntos = config.objetivos && tablero.alargado();
         match mapa {
@@ -419,8 +446,41 @@ impl Tablero {
         aristas
     }
 
-    /// Si un punto está dentro de algo, o bajo el suelo. Fuera del tablero no hay nada.
-    pub fn choca(&self, [x, y, z]: V3) -> bool {
+    /// Deja volar alrededor de la nave que lo lleva.
+    pub fn rodear(&mut self, config: &Config) {
+        self.fuera = config.vuelo_libre.then(|| Fuera {
+            chapa: Arc::new(Chapa::new(Plano::new(config, self))),
+            margen: config.margen_vuelo,
+            nudos: Vec::new(),
+        });
+    }
+
+    /// El sitio de la cubierta más cercano a uno que puede quedar por fuera.
+    pub fn meter(&self, [x, z]: [f32; 2]) -> [f32; 2] {
+        let cabe = |n: f32, total: usize| n.clamp(0.5, total as f32 - 0.5);
+        [cabe(x, self.columnas), cabe(z, self.filas)]
+    }
+
+    /// Si un punto está sobre la cubierta, a la altura que sea: ahí no hay casco.
+    pub fn a_bordo(&self, [x, y, z]: V3) -> bool {
+        let cabe = |n: f32, total: usize| n >= 0.0 && n <= total as f32;
+        y >= 0.0 && cabe(x, self.columnas) && cabe(z, self.filas)
+    }
+
+    /// Si un punto está dentro de algo, o bajo el suelo. Fuera del tablero no hay nada más que el casco, si se
+    /// puede salir de él.
+    pub fn choca(&self, punto: V3) -> bool {
+        match &self.fuera {
+            Some(f) if !self.a_bordo(punto) => {
+                let cerca = |n: &V3| largo(resta(punto, *n)) < objetivos::RADIO;
+                f.chapa.dentro(punto) || f.nudos.iter().any(cerca)
+            }
+            _ => self.choca_a_bordo(punto),
+        }
+    }
+
+    /// Lo mismo, solo con lo que hay encima del tablero.
+    pub fn choca_a_bordo(&self, [x, y, z]: V3) -> bool {
         let d = self.divisiones as f32;
         let (c, f) = ((x * d).floor(), (z * d).floor());
         let dentro = c >= 0.0 && f >= 0.0 && c < self.ancho() as f32 && f < self.largo() as f32;
@@ -433,6 +493,22 @@ impl Tablero {
     /// Lo que se avanza desde un punto, en una dirección que mide 1, hasta dar con algo macizo o con el
     /// suelo, si es antes de tanto. Va de cuadro en cuadro.
     pub fn alcanza(&self, desde: V3, rumbo: V3, lejos: f32) -> Option<f32> {
+        let suyo = self.alcanza_a_bordo(desde, rumbo, lejos);
+        let Some(f) = &self.fuera else {
+            return suyo;
+        };
+        // Si no sale de encima de la cubierta, no puede dar con el casco.
+        let hasta = suma(desde, por(rumbo, suyo.unwrap_or(lejos) - 1e-3));
+        if self.a_bordo(desde) && self.a_bordo(hasta) {
+            return suyo;
+        }
+        let casco = f.chapa.alcanza(desde, rumbo, lejos);
+        // Lo que hay por debajo de la cubierta es casco, no suelo.
+        let suyo = suyo.filter(|_| self.a_bordo(hasta));
+        [suyo, casco].into_iter().flatten().reduce(f32::min)
+    }
+
+    fn alcanza_a_bordo(&self, desde: V3, rumbo: V3, lejos: f32) -> Option<f32> {
         // El trozo que pasa por encima del tablero, sin subir más que los edificios.
         let (mut t, mut fin) = (0.0f32, lejos);
         let alto = self
@@ -512,6 +588,11 @@ impl Tablero {
 
     /// La altura de lo que hay debajo de un punto: por encima de algo macizo, su tapa.
     pub fn debajo(&self, [x, y, z]: V3) -> f32 {
+        if let Some(f) = &self.fuera
+            && !self.a_bordo([x, y, z])
+        {
+            return f.chapa.suelo([x, y, z]);
+        }
         let d = self.divisiones as f32;
         let (c, f) = ((x * d).floor(), (z * d).floor());
         if c < 0.0 || f < 0.0 || c >= self.ancho() as f32 || f >= self.largo() as f32 {
@@ -521,15 +602,51 @@ impl Tablero {
         if y >= hasta { hasta } else { 0.0 }
     }
 
-    /// Si una bola está dentro de los límites para volar: el borde del tablero y el techo.
-    pub fn dentro(&self, [x, y, z]: V3, radio: f32) -> bool {
+    /// Si una bola está dentro de los límites para volar: el borde del tablero y el techo o, si se puede salir, un
+    /// margen alrededor de toda la nave.
+    pub fn dentro(&self, punto: V3, radio: f32) -> bool {
+        match &self.fuera {
+            Some(f) => (0..3).all(|i| {
+                let [a, b] = f.limites()[i];
+                punto[i] >= a + radio && punto[i] <= b - radio
+            }),
+            None => self.en_la_cubierta(punto, radio),
+        }
+    }
+
+    /// Lo que falta para el límite más cercano, si se puede salir del tablero.
+    pub fn al_limite(&self, punto: V3) -> Option<f32> {
+        let limites = self.fuera.as_ref()?.limites();
+        let falta = (0..3).map(|i| (punto[i] - limites[i][0]).min(limites[i][1] - punto[i]));
+        falta.reduce(f32::min)
+    }
+
+    /// Si una bola está encima del tablero y por debajo de su techo.
+    pub fn en_la_cubierta(&self, [x, y, z]: V3, radio: f32) -> bool {
         let cabe = |n: f32, total: f32| n >= radio && n <= total - radio;
         y <= self.techo - radio && cabe(x, self.columnas as f32) && cabe(z, self.filas as f32)
     }
 
     /// Si una bola toca algo, el suelo, el techo o el borde del tablero.
-    pub fn choca_bola(&self, [x, y, z]: V3, radio: f32) -> bool {
-        if y < radio || !self.dentro([x, y, z], radio) {
+    pub fn choca_bola(&self, punto: V3, radio: f32) -> bool {
+        self.topa(punto, radio)
+            || self.sale(punto, radio - HUNDIRSE).is_some()
+            || self.fuera.is_some() && self.choca(punto)
+    }
+
+    /// Lo mismo, sin contar el casco: de él ya sale sola con `sale`.
+    pub fn topa(&self, [x, y, z]: V3, radio: f32) -> bool {
+        if !self.dentro([x, y, z], radio) {
+            return true;
+        }
+        if self.fuera.is_some() {
+            if !self.a_bordo([x, y, z]) {
+                return false;
+            }
+            if y < radio - HUNDIRSE {
+                return true;
+            }
+        } else if y < radio {
             return true;
         }
         self.cuadros_cerca([x, z], radio).any(|(cuadro, lejos)| {
@@ -537,6 +654,28 @@ impl Tablero {
             let alcance = (radio * radio - lejos * lejos).max(0.0).sqrt();
             hasta > 0.0 && y - alcance < hasta && y + alcance > desde
         })
+    }
+
+    /// Hacia dónde hay que apartar una bola que se ha metido en el casco, y cuánto.
+    pub fn sale(&self, punto: V3, radio: f32) -> Option<(V3, f32)> {
+        let f = self.fuera.as_ref()?;
+        let [x, y, z] = punto;
+        // Encima de la cubierta, lejos del borde, no hay casco.
+        let lejos = |n: f32, total: usize| n >= radio && n <= total as f32 - radio;
+        if y >= radio && lejos(x, self.columnas) && lejos(z, self.filas) {
+            return None;
+        }
+        let nudo = |n: &V3| {
+            let hasta = resta(punto, *n);
+            let mete = objetivos::RADIO + radio - largo(hasta);
+            (mete > 0.0).then(|| (unitario(hasta), mete))
+        };
+        if let Some(sale) = f.nudos.iter().find_map(nudo) {
+            return Some(sale);
+        }
+        let toca = f.chapa.roza(punto, radio)?;
+        let hasta = resta(punto, toca);
+        Some((unitario(hasta), radio - largo(hasta)))
     }
 
     /// Los cuadros que toca un círculo que está dentro del tablero, y lo lejos que están de su centro.
@@ -562,7 +701,7 @@ impl Tablero {
 
     /// La altura de la azotea que hay en un sitio, si es llana en todo un círculo. Encima de un túnel no vale.
     pub fn azotea(&self, [x, z]: [f32; 2], radio: f32) -> Option<f32> {
-        if !self.dentro([x, 0.0, z], radio) {
+        if !self.en_la_cubierta([x, 0.0, z], radio) {
             return None;
         }
         let mut alto = None;
@@ -956,6 +1095,7 @@ impl Tablero {
     /// El cuadro más cercano a un sitio en el que puede estar un enemigo, a ser posible a la
     /// misma altura.
     fn cuadro_cerca(&self, sitio: [f32; 2]) -> Option<(usize, usize)> {
+        let sitio = self.meter(sitio);
         // Al que vuela por encima de un edificio se le acercan lo que pueden.
         let ancho = self.ancho().max(self.largo()) as isize;
         (self.cuadro_a(sitio, 2))
@@ -1401,7 +1541,9 @@ mod tests {
                     "{mapa}"
                 );
                 antes = cuantos;
-                assert_eq!(crate::mundo::Mundo::new(&config, t).total_enemigos, cuantos);
+                let de_fuera = config.torres_fuera;
+                let total = crate::mundo::Mundo::new(&config, t).total_enemigos;
+                assert_eq!(total, cuantos + de_fuera);
             }
         }
     }
