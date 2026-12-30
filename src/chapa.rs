@@ -8,7 +8,7 @@ use crate::mates::*;
 /// Lo que mide cada celda de la rejilla, en huecos.
 const CELDA: f32 = 4.0;
 /// Lo que baja la cubierta por debajo del tablero.
-const GRUESO: f32 = 0.3;
+pub const GRUESO: f32 = 0.3;
 /// Se mira un poco al lado: justo en una arista no se sabría a qué lado está.
 const APARTE: [f32; 2] = [0.00137, 0.00091];
 /// En cuántos sitios a lo largo de la nave se busca por dónde rodearla.
@@ -16,7 +16,7 @@ const TRAMOS: usize = 7;
 /// Donde no hay nada debajo.
 pub const HONDO: f32 = -1e4;
 
-type Triangulo = [V3; 3];
+pub type Triangulo = [V3; 3];
 
 /// Un objetivo de fuera: dónde está pegado al casco y hacia dónde sobresale.
 #[derive(Clone, Copy, Debug)]

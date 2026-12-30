@@ -1,5 +1,6 @@
 //! La nave del jugador: avanza siempre hacia donde mira, y se ladea al girar.
 
+use crate::gravedad::Base;
 use crate::mates::*;
 use crate::mundo::Ordenes;
 use crate::solido::Parte;
@@ -168,10 +169,16 @@ impl Modelo {
 }
 
 pub struct Nave {
+    /// Hacia dónde tiene lo alto. Los ángulos se cuentan desde ella.
+    pub base: Base,
+    /// Cada cuántos segundos mira hacia dónde cae.
+    pub cada: f32,
     /// Hacia dónde va: el ángulo en horizontal, 0 hacia el fondo, y sobre el horizonte.
     pub rumbo: f32,
     pub alza: f32,
     alabeo: f32,
+    /// Lo que le queda de ladeada de cuando se acabó la partida.
+    volcada: f32,
     rapidez: f32,
     /// Huecos por segundo que se desliza hacia la derecha.
     deslizar: f32,
@@ -190,6 +197,18 @@ pub fn direccion(rumbo: f32, alza: f32) -> V3 {
     [s * llano, sube, -c * llano]
 }
 
+/// Lo que está ladeado algo que mira a un lado, si su derecha no está en el horizonte.
+pub fn ladeo_de(rumbo: f32, frente: V3, derecha: V3) -> f32 {
+    let recta = direccion(rumbo + FRAC_PI_2, 0.0);
+    escalar(derecha, vectorial(recta, frente)).atan2(escalar(derecha, recta))
+}
+
+/// Segundos por delante a los que mira hacia dónde va a tener el casco.
+const ANTICIPA: f32 = 0.35;
+
+/// Lo rápido que se endereza lo que acaba la partida ladeado.
+pub const ENDEREZA: f32 = 2.5;
+
 /// Lo que falta de una cosa a otra al cabo de un tiempo, si se acerca con esa rapidez.
 fn hacia(de: f32, a: f32, rapidez: f32, segundos: f32) -> f32 {
     a + (de - a) * (-rapidez * segundos).exp()
@@ -198,9 +217,12 @@ fn hacia(de: f32, a: f32, rapidez: f32, segundos: f32) -> f32 {
 impl Nave {
     pub fn new(velocidad: f32) -> Self {
         Self {
+            base: Base::RECTA,
+            cada: 0.0,
             rumbo: 0.0,
             alza: 0.0,
             alabeo: 0.0,
+            volcada: 0.0,
             rapidez: velocidad,
             deslizar: 0.0,
             rebote: ([0.0; 3], 0.0),
@@ -229,11 +251,30 @@ impl Nave {
         Giro::new([0.0, 0.0, 1.0], self.alabeo)
             .luego(Giro::new([1.0, 0.0, 0.0], self.alza))
             .luego(Giro::new([0.0, 1.0, 0.0], -self.rumbo))
+            .luego(self.base.giro())
+    }
+
+    /// Hacia dónde mira.
+    pub fn frente(&self) -> V3 {
+        self.base.hacia(direccion(self.rumbo, self.alza))
+    }
+
+    /// Vuelve a contar sus ángulos desde la cubierta, sin dejar de mirar a donde mira. Lo que queda ladeada se le
+    /// va pasando.
+    pub fn enderezar(&mut self) {
+        let (frente, derecha) = (
+            self.frente(),
+            self.base.hacia(direccion(self.rumbo + FRAC_PI_2, 0.0)),
+        );
+        [self.rumbo, self.alza] = crate::caza::angulos(frente);
+        self.volcada = ladeo_de(self.rumbo, frente, derecha);
+        self.base = Base::RECTA;
     }
 
     /// La pone como diga otro: su rumbo, su alza y su balanceo, y lo que corre.
-    pub fn posar(&mut self, [rumbo, alza, alabeo]: [f32; 3], rapidez: f32) {
-        (self.rumbo, self.alza, self.alabeo) = (rumbo, alza, alabeo);
+    pub fn posar(&mut self, [rumbo, alza, alabeo]: [f32; 3], rapidez: f32, segundos: f32) {
+        self.volcada = hacia(self.volcada, 0.0, ENDEREZA, segundos);
+        (self.rumbo, self.alza, self.alabeo) = (rumbo, alza, alabeo + self.volcada);
         self.rapidez = rapidez;
     }
 
@@ -269,6 +310,15 @@ impl Nave {
         let [lado, gas] = ordenes.mover;
         let tope = GIRO * segundos;
         let gira = |de: f32, a: f32| (hacia(de, a, RUMBO, segundos) - de).clamp(-tope, tope);
+        // Por fuera mira un poco por delante: así dobla los bordes sin perder de vista el casco.
+        let mut mira = desde;
+        if !tablero.a_bordo(desde) {
+            let delante = suma(desde, por(self.velocidad, ANTICIPA));
+            if !tablero.choca(delante) {
+                mira = delante;
+            }
+        }
+        (self.base).volando(tablero, mira, segundos, self.cada);
         let vira = gira(self.rumbo, ordenes.frente);
         self.rumbo += vira;
         self.alza += gira(self.alza, ordenes.alza);
@@ -291,9 +341,9 @@ impl Nave {
         self.aturdida = (self.aturdida - segundos).max(0.0);
         self.rebote.1 = (self.rebote.1 - segundos).max(0.0);
 
-        let derecha = direccion(self.rumbo + FRAC_PI_2, 0.0);
+        let derecha = self.base.hacia(direccion(self.rumbo + FRAC_PI_2, 0.0));
         let propia = suma(
-            por(direccion(self.rumbo, self.alza), self.rapidez),
+            por(self.frente(), self.rapidez),
             por(derecha, self.deslizar),
         );
         // Mientras rebota, el motor empuja menos.
@@ -312,12 +362,7 @@ impl Nave {
         let (mut sitio, mut golpe) = (desde, None);
         if clavada(sitio) {
             // Al girar ha metido la punta en algo: se echa atrás hasta que sale.
-            let atras = |i: i32| {
-                resta(
-                    sitio,
-                    por(direccion(self.rumbo, self.alza), i as f32 * 0.05),
-                )
-            };
+            let atras = |i: i32| resta(sitio, por(self.frente(), i as f32 * 0.05));
             sitio = (1..=18).map(atras).find(|en| !choca(*en)).unwrap_or(sitio);
         }
         // Si ni así sale, que al menos no se quede atascada.

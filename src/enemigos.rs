@@ -598,7 +598,10 @@ impl Enemigo {
         me_mira
             && match (&self.caza, &self.helicoptero, mecha, torre) {
                 (Some(caza), ..) => dentro_del_cono(caza.frente(), hacia, mio),
-                (_, Some(h), ..) => dentro_del_cono(h.frente(), llano(hacia), mio),
+                (_, Some(h), ..) => {
+                    let hacia = h.base.hacia(llano(h.base.traer(hacia)));
+                    dentro_del_cono(h.frente(), hacia, mio)
+                }
                 (_, _, Some(mecha), _) => dentro_del_cono(mecha.frente(), llano(hacia), mio),
                 (.., Some(torre)) => dentro_del_cono(llano(torre.al_frente()), llano(hacia), mio),
                 _ => true,
@@ -624,6 +627,18 @@ impl Enemigo {
         self.soltar();
         self.atencion = Atencion::NINGUNA;
         (self.peligro, self.agredido, self.hostigado) = (None, 0.0, false);
+    }
+
+    /// Uno que vuela aparece ya con lo alto donde toca.
+    pub fn asentar(&mut self, arriba: V3) {
+        if let Some(caza) = &mut self.caza {
+            caza.base().poner(arriba);
+            self.cuerpo.volando(caza.giro(), caza.base().arriba());
+        }
+        if let Some(h) = &mut self.helicoptero {
+            h.base.poner(arriba);
+            self.cuerpo.volando(h.giro(), h.base.arriba());
+        }
     }
 
     fn soltar(&mut self) {
@@ -751,7 +766,7 @@ impl Enemigo {
             if let Some(h) = &mut self.helicoptero {
                 let queda = h.volar_por_fuera(segundos, desde, &plan, tablero, otros, azar);
                 self.cuerpo.poner(queda);
-                self.cuerpo.solido.orientar(h.giro());
+                self.cuerpo.volando(h.giro(), h.base.arriba());
                 self.se_mueve = true;
             }
             return;
@@ -770,7 +785,7 @@ impl Enemigo {
         };
         let queda = h.volar(segundos, desde, &plan, tablero, otros, azar);
         self.cuerpo.poner(queda);
-        self.cuerpo.solido.orientar(h.giro());
+        self.cuerpo.volando(h.giro(), h.base.arriba());
         // Desde lo alto tarda en bajar hasta la boca de un túnel: no está atascado.
         let iba = destino.is_some() && !h.se_agacha();
         self.contar_atasco(segundos, antes, iba);
@@ -812,7 +827,7 @@ impl Enemigo {
             azar,
         );
         self.cuerpo.poner(queda);
-        self.cuerpo.solido.orientar(caza.giro());
+        self.cuerpo.volando(caza.giro(), caza.base().arriba());
         self.se_mueve = true;
         let blanco = jugador.filter(|_| self.ve);
         blanco.is_some_and(|j| caza.apunta(queda, j.donde_estara(queda)))

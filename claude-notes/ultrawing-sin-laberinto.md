@@ -7,7 +7,7 @@ metadata:
 
 Pidió reducir la ciudad a la mínima expresión, sin laberintos; construcciones con el color y el estilo del casco; enemigos repartidos por toda la nave; Torres apoyadas, no flotando. Aprobó la **propuesta 3**: «sigue con la propuesta 3».
 
-**Estado:** publicada como 1.30.0, manual y capturas al día, 16 tandas de 267 pruebas. Publicada con su permiso («si»).
+**Estado:** publicada como 1.30.0, manual y capturas al día, 16 tandas de 267 pruebas. Publicada con su permiso («si»): commit `63e413f` = `origin/main` = etiqueta `v1.30.0`; sha256 del paquete `e1f3d4c4…`. `a_esa_distancia_todos_siguen_disparando` fallaba 1 de cada 400 desde antes: ahora mira un minuto.
 
 - `src/construcciones.rs` (grupos y bases de Torres), `src/enemigos/por_el_casco.rs` (mechas por costados y panza), `Marco` en `src/mates.rs`: ejes de un trozo del casco; lo de fuera se simula en local, con y = normal.
 - Parámetros nuevos: `laberinto` 0, `construcciones` 10, `construcciones-casco` 40, `helicopteros-fuera` 50, `tanques-fuera` 50; `torres-fuera` 4 → 12 (hasta 20). Vista 14 → 12 y Torres 25 → 20, para dejar los disparos por minuto como en la 1.29.

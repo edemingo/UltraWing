@@ -6,6 +6,7 @@ use crate::casco::Plano;
 use crate::chapa::Chapa;
 use crate::config::Config;
 use crate::construcciones::{self, ESCALONES, Puesto};
+use crate::gravedad::{ARRIBA, Gravedad};
 use crate::mates::*;
 use crate::mundo::RADIO;
 use crate::objetivos::{self, Objetivo};
@@ -77,7 +78,12 @@ pub struct Fuera {
     pub margen: f32,
     /// Los objetivos que hay pegados al casco y siguen en pie: su centro. Son macizos.
     pub nudos: Vec<V3>,
+    /// Si el casco es abajo para todos, hacia dónde tira.
+    pub gravedad: Option<Arc<Gravedad>>,
 }
+
+/// Los huecos desde el borde de la cubierta en los que lo alto pasa de ser el de ella a ser el del casco.
+const BORDE: f32 = 4.0;
 
 /// Lo que se puede hundir una bola en la cubierta antes de que la eche fuera: así pasa por su borde sin engancharse.
 const HUNDIRSE: f32 = 0.02;
@@ -509,11 +515,46 @@ impl Tablero {
 
     /// Deja volar alrededor de la nave que lo lleva.
     pub fn rodear(&mut self, config: &Config) {
-        self.fuera = config.vuelo_libre.then(|| Fuera {
-            chapa: Arc::new(Chapa::new(Plano::new(config, self))),
-            margen: config.margen_vuelo,
-            nudos: Vec::new(),
+        self.fuera = config.vuelo_libre.then(|| {
+            let plano = Plano::new(config, self);
+            let chapa = Chapa::new(plano);
+            let giro = config.giro_gravedad.to_radians();
+            let tira = (config.gravedad_casco).then(|| Gravedad::new(&plano, &chapa, giro));
+            Fuera {
+                chapa: Arc::new(chapa),
+                margen: config.margen_vuelo,
+                nudos: Vec::new(),
+                gravedad: tira.map(Arc::new),
+            }
         });
+    }
+
+    /// Hacia dónde está lo alto en un punto. Encima de la cubierta, siempre donde siempre; por fuera, al otro lado del
+    /// casco. Dentro de él y donde se compensa lo que tira a cada lado, cero.
+    pub fn arriba(&self, punto: V3) -> V3 {
+        let Some(gravedad) = self.fuera.as_ref().and_then(|f| f.gravedad.as_ref()) else {
+            return ARRIBA;
+        };
+        let [x, y, z] = punto;
+        let sale = |n: f32, total: usize| n - n.clamp(0.0, total as f32);
+        let aparta = largo([sale(x, self.columnas), y.min(0.0), sale(z, self.filas)]);
+        if aparta == 0.0 {
+            return ARRIBA;
+        }
+        let parte = (aparta / BORDE).min(1.0);
+        let parte = parte * parte * (3.0 - 2.0 * parte);
+        let suya = suma(por(gravedad.arriba(punto), parte), por(ARRIBA, 1.0 - parte));
+        if largo(suya) < 0.05 {
+            [0.0; 3]
+        } else {
+            unitario(suya)
+        }
+    }
+
+    /// Lo que gira como mucho quien pasa de una cara a otra del casco, en radianes por segundo.
+    pub fn giro_gravedad(&self) -> f32 {
+        let gravedad = self.fuera.as_ref().and_then(|f| f.gravedad.as_ref());
+        gravedad.map_or(std::f32::consts::PI, |g| g.giro)
     }
 
     /// El sitio de la cubierta más cercano a uno que puede quedar por fuera.

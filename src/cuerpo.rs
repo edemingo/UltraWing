@@ -1,5 +1,6 @@
 //! Lo que tienen en común el jugador y los enemigos: saltar, caer y estorbarse.
 
+use crate::gravedad::ARRIBA;
 use crate::mates::*;
 use crate::mecha::{self, Mecha};
 use crate::solido::{Solido, Triangulo};
@@ -88,6 +89,8 @@ pub struct Cuerpo {
     pub mecha: Option<Mecha>,
     /// Si es la nave o un caza: los pies son entonces su centro.
     nave: bool,
+    /// Hacia dónde tiene lo alto uno que vuela.
+    alto: V3,
 }
 
 impl Cuerpo {
@@ -102,6 +105,7 @@ impl Cuerpo {
             torre: None,
             mecha: None,
             nave: false,
+            alto: ARRIBA,
         }
     }
 
@@ -167,7 +171,13 @@ impl Cuerpo {
 
     /// Hacia dónde tiene lo alto.
     pub fn arriba(&self) -> V3 {
-        self.marco.map_or([0.0, 1.0, 0.0], |m| m.e[1])
+        self.marco.map_or(self.alto, |m| m.e[1])
+    }
+
+    /// Lo pone como está uno que vuela.
+    pub fn volando(&mut self, giro: Giro, arriba: V3) {
+        self.solido.orientar(giro);
+        self.alto = arriba;
     }
 
     /// Lo que pisa.

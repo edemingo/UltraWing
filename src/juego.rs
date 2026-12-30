@@ -248,6 +248,8 @@ impl Juego {
         if self.mundo.fin() != Some(Final::Victoria) {
             return;
         }
+        self.mundo.nave.enderezar();
+        self.camara.enderezar();
         let tablero = &self.mundo.tablero;
         let desde = self.mundo.centro();
         let camino = Camino::new(&self.niveles, self.nivel, desde);
@@ -294,7 +296,7 @@ impl Juego {
                 sitio: suma(yo, por(self.camara.frente_llano(), lejos)),
             })
             .collect();
-        self.altavoz.sonar(&sucesos, yo, 0.0);
+        self.altavoz.sonar(&sucesos, yo, self.camara.derecha());
         if acabado && !self.es_el_ultimo() {
             // Se sigue con el arma que se llevaba, y con todas las barras llenas.
             self.al_entrar = Some((self.mundo.arsenal.actual, self.mundo.auxiliar()));
@@ -337,7 +339,7 @@ impl Juego {
             sitio,
             tono: 1.0,
         };
-        self.altavoz.sonar(&[suceso], sitio, 0.0);
+        self.altavoz.sonar(&[suceso], sitio, self.camara.derecha());
     }
 
     /// Lo que se guardaría ahora: el nivel, desde el principio. Si ya se ha superado, el
@@ -661,7 +663,7 @@ impl Juego {
             }
             let sucesos = std::mem::take(&mut self.mundo.sucesos);
             let yo = self.mundo.centro();
-            self.altavoz.sonar(&sucesos, yo, self.camara.frente);
+            self.altavoz.sonar(&sucesos, yo, self.camara.derecha());
             // Apretado dispara sin parar hasta quedarse sin energía. Para seguir hay que volver a
             // apretar.
             self.gatillo &= !self.mundo.agotado();
@@ -671,6 +673,7 @@ impl Juego {
         let bombardea = self.mundo.vivo() && self.mundo.arsenal.actual == Arma::Bombas;
         let estalla = bombardea.then(|| self.mundo.donde_se_vera_estallar());
         if self.viaje.is_none() {
+            self.camara.base = self.mundo.nave.base;
             self.camara.asomarse(estalla, segundos);
             self.camara
                 .seguir(self.mundo.centro(), &self.mundo.tablero, segundos);
@@ -906,8 +909,7 @@ impl Juego {
         if delante && zona.contains(self.camara.proyectar(zona, o.centro)) {
             return;
         }
-        let yo = mundo.cuerpo.sitio;
-        let (hacia, _) = en_radar(yo, self.camara.frente, 1.0, [o.centro[0], o.centro[2]]);
+        let (hacia, _, sube) = self.en_radar(o.centro, 1.0);
         // En un óvalo alrededor del centro, con la punta hacia fuera.
         let punta = zona.center() + hacia * vec2(zona.width() * 0.36, zona.height() * 0.32);
         let lado = vec2(-hacia.y, hacia.x);
@@ -925,7 +927,6 @@ impl Juego {
             15.0,
             &linea,
         );
-        let sube = o.centro[1] - mundo.centro()[1];
         altura(pintor, atras - hacia * 16.0 + vec2(24.0, 0.0), sube, color);
     }
 
@@ -1140,6 +1141,14 @@ impl Juego {
         }
     }
 
+    /// Dónde sale en el radar un punto, si está a su alcance y lo que está más alto que la nave: todo según lo que
+    /// ella tiene por arriba.
+    fn en_radar(&self, punto: V3, alcance: f32) -> (egui::Vec2, bool, f32) {
+        let [x, y, z] = (self.camara.base).traer(resta(punto, self.mundo.centro()));
+        let (sitio, cerca) = en_radar([0.0; 2], self.camara.frente, alcance, [x, z]);
+        (sitio, cerca, y)
+    }
+
     /// Los enemigos que hay alrededor, con el frente hacia arriba.
     fn radar(&self, pintor: &egui::Painter, zona: Rect) {
         let radio = self.radio();
@@ -1151,12 +1160,7 @@ impl Juego {
         pintor.vline(centro.x, centro.y - radio..=centro.y + radio, linea);
         pintor.circle_stroke(centro, radio, Stroke::new(1.5, Color32::from_gray(130)));
         for e in &self.mundo.enemigos {
-            let (sitio, cerca) = en_radar(
-                self.mundo.cuerpo.sitio,
-                self.camara.frente,
-                self.config.radar,
-                e.cuerpo.donde(),
-            );
+            let (sitio, cerca, sube) = self.en_radar(e.cuerpo.centro(), self.config.radar);
             let punto = centro + sitio * (radio - 6.0);
             // Las torres, cuadradas.
             if e.tipo.vigila() {
@@ -1173,7 +1177,6 @@ impl Juego {
                 }
                 continue;
             }
-            let sube = e.cuerpo.centro()[1] - self.mundo.centro()[1];
             altura(pintor, punto + vec2(9.0, 0.0), sube, opaco(e.color));
             let punta = if cerca { 4.5 } else { 3.0 };
             pintor.circle_filled(punto, punta + 1.0, Color32::BLACK);
@@ -1194,19 +1197,16 @@ impl Juego {
             aros.push(([ancho / 2.0, 20.0, largo + 8.0], suyo));
         }
         for (donde, color) in aros {
-            let yo = self.mundo.cuerpo.sitio;
-            let plano = [donde[0], donde[2]];
-            let (sitio, _) = en_radar(yo, self.camara.frente, self.config.radar, plano);
+            let (sitio, _, sube) = self.en_radar(donde, self.config.radar);
             let punto = centro + sitio * (radio - 8.0);
             pintor.circle_stroke(punto, 6.5, Stroke::new(6.0, Color32::BLACK));
             pintor.circle_stroke(punto, 6.5, Stroke::new(3.0, color));
-            let sube = donde[1] - self.mundo.centro()[1];
             altura(pintor, punto + vec2(13.0, 0.0), sube, color);
         }
         // Las ayudas, un rombo.
         for a in &self.mundo.ayudas {
-            let yo = self.mundo.cuerpo.sitio;
-            let (sitio, _) = en_radar(yo, self.camara.frente, self.config.radar, a.sitio);
+            let [x, z] = a.sitio;
+            let (sitio, ..) = self.en_radar([x, 1.0, z], self.config.radar);
             let punto = centro + sitio * (radio - 7.0);
             let rombo = [(0.0, -6.0), (6.0, 0.0), (0.0, 6.0), (-6.0, 0.0)];
             pintor.add(egui::Shape::convex_polygon(

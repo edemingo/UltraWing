@@ -36,13 +36,13 @@ pub fn unitario(a: V3) -> V3 {
     por(a, 1.0 / largo(a).max(1e-9))
 }
 
-/// Orientación en el espacio, como cuaternión (x, y, z, w).
 /// Si una dirección cae dentro de un cono de tantos grados de lado a lado, abierto hacia el frente.
 pub fn dentro_del_cono(frente: V3, hacia: V3, grados: f32) -> bool {
     let desvio = escalar(unitario(frente), unitario(hacia)).clamp(-1.0, 1.0);
     grados >= 360.0 || desvio.acos() <= (grados / 2.0).to_radians()
 }
 
+/// Orientación en el espacio, como cuaternión (x, y, z, w).
 #[derive(Clone, Copy, Debug)]
 pub struct Giro([f32; 4]);
 
@@ -75,6 +75,12 @@ impl Giro {
         // Los errores de redondeo se irían acumulando.
         let n = q.iter().map(|c| c * c).sum::<f32>().sqrt();
         Self(q.map(|c| c / n))
+    }
+
+    /// El que lo deshace.
+    pub fn al_reves(self) -> Self {
+        let [x, y, z, w] = self.0;
+        Self([-x, -y, -z, w])
     }
 
     pub fn girar(self, v: V3) -> V3 {

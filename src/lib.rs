@@ -16,6 +16,7 @@ mod escena;
 mod fichas;
 mod flota;
 mod freno;
+mod gravedad;
 mod hangar;
 mod helicoptero;
 mod huella;

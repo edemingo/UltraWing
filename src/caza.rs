@@ -2,6 +2,7 @@
 
 use crate::cuerpo::{Estorbo, Obstaculos, sin_acercarse};
 use crate::enemigos::rondar;
+use crate::gravedad::Base;
 use crate::mates::*;
 use crate::mundo::Ordenes;
 use crate::nave::{CASCO, Nave, direccion, huso, pareja};
@@ -119,17 +120,17 @@ fn libre(tablero: &Tablero, otros: &[&Estorbo], desde: V3, hacia: V3, tope: f32)
     tope
 }
 
-/// Hacia dónde ir para acercarse a un sitio sin darse con nada por el camino.
-pub fn despejar(tablero: &Tablero, otros: &Obstaculos, desde: V3, destino: V3) -> V3 {
+/// Hacia dónde ir para acercarse a un sitio sin darse con nada por el camino, según lo que se tenga por arriba.
+pub fn despejar(tablero: &Tablero, otros: &Obstaculos, base: &Base, desde: V3, destino: V3) -> V3 {
     let alcanza =
         |o: &&Estorbo| o.margen > 0.0 && largo(resta(desde, o.centro)) < o.margen + ALCANCE;
     let otros: Vec<_> = otros.iter().filter(alcanza).collect();
     let falta = resta(destino, desde);
     let tope = largo(falta).min(ALCANCE);
-    let [rumbo, alza] = angulos(falta);
+    let [rumbo, alza] = angulos(base.traer(falta));
     let (mut mejor, mut mas) = (unitario(falta), -1.0);
     for [gira, sube] in DESVIOS {
-        let hacia = direccion(rumbo + gira, (alza + sube).clamp(-1.3, 1.3));
+        let hacia = base.hacia(direccion(rumbo + gira, (alza + sube).clamp(-1.3, 1.3)));
         let queda = libre(tablero, &otros, desde, hacia, tope);
         if queda >= tope {
             return hacia;
@@ -155,6 +156,7 @@ impl Caza {
     pub fn new(rumbo: f32, velocidad: f32) -> Self {
         let mut nave = Nave::new(velocidad);
         nave.rumbo = recortar(rumbo);
+        nave.cada = PENSAR;
         Self {
             hacia: direccion(nave.rumbo, 0.0),
             nave,
@@ -171,7 +173,12 @@ impl Caza {
 
     /// Hacia dónde mira.
     pub fn frente(&self) -> V3 {
-        direccion(self.nave.rumbo, self.nave.alza)
+        self.nave.frente()
+    }
+
+    /// Hacia dónde tiene lo alto.
+    pub fn base(&mut self) -> &mut Base {
+        &mut self.nave.base
     }
 
     /// Si tiene un punto delante del morro. Cuando se aleja no ataca.
@@ -222,6 +229,7 @@ impl Caza {
             // Pasa de largo por un lado y vuelve a empezar.
             let lado = if azar.menor(2) == 0 { 0.9 } else { -0.9 };
             let hacia = direccion(self.nave.rumbo + lado, 0.1 + 0.5 * azar.parte());
+            let hacia = self.nave.base.hacia(hacia);
             self.meta = suma(desde, por(hacia, 20.0));
             (self.huida, self.queda, self.pensar) = (ALEJARSE, ALEJARSE, 0.0);
         }
@@ -249,7 +257,7 @@ impl Caza {
             self.pensar = PENSAR;
             // Con la nave en medio, primero la rodea.
             let paso = (tablero.fuera.as_ref()).map_or(destino, |f| f.chapa.rodeo(desde, destino));
-            self.hacia = despejar(tablero, otros, desde, paso);
+            self.hacia = despejar(tablero, otros, &self.nave.base, desde, paso);
         }
         for o in otros {
             let hasta = resta(desde, [o.sitio[0], o.pies + 0.3, o.sitio[1]]);
@@ -257,7 +265,7 @@ impl Caza {
                 self.nave.apartar(por(unitario(hasta), SEPARARSE));
             }
         }
-        let [rumbo, alza] = angulos(self.hacia);
+        let [rumbo, alza] = angulos(self.nave.base.traer(self.hacia));
         let falta = recortar(rumbo - self.nave.rumbo);
         let ordenes = Ordenes {
             mover: [0.0, if falta.abs() > CERRADA { -1.0 } else { 0.0 }],

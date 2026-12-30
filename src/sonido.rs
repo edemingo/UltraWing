@@ -134,13 +134,12 @@ pub struct Suceso {
 }
 
 /// Lo fuerte que llega a cada oído algo que está en un sitio, con el frente en un ángulo.
-pub fn oidos(yo: V3, frente: f32, sitio: V3) -> [f32; 2] {
+pub fn oidos(yo: V3, derecha: V3, sitio: V3) -> [f32; 2] {
     let hasta = resta(sitio, yo);
     let lejos = largo(hasta);
     let fuerza = 1.0 / (1.0 + (lejos / MEDIA).powi(2));
-    let [fx, fz] = crate::mundo::hacia(frente);
     // De -1, a la izquierda, a 1. Lo que está muy cerca suena en el centro.
-    let lado = (hasta[2] * fx - hasta[0] * fz) / lejos.max(2.0) * 0.75;
+    let lado = escalar(hasta, derecha) / lejos.max(2.0) * 0.75;
     let angulo = (lado + 1.0) * TAU / 8.0;
     [fuerza * angulo.cos(), fuerza * angulo.sin()].map(|v| v * std::f32::consts::SQRT_2)
 }
@@ -964,14 +963,14 @@ impl Altavoz {
     }
 
     /// Hace sonar lo que ha pasado en un instante, oído desde un sitio.
-    pub fn sonar(&mut self, sucesos: &[Suceso], yo: V3, frente: f32) {
+    pub fn sonar(&mut self, sucesos: &[Suceso], yo: V3, derecha: V3) {
         #[cfg(test)]
         self.historia.extend(sucesos.iter().map(|s| s.sonido));
         let Some(pedidos) = &self.pedidos else { return };
         for (i, suceso) in sucesos.iter().enumerate() {
             // Muchos iguales a la vez solo harían más ruido.
             let iguales = sucesos[..i].iter().filter(|s| s.sonido == suceso.sonido);
-            let oidos = oidos(yo, frente, suceso.sitio);
+            let oidos = oidos(yo, derecha, suceso.sitio);
             if iguales.count() >= 2 || oidos[0].max(oidos[1]) < 0.02 {
                 continue;
             }
@@ -1133,14 +1132,14 @@ mod tests {
     #[test]
     fn se_oye_mas_lo_cercano_y_por_su_lado() {
         let yo = [5.0, 0.3, 5.0];
-        let [i, d] = oidos(yo, 0.0, yo);
+        let [i, d] = oidos(yo, [1.0, 0.0, 0.0], yo);
         assert!((i - 1.0).abs() < 0.01 && (d - 1.0).abs() < 0.01);
         // Con el frente hacia -z, +x queda a la derecha.
-        let [i, d] = oidos(yo, 0.0, [11.0, 0.3, 5.0]);
+        let [i, d] = oidos(yo, [1.0, 0.0, 0.0], [11.0, 0.3, 5.0]);
         assert!(d > i * 2.0, "{i} {d}");
-        let [i, d] = oidos(yo, std::f32::consts::PI, [11.0, 0.3, 5.0]);
+        let [i, d] = oidos(yo, [-1.0, 0.0, 0.0], [11.0, 0.3, 5.0]);
         assert!(i > d * 2.0, "{i} {d}");
-        let lejos = oidos(yo, 0.0, [5.0, 0.3, -40.0]);
+        let lejos = oidos(yo, [1.0, 0.0, 0.0], [5.0, 0.3, -40.0]);
         assert!(lejos[0] < 0.1);
     }
 

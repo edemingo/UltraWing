@@ -9,10 +9,11 @@ use crate::cuerpo::{Cuerpo, Estorbo, margen};
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, buscar_trozo, repartir_turnos, se_ven};
 use crate::fichas::{golpes, repartido};
 use crate::freno::{Frenazo, Freno};
+use crate::gravedad::{ARRIBA, Base};
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
 use crate::mecha::Ruido;
-use crate::nave::{CASCO, Modelo, Nave, TAMANO, direccion, piezas};
+use crate::nave::{CASCO, Modelo, Nave, TAMANO, piezas};
 use crate::objetivos::{self, Meta, Objetivo};
 use crate::solido::{Forma, Solido};
 use crate::sonido::{Sonido, Suceso};
@@ -239,11 +240,28 @@ pub struct Bomba {
     pub velocidad: V3,
     /// Su color, si solo gasta los escudos.
     pub rompe: Option<u32>,
+    /// Hacia dónde tiene lo alto donde está, y los segundos que faltan para volver a mirarlo.
+    alto: V3,
+    mirar: f32,
 }
 
+/// Cada cuánto mira una bomba hacia dónde cae, y lo que tarda como mucho en darse con algo.
+const MIRAR: f32 = 0.08;
+const CAER: f32 = 12.0;
+/// Lo que puede pasarse una del límite por arriba y seguir cayendo.
+const LEJOS_DE_TODO: f32 = 20.0;
+
 impl Bomba {
-    fn avanzar(&mut self, segundos: f32) {
-        let cae = [0.0, -GRAVEDAD * segundos, 0.0];
+    fn avanzar(&mut self, segundos: f32, tablero: &Tablero) {
+        self.mirar -= segundos;
+        if self.mirar <= 0.0 {
+            self.mirar = MIRAR;
+            let alto = tablero.arriba(self.sitio);
+            if alto != [0.0; 3] {
+                self.alto = alto;
+            }
+        }
+        let cae = por(self.alto, -GRAVEDAD * segundos);
         // Así cae igual con pasos cortos que largos.
         let media = suma(self.velocidad, por(cae, 0.5));
         self.sitio = suma(self.sitio, por(media, segundos));
@@ -266,6 +284,8 @@ pub struct Explosion {
     pub edad: f32,
     /// El color de la bomba, si solo gasta los escudos.
     pub rompe: Option<u32>,
+    /// Hacia dónde está lo alto donde estalla.
+    pub base: Base,
 }
 
 impl Explosion {
@@ -298,6 +318,8 @@ pub struct Particula {
     pub color: u32,
     /// Las veces que es mayor que uno normal.
     pub tamano: f32,
+    /// Hacia dónde tiene lo alto: cae hacia el otro lado.
+    alto: V3,
     edad: f32,
     vida: f32,
 }
@@ -385,6 +407,8 @@ pub struct Cascote {
     medios: V3,
     pub color: u32,
     eje: V3,
+    /// Hacia dónde tiene lo alto: cae hacia el otro lado.
+    alto: V3,
     /// Lo que gira por segundo, y lo que lleva girado.
     gira: f32,
     angulo: f32,
@@ -722,6 +746,7 @@ impl Mundo {
                     }
                 }
                 enemigo.cuerpo.poner(mejor.1);
+                enemigo.asentar(tablero.arriba(mejor.1));
                 ocupados.push((enemigo.cuerpo.centro(), tipo.largo()));
                 enemigos.push(enemigo);
             }
@@ -827,8 +852,8 @@ impl Mundo {
             let (pasos, paso) = bomba.pasos(1.0 / 60.0);
             for _ in 0..pasos {
                 let antes = bomba.sitio;
-                bomba.avanzar(paso);
-                if self.para_a_una_bomba(bomba.sitio) {
+                bomba.avanzar(paso, &self.tablero);
+                if self.para_a_una_bomba(bomba.sitio) || tarda > CAER {
                     return (antes, tarda);
                 }
                 tarda += paso;
@@ -1036,7 +1061,7 @@ impl Mundo {
         self.freno = Freno::default();
         self.disparos.clear();
         self.bombas.clear();
-        self.nave.posar(angulos, prisa * self.velocidad);
+        (self.nave).posar(angulos, prisa * self.velocidad, segundos);
         self.cuerpo.poner(sitio);
         self.cuerpo.solido.orientar(self.nave.giro());
         self.apagar(segundos);
@@ -1064,9 +1089,17 @@ impl Mundo {
         self.destellos.retain(|d| d.edad < d.dura);
         for p in &mut self.particulas {
             p.edad += segundos;
-            p.velocidad[1] -= 5.0 * segundos;
-            let antes = p.sitio[1];
+            p.velocidad = suma(p.velocidad, por(p.alto, -5.0 * segundos));
+            let desde = p.sitio;
+            let antes = desde[1];
             p.sitio = suma(p.sitio, por(p.velocidad, segundos));
+            if p.alto != ARRIBA {
+                // Se queda en el casco.
+                if self.tablero.choca(p.sitio) {
+                    (p.sitio, p.velocidad) = (desde, [0.0; 3]);
+                }
+                continue;
+            }
             // Se queda en lo que tenga debajo.
             let suelo = (self.tablero).debajo([p.sitio[0], antes, p.sitio[2]]);
             p.sitio[1] = p.sitio[1].max(suelo + 0.02);
@@ -1236,19 +1269,27 @@ impl Mundo {
     /// Una bomba recién soltada, de las normales o de las que solo gastan los escudos.
     fn bomba(&self, rompe: bool) -> Bomba {
         let ([x, z], [adelante, abajo]) = (hacia(self.nave.rumbo), IMPULSO);
-        let impulso = [x * adelante, -abajo, z * adelante];
+        let impulso = (self.nave.base).hacia([x * adelante, -abajo, z * adelante]);
         Bomba {
             sitio: self.centro(),
             velocidad: suma(self.nave.velocidad, impulso),
             rompe: rompe.then_some(self.config.color_rompescudos),
+            alto: self.nave.base.arriba(),
+            mirar: 0.0,
         }
     }
 
     /// Si en un punto hay algo del laberinto que detenga a una bomba. Fuera también hay un fondo.
     fn para_a_una_bomba(&self, sitio: V3) -> bool {
         match &self.tablero.fuera {
-            // Muy por debajo de la nave ya no hay nada a lo que dar.
-            Some(f) => sitio[1] < f.limites()[1][0] || self.tablero.choca(sitio),
+            // Muy lejos de la nave ya no hay nada a lo que dar.
+            Some(f) => {
+                let lejos = |i: usize| {
+                    let [a, b] = f.limites()[i];
+                    sitio[i] < a || sitio[i] > b + LEJOS_DE_TODO
+                };
+                (0..3).any(lejos) || self.tablero.choca(sitio)
+            }
             None => sitio[1] <= 0.0 || self.tablero.choca(sitio),
         }
     }
@@ -1259,7 +1300,7 @@ impl Mundo {
             let (pasos, paso) = bomba.pasos(segundos);
             for _ in 0..pasos {
                 let antes = bomba.sitio;
-                bomba.avanzar(paso);
+                bomba.avanzar(paso, &self.tablero);
                 let da = self.que_hay(bomba.sitio, 0.1);
                 if da.is_some() || self.para_a_una_bomba(bomba.sitio) {
                     self.estallar(antes, bomba.rompe);
@@ -1276,30 +1317,33 @@ impl Mundo {
     fn estallar(&mut self, sitio: V3, rompe: Option<u32>) {
         let radio = self.alcance_de_bombas();
         let dano = self.config.ficha().dano_bombas;
+        let base = self.base_en(sitio);
         self.explosiones.push(Explosion {
             sitio,
             radio,
             edad: 0.0,
             rompe,
+            base,
         });
         self.suena(Sonido::EstallaBomba, sitio, 1.0);
         let fuego = rompe.unwrap_or(FUEGO);
-        self.destello(suma(sitio, [0.0, 0.4, 0.0]), fuego, radio * 1.1);
+        self.destello(suma(sitio, base.hacia([0.0, 0.4, 0.0])), fuego, radio * 1.1);
         for i in 0..90 {
             let [x, y, z] = self.azar.flecha();
-            let rumbo = [x, y.abs() * 0.9 + 0.15, z];
+            let rumbo = base.hacia([x, y.abs() * 0.9 + 0.15, z]);
             self.particulas.push(Particula {
                 sitio,
                 velocidad: por(rumbo, radio * (1.6 + 1.9 * self.azar.parte())),
                 color: [rompe.unwrap_or(CHISPA), fuego, 0xFFFFFF][i % 3],
                 tamano: 1.0,
+                alto: base.arriba(),
                 edad: 0.0,
                 vida: 0.35 + 0.5 * self.azar.parte(),
             });
         }
 
         // Un poco por encima: lo que apenas sobresale del suelo no protege.
-        let desde = suma(sitio, [0.0, 0.3, 0.0]);
+        let desde = suma(sitio, base.hacia([0.0, 0.3, 0.0]));
         let (yo, alerta) = (self.centro(), self.config.alerta_enemigos);
         for i in 0..self.objetivos.len() {
             let o = &self.objetivos[i];
@@ -1371,6 +1415,21 @@ impl Mundo {
         self.suena(Sonido::Rompe, [x, ALTURA_DIANA, z], 1.0);
     }
 
+    /// Hacia dónde está lo alto en un punto. Dentro del casco, donde la nave.
+    fn arriba_en(&self, sitio: V3) -> V3 {
+        let suyo = self.tablero.arriba(sitio);
+        if suyo == [0.0; 3] {
+            return self.nave.base.arriba();
+        }
+        suyo
+    }
+
+    fn base_en(&self, sitio: V3) -> Base {
+        let mut base = Base::RECTA;
+        base.poner(self.arriba_en(sitio));
+        base
+    }
+
     /// Lo que hay del centro de la nave a uno de sus cañones.
     fn hasta_el_canon(&self, canon: V3) -> V3 {
         self.nave.giro().girar(por(canon, TAMANO))
@@ -1421,7 +1480,8 @@ impl Mundo {
             .collect();
         let mayor = sitios.iter().fold(1.0, |m: f32, [x, y]| m.max(x.hypot(*y)));
         // Si la nave se ladea, ellos también.
-        let derecha = unitario(vectorial(mira.rayo, [0.0, 1.0, 0.0]));
+        let arriba = self.nave.base.arriba();
+        let derecha = unitario(vectorial(mira.rayo, arriba));
         let arriba = vectorial(derecha, mira.rayo);
         let giro = self.nave.giro();
         let aparte = sitios.into_iter().map(|[x, y]| {
@@ -1444,7 +1504,7 @@ impl Mundo {
         self.aciertos[self.andanadas as usize] = 0;
         let de = if entero { 1 } else { salen.len() };
         for (canon, aparte) in salen {
-            let mira = correr(mira, aparte);
+            let mira = correr(mira, aparte, self.nave.base.arriba());
             let mut disparo = Disparo::new(self.boca(canon), &mira, &self.tablero, color);
             disparo.fuerza = self.config.ficha().dano_de(arma);
             disparo.rompe = if rompe { disparo.fuerza } else { 0 };
@@ -1592,7 +1652,7 @@ impl Mundo {
             sitio: self.cuerpo.sitio,
             centro: self.centro(),
             velocidad: self.nave.velocidad,
-            frente: direccion(self.nave.rumbo, self.nave.alza),
+            frente: self.nave.frente(),
             frentes: [self.config.frente_nave, self.config.frente_enemigos],
         });
         let atacantes = [self.config.atacantes, self.config.atacantes_helicopteros];
@@ -1697,7 +1757,7 @@ impl Mundo {
                             hasta: largo(hasta),
                         };
                         for punta in TRIANGULO {
-                            let sale = correr(&mira, punta).ojo;
+                            let sale = correr(&mira, punta, e.cuerpo.arriba()).ojo;
                             let otro = Disparo::enemigo(sale, suma(sale, hasta), color, dano);
                             self.disparos.push(Disparo {
                                 tamano: disparo.tamano,
@@ -2119,16 +2179,18 @@ impl Mundo {
         let lado = (volumen / rotura.trozos.max(1) as f32).cbrt();
         // Cuanto mayor es la explosión, con más fuerza salen.
         let fuerza = 2.4 * rotura.veces.sqrt();
+        let alto = self.arriba_en(centro);
         for i in 0..rotura.trozos {
             let (hacia, eje) = (self.azar.flecha(), self.azar.flecha());
             let dentro = medios.map(|m| m * (2.0 * self.azar.parte() - 1.0));
             let empuje = fuerza * (0.5 + 0.6 * self.azar.parte());
             self.cascotes.push(Cascote {
                 sitio: suma(centro, dentro),
-                velocidad: suma(por(hacia, empuje), [0.0, 0.5 * fuerza, 0.0]),
+                velocidad: suma(por(hacia, empuje), por(alto, 0.5 * fuerza)),
                 medios: [0; 3].map(|_| lado * (0.1 + 0.24 * self.azar.parte())),
                 color: rotura.colores[i % 4],
                 eje: unitario(eje),
+                alto,
                 gira: 3.0 + 6.0 * self.azar.parte(),
                 angulo: 0.0,
                 queda: 2.5 + 2.0 * self.azar.parte(),
@@ -2171,9 +2233,19 @@ impl Mundo {
         for c in &mut self.cascotes {
             c.queda -= segundos;
             c.angulo += c.gira * segundos;
-            c.velocidad[1] -= PESO_CASCOTE * segundos;
+            c.velocidad = suma(c.velocidad, por(c.alto, -PESO_CASCOTE * segundos));
             let antes = c.sitio;
             c.sitio = suma(antes, por(c.velocidad, segundos));
+            if c.alto != ARRIBA {
+                // Lo que mide, hacia el casco.
+                if (self.tablero).choca(suma(c.sitio, por(c.alto, -c.medios[1]))) {
+                    let cae = escalar(c.velocidad, c.alto);
+                    let llano = resta(c.velocidad, por(c.alto, cae));
+                    c.velocidad = suma(por(llano, 0.5), por(c.alto, cae.abs() * 0.3));
+                    (c.sitio, c.gira) = (antes, c.gira * 0.5);
+                }
+                continue;
+            }
             let suelo = (self.tablero).debajo([c.sitio[0], antes[1], c.sitio[2]]) + c.medios[1];
             // Por fuera de la nave caen al espacio.
             let hay = self.tablero.fuera.is_some() || self.plano.debajo(c.sitio);
@@ -2373,7 +2445,7 @@ impl Mundo {
     fn reventar_mayor(&mut self, sitio: V3, color: u32, veces: f32) {
         let (trozos, destellos) = (self.particulas.len(), self.destellos.len());
         let cuantas = |n: f32| (n * veces) as usize;
-        self.particulas(sitio, [0.0, 1.0, 0.0], color, cuantas(60.0));
+        self.particulas(sitio, self.arriba_en(sitio), color, cuantas(60.0));
         self.particulas(sitio, [0.0; 3], FUEGO, cuantas(15.0));
         self.destello(sitio, color, 1.6);
         self.destello(sitio, FUEGO, 0.8);
@@ -2407,6 +2479,7 @@ impl Mundo {
     }
 
     fn particulas(&mut self, sitio: V3, empuje: V3, color: u32, cuantas: usize) {
+        let alto = self.arriba_en(sitio);
         for _ in 0..cuantas {
             let velocidad = suma(por(self.azar.flecha(), 2.4), empuje);
             self.particulas.push(Particula {
@@ -2414,6 +2487,7 @@ impl Mundo {
                 velocidad,
                 color,
                 tamano: 1.0,
+                alto,
                 edad: 0.0,
                 vida: 0.35 + 0.35 * self.azar.parte(),
             });
@@ -2438,9 +2512,9 @@ fn repartir_premios(config: &Config, azar: &mut Azar) -> Vec<Premio> {
 }
 
 /// La misma línea de la mira, corrida hacia la derecha y hacia arriba según se ve.
-fn correr(mira: &Mira, [lado, alto]: [f32; 2]) -> Mira {
+fn correr(mira: &Mira, [lado, alto]: [f32; 2], arriba: V3) -> Mira {
     // También al apuntar hacia arriba: el plano es el de la vista.
-    let derecha = unitario(vectorial(mira.rayo, [0.0, 1.0, 0.0]));
+    let derecha = unitario(vectorial(mira.rayo, arriba));
     let arriba = vectorial(derecha, mira.rayo);
     Mira {
         ojo: suma(mira.ojo, suma(por(derecha, lado), por(arriba, alto))),
@@ -5927,15 +6001,132 @@ mod tests {
             let en = suma(desde, [0.0, da + 0.1, 0.0]);
             assert!(m.tablero.choca(en), "{capital:?} {da} {en:?}");
             assert!(!se_ven(&m.tablero, desde, [30.0, 5.0, 118.0]));
-            // Una bomba soltada por fuera cae en el casco o se pierde muy abajo.
-            for x in [-3.0, 63.0, 200.0] {
-                llevar(&mut m, [x, 14.0, 180.0]);
+            // Una bomba soltada por fuera cae siempre en el casco, también desde debajo.
+            for en in [
+                [-3.0, 14.0, 180.0],
+                [f.chapa.max[0] + 6.0, -4.0, 180.0],
+                desde,
+            ] {
+                llevar(&mut m, en);
+                m.nave.base.poner(m.tablero.arriba(en));
                 let (cae, _) = m.donde_caeria();
-                let abajo = f.limites()[1][0];
-                let toca = f.chapa.roza(cae, 1.0).is_some();
-                assert!(toca || cae[1] < abajo + 1.0, "{capital:?} {x} {cae:?}");
+                let toca = m.tablero.sale(cae, 1.0).is_some();
+                assert!(toca, "{capital:?} {en:?} {cae:?}");
             }
         }
+    }
+
+    #[test]
+    fn siguiendo_recto_se_da_la_vuelta_a_la_nave_con_el_casco_siempre_abajo() {
+        for capital in CAPITALES {
+            for frente in [1.571, -1.571] {
+                let mut m = alrededor_de(capital, [60, 240]);
+                m.enemigos.clear();
+                llevar(&mut m, [30.0, 14.0, 120.0]);
+                let ordenes = Ordenes {
+                    frente,
+                    ..Default::default()
+                };
+                m.nave.rumbo = frente;
+                let f = m.tablero.fuera.clone().unwrap();
+                let (mut debajo, mut mal, mut fuera) = (false, 0, 0);
+                for _ in 0..(150.0 / DT) as usize {
+                    let antes = m.nave.base.arriba();
+                    m.volar(DT, &ordenes);
+                    let (yo, sube) = (m.centro(), m.nave.base.arriba());
+                    // Nunca gira de golpe.
+                    let gira = escalar(antes, sube).min(1.0).acos();
+                    assert!(
+                        gira < 1.2 * m.tablero.giro_gravedad() * DT,
+                        "{capital:?} {gira}"
+                    );
+                    if m.tablero.a_bordo(yo) {
+                        continue;
+                    }
+                    fuera += 1;
+                    // Mirando hacia abajo casi siempre se ve el casco. De lejos, al doblar una punta, no.
+                    mal += f.chapa.alcanza(yo, por(sube, -1.0), 60.0).is_none() as usize;
+                    debajo |= sube[1] < -0.8;
+                }
+                assert!(debajo, "{capital:?} {frente} {:?}", m.centro());
+                assert!(
+                    mal * 5 < 2 * fuera,
+                    "{capital:?} {frente}: {mal} de {fuera}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn los_que_vuelan_fuera_tienen_el_casco_abajo_y_los_de_la_cubierta_como_siempre() {
+        for capital in CAPITALES {
+            let mut m = alrededor_de(capital, [60, 240]);
+            llevar(&mut m, [30.0, 14.0, 6.0]);
+            let (mut bien, mut total) = (0, 0);
+            for i in 0..600 {
+                m.mover_enemigos(DT);
+                for e in m
+                    .enemigos
+                    .iter()
+                    .filter(|e| e.caza.is_some() || e.helicoptero.is_some())
+                {
+                    let (centro, sube) = (e.cuerpo.centro(), e.cuerpo.arriba());
+                    let toca = m.tablero.arriba(centro);
+                    if toca == [0.0; 3] {
+                        // En medio de un aro no hay abajo.
+                        continue;
+                    }
+                    if e.helicoptero.is_some() && e.fuera.is_none() {
+                        assert_eq!(sube, ARRIBA);
+                    } else if i == 0 || e.helicoptero.is_some() {
+                        total += 1;
+                        bien += (escalar(sube, toca) > 0.8) as usize;
+                        assert!(
+                            i > 0 || escalar(sube, toca) > 0.99,
+                            "{capital:?} {:?}",
+                            e.tipo
+                        );
+                    }
+                }
+            }
+            // Al pasar por un filo tardan un poco en darse la vuelta.
+            assert!(bien * 100 > 85 * total, "{capital:?} {bien} de {total}");
+        }
+    }
+
+    #[test]
+    fn sin_la_gravedad_del_casco_abajo_es_siempre_lo_mismo() {
+        let mut config = Config {
+            gravedad_casco: false,
+            ..Config::default()
+        };
+        config.clases[Tipo::Caza as usize].cuantos = 4;
+        let mut m = Mundo::new(&config, Tablero::new(&config, Some("")).unwrap());
+        for en in [[30.0, -40.0, 120.0], [90.0, -5.0, 40.0]] {
+            llevar(&mut m, en);
+            m.volar(DT, &Ordenes::default());
+            assert_eq!(
+                (m.tablero.arriba(en), m.nave.base.arriba()),
+                (ARRIBA, ARRIBA)
+            );
+        }
+    }
+
+    #[test]
+    fn enderezarse_no_cambia_lo_que_se_ve() {
+        let mut nave = Nave::new(6.0);
+        nave.base.poner(unitario([0.4, -0.8, 0.3]));
+        (nave.rumbo, nave.alza) = (0.9, 0.5);
+        let ejes = |n: &Nave| [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0]].map(|v| n.giro().girar(v));
+        let antes = ejes(&nave);
+        nave.enderezar();
+        nave.posar([nave.rumbo, nave.alza, 0.0], 6.0, 0.0);
+        for (a, b) in antes.into_iter().zip(ejes(&nave)) {
+            assert!(largo(resta(a, b)) < 1e-3, "{a:?} {b:?}");
+        }
+        // Y al rato está derecha.
+        nave.posar([nave.rumbo, nave.alza, 0.0], 6.0, 5.0);
+        assert!(nave.giro().girar([1.0, 0.0, 0.0])[1].abs() < 1e-3);
     }
 
     #[test]

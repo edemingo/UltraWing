@@ -198,6 +198,10 @@ pub struct Config {
     pub construcciones_casco: usize,
     pub vuelo_libre: bool,
     pub margen_vuelo: f32,
+    /// Si por fuera de la cubierta el casco es siempre abajo, y los grados por segundo que se gira como mucho al pasar
+    /// de una cara a otra.
+    pub gravedad_casco: bool,
+    pub giro_gravedad: f32,
     /// Lo que hay por fuera: los objetivos pegados al casco, las torres de los costados y, de cada cien cazas, los
     /// que lo defienden.
     pub puntos_fuera: usize,
@@ -381,6 +385,8 @@ impl Default for Config {
             construcciones_casco: 40,
             vuelo_libre: true,
             margen_vuelo: 40.0,
+            gravedad_casco: true,
+            giro_gravedad: 110.0,
             puntos_fuera: 2,
             torres_fuera: 12,
             cazas_fuera: 50.0,
@@ -624,6 +630,8 @@ impl Config {
             }
             "vuelo-libre" => self.vuelo_libre = numero(nombre, valor, 0..=1)? == 1,
             "margen-vuelo" => self.margen_vuelo = numero(nombre, valor, 10.0..=100.0)?,
+            "gravedad-casco" => self.gravedad_casco = numero(nombre, valor, 0..=1)? == 1,
+            "giro-gravedad" => self.giro_gravedad = numero(nombre, valor, 30.0..=360.0)?,
             "puntos-fuera" => self.puntos_fuera = numero(nombre, valor, 0..=4)?,
             "torres-fuera" => self.torres_fuera = numero(nombre, valor, 0..=20)?,
             "cazas-fuera" => self.cazas_fuera = numero(nombre, valor, 0.0..=100.0)?,
@@ -818,6 +826,8 @@ impl Config {
             "construcciones-casco" => self.construcciones_casco.to_string(),
             "vuelo-libre" => (self.vuelo_libre as u8).to_string(),
             "margen-vuelo" => self.margen_vuelo.to_string(),
+            "gravedad-casco" => (self.gravedad_casco as u8).to_string(),
+            "giro-gravedad" => self.giro_gravedad.to_string(),
             "puntos-fuera" => self.puntos_fuera.to_string(),
             "torres-fuera" => self.torres_fuera.to_string(),
             "cazas-fuera" => self.cazas_fuera.to_string(),

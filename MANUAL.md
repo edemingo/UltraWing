@@ -278,14 +278,25 @@ El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), e
 
 ### Volar alrededor de la nave
 
-![La nave pasa por debajo de la Daga, hacia un punto estratégico de la panza](capturas/fuera-panza.jpg)
+![La nave vuela por la panza de la Daga, hacia un punto estratégico](capturas/fuera-panza.jpg)
 
 La cubierta no tiene borde: se sale por cualquier lado y se vuela alrededor de toda la nave capital, por los costados,
 por detrás de los motores y por debajo. No hay un lado vacío: en todos hay construcciones, Torres y enemigos.
 
+**El casco siempre queda abajo.** Al salir de la cubierta, la nave y la cámara giran poco a poco hasta tener debajo el
+trozo de casco más cercano: por el costado se vuela como si fuera el suelo, y por la panza también. Si sigues recto,
+das la vuelta a la nave.
+
+- **También para los demás:** los cazas y los helicópteros de fuera vuelan con el casco abajo, y las Torres y los
+  mechas están de pie sobre él.
+- **La gravedad tira hacia el casco:** las bombas, las chispas y los trozos caen hacia él, estés donde estés.
+- **Al doblar un borde deprisa y desde lo alto,** unos segundos solo se ve cielo, hasta que el casco vuelve a quedar
+  debajo. Más despacio o más cerca, menos.
+- **Para volar como antes,** apaga **The hull is always down**.
+
 | | |
 |---|---|
-| ![Por el costado de la Daga, con sus construcciones y sus Torres](capturas/fuera-costado.jpg) | ![Entre los cascos del Tridente](capturas/fuera-tridente.jpg) |
+| ![Por el costado de la Daga, con sus luces debajo](capturas/fuera-costado.jpg) | ![Por dentro de un casco lateral del Tridente, bajo los brazos que lo unen](capturas/fuera-tridente.jpg) |
 | ![Por dentro del cañón de la Lanza, con uno de sus puntos](capturas/fuera-lanza.jpg) | ![Un punto estratégico de la panza, de cerca](capturas/fuera-punto.jpg) |
 
 - **El casco es macizo:** la nave resbala por él, y de frente choca como contra una pared. También para los disparos y
@@ -298,7 +309,7 @@ por detrás de los motores y por debajo. No hay un lado vacío: en todos hay con
   [construcciones](#las-construcciones-de-la-nave), doce [Torres](#torres) y la mitad de los enemigos del nivel, de
   todos los tipos. Los mechas andan por los costados y la panza, de pie sobre el casco.
 
-![Un mecha y una Torre disparan desde la panza de la Daga](capturas/fuera-mecha.jpg)
+![Un mecha y dos Torres, de pie en la panza de la Daga](capturas/fuera-mecha.jpg)
 
 Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
 
@@ -308,6 +319,8 @@ Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
 |---|---|---|---|
 | **Fly around the ship** | `vuelo-libre` | Con 0 no se sale de la cubierta, y fuera no hay enemigos. Una línea azul marca el borde, y el límite por arriba es lo alto de las Torres: 16,56 huecos | 1 |
 | **Space around it** | `margen-vuelo` | Los huecos que hay desde la nave hasta el límite, de 10 a 100 | 40 |
+| **The hull is always down** | `gravedad-casco` | Con 1, por fuera de la cubierta abajo es siempre el casco, para todos. Con 0, abajo es siempre el mismo sitio, y por debajo de la nave el casco queda encima | 1 |
+| **Turn around the edges** | `giro-gravedad` | Los grados por segundo que se gira como mucho al pasar de un lado a otro de la nave, de 30 a 360 | 110 |
 | **Points on the hull** | `puntos-fuera` | Los puntos estratégicos del casco, de 0 a 4. Con 0 se gana como si no los hubiera | 2 |
 | **Towers on the hull** | `torres-fuera` | Las Torres de los costados y la panza, de 0 a 20. En una cubierta sin Torres tampoco salen | 12 |
 | **Fighters outside** | `cazas-fuera` | De cada cien cazas del nivel, los que van por fuera de la cubierta | 50 |
@@ -677,7 +690,7 @@ de [cada nave](#los-parámetros-de-una-nave).
 - Tienen su [barra](#las-barras-de-las-armas), como las demás, y vuelve una cada 10 segundos.
 - A un enemigo con el escudo en pie, una bomba no le hace nada, como los disparos normales. Con el botón derecho se suelta una rosa,
   que hace lo contrario: gasta el [escudo](#el-disparo-contra-los-escudos) a todos los que alcanza, y nada más.
-- Su visor no está en el centro: marca el sitio del suelo, o del tejado, en el que caería la bomba si se
+- Su visor no está en el centro: marca el sitio del suelo, del tejado o del casco, en el que caería la bomba si se
   soltara en ese momento. La cámara se inclina hacia abajo y sube la nave en la pantalla, para que el visor se vea separado de ella. Se pone rojo cuando no quedan.
 - La bomba sale hacia delante y con la velocidad de la nave: cuanto más alto y más deprisa se va, más lejos
   cae. También estalla si le da a un enemigo por el camino.
@@ -888,8 +901,7 @@ macizo: los demás son de cristal.
 
 - **Cómo se mueve:** anda sin descanso por una zona de 6 huecos a la redonda (`zona-tanques`). Si te alejas de él o se
   aleja de ti, no te da la espalda: anda hacia atrás.
-- **Por el casco:** la mitad anda por los costados y la panza (`tanques-fuera`), con los pies en el casco aunque quede de lado o
-  boca abajo. Cada uno tiene su trozo, y si te ve se acerca sin salir de él. Ahí ni trepan ni saltan.
+- **Por el casco:** la mitad anda por los costados y la panza (`tanques-fuera`), con los pies en el casco. Cada uno tiene su trozo, y si te ve se acerca sin salir de él. Ahí ni trepan ni saltan.
 - **Trepa** por las construcciones de la cubierta hasta lo alto, agarrándose con las manos. Lo hace sobre todo si vuelas por encima de él.
 - **Salta** con los propulsores de la espalda: por la cubierta, a una construcción baja, de una a otra o de vuelta
   abajo. Hasta 7 huecos de lejos y 3 hacia arriba. Antes se agacha un momento.
@@ -957,8 +969,7 @@ dispárale cuando se aparte para alejarse.
 Son bloques de más de 11 huecos de alto, de pie sobre una base de la chapa de la nave. Salen siempre, en todos los
 niveles y mapas: diez en la cubierta, cinco en cada borde, a la misma distancia unas de otras (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
 
-Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen derechas del casco hacia fuera: las de
-la panza cuelgan boca abajo. Son iguales en todo lo demás.
+Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen derechas del casco hacia fuera. Son iguales en todo lo demás.
 
 - **Cómo se mueve:** está quieta, y solo gira el cañón.
 - **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
@@ -1060,7 +1071,7 @@ Y para que cueste más, que te disparen también desde los lados, o desde cualqu
 Abajo a la derecha se ven los enemigos alrededor de la nave, cada uno de su color. Lo que queda arriba en el
 radar es lo que hay delante, hacia la mira. Alcanza 20 huecos (`radar`): los que están más lejos salen más
 pequeños en el borde, en la dirección en la que están. No enseña las construcciones. Lo que está más de 12 huecos por
-encima o por debajo de ti lleva al lado una punta hacia arriba o hacia abajo. Las Torres son
+encima o por debajo de ti lleva al lado una punta hacia arriba o hacia abajo. Por fuera de la cubierta, abajo es el casco. Las Torres son
 cuadrados, y las ayudas, rombos. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
 escudo.
 
@@ -1294,6 +1305,8 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `vida-puntos-daga`, `vida-luces-daga`... | El daño que aguantan cada punto estratégico y cada luz de su puente, de 1 a 500. Con 0, lo que digan `vida-puntos` y `vida-luces` | 0 |
 | `vuelo-libre` | Si se puede [volar alrededor](#volar-alrededor-de-la-nave) de la nave capital | 1 |
 | `margen-vuelo` | Los huecos que hay desde ella hasta el límite, de 10 a 100 | 40 |
+| `gravedad-casco` | Con 1, por fuera de la cubierta abajo es siempre el casco | 1 |
+| `giro-gravedad` | Los grados por segundo que se gira como mucho al pasar de un lado a otro de la nave, de 30 a 360 | 110 |
 | `puntos-fuera` | Los puntos estratégicos del casco, de 0 a 4 | 2 |
 | `torres-fuera` | Las Torres de los costados y la panza, de 0 a 20 | 12 |
 | `helicopteros-fuera`, `tanques-fuera` | De cada cien, los que van por fuera de la cubierta | 50 |

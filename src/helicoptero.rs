@@ -4,6 +4,7 @@
 use crate::caza::{alrededor, despejar};
 use crate::cuerpo::{Obstaculos, sin_acercarse};
 use crate::enemigos::se_ven;
+use crate::gravedad::Base;
 use crate::mates::*;
 use crate::mecha::piezas::unir;
 use crate::nave::direccion;
@@ -77,6 +78,8 @@ pub enum Tono {
 pub struct Helicoptero {
     modelo: Modelo,
     adornos: Vec<([V3; 3], Tono)>,
+    /// Hacia dónde tiene lo alto.
+    pub base: Base,
     /// Hacia dónde mira, lo que baja el morro y lo que se ladea.
     rumbo: f32,
     alza: f32,
@@ -127,6 +130,7 @@ impl Helicoptero {
         Self {
             modelo,
             adornos: adornos(modelo),
+            base: Base::RECTA,
             rumbo: recortar(fase),
             alza: 0.0,
             alabeo: 0.0,
@@ -145,13 +149,14 @@ impl Helicoptero {
 
     /// Hacia dónde mira, sin contar lo que sube o baja.
     pub fn frente(&self) -> V3 {
-        direccion(self.rumbo, 0.0)
+        self.base.hacia(direccion(self.rumbo, 0.0))
     }
 
     pub fn giro(&self) -> Giro {
         Giro::new([0.0, 0.0, 1.0], self.alabeo)
             .luego(Giro::new([1.0, 0.0, 0.0], self.alza))
             .luego(Giro::new([0.0, 1.0, 0.0], -self.rumbo))
+            .luego(self.base.giro())
     }
 
     /// Lleva un punto del modelo a donde está, desde su centro.
@@ -192,7 +197,7 @@ impl Helicoptero {
 
     /// Si tiene un punto delante, a cualquier altura.
     pub fn apunta(&self, desde: V3, blanco: V3) -> bool {
-        let [x, _, z] = resta(blanco, desde);
+        let [x, _, z] = self.base.traer(resta(blanco, desde));
         recortar(x.atan2(-z) - self.rumbo).abs() < PUNTERIA
     }
 
@@ -277,6 +282,7 @@ impl Helicoptero {
     ) -> V3 {
         self.fase = (self.fase + 2.0 * segundos) % TAU;
         (self.queda, self.pensar) = (self.queda - segundos, self.pensar - segundos);
+        (self.base).volando(tablero, desde, segundos, PENSAR);
         if let Some((hacia, _)) = tablero.sale(desde, CASCO) {
             // El casco lo echa hacia fuera.
             return suma(desde, por(hacia, SUBE * segundos));
@@ -316,15 +322,16 @@ impl Helicoptero {
         if self.pensar <= 0.0 {
             self.pensar = PENSAR;
             let paso = (tablero.fuera.as_ref()).map_or(destino, |f| f.chapa.rodeo(desde, destino));
-            self.hacia = despejar(tablero, otros, desde, paso);
+            self.hacia = despejar(tablero, otros, &self.base, desde, paso);
         }
         let quiere = if quieto { 0.0 } else { plan.rapidez };
         let acerca = 1.0 - (-ACELERA * segundos).exp();
-        let [x, y, z] = por(self.hacia, quiere);
+        let flota = por(self.base.arriba(), 0.3 * VAIVEN * self.fase.cos());
+        let [x, y, z] = suma(por(self.hacia, quiere), flota);
         for (va, quiere) in self.velocidad.iter_mut().zip([x, z]) {
             *va += (quiere - *va) * acerca;
         }
-        self.sube += (y + 0.3 * VAIVEN * self.fase.cos() - self.sube) * acerca;
+        self.sube += (y - self.sube) * acerca;
         let mut lleva = [self.velocidad[0], self.sube, self.velocidad[1]];
         for o in otros {
             let hasta = resta(desde, o.centro);
@@ -345,9 +352,16 @@ impl Helicoptero {
     /// Mira a su blanco, o hacia donde va; y se inclina hacia donde se mueve.
     fn encarar(&mut self, segundos: f32, sitio: V3, mira: Option<V3>) {
         let acerca = |rapidez: f32| 1.0 - (-rapidez * segundos).exp();
+        // Lo que sube o baja, como lo ve él.
         let [vx, vz] = self.velocidad;
+        let sube = if self.base.arriba()[1] < 1.0 {
+            self.sube
+        } else {
+            0.0
+        };
+        let [vx, _, vz] = self.base.traer([vx, sube, vz]);
         let rumbo = if let Some(mira) = mira {
-            let hacia = resta(mira, sitio);
+            let hacia = self.base.traer(resta(mira, sitio));
             Some(hacia[0].atan2(-hacia[2]))
         } else {
             (vx.hypot(vz) > 0.3).then(|| vx.atan2(-vz))

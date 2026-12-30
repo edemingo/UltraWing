@@ -7,6 +7,7 @@ use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
 use crate::flota::{self, Flota, Postura, Rota, Rotor};
+use crate::gravedad::{ARRIBA, Base};
 use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
@@ -15,7 +16,7 @@ use crate::mecha::{
     piezas::{Tono as DelMecha, piezas as piezas_del_mecha},
 };
 use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
-use crate::nave::{Modelo, TAMANO};
+use crate::nave::{ENDEREZA, Modelo, TAMANO, ladeo_de};
 use crate::objetivos::{self, Meta};
 use crate::tablero::Tablero;
 use crate::torre::{CABEZA, CANON, GRUESO, Torre};
@@ -58,6 +59,10 @@ const LEJOS: [f32; 2] = [0.03, 800.0];
 
 /// La mira y la cámara que la sigue por detrás de la nave.
 pub struct Camara {
+    /// Hacia dónde tiene lo alto: lo mismo que la nave. Los ángulos se cuentan desde ella.
+    pub base: Base,
+    /// Lo que queda de ladeada al empezar la escena final.
+    ladeo: f32,
     /// Hacia dónde apunta la mira, en horizontal: es el frente de la nave.
     pub frente: f32,
     /// Ángulo de la mira sobre el horizonte.
@@ -78,6 +83,8 @@ pub struct Camara {
 impl Camara {
     pub fn new(apertura: f32) -> Self {
         Self {
+            base: Base::RECTA,
+            ladeo: 0.0,
             apertura,
             pedida: apertura,
             de_mas: 0.0,
@@ -119,9 +126,9 @@ impl Camara {
 
     /// Se inclina lo justo para que se vea un sitio, o deja de hacerlo. Va antes de `seguir`.
     pub fn asomarse(&mut self, a: Option<V3>, segundos: f32) {
-        let falta = a.map_or(0.0, |[x, y, z]| {
-            let lejos = (x - self.ojo[0]).hypot(z - self.ojo[2]);
-            let baja = (self.ojo[1] - y).atan2(lejos);
+        let falta = a.map_or(0.0, |a| {
+            let [x, y, z] = self.base.traer(resta(a, self.ojo));
+            let baja = (-y).atan2(x.hypot(z));
             baja - (ABAJO * self.tangente()).atan() - (INCLINACION - self.alza)
         });
         let falta = falta.clamp(0.0, INCLINAR);
@@ -134,7 +141,23 @@ impl Camara {
     /// Hacia dónde mira, sin contar lo que se inclina.
     pub fn frente_llano(&self) -> V3 {
         let [x, z] = mundo::hacia(self.giro);
-        [x, 0.0, z]
+        self.base.hacia([x, 0.0, z])
+    }
+
+    /// Su derecha, para saber por qué lado se oye algo.
+    pub fn derecha(&self) -> V3 {
+        let [x, z] = mundo::hacia(self.frente);
+        self.base.hacia([-z, 0.0, x])
+    }
+
+    /// Vuelve a contar sus ángulos desde la cubierta, sin dejar de mirar a donde mira.
+    pub fn enderezar(&mut self) {
+        let [derecha, _, adelante] = self.ejes();
+        let [x, y, z] = adelante;
+        self.giro = x.atan2(-z);
+        self.alza = y.clamp(-1.0, 1.0).asin() + INCLINACION;
+        self.ladeo = ladeo_de(self.giro, adelante, derecha);
+        (self.base, self.de_mas) = (Base::RECTA, 0.0);
     }
 
     /// Dónde está y un punto al que mira.
@@ -146,6 +169,7 @@ impl Camara {
     pub fn enfocar(&mut self, (ojo, blanco): (V3, V3), apertura: f32, segundos: f32) {
         let [x, y, z] = unitario(resta(blanco, ojo));
         (self.ojo, self.de_mas, self.bajada) = (ojo, 0.0, 0.0);
+        self.ladeo *= (-ENDEREZA * segundos).exp();
         self.giro = x.atan2(-z);
         self.alza = y.clamp(-1.0, 1.0).asin() + INCLINACION;
         self.apertura = apertura + (self.apertura - apertura) * (-3.0 * segundos).exp();
@@ -157,7 +181,7 @@ impl Camara {
         let falta = self.frente - self.giro;
         let queda = (falta * (-ALCANZAR * segundos).exp()).clamp(-SEPARACION, SEPARACION);
         self.giro = self.frente - queda;
-        let objetivo = suma(centro, [0.0, ENCIMA - self.bajada, 0.0]);
+        let objetivo = suma(centro, por(self.base.arriba(), ENCIMA - self.bajada));
         let atras = por(self.direccion(-self.inclinacion()), -1.0);
         // Nunca se mete en un muro. Si uno tapa a la nave, se acerca hasta que se vea, pero
         // sin saltos.
@@ -183,21 +207,27 @@ impl Camara {
     /// Hacia donde mira la cámara, con otro ángulo sobre el horizonte.
     fn direccion(&self, alza: f32) -> V3 {
         let ([x, z], (s, c)) = (mundo::hacia(self.giro), alza.sin_cos());
-        [x * c, s, z * c]
+        self.base.hacia([x * c, s, z * c])
     }
 
     /// Derecha, arriba y adelante.
     fn ejes(&self) -> [V3; 3] {
         let [x, z] = mundo::hacia(self.giro);
         let adelante = self.direccion(-self.inclinacion());
-        let derecha = [-z, 0.0, x];
+        let derecha = self.base.hacia([-z, 0.0, x]);
+        let arriba = vectorial(derecha, adelante);
+        if self.ladeo == 0.0 {
+            return [derecha, arriba, adelante];
+        }
+        let (s, c) = self.ladeo.sin_cos();
+        let derecha = suma(por(derecha, c), por(arriba, s));
         [derecha, vectorial(derecha, adelante), adelante]
     }
 
     /// Dirección de la mira.
     fn rayo(&self) -> V3 {
         let ([x, z], (s, c)) = (mundo::hacia(self.frente), self.alza.sin_cos());
-        [x * c, s, z * c]
+        self.base.hacia([x * c, s, z * c])
     }
 
     /// La línea de la mira, hasta lo que se ve en ella.
@@ -809,12 +839,12 @@ fn aparicion(hace: f32, queda: f32) -> f32 {
     entra * (1.0 + rebote * entra) * (queda / 0.15).min(1.0)
 }
 
-/// La derecha, el arriba y el frente de algo que está de pie mirando a la cámara.
-fn de_cara(sitio: V3, ojo: V3) -> [V3; 3] {
-    let [x, _, z] = resta(ojo, sitio);
+/// La derecha, el arriba y el frente de algo que está de pie mirando a la cámara, según su base.
+fn de_cara(sitio: V3, ojo: V3, base: &Base) -> [V3; 3] {
+    let [x, _, z] = base.traer(resta(ojo, sitio));
     let lejos = x.hypot(z).max(1e-3);
     let frente = [x / lejos, 0.0, z / lejos];
-    [vectorial([0.0, 1.0, 0.0], frente), [0.0, 1.0, 0.0], frente]
+    [vectorial(ARRIBA, frente), ARRIBA, frente].map(|v| base.hacia(v))
 }
 
 /// Uno de los rayos de la descarga: una línea quebrada que se afina hacia la punta.
@@ -837,11 +867,13 @@ fn suerte(semilla: u32, cual: u32) -> f32 {
 /// Los rayos que echa la nave cuando va más despacio: unos salen del centro hacia fuera y
 /// otros le recorren el cuerpo. En cada chispazo son distintos, y ninguno baja del suelo.
 fn descarga(centro: V3, reloj: f32) -> Vec<Rayo> {
+    // Por debajo de la nave capital no hay suelo.
+    let suelo = if centro[1] > 0.0 { 0.01 } else { f32::MIN };
     const CHISPAZOS: f32 = 16.0;
     const RECTOS: u32 = 8;
     const ARCOS: u32 = 5;
     const TRAMOS: u32 = 8;
-    let sobre_el_suelo = |[x, y, z]: V3| [x, y.max(0.01), z];
+    let sobre_el_suelo = |[x, y, z]: V3| [x, y.max(suelo), z];
     let paso = (reloj * CHISPAZOS) as u32;
     let mut rayos = Vec::new();
     for i in 0..RECTOS {
@@ -1119,7 +1151,10 @@ fn tramos_de_bomba(e: &Explosion) -> Vec<Tramo> {
     let mut tramos = Vec::new();
     for rayo in rayos_de_bomba(e) {
         let cuantos = rayo.puntos.len() as f32;
-        let puntos: Vec<_> = rayo.puntos.into_iter().zip(rayo.claro).collect();
+        let gira = |p: V3| suma(e.sitio, e.base.hacia(resta(p, e.sitio)));
+        let puntos: Vec<_> = (rayo.puntos.into_iter().map(gira))
+            .zip(rayo.claro)
+            .collect();
         tramos.extend(puntos.windows(2).enumerate().map(|(k, par)| Tramo {
             puntas: [par[0], par[1]],
             resto: 1.0 - 0.6 * k as f32 / cuantos,
@@ -1243,7 +1278,7 @@ fn alumbrar_explosion(malla: &mut Malla, camara: &Camara, e: &Explosion) {
     let radio = e.radio * (1.0 - (1.0 - (e.edad / 0.35).min(1.0)).powi(3));
     let en = |i: usize| {
         let (s, c) = (i as f32 * TAU / LADOS_ONDA as f32).sin_cos();
-        suma(e.sitio, [radio * c, 0.02, radio * s])
+        suma(e.sitio, e.base.hacia([radio * c, 0.02, radio * s]))
     };
     for i in 0..LADOS_ONDA {
         malla.estela(
@@ -1255,7 +1290,7 @@ fn alumbrar_explosion(malla: &mut Malla, camara: &Camara, e: &Explosion) {
             1.3 * fuerza,
         );
     }
-    let centro = suma(e.sitio, [0.0, 0.3, 0.0]);
+    let centro = suma(e.sitio, por(e.base.arriba(), 0.3));
     malla.halo(
         camara,
         centro,
@@ -1285,7 +1320,7 @@ fn alumbrar_descarga(malla: &mut Malla, camara: &Camara, d: &Descarga, reloj: f3
 }
 
 /// La señal de un enemigo, de pie en un sitio.
-fn poner_senal(malla: &mut Malla, atencion: &Atencion, base: V3, ojo: V3, tamano: f32) {
+fn poner_senal(malla: &mut Malla, atencion: &Atencion, base: V3, arriba: V3, ojo: V3, tamano: f32) {
     let Some((senal, hace, queda)) = atencion.senal() else {
         return;
     };
@@ -1293,29 +1328,37 @@ fn poner_senal(malla: &mut Malla, atencion: &Atencion, base: V3, ojo: V3, tamano
     if escala <= 0.0 {
         return;
     }
-    let base = suma(base, [0.0, 0.05 * tamano * (hace * 3.0).sin(), 0.0]);
+    let mut pie = Base::RECTA;
+    pie.poner(arriba);
+    let base = suma(base, por(arriba, 0.05 * tamano * (hace * 3.0).sin()));
     let color = color_senal(senal);
     if senal == Senal::Busca {
         // De cara a la cámara: girando no se leerían.
-        let [derecha, _, frente] = de_cara(base, ojo);
-        let (cerca, medio) = (por(derecha, 0.19 * escala), [0.0, 0.31 * escala, 0.0]);
-        let ejes = [derecha, [0.0, 1.0, 0.0], frente].map(|e| por(e, escala));
+        let [derecha, _, frente] = de_cara(base, ojo, &pie);
+        let (cerca, medio) = (por(derecha, 0.19 * escala), por(arriba, 0.31 * escala));
+        let ejes = [derecha, arriba, frente].map(|e| por(e, escala));
         // La de abrir es la misma, cabeza abajo.
         let vuelta = [por(ejes[0], -1.0), por(ejes[1], -1.0), ejes[2]];
         poner_interrogacion(malla, suma(resta(base, cerca), medio), vuelta, color);
         poner_interrogacion(malla, suma(suma(base, cerca), medio), ejes, color);
     } else {
-        poner_exclamacion(malla, base, hace * 3.0, escala, color);
+        poner_exclamacion(malla, (base, &pie), hace * 3.0, escala, color);
     }
 }
 
 /// Una cuña de seis lados y su punto.
-fn poner_exclamacion(malla: &mut Malla, base: V3, giro: f32, escala: f32, color: V3) {
+fn poner_exclamacion(
+    malla: &mut Malla,
+    (sitio, base): (V3, &Base),
+    giro: f32,
+    escala: f32,
+    color: V3,
+) {
     const LADOS: usize = 6;
     let punto = |alto: f32, radio: f32, i: usize| {
         let angulo = i as f32 * TAU / LADOS as f32 + giro;
         let (s, c) = angulo.sin_cos();
-        suma(base, por([c * radio, alto, s * radio], escala))
+        suma(sitio, por(base.hacia([c * radio, alto, s * radio]), escala))
     };
     // De abajo arriba: altura y radio de cada anillo, del punto y de la cuña.
     for anillos in [
@@ -1652,7 +1695,14 @@ fn malla_dianas(mundo: &Mundo, ojo: V3, color: V3, color_objetivos: V3) -> Malla
         // La de las torres, grande, que está lejos.
         let tamano = if e.tipo.vigila() { 3.0 } else { 1.0 };
         let base = suma(cabeza, por(e.cuerpo.arriba(), e.alto_de_la_senal()));
-        poner_senal(&mut malla, &e.atencion, base, ojo, tamano);
+        poner_senal(
+            &mut malla,
+            &e.atencion,
+            base,
+            e.cuerpo.arriba(),
+            ojo,
+            tamano,
+        );
     }
     let cerradas = mundo.ayudas.iter().filter(|a| !a.abierta);
     let practica = mundo.dianas.iter().map(|sitio| (sitio, color));
@@ -2035,17 +2085,17 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         if se_ven(&mundo.tablero, camara.ojo, e.cuerpo.cabeza()) {
             let arriba = por(e.cuerpo.arriba(), e.alto_de_la_senal());
             let base = suma(e.cuerpo.cabeza(), arriba);
-            senales.extend(e.atencion.senal().map(|s| (base, s)));
+            let luz = suma(base, por(e.cuerpo.arriba(), 0.32));
+            senales.extend(e.atencion.senal().map(|s| (luz, s)));
         }
     }
     malla.0.extend(fuegos.0);
     for (boca, brillo) in bocas {
         malla.halo(camara, boca, 2.4, COLOR_CANON, 0.9 * brillo);
     }
-    for ([x, y, z], (senal, hace, queda)) in senales {
+    for (sitio, (senal, hace, queda)) in senales {
         // Un fogonazo al salir, y después un resplandor.
         let fuerza = 0.18 + 0.35 * (1.0 - hace).max(0.0);
-        let sitio = [x, y + 0.32, z];
         malla.halo(
             camara,
             sitio,
@@ -3104,7 +3154,7 @@ mod tests {
             }
             for ojo in [[5.0, 2.0, 0.0], [-3.0, 1.0, 4.0]] {
                 let mut malla = Malla::default();
-                poner_senal(&mut malla, &atencion, [0.0; 3], ojo, 1.0);
+                poner_senal(&mut malla, &atencion, [0.0; 3], ARRIBA, ojo, 1.0);
                 assert_eq!(!malla.0.is_empty(), se_ve, "{segundos} {ve}");
                 assert!(!se_ve || volumen(&malla) > 1e-3, "{segundos} {ve}");
                 assert!(malla.0.iter().all(|n| n.is_finite()));
@@ -3153,6 +3203,7 @@ mod tests {
     fn los_rayos_de_una_bomba_no_pasan_de_su_alcance() {
         for edad in [0.01, 0.1, 0.4, 0.7] {
             let e = Explosion {
+                base: Base::RECTA,
                 rompe: None,
                 sitio: [5.0, 0.05, 5.0],
                 radio: 1.86,

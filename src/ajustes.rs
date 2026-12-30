@@ -1178,6 +1178,25 @@ pub const SECCIONES: &[Seccion] = &[
                         [10.0, 100.0],
                         5.0,
                     ),
+                    con(
+                        (
+                            "gravedad-casco",
+                            "The hull is always down",
+                            "",
+                            "On, outside the deck down is always the nearest part of the ship, for you and for everybody else. Off, down is always the same.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "giro-gravedad",
+                            "Turn around the edges",
+                            "degrees/s",
+                            "How fast you turn, at most, when you go from one side of the ship to another.",
+                        ),
+                        [30.0, 360.0],
+                        10.0,
+                    ),
                     barra(
                         (
                             "puntos-fuera",
