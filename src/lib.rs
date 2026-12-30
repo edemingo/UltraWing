@@ -20,6 +20,7 @@ mod huella;
 mod idioma;
 mod juego;
 mod mates;
+mod mecha;
 mod mundo;
 mod nave;
 mod objetivos;
@@ -29,7 +30,6 @@ mod series;
 mod solido;
 mod sonido;
 mod tablero;
-mod tanque;
 mod torre;
 mod viaje;
 

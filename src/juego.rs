@@ -2906,13 +2906,13 @@ mod tests {
         let ctx = egui::Context::default();
         let en_disco = |f: &str| crate::sellado::leer(&carpeta.join(f)).unwrap();
         let tanques = |j: &Juego| {
-            let es = |e: &&crate::enemigos::Enemigo| e.tipo == crate::enemigos::Tipo::Tanque;
+            let es = |e: &&crate::enemigos::Enemigo| e.tipo == crate::enemigos::Tipo::Mecha;
             j.mundo.enemigos.iter().filter(es).count()
         };
         let antes = tanques(&j);
         pulsar(&ctx, &mut j, &PORTADA, 3);
         assert!(j.configurando);
-        // Un truco, y el multiplicador de los tanques al 200 %.
+        // Un truco, y el multiplicador de los mechas al 200 %.
         en_setup(&ctx, &mut j, 149.0, 405.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 149.0, 291.0);
@@ -3233,7 +3233,7 @@ mod tests {
             en_setup(&ctx, &mut j, 588.0 - 105.0, y);
             en_setup(&ctx, &mut j, 1138.0 + 53.0, y);
         }
-        // Los tanques los pone la Lanza: ahí ya no hay botón.
+        // Los mechas los pone la Lanza: ahí ya no hay botón.
         en_setup(&ctx, &mut j, 978.0 + 53.0, y);
         assert_eq!(std::fs::read_to_string(&ruta).unwrap(), antes);
         // BACK juega con ello sin guardarlo.
@@ -3434,12 +3434,11 @@ mod tests {
         let secciones = crate::ajustes::SECCIONES;
         let seccion = |que: &str| secciones.iter().position(|s| s.nombre == que).unwrap();
         let enemigos = seccion("ENEMIES");
-        let tanques = (secciones[enemigos].paginas.iter())
-            .position(|p| p.nombre == "Tanks")
+        let cazas = (secciones[enemigos].paginas.iter())
+            .position(|p| p.nombre == "Fighters")
             .unwrap();
-        j.configurador.ir_a(enemigos, tanques, None);
-        let ve =
-            |j: &Juego| ["arma-tanques", "auxiliares-tanques"].map(|n| j.configurador.valor(n));
+        j.configurador.ir_a(enemigos, cazas, None);
+        let ve = |j: &Juego| ["arma-cazas", "auxiliares-cazas"].map(|n| j.configurador.valor(n));
         let de_serie = ["Blaster", "Rompescudos, Ninguna"];
         assert_eq!(ve(&j), de_serie);
         // En la primera pestaña no hay huecos: ahí están los modelos.
@@ -3456,8 +3455,8 @@ mod tests {
         assert_eq!(ve(&j), ["Ninguna", "Rompescudos, Ralentizador"]);
         en_setup(&ctx, &mut j, 512.0, 670.0);
         let escrito = crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
-        assert!(escrito.contains("arma-tanques = Ninguna\n"));
-        assert!(escrito.contains("auxiliares-tanques = Rompescudos, Ralentizador\n"));
+        assert!(escrito.contains("arma-cazas = Ninguna\n"));
+        assert!(escrito.contains("auxiliares-cazas = Rompescudos, Ralentizador\n"));
         std::fs::remove_dir_all(carpeta).unwrap();
     }
 }

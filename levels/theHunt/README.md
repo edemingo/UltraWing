@@ -23,7 +23,7 @@ El tamaño va en huecos. Cada edificio tiene un túnel que lo atraviesa.
 
 ## Enemigos
 
-| Nivel | Helicópteros | Tanques | Cazas | Torres | Total |
+| Nivel | Helicópteros | Mechas | Cazas | Torres | Total |
 |---|---|---|---|---|---|
 | 1 | 16 | 26 | 14 | 10 | 66 |
 | 2 | 16 | 26 | 18 | 10 | 70 |

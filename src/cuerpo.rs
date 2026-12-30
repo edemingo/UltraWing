@@ -1,8 +1,8 @@
 //! Lo que tienen en común el jugador y los enemigos: flotar, saltar, caer y estorbarse.
 
 use crate::mates::*;
+use crate::mecha::{self, Mecha};
 use crate::solido::{Solido, Triangulo};
-use crate::tanque::{self, Tanque};
 use crate::torre::{ALTO, ALTURA, CABEZA, CANON, GRUESO, Torre};
 
 /// Altura del salto, en huecos, y segundos que dura.
@@ -90,8 +90,8 @@ pub struct Cuerpo {
     flota: Option<f32>,
     /// Si es una torre, de las que vigilan desde fuera del tablero.
     pub torre: Option<Torre>,
-    /// Si es un tanque, que va sobre orugas.
-    pub tanque: Option<Tanque>,
+    /// Si es un mecha, lo que hace con el cuerpo.
+    pub mecha: Option<Mecha>,
     /// Si es la nave o un caza: los pies son entonces su centro.
     nave: bool,
 }
@@ -106,7 +106,7 @@ impl Cuerpo {
             en_el_aire: false,
             flota: None,
             torre: None,
-            tanque: None,
+            mecha: None,
             nave: false,
         }
     }
@@ -126,12 +126,13 @@ impl Cuerpo {
         (self.sitio, self.pies) = ([x, z], y);
     }
 
-    /// Un tanque, mirando hacia donde sea.
-    pub fn tanque(modelo: tanque::Modelo, solido: Solido, sitio: [f32; 2]) -> Self {
-        let tanque = Tanque::new(modelo, sitio[0] * 1.7 + sitio[1] * 2.3);
+    /// Un mecha, mirando hacia donde sea.
+    pub fn mecha(solido: Solido, sitio: [f32; 2]) -> Self {
+        let mut mecha = Mecha::new(sitio[0] * 1.7 + sitio[1] * 2.3);
         let mut cuerpo = Self::new(solido, sitio);
-        cuerpo.solido.orientar(tanque.giro());
-        cuerpo.tanque = Some(tanque);
+        cuerpo.solido.orientar(mecha.giro());
+        mecha.animar(0.0, sitio, 0.0);
+        cuerpo.mecha = Some(mecha);
         cuerpo
     }
 
@@ -166,8 +167,8 @@ impl Cuerpo {
 
     /// De dónde salen sus disparos.
     pub fn boca(&self) -> V3 {
-        if let Some(tanque) = &self.tanque {
-            return suma(self.centro(), tanque.boca());
+        if let Some(mecha) = &self.mecha {
+            return mecha.boca();
         }
         let canon = self.torre.as_ref().map_or([0.0; 3], |t| t.canon);
         suma(self.cabeza(), por(canon, CANON))
@@ -184,8 +185,8 @@ impl Cuerpo {
 
     /// Si algo que está en un punto lo toca. `radio` es el de los que no son torres.
     pub fn toca(&self, punto: V3, radio: f32, margen: f32) -> bool {
-        if let Some(tanque) = &self.tanque {
-            return tanque.toca(resta(punto, self.centro()), margen);
+        if let Some(mecha) = &self.mecha {
+            return mecha.toca(resta(punto, self.centro()), margen);
         }
         let Some(torre) = &self.torre else {
             return largo(resta(punto, self.centro())) < radio + margen;
@@ -218,15 +219,10 @@ impl Cuerpo {
         }
     }
 
-    /// Los triángulos de sus caras, cada uno en su sitio.
+    /// Los triángulos de sus caras, cada uno en su sitio. Los de un mecha son los de sus piezas.
     pub fn triangulos(&self) -> impl Iterator<Item = Triangulo> {
         let centro = self.centro();
         self.solido.triangulos().map(move |mut t| {
-            if let Some(tanque) = &self.tanque
-                && t.cara == tanque::TORRETA
-            {
-                t.esquinas = t.esquinas.map(|v| tanque.con_la_torreta(v));
-            }
             t.esquinas = t.esquinas.map(|v| suma(v, centro));
             t
         })
@@ -247,8 +243,8 @@ impl Cuerpo {
         if self.nave {
             return 0.0;
         }
-        if self.tanque.is_some() {
-            return tanque::CENTRO;
+        if self.mecha.is_some() {
+            return mecha::CENTRO;
         }
         let flota = (self.flota).map_or(0.0, |fase| FLOTA + VAIVEN * fase.sin());
         self.solido.altura() + flota
@@ -257,6 +253,10 @@ impl Cuerpo {
     pub fn centro(&self) -> V3 {
         let [x, z] = self.sitio;
         [x, self.pies + self.altura(), z]
+    }
+
+    pub fn en_el_aire(&self) -> bool {
+        self.en_el_aire
     }
 
     /// Salta si está en el suelo.
@@ -337,9 +337,9 @@ impl Cuerpo {
                 }
             }
         }
-        if let Some(tanque) = &mut self.tanque {
-            tanque.girar([0, 1].map(|i| self.sitio[i] - antes[i]), segundos);
-            self.solido.orientar(tanque.giro());
+        if let Some(mecha) = &mut self.mecha {
+            mecha.girar([0, 1].map(|i| self.sitio[i] - antes[i]), segundos);
+            self.solido.orientar(mecha.giro());
         }
     }
 }

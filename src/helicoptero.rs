@@ -3,10 +3,10 @@
 
 use crate::cuerpo::{Obstaculos, sin_acercarse};
 use crate::mates::*;
+use crate::mecha::piezas::unir;
 use crate::nave::direccion;
 use crate::solido::{Forma, abanico};
 use crate::tablero::{CUERPO, Tablero};
-use crate::tanque::unir;
 use std::f32::consts::{PI, TAU};
 
 /// Lo grande que se ve y el radio en el que le dan los disparos.

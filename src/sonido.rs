@@ -26,7 +26,7 @@ pub enum Sonido {
     TiroRompescudos,
     TiroRalentizador,
     TiroHelicoptero,
-    TiroTanque,
+    TiroMecha,
     TiroCaza,
     TiroTorre,
     /// Las auxiliares, cuando las lleva un enemigo.
@@ -61,15 +61,17 @@ pub enum Sonido {
     PasaCaza,
     /// El motor de la nave.
     Motor,
-    /// Un tanque que pasa cerca.
-    RuedaTanque,
+    /// Un mecha que pisa, el que salta con sus propulsores y el que cae.
+    PisaMecha,
+    SaltaMecha,
+    CaeMecha,
     LevitaOrtoedro,
 }
 
 use Sonido::*;
 
 /// En el mismo orden que el enumerado.
-pub const SONIDOS: [Sonido; 35] = [
+pub const SONIDOS: [Sonido; 37] = [
     TiroNormal,
     TiroRapido,
     TiroTridente,
@@ -78,7 +80,7 @@ pub const SONIDOS: [Sonido; 35] = [
     TiroRompescudos,
     TiroRalentizador,
     TiroHelicoptero,
-    TiroTanque,
+    TiroMecha,
     TiroCaza,
     TiroTorre,
     RompescudosEnemigo,
@@ -103,7 +105,9 @@ pub const SONIDOS: [Sonido; 35] = [
     Frena,
     PasaCaza,
     Motor,
-    RuedaTanque,
+    PisaMecha,
+    SaltaMecha,
+    CaeMecha,
     LevitaOrtoedro,
 ];
 
@@ -575,7 +579,7 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
             .eco(0.4, 0.4, 0.55)
             .sin_graves(230.0)
             .tiro(0.32),
-        TiroTanque => laser_sucio(0.8, 1250, 0.78, [230.0, 3200.0], 0.085)
+        TiroMecha => laser_sucio(0.8, 1250, 0.78, [230.0, 3200.0], 0.085)
             .apretada(4.8)
             .sin_agudos(1200.0)
             .eco(0.7, 0.35, 0.55)
@@ -728,19 +732,25 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
             .tono(0.0, 164.0, 164.0, 1e6, 0.3, 0.0)
             .ola()
             .acabada(0.032),
-        // Un motor diésel, y las orugas, que traquetean diez veces por segundo. También encaja con el
-        // siguiente.
-        RuedaTanque => (0..12)
-            .fold(Onda::new(1.2), |onda, i| {
-                let cuando = i as f32 * 0.1;
-                onda.soplo(cuando, 2400.0, 700.0, 0.018, 0.10)
-                    .tono(cuando, 420.0, 300.0, 0.014, 0.35, 0.3)
-            })
-            .tono(0.0, 120.0, 120.0, 1e6, 0.5, 0.35)
-            .tono(0.0, 130.0, 130.0, 1e6, 0.25, 0.2)
-            .tono(0.0, 240.0, 240.0, 1e6, 0.2, 0.0)
-            .ola()
-            .acabada(0.040),
+        // Un pie de metal que cae a plomo: el golpe, el chasquido y el émbolo que lo acompaña.
+        PisaMecha => Onda::new(0.32)
+            .tono(0.0, 118.0, 52.0, 0.075, 0.9, 0.35)
+            .soplo(0.0, 2600.0, 500.0, 0.022, 0.35)
+            .tono(0.004, 610.0, 560.0, 0.03, 0.16, 0.3)
+            .soplo(0.06, 1500.0, 700.0, 0.07, 0.07)
+            .acabada(0.13),
+        // Los propulsores, que empujan un momento.
+        SaltaMecha => Onda::new(0.9)
+            .soplo(0.0, 700.0, 2100.0, 0.26, 0.55)
+            .tono(0.0, 74.0, 128.0, 0.3, 0.45, 0.4)
+            .acabada(0.17),
+        // Toda la mole que cae, y lo que retiembla.
+        CaeMecha => Onda::new(0.8)
+            .tono(0.0, 96.0, 30.0, 0.19, 1.0, 0.35)
+            .soplo(0.0, 1900.0, 180.0, 0.09, 0.6)
+            .tono(0.01, 330.0, 290.0, 0.05, 0.2, 0.3)
+            .soplo(0.12, 900.0, 350.0, 0.14, 0.12)
+            .acabada(0.24),
         // Un silbido de reactor. También encaja con el siguiente.
         PasaCaza => Onda::new(1.2)
             .soplo(0.0, 1500.0, 1500.0, 1e6, 0.30)
@@ -1088,8 +1098,8 @@ mod tests {
     }
 
     #[test]
-    fn los_ortoedros_zumban_mas_grave_que_los_tanques_y_sin_cortes() {
-        let [orto, hexa] = [LevitaOrtoedro, RuedaTanque].map(fabricar);
+    fn los_ortoedros_zumban_mas_grave_que_los_helicopteros_y_sin_cortes() {
+        let [orto, hexa] = [LevitaOrtoedro, Levita].map(fabricar);
         let tiro = fuerza(&fabricar(TiroNormal));
         println!("{} {}", fuerza(&orto) / tiro, agudeza(&orto));
         assert!(agudeza(&orto) * 1.3 < agudeza(&hexa));

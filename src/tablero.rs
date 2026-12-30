@@ -560,6 +560,24 @@ impl Tablero {
         self.lo_mas_alto(sitio, radio).0
     }
 
+    /// La altura de la azotea que hay en un sitio, si es llana en todo un círculo. Encima de un túnel no vale.
+    pub fn azotea(&self, [x, z]: [f32; 2], radio: f32) -> Option<f32> {
+        if !self.dentro([x, 0.0, z], radio) {
+            return None;
+        }
+        let mut alto = None;
+        for (cuadro, _) in self.cuadros_cerca([x, z], radio) {
+            let suyo = match cuadro {
+                Cuadro::Muro | Cuadro::Bloque => self.altura_de(cuadro),
+                _ => return None,
+            };
+            if *alto.get_or_insert(suyo) != suyo {
+                return None;
+            }
+        }
+        alto
+    }
+
     /// Altura a la que se está en un sitio; infinita si un muro lo impide.
     fn apoyo(&self, sitio: [f32; 2]) -> f32 {
         match self.lo_mas_alto(sitio, CUERPO) {

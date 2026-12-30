@@ -188,8 +188,7 @@ pub struct Triangulo {
     pub esquinas: [V3; 3],
     pub abanico: bool,
     pub lisos: [bool; 3],
-    /// Cuál es su cara, y si la conserva.
-    pub cara: usize,
+    /// Si conserva su cara.
     pub viva: bool,
 }
 
@@ -211,13 +210,18 @@ impl Solido {
         self.vivas.len()
     }
 
+    /// Si conserva una cara.
+    pub fn conserva(&self, cara: usize) -> bool {
+        self.vivas[cara]
+    }
+
     /// Caras que le quedan.
     pub fn quedan(&self) -> usize {
         self.total() - self.perdidas.len()
     }
 
     pub fn triangulos(&self) -> impl Iterator<Item = Triangulo> {
-        (self.forma.caras.iter().zip(&self.vivas).enumerate()).flat_map(move |(i, (cara, viva))| {
+        (self.forma.caras.iter().zip(&self.vivas)).flat_map(move |(cara, viva)| {
             cara.triangulos
                 .iter()
                 .enumerate()
@@ -225,7 +229,6 @@ impl Solido {
                     lisos: cara.lisos.get(k).copied().unwrap_or_default(),
                     esquinas: t.map(|v| por(self.giro.girar(v), self.radio)),
                     abanico: cara.abanico,
-                    cara: i,
                     viva: *viva,
                 })
         })
@@ -301,14 +304,14 @@ impl Solido {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{caza, helicoptero, tanque};
+    use crate::{caza, helicoptero, mecha};
 
     #[test]
     fn pierde_las_caras_de_una_en_una_empezando_por_la_que_recibe() {
         let cazas = (caza::MODELOS.iter()).map(|m| (Forma::nave(&caza::piezas(*m)), 12));
-        let tanques = (tanque::MODELOS.iter()).map(|m| (tanque::forma(*m), 6));
+        let mechas = std::iter::once((mecha::forma(), 6));
         let helicopteros = (helicoptero::MODELOS.iter()).map(|m| (helicoptero::forma(*m), 4));
-        let todas = cazas.chain(tanques).chain(helicopteros);
+        let todas = cazas.chain(mechas).chain(helicopteros);
         for (forma, caras) in todas {
             let mut s = Solido::new(forma, 0.4);
             let lado = unitario([1.0, 0.2, 0.1]);

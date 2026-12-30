@@ -9,29 +9,29 @@ use crate::fichas::{Auxiliares, repartido};
 use crate::freno::Freno;
 use crate::helicoptero::{self, Helicoptero, Plan};
 use crate::mates::*;
+use crate::mecha;
 use crate::mundo::{IMPACTO, VELOCIDAD_DISPARO};
 use crate::solido::{Forma, Solido};
 use crate::sonido::Sonido;
 use crate::tablero::{CUERPO, PEGADO, Tablero};
-use crate::tanque;
 use crate::torre::Torre;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tipo {
     Helicoptero,
-    Tanque,
+    Mecha,
     Caza,
     Ortoedro,
 }
 
-pub const TIPOS: [Tipo; 4] = [Tipo::Helicoptero, Tipo::Tanque, Tipo::Caza, Tipo::Ortoedro];
+pub const TIPOS: [Tipo; 4] = [Tipo::Helicoptero, Tipo::Mecha, Tipo::Caza, Tipo::Ortoedro];
 
 impl Tipo {
     /// Nombre en la configuración.
     pub fn nombre(self) -> &'static str {
         match self {
             Self::Helicoptero => "helicopteros",
-            Self::Tanque => "tanques",
+            Self::Mecha => "tanques",
             Self::Caza => "cazas",
             Self::Ortoedro => "ortoedros",
         }
@@ -43,7 +43,7 @@ impl Tipo {
                 helicoptero::forma(config.modelo_helicopteros),
                 helicoptero::TAMANO,
             ),
-            Self::Tanque => (tanque::forma(config.modelo_tanques), 1.0),
+            Self::Mecha => (mecha::forma(), 1.0),
             Self::Caza => (
                 Forma::nave(&caza::piezas(config.modelo_cazas)),
                 caza::TAMANO,
@@ -57,7 +57,7 @@ impl Tipo {
     pub fn largo(self) -> f32 {
         match self {
             Self::Helicoptero => 2.0 * helicoptero::TAMANO,
-            Self::Tanque => 1.12,
+            Self::Mecha => mecha::ANCHO,
             Self::Caza => 2.0 * caza::TAMANO,
             Self::Ortoedro => 2.0,
         }
@@ -82,7 +82,7 @@ impl Tipo {
     pub fn tono(self) -> f32 {
         match self {
             Self::Helicoptero => 1.3,
-            Self::Tanque => 1.0,
+            Self::Mecha => 1.0,
             Self::Caza => 0.78,
             Self::Ortoedro => 0.55,
         }
@@ -92,19 +92,19 @@ impl Tipo {
     pub fn tiro(self) -> Sonido {
         match self {
             Self::Helicoptero => Sonido::TiroHelicoptero,
-            Self::Tanque => Sonido::TiroTanque,
+            Self::Mecha => Sonido::TiroMecha,
             Self::Caza => Sonido::TiroCaza,
             Self::Ortoedro => Sonido::TiroTorre,
         }
     }
 
-    /// Lo que se oye cuando pasa cerca.
-    pub fn zumbido(self) -> Sonido {
+    /// Lo que se oye cuando pasa cerca. A un mecha se le oyen los pasos.
+    pub fn zumbido(self) -> Option<Sonido> {
         match self {
-            Self::Helicoptero => Sonido::Levita,
-            Self::Tanque => Sonido::RuedaTanque,
-            Self::Ortoedro => Sonido::LevitaOrtoedro,
-            Self::Caza => Sonido::PasaCaza,
+            Self::Helicoptero => Some(Sonido::Levita),
+            Self::Mecha => None,
+            Self::Ortoedro => Some(Sonido::LevitaOrtoedro),
+            Self::Caza => Some(Sonido::PasaCaza),
         }
     }
 
@@ -124,6 +124,8 @@ impl Tipo {
     }
 }
 
+/// Segundos antes de disparar en los que un mecha enseña la munición.
+const AVISO: f32 = 0.8;
 /// Distancia a la que deja de acercarse.
 const CERCA: f32 = 2.5;
 /// Segundos que tarda en reaccionar al ver al jugador.
@@ -137,7 +139,7 @@ const INTENTOS: usize = 4;
 const ATAJO: f32 = 10.0;
 /// Segundos entre dos cálculos del camino en una persecución.
 const RECALCULAR: f32 = 0.5;
-/// Lo mismo, si un tanque no encuentra por dónde salir.
+/// Lo mismo, si un mecha no encuentra por dónde salir.
 const ESPERAR: f32 = 0.2;
 /// En alerta, por cuánto se multiplica la distancia a la que ve, y huecos que recorre como mucho
 /// para ponerse a cubierto.
@@ -240,7 +242,13 @@ pub struct Enemigo {
     pub canon: usize,
     /// Si el jugador lo ha ralentizado.
     pub freno: Freno,
+    /// Si es un mecha, lo que trepa y lo que salta.
+    acrobacias: Option<Acrobacias>,
 }
+
+mod maniobras;
+
+use maniobras::Acrobacias;
 
 /// Si dos puntos se ven, sin muros de por medio.
 pub fn se_ven(tablero: &Tablero, a: V3, b: V3) -> bool {
@@ -324,7 +332,7 @@ impl Enemigo {
         Self {
             tipo,
             cuerpo: match tipo {
-                Tipo::Tanque => Cuerpo::tanque(config.modelo_tanques, tipo.solido(config), sitio),
+                Tipo::Mecha => Cuerpo::mecha(tipo.solido(config), sitio),
                 // En el suelo no cabe: al empezar a volar busca una altura.
                 Tipo::Caza => Cuerpo::nave(tipo.solido(config), [sitio[0], 0.0, sitio[1]]),
                 Tipo::Helicoptero | Tipo::Ortoedro => {
@@ -356,7 +364,7 @@ impl Enemigo {
             },
             vision: clase.vision,
             cadencia: clase.espera,
-            zona: (tipo == Tipo::Tanque).then_some((sitio, config.zona_tanques)),
+            zona: (tipo == Tipo::Mecha).then_some((sitio, config.zona_tanques)),
             ruta: Vec::new(),
             ve: false,
             atencion: Atencion::NINGUNA,
@@ -379,6 +387,7 @@ impl Enemigo {
             guardia: None,
             canon: 0,
             freno: Freno::default(),
+            acrobacias: (tipo == Tipo::Mecha).then(|| Acrobacias::new(config, sitio)),
         }
     }
 
@@ -396,6 +405,25 @@ impl Enemigo {
     /// Con qué dispara, según tenga el jugador el escudo en pie y según vaya ya frenado. Con el escudo, el
     /// rompescudos; sin él, primero lo frena y después cambia al arma que hace daño.
     pub fn elegir(&mut self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
+        let tiro = self.le_conviene(con_escudo, frenado);
+        if let Some(Tiro::Dano(arma, _)) = tiro {
+            // El ritmo es el suyo, menos el de las dos que van por su cuenta.
+            self.espera *= match arma {
+                Arma::Rapida => 1.0 / 3.0,
+                Arma::Canon => 2.0,
+                _ => 1.0,
+            };
+        }
+        tiro
+    }
+
+    /// Lo que va a disparar ahora mismo un mecha: se enciende en la boca un poco antes.
+    pub fn va_a_disparar(&self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
+        let ya = self.turno && self.puede_atacar() && self.espera < AVISO;
+        self.le_conviene(con_escudo, frenado).filter(|_| ya)
+    }
+
+    fn le_conviene(&self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
         let lleva = |cual| self.auxiliares.contains(&Some(cual));
         if con_escudo && lleva(Auxiliar::Rompescudos) {
             return Some(Tiro::Rompe(self.rompe));
@@ -404,12 +432,6 @@ impl Enemigo {
             return Some(Tiro::Frena);
         }
         let arma = self.principal?;
-        // El ritmo es el suyo, menos el de las dos que van por su cuenta.
-        self.espera *= match arma {
-            Arma::Rapida => 1.0 / 3.0,
-            Arma::Canon => 2.0,
-            _ => 1.0,
-        };
         Some(Tiro::Dano(arma, self.danos[arma as usize]))
     }
 
@@ -506,7 +528,7 @@ impl Enemigo {
         let radio = match self.tipo {
             Tipo::Helicoptero => helicoptero::BLANCO,
             Tipo::Caza => caza::BLANCO,
-            Tipo::Tanque => 0.7,
+            Tipo::Mecha => 0.95,
             Tipo::Ortoedro => 1.3,
         };
         (self.cuerpo.cabeza(), radio)
@@ -536,7 +558,12 @@ impl Enemigo {
 
     /// Si además está cara a cara con él.
     fn puede_atacar(&self) -> bool {
-        self.ataca() && self.de_frente
+        self.ataca() && self.de_frente && !self.trepa()
+    }
+
+    /// Si es un mecha que se agarra a una pared con las manos.
+    pub fn trepa(&self) -> bool {
+        self.cuerpo.mecha.as_ref().is_some_and(|m| m.trepa())
     }
 
     /// Si el jugador y él se tienen de frente. Quien va por el suelo, y quien flota de pie, miran a los
@@ -546,12 +573,12 @@ impl Enemigo {
         let [suyo, mio] = jugador.frentes;
         let llano = |[x, _, z]: V3| [x, 0.0, z];
         let me_mira = dentro_del_cono(jugador.frente, por(hacia, -1.0), suyo);
-        let (tanque, torre) = (&self.cuerpo.tanque, &self.cuerpo.torre);
+        let (mecha, torre) = (&self.cuerpo.mecha, &self.cuerpo.torre);
         me_mira
-            && match (&self.caza, &self.helicoptero, tanque, torre) {
+            && match (&self.caza, &self.helicoptero, mecha, torre) {
                 (Some(caza), ..) => dentro_del_cono(caza.frente(), hacia, mio),
                 (_, Some(h), ..) => dentro_del_cono(h.frente(), llano(hacia), mio),
-                (_, _, Some(tanque), _) => dentro_del_cono(tanque.frente(), llano(hacia), mio),
+                (_, _, Some(mecha), _) => dentro_del_cono(mecha.frente(), llano(hacia), mio),
                 (.., Some(torre)) => dentro_del_cono(llano(torre.al_frente()), llano(hacia), mio),
                 _ => true,
             }
@@ -625,7 +652,7 @@ impl Enemigo {
         }
         if self.helicoptero.is_some() {
             self.volar_despacio(segundos, tablero, jugador, otros, azar);
-        } else {
+        } else if !self.acrobacias(segundos, tablero, jugador, otros, azar) {
             let suelo = tablero.tope(self.cuerpo.sitio, CUERPO);
             self.cuerpo.caer(segundos, self.cuerpo.debajo(suelo, otros));
             self.moverse(segundos, tablero, jugador, otros, azar);
@@ -639,7 +666,7 @@ impl Enemigo {
         dispara
     }
 
-    /// Un tanque gira la torreta hacia donde estará el jugador, o al frente si no lo ve. Devuelve si ya
+    /// Un mecha gira el torso hacia donde estará el jugador, o al frente si no lo ve. Devuelve si ya
     /// le apunta; los demás no lo necesitan.
     fn apuntar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
         if let Some(h) = &self.helicoptero {
@@ -647,12 +674,15 @@ impl Enemigo {
             return jugador.is_some_and(|j| h.apunta(desde, j.donde_estara(desde)));
         }
         let boca = self.cuerpo.boca();
-        let centro = self.cuerpo.centro();
-        let blanco = (jugador.filter(|_| self.ve)).map(|j| resta(j.donde_estara(boca), centro));
-        let Some(tanque) = &mut self.cuerpo.tanque else {
+        let blanco = (jugador.filter(|_| self.ve)).map(|j| j.donde_estara(boca));
+        let (sitio, pies) = (self.cuerpo.sitio, self.cuerpo.pies);
+        let Some(mecha) = &mut self.cuerpo.mecha else {
             return true;
         };
-        tanque.apuntar(blanco, segundos)
+        let apunta = mecha.apuntar(blanco, segundos);
+        self.cuerpo.solido.orientar(mecha.giro());
+        mecha.animar(segundos, sitio, pies);
+        apunta
     }
 
     /// Recibe un impacto de los que quitan unas cuantas caras. Devuelve las que pierde de verdad, o nada
@@ -1047,7 +1077,15 @@ impl Enemigo {
         if sube > ESCALON && sube <= tablero.altura_obstaculo + 1e-4 {
             self.cuerpo.saltar();
         }
-        let tope = |sitio| tablero.tope(sitio, CUERPO);
+        // De una azotea no se cae andando.
+        let pies = self.cuerpo.pies;
+        let tope = |sitio| {
+            let alto = tablero.tope(sitio, CUERPO);
+            if pies > 1.5 && alto < pies - 0.5 {
+                return f32::INFINITY;
+            }
+            alto
+        };
         // Lo poco que se desvía de un eje lo corrige de una vez: en un pasillo justo, rozaría la
         // esquina sin llegar a pasar.
         let paso = [0, 1].map(|i| {

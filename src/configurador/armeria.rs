@@ -603,7 +603,7 @@ mod tests {
 
     #[test]
     fn todas_las_piezas_tienen_su_explicacion_en_espanol() {
-        for dueno in [Dueno::Nave(Modelo::Arrow), Dueno::Enemigo(Tipo::Tanque)] {
+        for dueno in [Dueno::Nave(Modelo::Arrow), Dueno::Enemigo(Tipo::Mecha)] {
             for pieza in dueno.piezas() {
                 for texto in [pieza.para_que(), pieza.para_que_un_enemigo()] {
                     assert!(crate::idioma::es_igual(texto).is_some(), "{texto}");
@@ -614,7 +614,7 @@ mod tests {
 
     #[test]
     fn los_huecos_y_la_bandeja_no_se_pisan() {
-        for dueno in [Dueno::Nave(Modelo::Arrow), Dueno::Enemigo(Tipo::Tanque)] {
+        for dueno in [Dueno::Nave(Modelo::Arrow), Dueno::Enemigo(Tipo::Mecha)] {
             let huecos = (0..dueno.huecos()).map(|h| sitio(dueno, h));
             let sitios: Vec<_> = huecos.chain(dueno.piezas().map(en_bandeja)).collect();
             for (i, [x, y, ancho, alto]) in sitios.iter().enumerate() {

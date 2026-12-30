@@ -9,6 +9,7 @@ use crate::fichas::{golpes, repartido};
 use crate::freno::{Frenazo, Freno};
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
+use crate::mecha::Ruido;
 use crate::nave::{CASCO, Modelo, Nave, TAMANO, direccion, piezas};
 use crate::objetivos::{self, Meta, Objetivo};
 use crate::solido::{Forma, Solido};
@@ -72,6 +73,14 @@ const HUELLAS_LEJOS: f32 = 18.0;
 /// Segundos entre un zumbido de los que flotan y el siguiente, que se funde con él, los huecos a los
 /// que se oyen y cuántos de cada tipo a la vez: los más cercanos.
 const ENTRE_ZUMBIDOS: f32 = 0.6;
+/// Lo mismo, entre dos pasos de los mechas que tiene cerca.
+const ENTRE_PASOS: f32 = 0.07;
+/// Lo que cuenta como un largo para el alcance de las bombas, en huecos: el de los tanques que hubo antes.
+const MEDIDA: f32 = 1.24;
+/// El polvo que levanta un mecha al saltar y al caer.
+const POLVO: u32 = 0x9A948E;
+/// La munición de un mecha que quita vida: el rojo, que no se confunde con su cuerpo.
+const COLOR_DANO: u32 = 0xFF4628;
 const ZUMBIDO: f32 = 9.0;
 const ZUMBAN: usize = 2;
 /// Lo cerca que suenan los disparos de las torres, en partes de lo lejos que están.
@@ -452,6 +461,8 @@ pub struct Mundo {
     pub total_enemigos: usize,
     /// Segundos para el siguiente zumbido de los que flotan.
     zumbido: f32,
+    /// Lo mismo, para el siguiente paso de un mecha.
+    paso: f32,
     /// Y para el del motor.
     motor: f32,
     pub disparos: Vec<Disparo>,
@@ -550,7 +561,7 @@ impl Puesto {
         ocupados: &[(V3, f32)],
     ) -> Option<Self> {
         let lejos = |s: &[f32; 2]| de_la_salida(tablero, *s) > LEJOS_DE_LA_SALIDA;
-        let vuela = tipo != Tipo::Tanque && config.separacion_enemigos > 0.0;
+        let vuela = tipo != Tipo::Mecha && config.separacion_enemigos > 0.0;
         let alturas = if vuela { &Self::ALTURAS[..] } else { &[0.3] };
         let cabe = |en: V3| !vuela || !tablero.choca_bola(en, CASCO);
         // Lo que le sobra de separación con el que tiene más cerca.
@@ -676,6 +687,7 @@ impl Mundo {
             herido: f32::INFINITY,
             total_enemigos: enemigos.len(),
             zumbido: 0.0,
+            paso: 0.0,
             motor: 0.0,
             enemigos,
             disparos: Vec::new(),
@@ -712,7 +724,7 @@ impl Mundo {
 
     /// Hasta dónde llega una bomba, en huecos.
     pub fn alcance_de_bombas(&self) -> f32 {
-        self.config.alcance_bombas * self.config.modelo_tanques.largo()
+        self.config.alcance_bombas * MEDIDA
     }
 
     /// Dónde caería una bomba que se soltara ahora, si no le da a ningún enemigo, y los segundos que
@@ -1475,6 +1487,17 @@ impl Mundo {
                         .estorbo(self.separados(enemigos[i].tipo, e.tipo.largo()))
                 })
                 .collect();
+            // Donde va a caer un mecha que salta, tampoco.
+            let caen = (enemigos.iter().enumerate()).filter(|(j, _)| *j != i);
+            otros.extend(caen.filter_map(|(_, e)| {
+                let centro = e.caera()?;
+                Some(Estorbo {
+                    sitio: [centro[0], centro[2]],
+                    pies: centro[1] - e.cuerpo.altura(),
+                    centro,
+                    margen: self.separados(enemigos[i].tipo, e.tipo.largo()),
+                })
+            }));
             if self.vivo() {
                 otros.push(Estorbo {
                     sitio: self.cuerpo.sitio,
@@ -1495,18 +1518,34 @@ impl Mundo {
             if e.sorprendido {
                 self.suena(Sonido::Alarma, e.cuerpo.centro(), e.tipo.tono());
             }
+            let frenado = self.config.freno == 0.0 || self.freno.tiempos().is_some();
+            let con_escudo = self.barrera >= 1.0;
+            let va = e.va_a_disparar(con_escudo, frenado);
+            if let Some(mecha) = &mut e.cuerpo.mecha {
+                mecha.carga = va.map(|tiro| match tiro {
+                    Tiro::Dano(..) => COLOR_DANO,
+                    Tiro::Rompe(_) => self.config.color_rompescudos,
+                    Tiro::Frena => self.config.color_ralentizador,
+                });
+                let ruidos = std::mem::take(&mut mecha.ruidos);
+                let [x, z] = e.cuerpo.sitio;
+                self.ruidos_de_mecha(&ruidos, [x, e.cuerpo.pies, z]);
+            }
             if let (true, Some(jugador)) = (dispara, jugador) {
                 let mut boca = e.boca();
-                if self.tablero.choca(boca) {
-                    // El cañón se ha metido en una pared.
+                let centro = e.cuerpo.centro();
+                let pasa = largo(resta(jugador.centro, centro)) < largo(resta(boca, centro));
+                if pasa || self.tablero.choca(boca) {
+                    // El cañón se ha metido en una pared, o asoma al otro lado del jugador.
                     boca = e.cuerpo.centro();
                 }
-                let frenado = self.config.freno == 0.0 || self.freno.tiempos().is_some();
-                let Some(tiro) = e.elegir(self.barrera >= 1.0, frenado) else {
+                let Some(tiro) = e.elegir(con_escudo, frenado) else {
                     continue;
                 };
                 let blanco = jugador.donde_estara(boca);
                 let (color, dano) = match tiro {
+                    // El del mecha, del color con el que ha avisado.
+                    Tiro::Dano(_, dano) if e.tipo == Tipo::Mecha => (COLOR_DANO, dano),
                     Tiro::Dano(_, dano) => (e.color, dano),
                     Tiro::Rompe(_) => (self.config.color_rompescudos, 0),
                     Tiro::Frena => (self.config.color_ralentizador, 0),
@@ -1525,10 +1564,10 @@ impl Mundo {
                 if let Some(caza) = &e.caza {
                     self.destello(suma(boca, por(caza.frente(), 0.6)), e.color, 0.5);
                 }
-                if let Some(tanque) = &mut e.cuerpo.tanque {
-                    tanque.otro_canon();
+                if let Some(mecha) = &mut e.cuerpo.mecha {
+                    mecha.retroceder();
                     disparo.tamano = 1.3;
-                    self.destello(boca, e.color, 0.6);
+                    self.destello(boca, color, 0.7);
                 }
                 match tiro {
                     Tiro::Dano(Arma::Tridente, dano) => {
@@ -1572,16 +1611,48 @@ impl Mundo {
         self.zumbar(segundos);
     }
 
+    /// Los pasos y los saltos de un mecha, si está cerca, y el polvo que levanta.
+    fn ruidos_de_mecha(&mut self, ruidos: &[Ruido], sitio: V3) {
+        let lejos = largo(resta(sitio, self.centro()));
+        for ruido in ruidos {
+            match ruido {
+                Ruido::Pisa | Ruido::Agarra if lejos < ZUMBIDO => {
+                    if self.paso == 0.0 {
+                        self.paso = ENTRE_PASOS;
+                        let tono = if *ruido == Ruido::Pisa { 1.0 } else { 1.7 };
+                        let tono = tono * (0.94 + 0.12 * self.azar.parte());
+                        self.suena(Sonido::PisaMecha, sitio, tono);
+                    }
+                }
+                Ruido::Despega | Ruido::Cae if lejos < 2.0 * ZUMBIDO => {
+                    let sonido = match ruido {
+                        Ruido::Cae => Sonido::CaeMecha,
+                        _ => Sonido::SaltaMecha,
+                    };
+                    self.suena(sonido, sitio, 1.0);
+                    let polvo = self.particulas.len();
+                    self.particulas(suma(sitio, [0.0, 0.08, 0.0]), [0.0; 3], POLVO, 14);
+                    for p in &mut self.particulas[polvo..] {
+                        // A ras de suelo, hacia los lados.
+                        p.velocidad[1] = 0.25 * p.velocidad[1].abs();
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Se oyen al pasar cerca, cada tipo a lo suyo.
     fn zumbar(&mut self, segundos: f32) {
+        self.paso = (self.paso - segundos).max(0.0);
         self.zumbido = (self.zumbido - segundos).max(0.0);
         if self.zumbido > 0.0 {
             return;
         }
         let yo = self.centro();
-        for sonido in TIPOS.into_iter().map(Tipo::zumbido) {
+        for sonido in TIPOS.into_iter().filter_map(Tipo::zumbido) {
             let mut pasan: Vec<_> = (self.enemigos.iter())
-                .filter(|e| e.tipo.zumbido() == sonido && e.se_mueve)
+                .filter(|e| e.tipo.zumbido() == Some(sonido) && e.se_mueve)
                 .map(|e| e.cuerpo.mas_cerca(yo))
                 .map(|sitio| (largo(resta(sitio, yo)), sitio))
                 .filter(|(lejos, _)| *lejos < ZUMBIDO)
@@ -2298,6 +2369,35 @@ mod tests {
         parada(Mundo::new(&config, tablero))
     }
 
+    /// Un mecha que solo anda: ni trepa ni salta.
+    fn solo_anda() -> Config {
+        Config {
+            trepa_tanques: 0.0,
+            salto_tanques: 0.0,
+            ..Config::default().sin_escudos()
+        }
+    }
+
+    /// Y que solo dispara lo que hace daño.
+    fn sin_municiones() -> Config {
+        let mut config = solo_anda();
+        config.clases[Tipo::Mecha as usize].auxiliares = [None; 2];
+        config
+    }
+
+    /// Un mundo de 11 x 11 con un mecha que trepa y salta.
+    fn con_mecha(mapa: &str, sitio: [f32; 2]) -> Mundo {
+        let mut m = mundo(mapa);
+        m.enemigos = vec![Enemigo::new(
+            Tipo::Mecha,
+            sitio,
+            &Config::default().sin_escudos(),
+        )];
+        m.total_enemigos = 1;
+        m.config.sin_dano = true;
+        m
+    }
+
     /// Con la nave quieta y casi en el suelo, para probar lo que hacen los demás.
     fn parada(mut m: Mundo) -> Mundo {
         (m.velocidad, m.nave) = (0.0, Nave::new(0.0));
@@ -2316,7 +2416,7 @@ mod tests {
     /// Un mundo de 11 x 11 con un enemigo en un sitio.
     fn con_enemigo(mapa: &str, tipo: Tipo, sitio: [f32; 2]) -> Mundo {
         let mut m = mundo(mapa);
-        m.enemigos = vec![Enemigo::new(tipo, sitio, &Config::default().sin_escudos())];
+        m.enemigos = vec![Enemigo::new(tipo, sitio, &sin_municiones())];
         m.total_enemigos = 1;
         m
     }
@@ -2421,7 +2521,7 @@ mod tests {
 
     #[test]
     fn cada_impacto_quita_una_cara_y_el_siguiente_a_la_ultima_elimina() {
-        let mut m = con_enemigo("", Tipo::Tanque, [3.5, 3.5]);
+        let mut m = con_enemigo("", Tipo::Mecha, [3.5, 3.5]);
         for quedan in (0..20).rev() {
             m.herir(1, [1.0, 0.0, 0.0]);
             assert_eq!(m.cuerpo.solido.quedan(), quedan);
@@ -2522,7 +2622,7 @@ mod tests {
     }
 
     #[test]
-    fn un_punto_estalla_tantas_veces_mas_grande_que_un_tanque() {
+    fn un_punto_estalla_tantas_veces_mas_grande_que_un_mecha() {
         // Hasta dónde llegan los trozos de media, lo que mide el resplandor y cuántos trozos hay.
         let medir = |m: &mut Mundo| {
             let radio = m.destellos.iter().map(|d| d.radio).fold(0.0, f32::max);
@@ -2679,7 +2779,7 @@ mod tests {
 
     #[test]
     fn el_disparo_propio_da_al_enemigo() {
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+        let mut m = con_enemigo("", Tipo::Mecha, [5.5, 2.5]);
         let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
         let dispara = Ordenes {
             disparar: true,
@@ -2701,15 +2801,15 @@ mod tests {
 
     #[test]
     fn los_que_disparan_quitan_sus_caras_cada_tres_segundos() {
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.0]);
-        pasar(&mut m, 1.2, Ordenes::default());
+        let mut m = con_enemigo("", Tipo::Mecha, [5.5, 2.0]);
+        pasar(&mut m, 1.6, Ordenes::default());
         assert_eq!(m.cuerpo.solido.quedan(), 19);
-        pasar(&mut m, 2.0, Ordenes::default());
+        pasar(&mut m, 1.4, Ordenes::default());
         assert_eq!(m.cuerpo.solido.quedan(), 19);
-        pasar(&mut m, 1.0, Ordenes::default());
+        pasar(&mut m, 2.8, Ordenes::default());
         assert_eq!(m.cuerpo.solido.quedan(), 20 - 2);
         // Detrás de un muro no ven ni disparan.
-        let mut m = con_enemigo("1-11,4", Tipo::Tanque, [5.5, 2.0]);
+        let mut m = con_enemigo("1-11,4", Tipo::Mecha, [5.5, 2.0]);
         pasar(&mut m, 5.0, Ordenes::default());
         assert_eq!(m.cuerpo.solido.quedan(), 20);
     }
@@ -2728,7 +2828,7 @@ mod tests {
             .into_iter()
             .enumerate()
         {
-            let mut e = Enemigo::new(Tipo::Tanque, sitio, &config);
+            let mut e = Enemigo::new(Tipo::Mecha, sitio, &config);
             e.color = i as u32;
             m.enemigos.push(e);
         }
@@ -2857,10 +2957,10 @@ mod tests {
             }
             let e = &m.enemigos[0];
             let centro = e.cuerpo.centro();
-            let frente = match (&e.caza, &e.helicoptero, &e.cuerpo.tanque) {
+            let frente = match (&e.caza, &e.helicoptero, &e.cuerpo.mecha) {
                 (Some(caza), ..) => caza.frente(),
                 (_, Some(h), _) => h.frente(),
-                (.., Some(tanque)) => tanque.frente(),
+                (.., Some(mecha)) => mecha.frente(),
                 _ => [1.0, 0.0, 0.0],
             };
             let ve = |angulo: f32, frentes: [f32; 2]| {
@@ -2907,7 +3007,7 @@ mod tests {
 
     #[test]
     fn al_ponerse_de_frente_tarda_en_disparar_lo_mismo_que_al_descubrir() {
-        // Un helicóptero, que se queda enfrente: un tanque no se está quieto.
+        // Un helicóptero, que se queda enfrente: un mecha no se está quieto.
         let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 2.5]);
         colocar(&mut m, [5.5, 8.5]);
         (m.config.frente_nave, m.config.sin_dano) = (100.0, true);
@@ -2929,7 +3029,7 @@ mod tests {
     #[test]
     fn al_recibir_un_disparo_de_lejos_ve_quien_ha_sido_y_contraataca() {
         {
-            let mut m = con_vista("", Tipo::Tanque, [5.5, 1.5], 2.0);
+            let mut m = con_vista("", Tipo::Mecha, [5.5, 1.5], 2.0);
             pasar(&mut m, 0.1, Ordenes::default());
             assert!(!m.enemigos[0].ve);
             acertar(&mut m);
@@ -3022,9 +3122,9 @@ mod tests {
     #[test]
     fn el_que_recibe_un_disparo_responde_aunque_otros_tengan_el_turno() {
         let mut m = mundo("");
-        let config = Config::default().sin_escudos();
+        let config = sin_municiones();
         for (i, sitio) in [[5.5, 1.5], [3.5, 5.5], [7.5, 5.5]].into_iter().enumerate() {
-            let mut e = Enemigo::new(Tipo::Tanque, sitio, &config);
+            let mut e = Enemigo::new(Tipo::Mecha, sitio, &config);
             e.color = i as u32;
             m.enemigos.push(e);
         }
@@ -3043,14 +3143,14 @@ mod tests {
             quienes
         };
         // El primero es el más lejano, y le toca esperar.
-        assert_eq!(tiran(&mut m, 2.0), [1, 2]);
+        assert_eq!(tiran(&mut m, 2.8), [1, 2]);
         // Solo a él: con un disparo de verdad, a veces rozaría también a los otros, que podrían responder
         // igual.
         let origen = m.centro();
         m.enemigos[0].recibir(origen, 20.0);
         m.disparos.clear();
-        // Puede tener que darle media vuelta a la torreta.
-        let quienes = tiran(&mut m, 1.6);
+        // Puede tener que darle media vuelta al torso.
+        let quienes = tiran(&mut m, 2.6);
         assert!(quienes.contains(&0) && quienes.len() <= 2, "{quienes:?}");
     }
 
@@ -3091,7 +3191,7 @@ mod tests {
             m.avanzar(DT, &Ordenes::default());
             assert!(m.ayudas.is_empty() && m.sucesos.iter().any(|s| s.sonido == sonido));
         }
-        for (tipo, sonido) in [(Tipo::Tanque, Sonido::EstallaEnemigo)] {
+        for (tipo, sonido) in [(Tipo::Mecha, Sonido::EstallaEnemigo)] {
             let mut m = con_enemigo("", tipo, [5.5, 1.5]);
             while m.enemigos[0].cuerpo.solido.quedan() > 0 {
                 m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.config.ficha().dano);
@@ -3110,7 +3210,7 @@ mod tests {
 
     #[test]
     fn cada_uno_va_a_su_velocidad() {
-        for (tipo, parte, tarda) in [(Tipo::Helicoptero, 0.45, 0.8), (Tipo::Tanque, 0.48, 0.1)] {
+        for (tipo, parte, tarda) in [(Tipo::Helicoptero, 0.45, 0.8), (Tipo::Mecha, 0.48, 0.1)] {
             let mut m = con_enemigo("", tipo, [5.5, 0.5]);
             // Lo que tarda en coger la suya.
             pasar(&mut m, tarda, Ordenes::default());
@@ -3122,8 +3222,8 @@ mod tests {
     }
 
     #[test]
-    fn el_tanque_no_sale_de_su_zona_ni_se_para() {
-        let mut m = con_enemigo("", Tipo::Tanque, [3.5, 3.5]);
+    fn el_mecha_no_sale_de_su_zona_ni_se_para() {
+        let mut m = con_enemigo("", Tipo::Mecha, [3.5, 3.5]);
         colocar(&mut m, [9.5, 9.5]);
         for _ in 0..1200 {
             m.avanzar(DT, &Ordenes::default());
@@ -3136,26 +3236,27 @@ mod tests {
             ("", [4.5, 3.5], false),
             ("5,1-11", [9.5, 3.5], true),
         ] {
-            let mut m = con_enemigo(mapa, Tipo::Tanque, [1.5, 1.5]);
+            let mut m = con_enemigo(mapa, Tipo::Mecha, [1.5, 1.5]);
             m.config.sin_dano = true;
             colocar(&mut m, jugador);
             let mut parado = 0;
             let mut lejos = 0f32;
             for i in 0..3600 {
-                let antes = m.enemigos[0].cuerpo.sitio;
+                let antes = m.enemigos[0].cuerpo.centro();
                 if dispara && i % 300 == 0 {
                     m.enemigos[0].recibir([9.5, 0.4, 3.5], 20.0);
                 }
                 m.avanzar(DT, &Ordenes::default());
                 let e = &m.enemigos[0];
                 lejos = lejos.max(separacion(e.cuerpo.sitio, [1.5, 1.5]));
-                parado = if separacion(antes, e.cuerpo.sitio) > 0.005 {
+                parado = if largo(resta(antes, e.cuerpo.centro())) > 0.005 {
                     0
                 } else {
                     parado + 1
                 };
                 // Si topa con alguien, se da la vuelta enseguida.
-                assert!(parado < 24, "'{mapa}' {:?}", e.cuerpo.sitio);
+                // Para saltar se agacha y se gira.
+                assert!(parado < 70, "'{mapa}' {:?}", e.cuerpo.sitio);
             }
             assert!(lejos > 2.0, "'{mapa}' {lejos}");
         }
@@ -3176,7 +3277,7 @@ mod tests {
             m.config.ayudas = 4;
             m.premios = repartir_premios(&m.config, &mut m.azar);
             m.total_enemigos = 1;
-            m.enemigos = vec![Enemigo::new(Tipo::Tanque, [0.5, 0.5], &m.config)];
+            m.enemigos = vec![Enemigo::new(Tipo::Mecha, [0.5, 0.5], &m.config)];
             m
         };
         let mut m = con_ayudas();
@@ -3351,7 +3452,11 @@ mod tests {
     #[test]
     fn el_tridente_acierta_con_los_tres_de_cerca_y_de_lejos() {
         for z in [3.5, 0.5] {
-            let mut m = con_enemigo("", Tipo::Tanque, [5.5, z]);
+            let mut m = con_enemigo("", Tipo::Mecha, [5.5, z]);
+            // Quieto: con lo que tarda en llegar, se podría apartar.
+            let mut config = sin_municiones();
+            config.clases[Tipo::Mecha as usize].lentitud = 100.0;
+            m.enemigos = vec![Enemigo::new(Tipo::Mecha, [5.5, z], &config)];
             armar(&mut m, SIN_BOMBAS);
             let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
             let tira = Ordenes {
@@ -3374,9 +3479,9 @@ mod tests {
 
     #[test]
     fn el_canon_vale_por_diez() {
-        // El tanque cae con cuatro normales: diez de golpe lo eliminan.
+        // El mecha cae con cuatro normales: diez de golpe lo eliminan.
         for (arma, queda) in [(Arma::Normal, 1), (Arma::Canon, 0)] {
-            let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+            let mut m = con_enemigo("", Tipo::Mecha, [5.5, 2.5]);
             let mira = apunta(&m, m.enemigos[0].cuerpo.centro());
             m.avanzar(
                 DT,
@@ -3534,16 +3639,16 @@ mod tests {
             quedan
         };
         for lejos in [0.0, 1.0, 1.8] {
-            assert_eq!(quedan("", Tipo::Tanque, lejos), Some(1), "{lejos}");
+            assert_eq!(quedan("", Tipo::Mecha, lejos), Some(1), "{lejos}");
         }
-        assert_eq!(quedan("", Tipo::Tanque, 2.8), Some(6));
+        assert_eq!(quedan("", Tipo::Mecha, 2.8), Some(6));
         // Detrás de un muro no llega.
-        assert_eq!(quedan("5,1-11", Tipo::Tanque, 1.7), Some(6));
+        assert_eq!(quedan("5,1-11", Tipo::Mecha, 1.7), Some(6));
 
         // A varios a la vez, y a la nave no.
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 5.5]);
+        let mut m = con_enemigo("", Tipo::Mecha, [5.5, 5.5]);
         for x in [4.4, 6.6, 9.5] {
-            (m.enemigos).push(Enemigo::new(Tipo::Tanque, [x, 5.5], &m.config));
+            (m.enemigos).push(Enemigo::new(Tipo::Mecha, [x, 5.5], &m.config));
         }
         colocar(&mut m, [5.5, 6.5]);
         let placas = m.cuerpo.solido.quedan();
@@ -3578,7 +3683,7 @@ mod tests {
         let oido = |m: &mut Mundo| {
             let sonidos = m.sucesos.drain(..).map(|s| s.sonido);
             sonidos
-                .filter(|s| ![Sonido::Alarma, Sonido::Motor, Sonido::RuedaTanque].contains(s))
+                .filter(|s| ![Sonido::Alarma, Sonido::Motor, Sonido::PisaMecha].contains(s))
                 .collect::<Vec<_>>()
         };
         // Cada arma, su disparo; el tridente, uno solo aunque salgan tres.
@@ -3588,7 +3693,7 @@ mod tests {
             (Arma::Tridente, Sonido::TiroTridente),
             (Arma::Canon, Sonido::TiroCanon),
         ] {
-            let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+            let mut m = con_enemigo("", Tipo::Mecha, [5.5, 2.5]);
             if arma == Arma::Tridente {
                 armar(&mut m, SIN_BOMBAS);
             }
@@ -3607,7 +3712,7 @@ mod tests {
             for _ in 0..30 {
                 m.avanzar(DT, &Ordenes::default());
                 m.sucesos.retain(|s| {
-                    ![Sonido::Alarma, Sonido::Motor, Sonido::RuedaTanque].contains(&s.sonido)
+                    ![Sonido::Alarma, Sonido::Motor, Sonido::PisaMecha].contains(&s.sonido)
                 });
                 if !m.sucesos.is_empty() {
                     break;
@@ -3644,12 +3749,12 @@ mod tests {
         m.herir(1, [0.0, 1.0, 0.0]);
         assert_eq!(oido(&mut m), [Sonido::HierePropio, Sonido::EstallaPropio]);
         // Los de un enemigo.
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+        let mut m = con_enemigo("", Tipo::Mecha, [5.5, 2.5]);
         pasar(&mut m, 1.5, Ordenes::default());
         let mut suenan = oido(&mut m);
         // Da vueltas por ahí, y puede rozar la nave.
-        suenan.retain(|s| ![Sonido::RuedaTanque, Sonido::Choque].contains(s));
-        assert_eq!(suenan, [Sonido::TiroTanque, Sonido::HierePropio]);
+        suenan.retain(|s| ![Sonido::PisaMecha, Sonido::Choque].contains(s));
+        assert_eq!(suenan, [Sonido::TiroMecha, Sonido::HierePropio]);
     }
 
     #[test]
@@ -3690,7 +3795,7 @@ mod tests {
             assert_eq!(alarmas(&mut m), 1, "{tipo:?}");
         }
         // Sin verlo, nada.
-        let mut m = con_enemigo("1-11,3", Tipo::Tanque, [5.5, 1.5]);
+        let mut m = con_enemigo("1-11,3", Tipo::Mecha, [5.5, 1.5]);
         pasar(&mut m, 2.0, Ordenes::default());
         assert!(alarmas(&mut m) == 0 && m.enemigos[0].atencion.senal().is_none());
     }
@@ -3702,7 +3807,7 @@ mod tests {
         for tipo in de_suelo() {
             let mut m = mundo(&mapa);
             colocar(&mut m, [5.5, 8.5]);
-            // El tanque solo cruza si su zona llega al otro lado.
+            // El mecha solo cruza si su zona llega al otro lado.
             let config = Config {
                 zona_tanques: 20.0,
                 ..Config::default().sin_escudos()
@@ -3776,7 +3881,7 @@ mod tests {
 
     #[test]
     fn los_enemigos_dejan_en_el_suelo_una_estela_de_su_color() {
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 0.8]);
+        let mut m = con_enemigo("", Tipo::Mecha, [5.5, 0.8]);
         let color = m.enemigos[0].color.to_be_bytes();
         pasar(&mut m, 0.5, Ordenes::default());
         // La luz que hay en un sitio, de 0 a 255.
@@ -3813,7 +3918,7 @@ mod tests {
         m.config.sin_dano = true;
         let sitios = [[5.5, 2.5], [2.5, 5.5], [8.5, 5.5], [5.5, 9.0], [2.5, 2.5]];
         for (i, sitio) in sitios.into_iter().enumerate() {
-            for (tipo, color, z) in [(Tipo::Helicoptero, 100, 0.0), (Tipo::Tanque, 0, 0.8)] {
+            for (tipo, color, z) in [(Tipo::Helicoptero, 100, 0.0), (Tipo::Mecha, 0, 0.8)] {
                 let mut e = Enemigo::new(tipo, [sitio[0], sitio[1] + z], &m.config);
                 e.color = color + i as u32;
                 m.enemigos.push(e);
@@ -3834,9 +3939,9 @@ mod tests {
     }
 
     #[test]
-    fn el_tanque_se_acerca_al_que_ve_en_su_zona_y_le_dispara() {
+    fn el_mecha_se_acerca_al_que_ve_en_su_zona_y_le_dispara() {
         for sitio in [[5.5, 0.5], [0.5, 5.5], [9.5, 9.5]] {
-            let mut m = con_enemigo("", Tipo::Tanque, sitio);
+            let mut m = con_enemigo("", Tipo::Mecha, sitio);
             let mut cerca = f32::MAX;
             for _ in 0..180 {
                 m.avanzar(DT, &Ordenes::default());
@@ -3848,68 +3953,181 @@ mod tests {
     }
 
     #[test]
-    fn el_tanque_va_pegado_al_suelo_con_el_casco_hacia_donde_anda() {
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+    fn el_mecha_anda_sin_que_le_resbalen_los_pies() {
+        let mut m = mundo("");
+        m.enemigos = vec![Enemigo::new(Tipo::Mecha, [5.5, 2.5], &solo_anda())];
+        m.total_enemigos = 1;
         m.config.sin_dano = true;
         m.escudo = 100.0;
-        let (mut bien, mut anda) = (0, 0);
-        for _ in 0..600 {
-            let antes = m.enemigos[0].cuerpo.sitio;
+        let (mut bien, mut anda, mut pasos) = (0, 0, 0);
+        let mut antes: Option<([[f32; 3]; 2], [f32; 2])> = None;
+        let (mut quietos, mut resbala) = (0, 0f32);
+        let mut alza = Vec::new();
+        for _ in 0..1200 {
             m.avanzar(DT, &Ordenes::default());
             let cuerpo = &m.enemigos[0].cuerpo;
             assert_eq!(cuerpo.pies, 0.0);
-            let abajo = (cuerpo.triangulos().flat_map(|t| t.esquinas)).map(|v| v[1]);
-            assert!(abajo.fold(f32::MAX, f32::min).abs() < 1e-3);
-            let paso = [cuerpo.sitio[0] - antes[0], cuerpo.sitio[1] - antes[1]];
-            let largo = paso[0].hypot(paso[1]);
-            if largo > 0.5 * DT {
-                let frente = cuerpo
-                    .tanque
-                    .as_ref()
-                    .unwrap()
-                    .giro()
-                    .girar([0.0, 0.0, -1.0]);
-                anda += 1;
-                bien += (frente[0] * paso[0] + frente[2] * paso[1] > 0.9 * largo) as usize;
+            let mecha = cuerpo.mecha.as_ref().unwrap();
+            let pies = [0, 1].map(|i| mecha.huesos()[crate::mecha::piezas::PIE + i].1);
+            // Nunca se meten en el suelo, y siempre hay uno pisando.
+            assert!(pies.iter().all(|p| p[1] > 0.06), "{pies:?}");
+            alza.push(pies[0][1].min(pies[1][1]));
+            if let Some((suyos, sitio)) = antes {
+                let mueve = [0, 1].map(|i| largo(resta(pies[i], suyos[i])));
+                quietos += (mueve[0].min(mueve[1]) < 0.004) as usize;
+                resbala = resbala.max(mueve[0].min(mueve[1]));
+                let paso = [cuerpo.sitio[0] - sitio[0], cuerpo.sitio[1] - sitio[1]];
+                let largo = paso[0].hypot(paso[1]);
+                if largo > 0.5 * DT {
+                    let [x, _, z] = mecha.frente();
+                    anda += 1;
+                    // De frente o, si se aleja de quien ve, hacia atrás.
+                    bien += ((x * paso[0] + z * paso[1]).abs() > 0.9 * largo) as usize;
+                }
             }
+            antes = Some((pies, cuerpo.sitio));
+            pasos += m
+                .sucesos
+                .iter()
+                .filter(|s| s.sonido == Sonido::PisaMecha)
+                .count();
+            m.sucesos.clear();
         }
-        assert!(anda > 300 && bien * 10 > anda * 7, "{bien} de {anda}");
-        let cuantos = |sonido| m.sucesos.iter().filter(|s| s.sonido == sonido).count();
-        // Cada 0,6 segundos, porque no para.
-        assert!((14..=17).contains(&cuantos(Sonido::RuedaTanque)));
-        assert_eq!(cuantos(Sonido::Levita), 0);
+        assert!(anda > 600 && bien * 10 > anda * 6, "{bien} de {anda}");
+        alza.sort_by(f32::total_cmp);
+        // El que pisa solo levanta un poco el talón, y pocas veces.
+        assert!(alza[1080] < 0.14 && alza[1199] < 0.2);
+        assert!(quietos > 980 && resbala < 0.05, "{quietos} {resbala}");
+        // Entre dos y seis pasos por segundo.
+        assert!((40..=120).contains(&pasos), "{pasos}");
     }
 
     #[test]
-    fn el_tanque_dispara_a_la_nave_por_la_boca_de_sus_canones() {
-        for modelo in crate::tanque::MODELOS {
-            let config = Config {
-                modelo_tanques: modelo,
-                ..Config::default().sin_escudos()
-            };
-            let uno = modelo == crate::tanque::Modelo::Clasico;
-            let mut m = mundo("");
-            m.enemigos = vec![Enemigo::new(Tipo::Tanque, [5.5, 1.5], &config)];
-            m.total_enemigos = 1;
-            m.config.sin_dano = true;
-            let mut lados = [0, 0];
+    fn el_mecha_usa_la_municion_que_le_conviene_y_avisa_con_su_color() {
+        let mut m = mundo("");
+        m.config = m.config.clone().con_ficha(|f| f.escudo = 10);
+        let config = solo_anda();
+        m.enemigos = vec![Enemigo::new(Tipo::Mecha, [5.5, 1.5], &config)];
+        m.total_enemigos = 1;
+        m.config.sin_dano = true;
+        let mut salen = Vec::new();
+        for (escudo, frenada) in [(true, false), (false, false), (false, true)] {
+            let mut avisa = None;
+            m.disparos.clear();
             for _ in 0..20_000 {
-                if lados[0] > 0 && (lados[1] > 0 || uno) {
+                m.barrera = if escudo { 10.0 } else { 0.0 };
+                m.freno = Freno::default();
+                if frenada {
+                    m.freno.otro([30.0, 3.5]);
+                }
+                m.avanzar(DT, &Ordenes::default());
+                let e = &m.enemigos[0];
+                if let Some(d) = m.disparos.last() {
+                    let sale = largo(resta(d.sitio, e.boca()));
+                    // Si lo tiene pegado, sale del cuerpo.
+                    let pegado = separacion(e.cuerpo.sitio, m.cuerpo.sitio) < 1.6;
+                    assert!(sale < 0.45 || pegado, "{sale}");
+                    assert_eq!(avisa, Some(d.color));
+                    salen.push((d.rompe > 0, d.frena, d.dano));
                     break;
                 }
-                let antes = m.disparos.len();
-                m.avanzar(DT, &Ordenes::default());
-                if m.disparos.len() > antes {
-                    let bocas = m.enemigos[0].cuerpo.tanque.as_ref().unwrap().bocas();
-                    let centro = m.enemigos[0].cuerpo.centro();
-                    let sale = resta(m.disparos.last().unwrap().sitio, centro);
-                    let lejos = bocas.map(|b| largo(resta(sale, b)));
-                    assert!(lejos[0].min(lejos[1]) < 0.35, "{lejos:?}");
-                    lados[(lejos[1] < lejos[0]) as usize] += 1;
+                avisa = e.cuerpo.mecha.as_ref().unwrap().carga.or(avisa);
+            }
+        }
+        let bien = [
+            (true, false, Some(0)),
+            (false, true, Some(0)),
+            (false, false, Some(1)),
+        ];
+        assert_eq!(salen, bien);
+    }
+
+    #[test]
+    fn el_mecha_trepa_hasta_la_azotea_y_mientras_no_dispara() {
+        // Un edificio en medio, y la nave volando por encima.
+        let mut m = con_mecha("4-8,3-5", [5.5, 6.5]);
+        let alto = m.config.altura_muros;
+        let (mut trepa, mut arriba) = (0, false);
+        let mut antes = 0.0;
+        for _ in 0..(40.0 / DT) as usize {
+            m.cuerpo.poner([5.5, 9.0, 9.5]);
+            let tiros = m.disparos.len();
+            m.avanzar(DT, &Ordenes::default());
+            let e = &m.enemigos[0];
+            let [x, y, z] = e.cuerpo.centro();
+            assert!(!m.tablero.choca([x, y, z]), "{:?}", [x, y, z]);
+            if e.trepa() {
+                trepa += 1;
+                assert!(e.cuerpo.pies >= antes, "no baja");
+                assert!(m.disparos.len() <= tiros, "dispara agarrado");
+            }
+            antes = e.cuerpo.pies;
+            arriba |= !e.trepa() && e.cuerpo.pies == alto;
+            if arriba {
+                break;
+            }
+        }
+        assert!(arriba, "no ha subido");
+        let segundos = trepa as f32 * DT;
+        assert!((2.0..6.0).contains(&segundos), "{segundos}");
+    }
+
+    #[test]
+    fn el_mecha_salta_y_cae_de_pie_donde_cabe() {
+        let mut m = con_mecha("1-3,3-9 7-11,3-9", [5.5, 2.0]);
+        let (mut saltos, mut cae, mut lejos) = (0, 0, 0f32);
+        let mut sale = [0.0; 2];
+        for i in 0..(120.0 / DT) as usize {
+            // Unas veces por arriba y otras a ras de suelo.
+            let y = if i / 1200 % 2 == 0 { 9.0 } else { 0.8 };
+            m.cuerpo.poner([5.5, y, 6.0]);
+            m.sucesos.clear();
+            m.avanzar(DT, &Ordenes::default());
+            let e = &m.enemigos[0];
+            let centro = e.cuerpo.centro();
+            assert!(!m.tablero.choca(centro), "{centro:?}");
+            assert!(m.tablero.tope(e.cuerpo.sitio, 0.05).is_finite());
+            let suena = |s| m.sucesos.iter().any(|x| x.sonido == s);
+            if suena(Sonido::SaltaMecha) {
+                saltos += 1;
+                sale = e.cuerpo.sitio;
+            }
+            if suena(Sonido::CaeMecha) {
+                cae += 1;
+                lejos = lejos.max(separacion(sale, e.cuerpo.sitio));
+                let suelo = m.tablero.tope(e.cuerpo.sitio, CUERPO);
+                assert_eq!(e.cuerpo.pies, suelo);
+            }
+        }
+        assert!(saltos >= 5 && cae + 1 >= saltos, "{saltos} {cae}");
+        assert!((2.0..7.5).contains(&lejos), "{lejos}");
+    }
+
+    #[test]
+    fn el_mecha_no_da_tirones() {
+        // Ningún hueso recorre de golpe más de lo que puede en un fotograma.
+        let mut m = con_mecha("4-8,3-5", [5.5, 6.5]);
+        let mut antes: Option<Vec<V3>> = None;
+        let mut mayor = (0f32, 0, 0.0);
+        for i in 0..(60.0 / DT) as usize {
+            m.cuerpo
+                .poner([5.5, if i / 1500 % 2 == 0 { 9.0 } else { 0.8 }, 9.5]);
+            m.avanzar(DT, &Ordenes::default());
+            let huesos = m.enemigos[0].cuerpo.mecha.as_ref().unwrap().huesos();
+            let sitios: Vec<_> = huesos.iter().map(|h| h.1).collect();
+            assert!(sitios.iter().flatten().all(|n| n.is_finite()));
+            if let Some(antes) = &antes {
+                for (cual, (a, b)) in antes.iter().zip(&sitios).enumerate() {
+                    let d = largo(resta(*b, *a));
+                    if d > mayor.0 {
+                        mayor = (d, cual, i as f32 * DT);
+                    }
                 }
             }
-            assert!(lados[0] > 0 && (lados[1] > 0 || uno), "{lados:?}");
+            antes = Some(sitios);
         }
+        // Al saltar va a unos ocho huecos por segundo.
+        assert!(mayor.0 < 0.4, "{mayor:?}");
     }
 
     #[test]
@@ -3968,7 +4186,7 @@ mod tests {
                 .collect()
         };
         let (mut tiros, mut anda, mut parados, mut cerca) = (0, 0.0, 0, 0);
-        let mut total = 0;
+        let (mut total, mut arrimados, mut parejas) = (0, 0, 0);
         for s in 0..segundos {
             let antes = ligeros(&m);
             for paso in 0..60 {
@@ -3992,8 +4210,12 @@ mod tests {
             for (i, (tipo, a)) in ahora.iter().enumerate() {
                 for (otro, b) in &ahora[..i] {
                     let (d, minimo) = (largo(resta(*a, *b)), m.separados(*tipo, otro.largo()));
+                    // A un mecha que salta o que sube a una azotea se le puede cruzar alguien.
+                    let salta = [*tipo, *otro].contains(&Tipo::Mecha);
+                    arrimados += usize::from(salta && d < 0.98 * minimo);
+                    parejas += 1;
                     assert!(
-                        d > 0.98 * minimo,
+                        d > if salta { 0.5 } else { 0.98 } * minimo,
                         "{nivel} {s} {tipo:?} {otro:?} {d} {minimo}"
                     );
                 }
@@ -4005,6 +4227,7 @@ mod tests {
             }
             total += ahora.len();
         }
+        assert!(arrimados * 100 < parejas, "{arrimados} de {parejas}");
         let de_cien = |n: usize| 100.0 * n as f32 / total as f32;
         [
             tiros as f32,
@@ -4118,7 +4341,9 @@ mod tests {
                     let centro = c.centro();
                     assert!(!m.tablero.choca_bola(centro, CUERPO - 1e-3), "{centro:?}");
                 }
-                let tope = m.tablero.tope(c.sitio, CUERPO - 1e-3);
+                // Al subirse a una azotea pasa por encima del borde con el centro ya por encima.
+                let margen = if e.trepa() { 0.62 } else { 0.0 };
+                let tope = m.tablero.tope(c.sitio, CUERPO - 1e-3) - margen;
                 assert!(
                     tope <= c.pies + 1e-3,
                     "{:?} {tope} {} {:?}",
@@ -4241,7 +4466,7 @@ mod tests {
         m.config.sin_dano = true;
         m.config.atacantes = 1;
         (m.enemigos).push(Enemigo::new(
-            Tipo::Tanque,
+            Tipo::Mecha,
             [15.5, 14.0],
             &Config::default().sin_escudos(),
         ));
@@ -4399,7 +4624,7 @@ mod tests {
 
     #[test]
     fn el_escudo_protege_al_aparecer_y_se_acaba() {
-        let mut m = con_enemigo("", Tipo::Tanque, [5.5, 3.0]);
+        let mut m = con_enemigo("", Tipo::Mecha, [5.5, 3.0]);
         m.escudo = 3.0;
         pasar(&mut m, 2.9, Ordenes::default());
         m.herir(3, [1.0, 0.0, 0.0]);
@@ -4476,7 +4701,7 @@ mod tests {
     #[test]
     fn el_ralentizador_frena_al_enemigo_sin_hacerle_dano() {
         let recorre = |tiros: usize| {
-            let mut m = con_enemigo("", Tipo::Tanque, [5.5, 2.5]);
+            let mut m = con_enemigo("", Tipo::Mecha, [5.5, 2.5]);
             m.config.sin_dano = true;
             let placas = m.enemigos[0].cuerpo.solido.quedan();
             for _ in 0..tiros {
@@ -4762,7 +4987,7 @@ mod tests {
                 for z in [6.0, 2.0] {
                     let mut m = parada(con_nave(nave, ""));
                     m.config.dano_entero = entero;
-                    let mut e = con_enemigo("", Tipo::Tanque, [5.5, z]).enemigos.remove(0);
+                    let mut e = con_enemigo("", Tipo::Mecha, [5.5, z]).enemigos.remove(0);
                     // Que no caiga: así se cuenta todo lo que recibe.
                     e.dureza = 1000;
                     m.enemigos = vec![e];
@@ -4899,7 +5124,7 @@ mod tests {
 
     #[test]
     fn el_escudo_de_un_enemigo_se_gasta_y_despues_pierde_placas() {
-        for tipo in [Tipo::Helicoptero, Tipo::Tanque, Tipo::Caza] {
+        for tipo in [Tipo::Helicoptero, Tipo::Mecha, Tipo::Caza] {
             let mut m = con_escudo(tipo);
             let placas = |m: &Mundo| m.enemigos[0].cuerpo.solido.quedan();
             let antes = placas(&m);
@@ -5022,17 +5247,21 @@ mod tests {
         assert_eq!(elige(true, true), Some(Rompe(2)));
         assert_eq!(elige(false, false), Some(Frena));
         assert_eq!(elige(false, true), Some(Dano(Arma::Normal, 1)));
-        // Los demás no llevan el ralentizador.
-        let mut tanque = nuevo(Tipo::Tanque);
-        assert_eq!(tanque.elegir(true, false), Some(Rompe(2)));
-        assert!(matches!(tanque.elegir(false, false), Some(Dano(..))));
+        // Los cazas no llevan el ralentizador; los mechas, los tres.
+        let mut caza = nuevo(Tipo::Caza);
+        assert_eq!(caza.elegir(true, false), Some(Rompe(2)));
+        assert!(matches!(caza.elegir(false, false), Some(Dano(..))));
+        let mut mecha = nuevo(Tipo::Mecha);
+        assert_eq!(mecha.elegir(true, false), Some(Rompe(2)));
+        assert_eq!(mecha.elegir(false, false), Some(Frena));
+        assert!(matches!(mecha.elegir(false, true), Some(Dano(..))));
         // Sin nada con que hacerlo, no disparan; y sin rompescudos, con la principal.
         let mut config = Config::default();
-        config.clases[Tipo::Tanque as usize].auxiliares = [None; 2];
-        let mut e = Enemigo::new(Tipo::Tanque, [5.5, 5.5], &config);
+        config.clases[Tipo::Mecha as usize].auxiliares = [None; 2];
+        let mut e = Enemigo::new(Tipo::Mecha, [5.5, 5.5], &config);
         assert!(matches!(e.elegir(true, false), Some(Dano(..))));
-        config.clases[Tipo::Tanque as usize].principal = None;
-        let mut e = Enemigo::new(Tipo::Tanque, [5.5, 5.5], &config);
+        config.clases[Tipo::Mecha as usize].principal = None;
+        let mut e = Enemigo::new(Tipo::Mecha, [5.5, 5.5], &config);
         assert_eq!(e.elegir(false, false), None);
     }
 

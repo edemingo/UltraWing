@@ -4,7 +4,7 @@ Pilotas una nave que nunca se para, por la cubierta de una nave enorme, entre mu
 túneles. El objetivo de cada nivel es destruirla: primero sus cuatro puntos estratégicos y después las luces de
 su puente de mando. Se pierde al quedarse sin vidas.
 
-![Un combate: un helicóptero, un caza y un tanque atacan a la nave](capturas/combate.jpg)
+![Un combate: un helicóptero, un caza y un mecha atacan a la nave](capturas/combate.jpg)
 
     cargo run
 
@@ -16,7 +16,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [Muros, edificios y túneles](#muros-edificios-y-túneles)
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas) y [las barras de las armas](#las-barras-de-las-armas)
-- [Enemigos](#enemigos): [helicópteros](#helicópteros), [tanques](#tanques), [cazas](#cazas),
+- [Enemigos](#enemigos): [helicópteros](#helicópteros), [mechas](#mechas), [cazas](#cazas),
   [Torres](#torres), [cómo reaccionan](#qué-ven-y-cómo-reaccionan) y [la distancia que dejan](#la-distancia-entre-las-naves)
 - [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y
   [configuración](#configuración), con la pantalla SETUP
@@ -295,7 +295,7 @@ Salen por ese orden, y después de la quinta se vuelve a empezar. El tablero no 
 
 En SETUP › CAPITAL SHIPS, cada una tiene su página, con lo que la defiende:
 
-- **Helicopters**, **Tanks**, **Fighters** y **Towers**: cuántos hay en ella, en todos los niveles en los que sale.
+- **Helicopters**, **Mechas**, **Fighters** y **Towers**: cuántos hay en ella, en todos los niveles en los que sale.
 - **Strategic point toughness** y **Bridge toughness**: el daño que aguantan cada punto estratégico y cada luz del
   puente.
 
@@ -353,7 +353,7 @@ un lado y a otro. Un haz de luz dorada sube desde cada uno hasta el cielo: se ve
 - **Cuánto aguantan:** 25 puntos (`vida-puntos`). Con la Arrow, un disparo del Blaster quita 2: son 13 disparos. Uno del
   Cannon quita 20. Una bomba de la Claw que estalle cerca, 5. Cada nave tiene [su daño](#la-nave).
 - **Cómo se ve su daño:** el núcleo y el haz se van poniendo rojos, y al final parpadean.
-- **Al destruirlo** revienta con una explosión doce veces mayor que la de un tanque (`explosion-puntos`). Se rompe
+- **Al destruirlo** revienta con una explosión doce veces mayor que la de un mecha (`explosion-puntos`). Se rompe
   el 60 % de la columna, desde arriba (`rotura-puntos`), y salen volando 40 trozos (`trozos-puntos`). Por encima de
   lo que queda ya se puede pasar. La explosión no te hace daño. Todo se cambia también en SETUP, en GENERAL › Game.
 - Encima del más cercano se ve lo lejos que está y la vida que le queda. Si queda fuera de la imagen, una flecha
@@ -394,7 +394,7 @@ tablero, dobla y sale por un lado.
 
 - Dentro no te alcanza lo que vuela por encima, y sirve para perder a quien te persigue o para recuperar
   placas.
-- Los tanques, los helicópteros y los cazas también pueden pasar por ellos.
+- Los mechas, los helicópteros y los cazas también pueden pasar por ellos.
 
 Las alturas valen para todos los niveles, y se cambian también en [SETUP](#la-pantalla-setup). Un túnel nunca
 es más alto que el 80 % de lo que atraviesa.
@@ -481,7 +481,7 @@ diga `plantilla`. Lo que se pida con `--plantilla` al arrancar va siempre antes.
 ![La página LEVELS de SETUP, con todos los niveles de la serie](capturas/niveles.jpg)
 
 En SETUP › LEVELS están todos los niveles de la serie elegida, uno en cada fila, con su nave capital y cuántos
-helicópteros, tanques y cazas la defienden.
+helicópteros, mechas y cazas la defienden.
 
 - La nave se cambia con < y >, y los números, con − y + o con la rueda del ratón encima.
 - **General** es lo que digan las otras páginas: el mapa no dice nada de eso. Con la nave se ve cuál sale. Un número
@@ -606,7 +606,7 @@ de [cada nave](#los-parámetros-de-una-nave).
 
 ### Bombas
 
-![El visor sobre los tanques, y la explosión](capturas/bombas.jpg)
+![El visor sobre los mechas, y la explosión](capturas/bombas.jpg)
 
 - No salen ayudas de bombas. En la Falcon caben seis y se tira una por segundo
   (`cadencia-bombas`).
@@ -616,10 +616,10 @@ de [cada nave](#los-parámetros-de-una-nave).
   soltara en ese momento. La cámara se inclina hacia abajo y sube la nave en la pantalla, para que el visor se vea separado de ella. Se pone rojo cuando no quedan.
 - La bomba sale hacia delante y con la velocidad de la nave: cuanto más alto y más deprisa se va, más lejos
   cae. También estalla si le da a un enemigo por el camino.
-- La explosión llega a 1,5 veces lo que mide un tanque (`alcance-bombas`): 1,86 huecos en todas las
+- La explosión llega a 1,5 veces lo que mide de ancho un mecha con los brazos (`alcance-bombas`): 1,86 huecos en todas las
   direcciones con el modelo Cuña. La de la Claw le quita 5 placas a cada enemigo que alcance, y todas rompen
   las dianas. Los muros protegen de ella, y a tu nave no le hace nada.
-- Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero; dos, a un tanque; y tres, a un caza. En una Torre cuenta como 5 impactos,
+- Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero; dos, a un mecha; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
 
 ### Las armas auxiliares
@@ -666,15 +666,15 @@ Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-
 
 ## Enemigos
 
-![Un helicóptero, un tanque y un caza](capturas/enemigos.jpg)
+![Un helicóptero, un mecha y un caza](capturas/enemigos.jpg)
 
-De izquierda a derecha: helicóptero, tanque y caza. El cuarto, la Torre, no cabe: es enorme, está fuera del
+De izquierda a derecha: helicóptero, mecha y caza. El cuarto, la Torre, no cabe: es enorme, está fuera del
 laberinto y se ve [más abajo](#torres).
 
 | Enemigo | Color | Por dónde va | Escudo | Placas | Disparos para eliminarlo | Velocidad | Daño |
 |---|---|---|---|---|---|---|---|
 | Helicóptero | Azul | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
-| Tanque | Naranja | Por el suelo, en su zona | 10 | 6 | 4 | −52 % | 1 |
+| Mecha | Naranja | Por el suelo, las paredes y las azoteas de su zona | 10 | 6 | 4 | −52 % | 1, y frena |
 | Caza | Rojo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
 | Torre | Gris azulado | Fuera del tablero, en los bordes | 10 | 14 | 43, y su cañón, 5 | No se mueve | 2 |
 
@@ -687,7 +687,7 @@ laberinto y se ve [más abajo](#torres).
 - Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
   mapa: los de la configuración solo valen para los mapas que no los digan. Las Torres, en cambio, se cambian
   en la configuración, para todos a la vez.
-- **Defienden la nave:** cuatro de cada cinco helicópteros, tanques y cazas vigilan un punto estratégico o la
+- **Defienden la nave:** cuatro de cada cinco helicópteros, mechas y cazas vigilan un punto estratégico o la
   cubierta de delante del puente, a menos de 13 huecos. Los demás andan por toda la nave. Si atacas lo que
   defienden van hacia ti, y al destruirlo pasan a defender lo más cercano que quede.
 - Para que haya más o menos en todos los niveles, sin tocar sus mapas: `multiplicador-helicopteros`,
@@ -705,7 +705,7 @@ Cada enemigo tiene un arma principal y hasta dos auxiliares, y cada disparo es d
 
 1. **Con tu escudo en pie,** el rompescudos, de color rosa, que te quita 2 puntos de escudo.
 2. **Sin escudo, y si lleva el ralentizador,** te frena, con un disparo violeta que no quita vida.
-3. **Ya frenado, o si no lleva el ralentizador,** la principal, de su color, que es la que hace daño. Cuando se te pasa el
+3. **Ya frenado, o si no lleva el ralentizador,** la principal, de su color, que es la que hace daño. La de los mechas es roja. Cuando se te pasa el
    freno, vuelve al paso 2.
 
 Si le quitas el rompescudos a un enemigo, dispara la principal también contra tu escudo, y no le hace nada.
@@ -713,7 +713,7 @@ Si le quitas el rompescudos a un enemigo, dispara la principal también contra t
 | Enemigo | Principal | Auxiliares |
 |---|---|---|
 | Helicóptero | Blaster (1) | Rompescudos y ralentizador |
-| Tanque | Blaster (1) | Rompescudos |
+| Mecha | Blaster (1) | Rompescudos y ralentizador |
 | Caza | Blaster (2) | Rompescudos |
 | Torre | Blaster (2) | Rompescudos |
 
@@ -728,7 +728,7 @@ les ponga Rapid fire, que va tres veces más deprisa; con el Cannon, la mitad. E
 |---|---|---|---|
 | `escudo-tanques` | Los puntos que aguanta su escudo. Con 0 no lleva | 0 a 200 | 10 |
 | `arma-tanques` | La principal: `Blaster`, `Rapida`, `Tridente`, `Canon` o `Ninguna` | Una | `Blaster` |
-| `auxiliares-tanques` | `Rompescudos`, `Ralentizador` o `Ninguna` | Dos, sin repetir | `Rompescudos, Ninguna` |
+| `auxiliares-tanques` | `Rompescudos`, `Ralentizador` o `Ninguna` | Dos, sin repetir | `Rompescudos, Ralentizador` en helicópteros y mechas; `Rompescudos, Ninguna` en los demás |
 | `dano-rompescudos-tanques` | Los puntos de escudo que quita cada impacto | 1 a 50 | 2 |
 | `dano-tanques` | El daño de cada disparo del Blaster | 0 a 20 | 1, y 2 en cazas y Torres |
 | `dano-rapida-tanques`, `dano-tridente-tanques` | El de cada proyectil de Rapid fire y del triGun | 0 a 20 | 1 |
@@ -738,16 +738,15 @@ Lo que frena su ralentizador es igual para todos: `freno-helicopteros` y `tiempo
 
 ### Elegir los modelos
 
-Helicópteros, tanques y cazas tienen varios modelos, que se comportan igual. Se eligen en la configuración, o
+Helicópteros y cazas tienen varios modelos, que se comportan igual. Se eligen en la configuración, o
 en un mapa para que ese nivel lleve los suyos:
 
 | Parámetro | Modelos | De serie |
 |---|---|---|
 | `modelo-helicopteros` | `Cobra` o `Libelula` | `Cobra` |
-| `modelo-tanques` | `Clasico`, `Cuña` o `Antiaereo` | `Cuña` |
 | `modelo-cazas` | `Daga`, `Tenaza` o `Aguijon` | `Tenaza` |
 
-También valen al arrancar: `cargo run -- --modelo-cazas Daga --modelo-tanques Clasico`.
+También valen al arrancar: `cargo run -- --modelo-cazas Daga --modelo-helicopteros Libelula`.
 
 ### Helicópteros
 
@@ -777,24 +776,51 @@ llevan hélices: los sostiene el fuego de sus motores, que es rojo.
 **Cómo vencerlo:** hace poco daño, pero te deja a merced de los demás. Elimínalo primero, y si puedes de una
 ráfaga: cinco rompescudos y tres disparos. Al que escapa hay que ir a buscarlo, pero su escudo no se le recupera.
 
-### Tanques
+### Mechas
 
-![De izquierda a derecha: Clásico, Cuña y Antiaéreo](capturas/tanques.jpg)
+![Un mecha por detrás, de lado y por delante, con la boca del cañón encendida](capturas/mechas.jpg)
 
-De izquierda a derecha: Clásico, con torreta y un cañón largo; Cuña, un casco en cuña con dos cañones a los
-lados; y Antiaéreo, con cuatro orugas y dos cañones en alto.
+Un robot de combate de 1,6 huecos de alto, con dos piernas, dos manos y un cañón largo sobre el hombro. Es el único enemigo que es
+macizo: los demás son de cristal.
 
-- **Cómo se mueve:** va por el suelo y recorre sin descanso una zona de 6 huecos a la redonda
-  (`zona-tanques`). Solo sale de ella para apartarse de otra nave.
-- **Cómo ataca:** si te ve, se acerca sin salir de su zona y gira la torreta hacia ti mientras sigue
-  moviéndose. Solo dispara si te tiene delante del casco. Sin tu escudo, cada disparo quita 1 punto (`dano-tanques`).
-- **Sus puntos débiles:** por detrás y por los lados no puede dispararte. Y el cañón no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
+- **Cómo se mueve:** anda sin descanso por una zona de 6 huecos a la redonda (`zona-tanques`). Si te alejas de él o se
+  aleja de ti, no te da la espalda: anda hacia atrás.
+- **Trepa** por los edificios y los muros hasta la azotea, agarrándose con las manos. Lo hace sobre todo si vuelas por encima de él.
+- **Salta** con los propulsores de la espalda: de la calle a la calle, a un muro bajo, de una azotea a otra o de vuelta
+  al suelo. Hasta 7 huecos de lejos y 3 hacia arriba. Antes se agacha un momento.
+- **Cómo ataca:** gira el torso hacia ti sin dejar de andar, y también dispara desde las azoteas y en pleno salto. Trepando,
+  no: tiene las manos ocupadas. Solo dispara si te tiene delante.
+
+![Trepa, se sube a la azotea, anda por ella y salta](capturas/mecha-trepa.jpg)
+
+**Su cañón usa tres municiones,** la que más le conviene en cada momento. La boca se enciende un poco antes de
+disparar, con el color de la que va a salir:
+
+| Boca | Cuándo la usa | Qué te hace |
+|---|---|---|
+| Rosa | Con tu escudo en pie | Te quita 2 puntos de escudo (`dano-rompescudos-tanques`) |
+| Violeta | Sin escudo, si no vas frenado | Te frena 3,5 segundos (`tiempo-freno`) |
+| Roja | Sin escudo y ya frenado | Te quita 1 punto de vida (`dano-tanques`) |
+
+![Un mecha a punto de disparar a tu escudo: la boca, en rosa](capturas/mecha.jpg)
+
+- **Sus puntos débiles:** mientras trepa no puede defenderse, y por detrás y por los lados no puede dispararte. El cañón
+  no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
 - **Si le disparas:** no se esconde ni te persigue, pero queda en alerta y te ve desde más lejos.
 
-![Un tanque ataca a la nave, con la señal roja](capturas/tanque.jpg)
+**Cómo vencerlo:** atácalo cuando trepa. Si no, en picado o por detrás, y con cuidado con las azoteas. Si se pone difícil,
+aléjate: no sale de su zona. Es el más numeroso en casi todos los niveles.
 
-**Cómo vencerlo:** ataca en picado, desde arriba, o por detrás. Si se pone difícil, aléjate: no te va a seguir. Es el más
-numeroso en casi todos los niveles.
+Lo ágiles que son se cambia en SETUP › ENEMIES › Mechas, o en el fichero. Sus parámetros acaban en `-tanques`, que es lo
+que eran antes: así siguen valiendo los mapas y las configuraciones que ya tenías.
+
+| Parámetro | Qué es | Límites | De serie |
+|---|---|---|---|
+| `zona-tanques` | Los huecos a la redonda de su zona | 1 a 20 | 6 |
+| `trepa-tanques` | Los huecos por segundo a los que trepa. Con 0 no trepa | 0 a 8 | 2,4 |
+| `salto-tanques` | Hasta dónde llegan sus saltos, en huecos. Con menos de 2 no salta | 0 a 15 | 7 |
+| `alto-salto-tanques` | Lo que puede subir de un salto, en huecos | 0 a 10 | 3 |
+| `maniobra-tanques` | Los segundos, más o menos, entre una maniobra y la siguiente | 1 a 60 | 4 |
 
 ### Cazas
 
@@ -837,7 +863,7 @@ niveles y mapas: diez, cinco en cada costado, a la misma distancia unas de otras
 - **Su cañón** tiene su propia vida, cuando ya no hay escudo: 10 puntos (`vida-canones`), 5 disparos del Blaster de la Arrow o uno del Cannon. Cuenta
   también la cabeza en la que gira. Sin él, la Torre sigue en pie pero ya no te ve ni dispara, y en el radar se
   queda gris oscuro.
-- **Al romperse** revientan según lo que miden: el cañón, con una explosión 4 veces mayor que la de un tanque y 12
+- **Al romperse** revientan según lo que miden: el cañón, con una explosión 4 veces mayor que la de un mecha y 12
   trozos (`explosion-canones` y `trozos-canones`); la Torre entera, 9 veces mayor y con 30 trozos más grandes
   (`explosion-torres` y `trozos-torres`). No te hacen daño.
 - **Cómo se ve su daño:** se agrieta entera. Cuantas más grietas naranjas tiene, y más anchas y brillantes,
@@ -862,7 +888,7 @@ que te tapen los muros, y rómpeselo a las que vigilan el punto estratégico que
 - Al quedar cara a cara tardan 0,6 segundos en disparar, y mientras no lo están se ven casi apagados.
 - **Apuntan a donde estarás** si sigues recto y a la misma velocidad. Para esquivarlos hay que cambiar de rumbo,
   acelerar o frenar.
-- De los que tienes cara a cara, solo dos entre tanques y cazas pueden dispararte a la vez (`atacantes`). Los
+- De los que tienes cara a cara, solo dos entre mechas y cazas pueden dispararte a la vez (`atacantes`). Los
   demás esperan su turno casi apagados. Los helicópteros van aparte: otros dos (`atacantes-helicopteros`). Las Torres no esperan.
 - Quien acaba de recibir un disparo tiene preferencia para responder, y otro le cede el turno.
 - Un disparo que le pasa cerca, a menos de 1,3 huecos y sin un muro en medio, cuenta como si le diera.
@@ -871,12 +897,12 @@ que te tapen los muros, y rómpeselo a las que vigilan el punto estratégico que
 ### La distancia entre las naves
 
 Los enemigos dejan entre ellos, y también contigo, un hueco de al menos tres cuerpos de nave, contados con el largo de la
-mayor de las dos. De centro a centro son unos 6 huecos entre dos cazas o dos helicópteros, y 4,5 entre dos tanques.
+mayor de las dos. De centro a centro son unos 6 huecos entre dos cazas o dos helicópteros, y 4,5 entre dos mechas.
 
 - Empiezan ya separados, y al moverse se rodean unos a otros, también por arriba y por abajo.
 - **Si te acercas tú,** se apartan. Aun así puedes alcanzarlos y chocar: si vas más deprisa, o si un muro no los deja retroceder.
 - Las Torres no se mueven, así que con ellas no cuenta.
-- Se cambia en SETUP › ENEMIES, en la fila **Distance** de los helicópteros, los tanques o los cazas: es la misma para todos. En el
+- Se cambia en SETUP › ENEMIES, en la fila **Distance** de los helicópteros, los mechas o los cazas: es la misma para todos. En el
   fichero es `separacion-enemigos`, de 0 a 6 cuerpos. Con 0 solo procuran no tocarse.
 
 ### Las señales
@@ -889,7 +915,7 @@ Llevan encima una señal que dice lo que saben de ti:
 |---|---|
 | Exclamación blanca | Te acaba de descubrir: suena una alarma corta, más grave cuanto mayor es |
 | Exclamación roja | Te ve y te ataca |
-| Dos interrogaciones azules, ¿? | Te ha perdido de vista. Durante 5 segundos va adonde te vio por última vez; el tanque sigue en su zona |
+| Dos interrogaciones azules, ¿? | Te ha perdido de vista. Durante 5 segundos va adonde te vio por última vez; el mecha sigue en su zona |
 | Exclamación amarilla | Está en alerta porque le has disparado y no te ve. El helicóptero la lleva también si te ve, mientras huye |
 | Ninguna | No sabe nada de ti |
 
@@ -939,7 +965,7 @@ nave-capital = Manta
 helicopteros = 4
 tanques = 6
 cazas = 2
-modelo-tanques = Antiaereo
+modelo-cazas = Daga
 3-8,2 5,3-6
 b10-16,10-15 v12-14,4-9
 ```
@@ -985,7 +1011,7 @@ más próximos de cada tipo:
 | Enemigo | Cómo suena |
 |---|---|
 | Helicóptero | Un zumbido suave |
-| Tanque | Un motor diésel y el traqueteo de las orugas |
+| Mecha | Sus pasos, el golpe de las manos al trepar, los propulsores al saltar y el porrazo al caer |
 | Caza | Un silbido de reactor |
 | Torre | Un zumbido grave, como las máquinas de un barco |
 
@@ -1005,7 +1031,7 @@ Los disparos suenan a láser, y nunca dos veces exactamente igual. Los tuyos son
 | Ralentizador | El mismo silbido repetido, cada vez más flojo |
 
 Los de los enemigos son más sucios y con más eco, también cuando usan el rompescudos o el ralentizador: así se distingue quién
-dispara. El del helicóptero es el más ligero; el caza dispara dos seguidos con un rugido debajo; el del tanque es más grave; y el de la
+dispara. El del helicóptero es el más ligero; el caza dispara dos seguidos con un rugido debajo; el del mecha es más grave; y el de la
 Torre, el más largo y pesado.
 
 Un impacto en un escudo suena más agudo que en una pared, y cuando cae se oye romperse.
@@ -1028,7 +1054,7 @@ También valen al arrancar: `cargo run -- --godMode 1 --noReload 1`.
 
 ### La pantalla SETUP
 
-![La pantalla SETUP, con los parámetros de los tanques](capturas/setup.jpg)
+![La pantalla SETUP, con los parámetros de los mechas](capturas/setup.jpg)
 
 Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene siete secciones:
 
@@ -1038,7 +1064,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color. **Shields**: el color del rompescudos |
-| ENEMIES | Helicópteros, tanques, cazas y Torres, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
+| ENEMIES | Helicópteros, mechas, cazas y Torres, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 

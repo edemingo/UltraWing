@@ -10,6 +10,10 @@ use crate::flota::{self, Flota, Postura, Rota, Rotor};
 use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
+use crate::mecha::{
+    self, Mecha,
+    piezas::{Tono as DelMecha, piezas as piezas_del_mecha},
+};
 use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
 use crate::nave::{Modelo, TAMANO};
 use crate::objetivos::{self, Meta};
@@ -296,7 +300,9 @@ const COLOR_CANON: V3 = [0.95, 0.35, 0.25];
 /// Se suma al brillo de una cara que se ha perdido: se pinta oscura.
 const PERDIDA: f32 = 2.0;
 /// Lo que mide como mucho un enemigo desde su centro, sin contar las torres.
-const ABULTA: f32 = 1.3;
+const ABULTA: f32 = 1.75;
+/// Huecos hasta los que se dibujan los detalles de un mecha.
+const DETALLE: f32 = 9.0;
 /// En las torres, en vez del daño: lo que es macizo, y los filos, que no tienen sombra.
 const MACIZO: f32 = 2.0;
 const FILOS: f32 = 3.0;
@@ -1568,6 +1574,73 @@ fn poner_cuerpo(malla: &mut Malla, cuerpo: &Cuerpo, color: V3, brillo: f32) {
     }
 }
 
+/// Un mecha, listo para dibujar: la postura de sus huesos, los colores de sus piezas y las placas que conserva.
+/// Las piezas están siempre en la tarjeta gráfica: son muchas para llevarlas en cada fotograma.
+struct Estampa {
+    huesos: Vec<f32>,
+    tonos: [f32; 4 * TONOS],
+    vivas: [f32; PLACAS],
+    /// De lejos, sin los detalles, que no se distinguen.
+    cerca: bool,
+}
+
+const TONOS: usize = 6;
+const PLACAS: usize = 6;
+// Los que caben en el shader.
+const _: () = assert!(mecha::piezas::HUESOS == 19);
+
+impl Estampa {
+    fn new(mecha: &Mecha, cuerpo: &Cuerpo, color: V3, brillo: f32, cerca: bool) -> Self {
+        let brillo = brillo.min(1.0);
+        let mut tonos = [0.0; 4 * TONOS];
+        for (suyos, tono) in tonos.chunks_exact_mut(4).zip([
+            DelMecha::Blindaje,
+            DelMecha::Claro,
+            DelMecha::Oscuro,
+            DelMecha::Canon,
+            DelMecha::Boca,
+            DelMecha::Luz,
+        ]) {
+            let ([r, g, b], brillo) = match tono {
+                DelMecha::Blindaje => (color, brillo),
+                DelMecha::Claro => (suma(por(color, 0.68), [0.32; 3]), brillo),
+                DelMecha::Oscuro => (suma(por(color, 0.3), [0.07; 3]), brillo),
+                DelMecha::Canon => (COLOR_CANON, 0.9),
+                DelMecha::Boca => (mecha.carga).map_or((COLOR_CANON, 0.9), |c| (rgb(c), 1.3)),
+                DelMecha::Luz => ([1.0, 0.93, 0.68], 1.4),
+            };
+            suyos.copy_from_slice(&[r, g, b, brillo]);
+        }
+        Self {
+            huesos: mecha.huesos().iter().flat_map(mecha::matriz).collect(),
+            tonos,
+            vivas: std::array::from_fn(|i| cuerpo.solido.conserva(i) as u8 as f32),
+            cerca,
+        }
+    }
+}
+
+/// Las piezas de un mecha, cada una como la ve su hueso; en el color van su hueso, su tono y su placa. Al
+/// final, los detalles: también se devuelve dónde empiezan.
+fn malla_del_mecha() -> (Malla, i32) {
+    let mut malla = Malla::default();
+    let mut detalles = 0;
+    for fina in [false, true] {
+        detalles = (malla.0.len() / POR_VERTICE) as i32;
+        for pieza in piezas_del_mecha().iter().filter(|p| p.fina == fina) {
+            let datos = [pieza.hueso, pieza.tono as usize, pieza.placa].map(|n| n as f32);
+            for (esquinas, lisos) in &pieza.triangulos {
+                let mut bordes = ESQUINAS;
+                for i in (0..3).filter(|i| lisos[*i]) {
+                    bordes.iter_mut().for_each(|b| b[i] = 1.0);
+                }
+                malla.triangulo(*esquinas, datos, 0.0, bordes);
+            }
+        }
+    }
+    (malla, detalles)
+}
+
 /// Una torre: un bloque de una pieza, con la cabeza y el cañón, que apunta hacia donde sea.
 fn poner_torre(malla: &mut Malla, cuerpo: &Cuerpo, torre: &Torre, color: V3, e: &Enemigo) {
     let dano = e.danado();
@@ -1670,7 +1743,8 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
             poner_cuerpo(malla, &mundo.cuerpo, color, mundo.brillo());
         });
     }
-    for e in mundo.enemigos.iter().filter(|e| !e.tipo.vigila()) {
+    let ligeros = |e: &&Enemigo| !e.tipo.vigila() && e.cuerpo.mecha.is_none();
+    for e in mundo.enemigos.iter().filter(ligeros) {
         let centro = e.cuerpo.centro();
         // Son muchos, y cada uno tiene cientos de caras.
         if !camara.puede_ver(aspecto, &mundo.tablero, centro, ABULTA) {
@@ -1688,16 +1762,30 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
                     malla.triangulo(t, color, 0.9, BORDE);
                 }
             }
-            if let Some(tanque) = &e.cuerpo.tanque {
-                for t in tanque.canones() {
-                    let t = t.map(|v| suma(v, centro));
-                    malla.triangulo(t, COLOR_CANON, 0.9, BORDE);
-                }
-            }
         });
     }
     cosas.sort_by(|a, b| b.0.total_cmp(&a.0));
     Malla(cosas.into_iter().flat_map(|(_, malla)| malla.0).collect())
+}
+
+/// Los mechas que se ven. Son macizos: con tantas piezas, a través de unas se verían las otras.
+fn estampas(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estampa> {
+    let se_ve = |e: &&Enemigo| camara.puede_ver(aspecto, &mundo.tablero, e.cuerpo.centro(), ABULTA);
+    (mundo.enemigos.iter())
+        .filter(|e| e.cuerpo.mecha.is_some())
+        .filter(se_ve)
+        .filter_map(|e| {
+            let cerca = largo(resta(e.cuerpo.centro(), camara.ojo)) < DETALLE;
+            let mecha = e.cuerpo.mecha.as_ref()?;
+            Some(Estampa::new(
+                mecha,
+                &e.cuerpo,
+                rgb(e.color),
+                e.brillo(),
+                cerca,
+            ))
+        })
+        .collect()
 }
 
 /// Un resplandor que mide más que esto es el de algo grande: un objetivo, una torre o su cañón.
@@ -1772,6 +1860,23 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             fuegos.estela(camara, en(1.1), en(0.3), 0.09, fuego, -1.8);
         }
     }
+    for (e, mecha) in (mundo.enemigos.iter()).filter_map(|e| Some((e, e.cuerpo.mecha.as_ref()?))) {
+        if !se_ven(&mundo.tablero, camara.ojo, e.cuerpo.centro()) {
+            continue;
+        }
+        if mecha.chorro > 0.03 {
+            let fuego = rgb(mundo.motores_de(e));
+            for [sale, hacia] in mecha.toberas() {
+                let punta = suma(sale, por(resta(hacia, sale), 1.2 * mecha.chorro));
+                fuegos.halo(camara, sale, 0.32, fuego, -1.6 * mecha.chorro);
+                fuegos.estela(camara, punta, sale, 0.13, fuego, -2.2 * mecha.chorro);
+            }
+        }
+        if let Some(carga) = mecha.carga {
+            // Avisa de lo que va a disparar.
+            fuegos.halo(camara, mecha.boca(), 0.3, rgb(carga), -1.3);
+        }
+    }
     for e in &mundo.enemigos {
         // El resplandor se vería a través de los muros, y los delataría.
         let vigila = e.tipo.vigila();
@@ -1786,7 +1891,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 if !e.desarmada() {
                     bocas.push((centro, e.brillo()));
                 }
-            } else {
+            } else if e.cuerpo.mecha.is_none() {
+                // Un mecha es macizo: no se le ve la luz de dentro.
                 cuerpo(&mut malla, centro, rgb(e.color), 0.7 * e.brillo(), 2.6);
             }
         }
@@ -1901,6 +2007,10 @@ layout(location = 3) in vec3 a_extra;
 uniform mat4 u_matriz;
 uniform highp int u_modo;
 uniform vec3 u_ojo;
+// Un mecha: la postura de sus huesos, los colores con su brillo y las placas que conserva.
+uniform mat4 u_huesos[19];
+uniform vec4 u_tonos[6];
+uniform float u_vivas[6];
 // Lo que hay del centro de una arista a su borde, como poco, por hueco de distancia.
 const float ARISTA_LEJOS = 0.0009;
 out vec3 v_sitio;
@@ -1913,6 +2023,15 @@ void main() {
     v_color = a_color;
     v_extra = a_extra;
     gl_Position = u_matriz * vec4(a_sitio, 1.0);
+    if (u_modo == 8) {
+        mat4 hueso = u_huesos[int(a_color.x + 0.5)];
+        v_sitio = (hueso * vec4(a_sitio, 1.0)).xyz;
+        v_normal = mat3(hueso) * a_normal;
+        v_color = u_tonos[int(a_color.y + 0.5)];
+        if (u_vivas[int(a_color.z + 0.5)] < 0.5) v_color.a += 2.0;
+        gl_Position = u_matriz * vec4(v_sitio, 1.0);
+        return;
+    }
     if (u_modo == 2) {
         // La luz se ve por delante de lo que tiene cerca: si no, el suelo la cortaria.
         vec4 cerca = u_matriz * vec4(a_sitio - a_normal * a_extra.z, 1.0);
@@ -2089,6 +2208,23 @@ void main() {
         f_color = vec4(color, clamp(0.40 + 0.30 * borde * borde + 0.5 * arista + 0.3 * reflejo, 0.0, 1.0));
         return;
     }
+    if (u_modo == 8) {
+        // Un mecha: macizo, con la luz de arriba. Lo que brilla mas de la cuenta es una luz.
+        bool perdida = v_color.a > 1.5;
+        float brillo = perdida ? v_color.a - 2.0 : v_color.a;
+        float alto = 0.5 + 0.5 * dot(normal, normalize(vec3(0.35, 1.0, 0.55)));
+        float luz = brillo > 1.1 ? 1.1 : (0.28 + 0.78 * alto) * (0.72 + 0.33 * brillo);
+        vec3 color = v_color.rgb * luz;
+        float lado = min(v_extra.x, min(v_extra.y, v_extra.z));
+        float punto = fwidth(lado);
+        // De lejos las aristas lo taparian todo.
+        float arista = (1.0 - smoothstep(0.0, 0.012 + punto, lado)) * clamp(1.3 - 5.0 * punto, 0.0, 1.0);
+        vec3 claro = mix(v_color.rgb, vec3(1.0), 0.45);
+        color = mix(color, claro * (0.55 + 0.4 * min(brillo, 1.0)), 0.75 * arista);
+        if (perdida) color = mix(v_color.rgb * 0.07, color, 0.5 * arista);
+        f_color = vec4(color, 1.0);
+        return;
+    }
     if (v_extra.z > 0.5) {
         f_color = vec4(v_color.rgb, 1.0);
         return;
@@ -2162,10 +2298,15 @@ impl Buffer {
     }
 
     fn dibujar(&self, gl: &glow::Context) {
+        self.dibujar_solo(gl, self.vertices);
+    }
+
+    /// Solo los primeros vértices.
+    fn dibujar_solo(&self, gl: &glow::Context, vertices: i32) {
         // SAFETY: el contexto está activo y el objeto es suyo.
         unsafe {
             gl.bind_vertex_array(Some(self.vao));
-            gl.draw_arrays(glow::TRIANGLES, 0, self.vertices);
+            gl.draw_arrays(glow::TRIANGLES, 0, vertices);
         }
     }
 }
@@ -2221,6 +2362,7 @@ struct Imagen {
     dianas: Malla,
     descarga: Malla,
     torres: Malla,
+    mechas: Vec<Estampa>,
     cristal: Malla,
     luz: Malla,
     luces: [f32; LUCES * 4],
@@ -2296,6 +2438,9 @@ struct Pintor {
     /// Las naves lejanas, y sus filos.
     flota: [Buffer; 2],
     huellas: [glow::Texture; 2],
+    /// Las piezas de un mecha, y el vértice en el que empiezan los detalles.
+    mecha: Buffer,
+    detalles: i32,
     movil: Buffer,
     luz: Buffer,
     cielo: V3,
@@ -2442,6 +2587,23 @@ impl Pintor {
                 }
             }
 
+            modo(8);
+            gl.enable(glow::CULL_FACE);
+            gl.cull_face(glow::BACK);
+            let donde = ["u_huesos", "u_tonos", "u_vivas"].map(u);
+            for m in &imagen.mechas {
+                gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &m.huesos);
+                gl.uniform_4_f32_slice(donde[1].as_ref(), &m.tonos);
+                gl.uniform_1_f32_slice(donde[2].as_ref(), &m.vivas);
+                let cuantos = if m.cerca {
+                    self.mecha.vertices
+                } else {
+                    self.detalles
+                };
+                self.mecha.dibujar_solo(gl, cuantos);
+            }
+            gl.disable(glow::CULL_FACE);
+
             // Las torres: transparentes, pero de ellas solo se ve lo de delante.
             modo(3);
             gl.enable(glow::BLEND);
@@ -2516,6 +2678,9 @@ impl Escena {
     ) -> Result<Self, String> {
         let (config, tablero) = &niveles[nivel];
         let flota = Flota::new(niveles, nivel);
+        let (piezas, detalles) = malla_del_mecha();
+        let mut mecha = Buffer::new(gl)?;
+        mecha.cargar(gl, &piezas);
         let pintor = Pintor {
             programa: compilar(gl)?,
             tablero: Buffer::new(gl)?,
@@ -2531,6 +2696,8 @@ impl Escena {
             rota_nueva: None,
             // SAFETY: el contexto está activo.
             huellas: unsafe { [gl.create_texture()?, gl.create_texture()?] },
+            mecha,
+            detalles,
             movil: Buffer::new(gl)?,
             luz: Buffer::new(gl)?,
             cielo: rgb(config.color_cielo),
@@ -2700,6 +2867,7 @@ impl Escena {
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
             descarga: malla_descarga(mundo, camara, self.color),
             torres: malla_torres(mundo, camara),
+            mechas: estampas(mundo, camara, zona.aspect_ratio()),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
             luz,
             luces,

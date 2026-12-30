@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 mod armeria;
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
-const FOTOS: [(&str, &str, &[u8]); 21] = [
+const FOTOS: [(&str, &str, &[u8]); 19] = [
     ("nave-arrow", "", include_bytes!("modelos/arrow.png")),
     ("nave-claw", "", include_bytes!("modelos/claw.png")),
     ("nave-gunner", "", include_bytes!("modelos/gunner.png")),
@@ -40,17 +40,7 @@ const FOTOS: [(&str, &str, &[u8]); 21] = [
         "Libelula",
         include_bytes!("modelos/libelula.png"),
     ),
-    (
-        "modelo-tanques",
-        "Clasico",
-        include_bytes!("modelos/clasico.png"),
-    ),
-    ("modelo-tanques", "Cuña", include_bytes!("modelos/cuna.png")),
-    (
-        "modelo-tanques",
-        "Antiaereo",
-        include_bytes!("modelos/antiaereo.png"),
-    ),
+    ("tanques", "", include_bytes!("modelos/mecha.png")),
     ("modelo-cazas", "Daga", include_bytes!("modelos/daga.png")),
     (
         "modelo-cazas",
@@ -921,7 +911,7 @@ impl Configurador {
     fn foto(&self, parametro: &str) -> Option<&TextureHandle> {
         let modelo = match parametro {
             "nave" => return self.foto_de_nave(self.config.nave),
-            "ortoedros" => String::new(),
+            "ortoedros" | "tanques" => String::new(),
             p if p.starts_with("capital-") || p.starts_with("nave-") => String::new(),
             _ => ajustes::valor(&self.config, parametro),
         };
@@ -1030,7 +1020,7 @@ impl Configurador {
             (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, l.letra(15.0), color);
         };
         l.escribe(ui, (298.0, 100.0), 15.0, SUAVE, t("Level"));
-        let titulos = ["Capital ship", "Helicopters", "Tanks", "Fighters"];
+        let titulos = ["Capital ship", "Helicopters", "Mechas", "Fighters"];
         for (x, titulo) in COLUMNAS.into_iter().zip(titulos) {
             centrado(ui, x, 100.0, SUAVE, t(titulo));
         }

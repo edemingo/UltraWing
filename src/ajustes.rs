@@ -6,7 +6,7 @@ use crate::config::Config;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::fichas::CLAVES;
 use crate::nave::MODELOS;
-use crate::{caza, helicoptero, tanque};
+use crate::{caza, helicoptero};
 
 /// Un parámetro del fichero, como se enseña.
 pub struct Ajuste {
@@ -209,8 +209,8 @@ const ATACANTES: Ajuste = barra(
     (
         "atacantes",
         "Shooting at once",
-        "tanks and fighters",
-        "How many tanks and fighters, together, can shoot at you at the same time. The others wait for their turn.",
+        "mechas and fighters",
+        "How many mechas and fighters, together, can shoot at you at the same time. The others wait for their turn.",
     ),
     [0.0, 300.0],
     1.0,
@@ -293,7 +293,7 @@ macro_rules! capital {
                     1.0,
                 ),
                 barra(
-                    (concat!("tanques-", $clave), "Tanks", "", DEFENSA),
+                    (concat!("tanques-", $clave), "Mechas", "", DEFENSA),
                     [-1.0, 50.0],
                     1.0,
                 ),
@@ -811,8 +811,8 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "explosion-puntos",
                             "Strategic point blast",
-                            "times a tank",
-                            "How much bigger the explosion of a strategic point is than the one of a tank.",
+                            "times a mecha",
+                            "How much bigger the explosion of a strategic point is than the one of a mecha.",
                         ),
                         [1.0, 30.0],
                         1.0,
@@ -1334,7 +1334,7 @@ pub const SECCIONES: &[Seccion] = &[
             },
             Pagina {
                 nombre: "Bombs",
-                foto: Some("modelo-tanques"),
+                foto: Some("tanques"),
                 ajustes: &[
                     barra(
                         (
@@ -1350,7 +1350,7 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "alcance-bombas",
                             "Blast reach",
-                            "tank lengths",
+                            "mecha widths",
                             "How far the blast goes from where the bomb lands.",
                         ),
                         [0.5, 10.0],
@@ -1488,8 +1488,8 @@ pub const SECCIONES: &[Seccion] = &[
                 ),
             },
             Pagina {
-                nombre: "Tanks",
-                foto: Some("modelo-tanques"),
+                nombre: "Mechas",
+                foto: Some("tanques"),
                 ajustes: combate!(
                     "tanques",
                     [
@@ -1521,10 +1521,50 @@ pub const SECCIONES: &[Seccion] = &[
                                 "zona-tanques",
                                 "Patrol area",
                                 "cells",
-                                "Each tank patrols this far around the place where it starts.",
+                                "Each mecha patrols this far around the place where it starts.",
                             ),
                             [1.0, 20.0],
                             1.0,
+                        ),
+                        barra(
+                            (
+                                "maniobra-tanques",
+                                "Time between moves",
+                                "seconds",
+                                "How often it climbs a wall or jumps, more or less.",
+                            ),
+                            [1.0, 60.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "trepa-tanques",
+                                "Climbing speed",
+                                "cells per second",
+                                "How fast it climbs the buildings. While it climbs, it cannot shoot. With 0 it does not climb.",
+                            ),
+                            [0.0, 8.0],
+                            0.2,
+                        ),
+                        barra(
+                            (
+                                "salto-tanques",
+                                "Jump length",
+                                "cells",
+                                "How far its jumps reach. With less than 2 it does not jump.",
+                            ),
+                            [0.0, 15.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "alto-salto-tanques",
+                                "Jump height",
+                                "cells",
+                                "How much higher than where it stands it can land.",
+                            ),
+                            [0.0, 10.0],
+                            0.5,
                         ),
                         barra(
                             ("vision-tanques", "Sight", "cells", VISION),
@@ -1534,10 +1574,6 @@ pub const SECCIONES: &[Seccion] = &[
                         ALERTA,
                         SEPARACION,
                         color("color-tanques", "Colour"),
-                        con(
-                            ("modelo-tanques", "Model", "", "The three behave the same."),
-                            Control::Modelo(tanques),
-                        ),
                     ]
                 ),
             },
@@ -1630,8 +1666,8 @@ pub const SECCIONES: &[Seccion] = &[
                             (
                                 "explosion-torres",
                                 "Tower blast",
-                                "times a tank",
-                                "How much bigger the explosion of a Tower is than the one of a tank.",
+                                "times a mecha",
+                                "How much bigger the explosion of a Tower is than the one of a mecha.",
                             ),
                             [1.0, 30.0],
                             1.0,
@@ -1650,8 +1686,8 @@ pub const SECCIONES: &[Seccion] = &[
                             (
                                 "explosion-canones",
                                 "Cannon blast",
-                                "times a tank",
-                                "How much bigger the explosion of the cannon of a Tower is than the one of a tank.",
+                                "times a mecha",
+                                "How much bigger the explosion of the cannon of a Tower is than the one of a mecha.",
                             ),
                             [1.0, 30.0],
                             1.0,
@@ -1700,10 +1736,6 @@ pub const SECCIONES: &[Seccion] = &[
 
 fn helicopteros() -> Vec<&'static str> {
     helicoptero::MODELOS.map(|m| m.nombre()).to_vec()
-}
-
-fn tanques() -> Vec<&'static str> {
-    tanque::MODELOS.map(|m| m.nombre()).to_vec()
 }
 
 fn cazas() -> Vec<&'static str> {

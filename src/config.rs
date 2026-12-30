@@ -11,7 +11,6 @@ use crate::idioma::{IDIOMAS, Idioma};
 use crate::mates::Azar;
 use crate::nave::{MODELOS, Modelo};
 use crate::tablero::Cuadro;
-use crate::tanque;
 use crate::torre::PUESTOS;
 use crate::viaje::{ESCENAS, Escena};
 use std::fmt::Display;
@@ -198,7 +197,7 @@ pub struct Config {
     /// La del nivel de esta configuración.
     pub capital: Capital,
     pub rasgos: [Rasgos; 5],
-    /// Al estallar un punto: las veces que es mayor que un tanque, lo que se rompe de su columna, en tanto
+    /// Al estallar un punto: las veces que es mayor que un mecha, lo que se rompe de su columna, en tanto
     /// por ciento desde arriba, y los trozos que saltan.
     pub explosion_puntos: f32,
     pub rotura_puntos: f32,
@@ -210,7 +209,7 @@ pub struct Config {
     pub color_motores_rojos: u32,
     /// El daño que aguanta el cañón de una torre.
     pub vida_canones: usize,
-    /// Al estallar una torre, y su cañón: las veces que es mayor que un tanque, y los trozos que saltan.
+    /// Al estallar una torre, y su cañón: las veces que es mayor que un mecha, y los trozos que saltan.
     pub explosion_torres: f32,
     pub trozos_torres: usize,
     pub explosion_canones: f32,
@@ -250,7 +249,6 @@ pub struct Config {
     pub fichas: [Ficha; 7],
     /// Los modelos de los enemigos.
     pub modelo_helicopteros: helicoptero::Modelo,
-    pub modelo_tanques: tanque::Modelo,
     pub modelo_cazas: caza::Modelo,
     /// Lo que miden de alto los túneles por dentro.
     pub altura_tuneles: f32,
@@ -285,7 +283,7 @@ pub struct Config {
     pub color_escudo: u32,
     /// Lo que miden el círculo del estado y el del radar, en tanto por ciento.
     pub tamano_circulos: f32,
-    /// Hasta dónde llega una bomba, en veces lo que mide un tanque.
+    /// Hasta dónde llega una bomba, en veces lo que mide un mecha.
     pub alcance_bombas: f32,
     /// Por tipo de enemigo, en el orden de `TIPOS`.
     pub clases: [Clase; 4],
@@ -310,8 +308,14 @@ pub struct Config {
     /// ciento, y la fuerza con la que un choque aparta a la nave.
     pub lentitud_persecucion: f32,
     pub empuje: f32,
-    /// Radio de la zona que vigila un tanque.
+    /// Radio de la zona que vigila un mecha.
     pub zona_tanques: f32,
+    /// Huecos por segundo a los que trepa un mecha; hasta dónde llegan sus saltos y cuánto suben; y los
+    /// segundos entre dos maniobras, más o menos. Con 0, no trepa o no salta.
+    pub trepa_tanques: f32,
+    pub salto_tanques: f32,
+    pub alto_salto_tanques: f32,
+    pub maniobra_tanques: f32,
     /// Los cuerpos que dejan los enemigos entre ellos, y con la nave. Con 0 solo procuran no tocarse.
     pub separacion_enemigos: f32,
 }
@@ -411,7 +415,6 @@ impl Default for Config {
             nave: Modelo::Arrow,
             fichas: MODELOS.map(Ficha::de_fabrica),
             modelo_helicopteros: helicoptero::Modelo::Cobra,
-            modelo_tanques: tanque::Modelo::Cuna,
             modelo_cazas: caza::Modelo::Tenaza,
             altura_tuneles: 3.0,
             espera_curacion: 5.0,
@@ -419,7 +422,7 @@ impl Default for Config {
             clases: TIPOS.map(|tipo| {
                 let (cuantos, lentitud, dano, color) = match tipo {
                     Tipo::Helicoptero => (12, 55.0, 1, 0x3D8BFF),
-                    Tipo::Tanque => (12, 52.0, 1, 0xFF8A2B),
+                    Tipo::Mecha => (12, 52.0, 1, 0xFF8A2B),
                     Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
                     Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
                 };
@@ -429,7 +432,7 @@ impl Default for Config {
                     principal: Some(Arma::Normal),
                     auxiliares: [
                         Some(Auxiliar::Rompescudos),
-                        tipo.frena().then_some(Auxiliar::Ralentizador),
+                        (tipo.frena() || tipo == Tipo::Mecha).then_some(Auxiliar::Ralentizador),
                     ],
                     danos: [dano, 1, 1, 5],
                     rompe: 2,
@@ -454,6 +457,10 @@ impl Default for Config {
             lentitud_persecucion: 10.0,
             empuje: 1.0,
             zona_tanques: 6.0,
+            trepa_tanques: 2.4,
+            salto_tanques: 7.0,
+            alto_salto_tanques: 3.0,
+            maniobra_tanques: 4.0,
             separacion_enemigos: 3.0,
         }
     }
@@ -625,10 +632,8 @@ impl Config {
                 let (modelos, nombre) = (&helicoptero::MODELOS, helicoptero::Modelo::nombre);
                 self.modelo_helicopteros = modelo("helicóptero", modelos, nombre, valor)?;
             }
-            "modelo-tanques" => {
-                let nombre = tanque::Modelo::nombre;
-                self.modelo_tanques = modelo("tanque", &tanque::MODELOS, nombre, valor)?;
-            }
+            // Ahora solo hay un mecha, pero los ficheros de antes lo dicen: no es un error.
+            "modelo-tanques" => {}
             "modelo-cazas" => {
                 let nombre = caza::Modelo::nombre;
                 self.modelo_cazas = modelo("caza", &caza::MODELOS, nombre, valor)?;
@@ -669,6 +674,14 @@ impl Config {
                 self.los_demas().for_each(|c| c.espera = espera);
             }
             "zona-tanques" => self.zona_tanques = numero(nombre, valor, 1.0..=20.0)?,
+            "trepa-tanques" => self.trepa_tanques = numero(nombre, valor, 0.0..=8.0)?,
+            "salto-tanques" => self.salto_tanques = numero(nombre, valor, 0.0..=15.0)?,
+            "alto-salto-tanques" => {
+                self.alto_salto_tanques = numero(nombre, valor, 0.0..=10.0)?;
+            }
+            "maniobra-tanques" => {
+                self.maniobra_tanques = numero(nombre, valor, 1.0..=60.0)?;
+            }
             "separacion-enemigos" => self.separacion_enemigos = numero(nombre, valor, 0.0..=6.0)?,
             _ => {
                 if !self.aplicar_ficha(nombre, valor)? && !self.aplicar_rasgo(nombre, valor)? {
@@ -789,10 +802,13 @@ impl Config {
             "empuje" => self.empuje.to_string(),
             "alerta-enemigos" => self.alerta_enemigos.to_string(),
             "zona-tanques" => self.zona_tanques.to_string(),
+            "trepa-tanques" => self.trepa_tanques.to_string(),
+            "salto-tanques" => self.salto_tanques.to_string(),
+            "alto-salto-tanques" => self.alto_salto_tanques.to_string(),
+            "maniobra-tanques" => self.maniobra_tanques.to_string(),
             "separacion-enemigos" => self.separacion_enemigos.to_string(),
             "nave" => self.nave.nombre().to_owned(),
             "modelo-helicopteros" => self.modelo_helicopteros.nombre().to_owned(),
-            "modelo-tanques" => self.modelo_tanques.nombre().to_owned(),
             "modelo-cazas" => self.modelo_cazas.nombre().to_owned(),
             "godMode" => (self.sin_dano as u8).to_string(),
             "noReload" => (self.sin_gasto as u8).to_string(),
@@ -1148,7 +1164,13 @@ const DE_LOS_ESCUDOS: &str = "# ===== LOS ESCUDOS";
 
 /// Una configuración de otra versión, puesta al día. Nada, si ya lo está.
 pub fn al_dia(texto: &str) -> Option<String> {
-    let pasos = [nombres_al_dia, escudos_al_dia, naves_al_dia, barras_al_dia];
+    let pasos = [
+        nombres_al_dia,
+        escudos_al_dia,
+        naves_al_dia,
+        barras_al_dia,
+        mechas_al_dia,
+    ];
     pasos.into_iter().fold(None, |nuevo, paso| {
         paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
     })
@@ -1275,6 +1297,26 @@ fn escudos_al_dia(texto: &str) -> Option<String> {
     let (antes, despues) = texto.split_at(texto.find(DE_LAS_NAVES).unwrap_or(texto.len()));
     let nuevo = format!("{}\n\n{escudos}{despues}", antes.trim_end());
     Some(nuevo.trim_end().to_owned() + "\n")
+}
+
+/// Lo de cuando los mechas eran tanques: tenían tres modelos y no frenaban.
+fn mechas_al_dia(texto: &str) -> Option<String> {
+    en_mapa(texto, "modelo-tanques")?;
+    let explicaba = [
+        "# Modelo de los tanques enemigos: ",
+        "# dos cañones a los lados; o Antiaereo",
+    ];
+    let quedan: Vec<_> = (texto.lines())
+        .filter(|l| !explicaba.iter().any(|e| l.starts_with(e)))
+        .collect();
+    let texto = escribir_en_mapa(&(quedan.join("\n") + "\n"), "modelo-tanques", None);
+    // Si llevaban lo de fábrica, lo de ahora: usan las tres municiones.
+    let suyas = "auxiliares-tanques";
+    if en_mapa(&texto, suyas) != Some("Rompescudos, Ninguna") {
+        return Some(texto);
+    }
+    let ahora = Config::default().valor(suyas);
+    Some(escribir_en_mapa(&texto, suyas, ahora.as_deref()))
 }
 
 /// Hay tres cosas de antes:
@@ -1774,22 +1816,29 @@ mod tests {
     }
 
     #[test]
-    fn los_tanques_se_eligen_por_su_nombre() {
-        use tanque::Modelo::*;
-        assert_eq!(leer("", "", &[]).unwrap().modelo_tanques, Cuna);
-        for (texto, modelo) in [
-            ("Clasico", Clasico),
-            ("Clásico", Clasico),
-            ("Cuña", Cuna),
-            ("cuna", Cuna),
-            ("Antiaereo", Antiaereo),
-            ("ANTIAÉREO", Antiaereo),
-        ] {
-            let c = leer(&format!("modelo-tanques = {texto}"), "", &[]).unwrap();
-            assert_eq!(c.modelo_tanques, modelo);
+    fn los_tanques_de_antes_pasan_a_ser_mechas_con_sus_tres_municiones() {
+        let ahora = de_fabrica();
+        let vieja = |suyas: &str| {
+            let texto = escribir_en_mapa(&ahora, "auxiliares-tanques", Some(suyas));
+            let modelo =
+                "# Modelo de los tanques enemigos: Clasico, con torreta\nmodelo-tanques = Cuña\n";
+            format!("{modelo}{texto}")
+        };
+        assert_eq!(al_dia(&vieja("Rompescudos, Ninguna")).unwrap(), ahora);
+        // Lo que se hubiera elegido se queda.
+        let suya = al_dia(&vieja("Ninguna, Ninguna")).unwrap();
+        assert_eq!(
+            en_mapa(&suya, "auxiliares-tanques"),
+            Some("Ninguna, Ninguna")
+        );
+        assert_eq!(en_mapa(&suya, "modelo-tanques"), None);
+    }
+
+    #[test]
+    fn el_modelo_de_los_tanques_de_antes_no_es_un_error() {
+        for texto in ["modelo-tanques = Cuña", "modelo-tanques = Clasico"] {
+            assert!(leer(texto, "", &[]).is_ok());
         }
-        let error = leer("modelo-tanques = 2", "", &[]).unwrap_err();
-        assert!(error.contains("Clasico, Cuña, Antiaereo"), "{error}");
     }
 
     #[test]
@@ -2320,10 +2369,10 @@ mod tests {
             &["--escudo-claw", "0"],
         )
         .unwrap();
-        let tanque = &c.clases[1];
-        assert_eq!((tanque.escudo, tanque.rompe, tanque.danos[3]), (25, 4, 9));
-        assert_eq!(tanque.principal, Some(Arma::Canon));
-        assert_eq!(tanque.auxiliares, [Some(Auxiliar::Ralentizador), None]);
+        let mecha = &c.clases[1];
+        assert_eq!((mecha.escudo, mecha.rompe, mecha.danos[3]), (25, 4, 9));
+        assert_eq!(mecha.principal, Some(Arma::Canon));
+        assert_eq!(mecha.auxiliares, [Some(Auxiliar::Ralentizador), None]);
         assert_eq!(c.clases[2].principal, None);
         assert_eq!(c.fichas[Modelo::Claw as usize].escudo, 0);
         assert_eq!(c.valor("arma-tanques").as_deref(), Some("Canon"));
