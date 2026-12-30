@@ -147,24 +147,21 @@ pub struct Plano {
     pub capital: Capital,
     pub ancho: f32,
     pub largo: f32,
-    /// Las construcciones y las Torres que lleva repartidas por el casco, y las Torres del borde de la cubierta.
+    /// Las construcciones y las Torres que lleva repartidas por el casco.
     pub grupos: usize,
     pub torres: usize,
-    pub en_el_borde: usize,
 }
 
 impl Plano {
     pub fn new(config: &Config, tablero: &Tablero) -> Self {
-        let en_el_borde = config.torres_de_cubierta();
         let medidas = [tablero.columnas, tablero.filas].map(|n| n as f32);
         Self {
             grupos: config.construcciones_casco,
             // Donde la cubierta no las lleva, por fuera tampoco.
-            torres: match config.vuelo_libre && en_el_borde > 0 {
+            torres: match config.vuelo_libre && config.torres_de_cubierta() > 0 {
                 true => config.torres_fuera,
                 false => 0,
             },
-            en_el_borde,
             ..Self::pelado(config.capital, medidas)
         }
     }
@@ -177,7 +174,6 @@ impl Plano {
             largo,
             grupos: 0,
             torres: 0,
-            en_el_borde: 0,
         }
     }
 

@@ -150,7 +150,7 @@ pub struct Disparo {
     frena: bool,
     /// Los puntos que quita a un escudo, si es de los que van contra ellos: a lo demás no le hace nada.
     rompe: usize,
-    /// Si es del jugador, el daño del disparo, entre cuántos proyectiles se reparte y qué disparo es.
+    /// Si es del jugador, el daño del disparo. De todos, entre cuántos proyectiles se reparte y qué disparo es.
     fuerza: usize,
     de: usize,
     andanada: u8,
@@ -1491,6 +1491,13 @@ impl Mundo {
         canones.iter().copied().zip(aparte).collect()
     }
 
+    /// El número de un disparo de varios proyectiles, del que aún no ha dado ninguno.
+    fn nueva_andanada(&mut self) -> u8 {
+        self.andanadas = self.andanadas.wrapping_add(1);
+        self.aciertos[self.andanadas as usize] = 0;
+        self.andanadas
+    }
+
     /// Los proyectiles de un disparo, uno por cada cañón de la nave. El triGun son siempre tres. Los que van contra los
     /// escudos les quitan tanto como los otros de vida.
     fn soltar(&mut self, arma: Arma, mira: &Mira, rompe: bool) {
@@ -1500,15 +1507,14 @@ impl Mundo {
         };
         let salen = self.andanada(arma, mira);
         let entero = arma == Arma::Tridente || self.config.dano_entero;
-        self.andanadas = self.andanadas.wrapping_add(1);
-        self.aciertos[self.andanadas as usize] = 0;
+        let andanada = self.nueva_andanada();
         let de = if entero { 1 } else { salen.len() };
         for (canon, aparte) in salen {
             let mira = correr(mira, aparte, self.nave.base.arriba());
             let mut disparo = Disparo::new(self.boca(canon), &mira, &self.tablero, color);
             disparo.fuerza = self.config.ficha().dano_de(arma);
             disparo.rompe = if rompe { disparo.fuerza } else { 0 };
-            (disparo.de, disparo.andanada) = (de, self.andanadas);
+            (disparo.de, disparo.andanada) = (de, andanada);
             match arma {
                 Arma::Canon => {
                     disparo.tamano = 2.4;
@@ -1720,7 +1726,6 @@ impl Mundo {
                 let Some(tiro) = e.elegir(con_escudo, frenado) else {
                     continue;
                 };
-                let blanco = jugador.donde_estara(boca);
                 let (color, dano) = match tiro {
                     // El del mecha, del color con el que ha avisado.
                     Tiro::Dano(_, dano) if e.tipo == Tipo::Mecha => (COLOR_DANO, dano),
@@ -1728,27 +1733,37 @@ impl Mundo {
                     Tiro::Rompe(_) => (self.config.color_rompescudos, 0),
                     Tiro::Frena => (self.config.color_ralentizador, 0),
                 };
-                let mut disparo = Disparo::enemigo(boca, blanco, color, dano);
-                disparo.frena = tiro == Tiro::Frena;
-                if let Tiro::Rompe(puntos) = tiro {
-                    disparo.rompe = puntos;
-                }
-                if e.tipo.vigila() {
-                    disparo.tamano = 2.0;
-                    self.destello(boca, e.color, 1.6);
-                    // Es un cañón grande: se oye como si estuviera más cerca.
-                    boca = suma(jugador.centro, por(resta(boca, jugador.centro), CERCANIA));
-                }
-                if let Some(caza) = &e.caza {
-                    self.destello(suma(boca, por(caza.frente(), 0.6)), e.color, 0.5);
-                }
-                if let Some(mecha) = &mut e.cuerpo.mecha {
-                    mecha.retroceder();
-                    disparo.tamano = 1.3;
-                    self.destello(boca, color, 0.7);
-                }
-                match tiro {
-                    Tiro::Dano(Arma::Tridente, dano) => {
+                // Una torre dispara a la vez por sus dos cañones, hacia el mismo punto. Lo que hacen se reparte
+                // entre los dos.
+                let bocas = match e.cuerpo.bocas() {
+                    Some(bocas) if boca == e.boca() => bocas.to_vec(),
+                    _ => vec![boca],
+                };
+                let andanadas: [u8; 3] = std::array::from_fn(|_| match bocas.len() {
+                    1 => 0,
+                    _ => self.nueva_andanada(),
+                });
+                for sale in &bocas {
+                    let blanco = jugador.donde_estara(*sale);
+                    let mut disparo = Disparo::enemigo(*sale, blanco, color, dano);
+                    (disparo.de, disparo.andanada) = (bocas.len(), andanadas[0]);
+                    disparo.frena = tiro == Tiro::Frena;
+                    if let Tiro::Rompe(puntos) = tiro {
+                        disparo.rompe = puntos;
+                    }
+                    if e.tipo.vigila() {
+                        disparo.tamano = 1.6;
+                        self.destello(*sale, e.color, 1.1);
+                    }
+                    if let Some(caza) = &e.caza {
+                        self.destello(suma(*sale, por(caza.frente(), 0.6)), e.color, 0.5);
+                    }
+                    if let Some(mecha) = &mut e.cuerpo.mecha {
+                        mecha.retroceder();
+                        disparo.tamano = 1.3;
+                        self.destello(*sale, color, 0.7);
+                    }
+                    if let Tiro::Dano(Arma::Tridente, dano) = tiro {
                         // Los tres, a la misma distancia de lo que apunta.
                         let hasta = resta(blanco, disparo.sitio);
                         let mira = Mira {
@@ -1756,23 +1771,28 @@ impl Mundo {
                             rayo: unitario(hasta),
                             hasta: largo(hasta),
                         };
-                        for punta in TRIANGULO {
+                        for (punta, andanada) in TRIANGULO.into_iter().zip(andanadas) {
                             let sale = correr(&mira, punta, e.cuerpo.arriba()).ojo;
                             let otro = Disparo::enemigo(sale, suma(sale, hasta), color, dano);
                             self.disparos.push(Disparo {
                                 tamano: disparo.tamano,
+                                de: disparo.de,
+                                andanada,
                                 ..otro
                             });
                         }
+                        continue;
                     }
-                    _ => {
-                        match tiro {
-                            Tiro::Dano(Arma::Canon, _) => disparo.tamano *= 1.8,
-                            Tiro::Dano(Arma::Rapida, _) => disparo.tamano *= 0.75,
-                            _ => {}
-                        }
-                        self.disparos.push(disparo);
+                    match tiro {
+                        Tiro::Dano(Arma::Canon, _) => disparo.tamano *= 1.8,
+                        Tiro::Dano(Arma::Rapida, _) => disparo.tamano *= 0.75,
+                        _ => {}
                     }
+                    self.disparos.push(disparo);
+                }
+                if e.tipo.vigila() {
+                    // Son cañones grandes: se oyen como si estuvieran más cerca.
+                    boca = suma(jugador.centro, por(resta(boca, jugador.centro), CERCANIA));
                 }
                 let sonido = match tiro {
                     Tiro::Dano(..) => e.tipo.tiro(),
@@ -1961,12 +1981,14 @@ impl Mundo {
                 && !self.a_salvo()
                 && largo(resta(d.sitio, self.centro())) < IMPACTO + 0.05
             {
-                if d.frena {
+                // De los dos de una torre, solo frena el primero que da.
+                if d.frena && self.le_toca(d, 1) == 1 {
                     self.frenar(d.color);
                 }
+                let suyo = self.le_toca(d, if d.rompe > 0 { d.rompe } else { dano });
                 match d.rompe {
-                    0 => self.herir(dano, por(d.rumbo, -1.0)),
-                    puntos => self.desgastar(puntos, por(d.rumbo, -1.0)),
+                    0 => self.herir(suyo, por(d.rumbo, -1.0)),
+                    _ => self.desgastar(suyo, por(d.rumbo, -1.0)),
                 }
                 return true;
             }
@@ -2216,7 +2238,7 @@ impl Mundo {
         });
     }
 
-    /// Los del cañón de una torre y la cabeza en la que gira.
+    /// Los de los cañones de una torre y la cabina en la que giran.
     fn despedazar_canon(&mut self, cabeza: V3, color: u32) {
         let gris = oscuro(color, 0.5);
         self.despedazar(&Rotura {
@@ -2259,7 +2281,7 @@ impl Mundo {
         self.cascotes.retain(|c| c.queda > 0.0);
     }
 
-    /// El cañón de una torre recibe un daño en un punto. Sin él, la torre no hace nada.
+    /// Los cañones de una torre reciben un daño en un punto. Sin ellos, la torre no hace nada.
     fn herir_canon(&mut self, i: usize, dano: usize, punto: V3) {
         let (cabeza, color) = (self.enemigos[i].cuerpo.cabeza(), self.enemigos[i].color);
         if self.enemigos[i].danar_canon(dano) {
@@ -2605,7 +2627,7 @@ mod tests {
     use crate::atencion::Senal;
     use crate::capitales::{CAPITALES, Capital};
     use crate::caza::Caza;
-    use crate::torre::{ALTO, FUERA};
+    use crate::torre::{ALTO, FUERA, LADO};
 
     const DT: f32 = 1.0 / 60.0;
 
@@ -2977,7 +2999,7 @@ mod tests {
         let torre = (m.cascotes.len(), grueso(&m), brillo(&m));
         // El cañón, que ya no estaba, no vuelve a saltar.
         assert!(m.enemigos.is_empty() && (canon.0, torre.0) == (12, 30));
-        assert!(torre.1 > 1.3 * canon.1, "{torre:?} {canon:?}");
+        assert!(torre.1 > 0.85 * canon.1, "{torre:?} {canon:?}");
         assert!((torre.2 / canon.2 - 9.0 / 4.0).abs() < 1e-3);
     }
 
@@ -3161,8 +3183,8 @@ mod tests {
                 &Config::default().sin_escudos(),
                 &m.tablero,
             )];
-            // Está en un costado, y no al fondo, y su cañón, en lo alto.
-            m.cuerpo.poner([5.5, 10.0, 8.5]);
+            // Está en un costado, y no al fondo, y sus cañones, en lo alto.
+            m.cuerpo.poner([5.5, 5.0, 8.5]);
             rumbo += crate::caza::angulos(resta(m.enemigos[0].cuerpo.cabeza(), m.centro()))[0];
         }
         m.nave.rumbo = rumbo;
@@ -3927,7 +3949,7 @@ mod tests {
     #[test]
     fn una_bomba_vale_por_cinco_impactos_en_una_torre_y_rompe_las_dianas() {
         let mut m = con_torres("", 31, 1, [15.5, 15.5]);
-        let sitio = m.enemigos[0].cuerpo.mas_cerca([5.5, 3.0, 5.5]);
+        let sitio = m.enemigos[0].cuerpo.mas_cerca([5.5, 1.0, 5.5]);
         m.estallar(sitio, None);
         let total = m.enemigos[0].cuerpo.solido.total() * m.config.clases[3].dureza;
         assert!((m.enemigos[0].danado() - 5.0 / total as f32).abs() < 1e-3);
@@ -4685,7 +4707,7 @@ mod tests {
     }
 
     #[test]
-    fn la_torre_dispara_a_quien_ve_un_proyectil_que_quita_dos_caras() {
+    fn la_torre_dispara_a_quien_ve_dos_proyectiles_que_quitan_dos_caras_entre_los_dos() {
         // La de arriba, y el jugador a su alcance.
         let mut m = con_torres("", 31, 1, [15.5, 9.5]);
         let mut salen = Vec::new();
@@ -4693,10 +4715,12 @@ mod tests {
             let habia = m.disparos.len();
             m.avanzar(DT, &Ordenes::default());
             if m.disparos.len() > habia {
-                assert_eq!(m.disparos.len(), habia + 1);
+                assert_eq!(m.disparos.len(), habia + 2);
                 salen.push(m.reloj);
-                // Sale de lo alto, por encima de la torre.
-                assert!(m.disparos[habia].sitio[1] > ALTO - 2.7);
+                // Salen de lo alto, uno por cada cañón.
+                let [a, b] = [0, 1].map(|i| m.disparos[habia + i].sitio);
+                assert!(a[1] > ALTO - 2.7 && b[1] > ALTO - 2.7);
+                assert!(largo(resta(a, b)) > LADO, "{a:?} {b:?}");
             }
         }
         assert!(salen.len() >= 5, "{salen:?}");
@@ -4709,6 +4733,30 @@ mod tests {
         }
         let quedan = m.cuerpo.solido.quedan();
         assert!(quedan <= 12 && quedan.is_multiple_of(2), "{quedan}");
+    }
+
+    #[test]
+    fn los_dos_proyectiles_de_una_torre_se_reparten_lo_que_hacen() {
+        for (dano, uno, dos) in [(1, 1, 1), (2, 1, 2), (5, 3, 5)] {
+            for dan in 1..=2 {
+                let mut m = con_torres("", 31, 1, [15.5, 9.5]);
+                let mut config = Config::default().sin_escudos();
+                config.clases[Tipo::Ortoedro as usize].danos = [dano; 4];
+                m.enemigos = vec![Enemigo::torre([0, 1], &config, &m.tablero)];
+                while m.disparos.is_empty() {
+                    m.avanzar(DT, &Ordenes::default());
+                }
+                // Que no dispare más.
+                m.enemigos[0].danar_canon(1000);
+                m.disparos.truncate(dan);
+                let habia = m.vida;
+                while !m.disparos.is_empty() {
+                    m.mover_disparos(DT);
+                }
+                let quita = if dan == 1 { uno } else { dos };
+                assert_eq!(habia - m.vida, quita, "{dano} {dan}");
+            }
+        }
     }
 
     #[test]
@@ -4767,9 +4815,9 @@ mod tests {
                     (danado - tiro as f32 / 42.0).abs() < 1e-4,
                     "{tiro} {danado}"
                 );
-                // De abajo arriba, sin llegar al cañón, que tiene su propia vida.
+                // De abajo arriba, sin llegar a los cañones, que tienen su propia vida.
                 let c = &m.enemigos[0].cuerpo;
-                let alto = 0.4 + (tiro % 7) as f32 * 1.6;
+                let alto = 0.4 + (tiro % 7) as f32 * 0.5;
                 let blanco = [c.sitio[0], alto, c.sitio[1]];
                 m.vaciar_y_disparar(blanco);
             }
@@ -5842,7 +5890,7 @@ mod tests {
                 };
                 // Debajo tiene su base, y por encima, nada.
                 assert!(f.chapa.roza(pies, 0.1).is_some(), "{capital:?} {pies:?}");
-                for parte in [0.2, 0.5, 1.0] {
+                for parte in [0.3, 0.5, 1.0] {
                     let punto = suma(pies, por(arriba, parte * ALTO));
                     assert!(!m.tablero.choca_bola(punto, 0.9), "{capital:?} {punto:?}");
                 }
@@ -5869,7 +5917,9 @@ mod tests {
         let punta = suma(c.centro(), por(arriba, 0.45 * ALTO));
         assert!(c.toca(punta, 0.0, 0.0) && !c.toca(suma(punta, por(arriba, 4.0)), 0.0, 0.0));
         assert!(largo(resta(c.mas_cerca(punta), punta)) < 1e-3);
-        assert!(c.toca_canon(boca, 0.1));
+        assert!(
+            c.bocas().unwrap().iter().all(|b| c.toca_canon(*b, 0.1)) && !c.toca_canon(boca, 0.1)
+        );
         // Apunta a quien tiene enfrente, y sus disparos salen hacia él.
         let yo = suma(c.cabeza(), por(arriba, 12.0));
         llevar(&mut m, yo);

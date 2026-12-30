@@ -317,7 +317,7 @@ Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
 
 | En SETUP | En el fichero | Qué hace | De serie |
 |---|---|---|---|
-| **Fly around the ship** | `vuelo-libre` | Con 0 no se sale de la cubierta, y fuera no hay enemigos. Una línea azul marca el borde, y el límite por arriba es lo alto de las Torres: 16,56 huecos | 1 |
+| **Fly around the ship** | `vuelo-libre` | Con 0 no se sale de la cubierta, y fuera no hay enemigos. Una línea azul marca el borde, y por arriba el límite son 16,56 huecos | 1 |
 | **Space around it** | `margen-vuelo` | Los huecos que hay desde la nave hasta el límite, de 10 a 100 | 40 |
 | **The hull is always down** | `gravedad-casco` | Con 1, por fuera de la cubierta abajo es siempre el casco, para todos. Con 0, abajo es siempre el mismo sitio, y por debajo de la nave el casco queda encima | 1 |
 | **Turn around the edges** | `giro-gravedad` | Los grados por segundo que se gira como mucho al pasar de un lado a otro de la nave, de 30 a 360 | 110 |
@@ -641,7 +641,7 @@ De izquierda a derecha: salud, Rapid fire, triGun y una diana sin romper, la del
 - Abajo se ven las que lleva, con su barra. El del borde grueso, con la Q, es la que está en uso: al pulsarla se pasa a la de su derecha.
 - La ayuda de un arma le llena la barra de golpe, y no cambia a ella. Si ya está llena, se queda donde está.
 - Un disparo de triGun gasta uno, aunque salgan tres, y bien apuntados aciertan los tres.
-- El cañón elimina de un disparo a cualquier enemigo sin escudo menos a la Torre, a la que la Arrow le quita 3 caras. Si le da en el cañón, se lo rompe.
+- El cañón elimina de un disparo a cualquier enemigo sin escudo menos a la Torre, a la que la Arrow le quita 3 caras. Si le da en los cañones, se los rompe.
 - Cada arma tiene su punto de mira, de su color. El del Blaster es blanco, y todos se ponen rojos cuando en la barra no queda
   para un disparo.
 
@@ -698,7 +698,7 @@ de [cada nave](#los-parámetros-de-una-nave).
   direcciones con el modelo Cuña. La de la Claw le quita 5 placas a cada enemigo que alcance, y todas rompen
   las dianas. Las construcciones protegen de ella, y a tu nave no le hace nada.
 - Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero; dos, a un mecha; y tres, a un caza. En una Torre cuenta como 5 impactos,
-  y a su cañón, a un punto estratégico o a una luz del puente les quita 5 puntos.
+  y a sus cañones, a un punto estratégico o a una luz del puente les quita 5 puntos.
 
 ### El disparo contra los escudos
 
@@ -784,15 +784,15 @@ Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-
 
 ![Un helicóptero, un mecha y un caza](capturas/enemigos.jpg)
 
-De izquierda a derecha: helicóptero, mecha y caza. El cuarto, la Torre, no cabe: es enorme, y se
-ve [más abajo](#torres).
+De izquierda a derecha: helicóptero, mecha y caza. El cuarto es la Torre, y se ve
+[más abajo](#torres).
 
 | Enemigo | Color | Por dónde va | Escudo | Placas | Disparos para eliminarlo | Velocidad | Daño |
 |---|---|---|---|---|---|---|---|
 | Helicóptero | Azul | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
 | Mecha | Naranja | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
 | Caza | Rojo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
-| Torre | Gris azulado | Por toda la nave, sobre una base | 10 | 14 | 43, y su cañón, 5 | No se mueve | 2 |
+| Torre | Gris azulado | Por toda la nave, de pie sobre el casco | 10 | 14 | 43, y sus cañones, 5 | No se mueve | 2 |
 
 - La velocidad es respecto a la de base, 5 huecos por segundo (`velocidad-enemigos`), que es lo que vuela la Arrow:
   la misma sea cual sea tu nave. El daño es la vida que quita cada disparo, sin contar el blindaje.
@@ -872,7 +872,7 @@ De izquierda a derecha: Cobra, de ataque, con alas cortas y cohetes; y Libélula
 llevan hélices: los sostiene el fuego de sus motores, que es rojo.
 
 - **Cómo se mueve:** patrulla todo el mapa a cualquier altura, desde 1,8 huecos hasta el techo del juego, el mismo
-  que tiene tu nave: lo alto de las Torres.
+  que tiene tu nave.
 - **Por fuera:** la mitad ronda los costados y la panza (`helicopteros-fuera`), en todas direcciones. Se porta igual.
 - **Cómo ataca:** si te ve, te sigue e iguala tu altura, por mucho que subas. Se queda parado en
   el aire a unos 6 huecos y gira para apuntarte.
@@ -966,25 +966,28 @@ dispárale cuando se aparte para alejarse.
 
 ![Una Torre apunta a la nave desde el borde de la cubierta](capturas/torre.jpg)
 
-Son bloques de más de 11 huecos de alto, de pie sobre una base de la chapa de la nave. Salen siempre, en todos los
+Miden algo más de 6 huecos de alto. La base es un prisma de 20 caras, de pie sobre la chapa de la nave, y encima gira
+una cabina con dos cañones, uno a cada lado. Salen siempre, en todos los
 niveles y mapas: diez en la cubierta, cinco en cada borde, a la misma distancia unas de otras (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
 
 Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen derechas del casco hacia fuera. Son iguales en todo lo demás.
 
-- **Cómo se mueve:** está quieta, y solo gira el cañón.
-- **Cómo ataca:** con el cañón rojo que lleva encima, que gira para apuntarte: se ve a quién mira. Dispara cada
-  1,2 segundos (`espera-ortoedros`), y sin tu escudo cada proyectil quita 2 puntos (`dano-ortoedros`). No espera turno.
+- **Cómo se mueve:** está quieta. Solo gira la cabina, y suben y bajan los cañones.
+- **Cómo ataca:** con los dos cañones a la vez, que te apuntan: se ve a quién mira, y las bocas se encienden según se acerca el
+  disparo. Dispara cada 1,2 segundos (`espera-ortoedros`) dos proyectiles, que salen uno por cada cañón y se juntan en
+  ti. Sin tu escudo, entre los dos quitan 2 puntos (`dano-ortoedros`): uno cada uno. Lo que le quitan a tu escudo
+  también se reparte. No espera turno.
 - **Su frente**, en las de la cubierta, es el lado que da al centro: solo te dispara si estás delante de él y tú vas hacia ella.
 - **Hasta dónde ve:** 20 huecos (`vision-ortoedros`). En medio de las cubiertas más anchas no te alcanza, pero
   cerca de un costado te pueden ver dos a la vez.
 - **Si le das sin que te vea,** se pone en alerta y ve mucho más lejos.
-- **Cuánto aguanta:** además del escudo, que protege también el cañón, hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`). Con
+- **Cuánto aguanta:** además del escudo, que protege también los cañones, hacen falta 3 disparos normales para quitarle cada cara (`dureza-ortoedros`). Con
   sus 14 caras aguanta 42, y cae con uno más. Cuenta uno por cada 2 puntos de daño: el Blaster de la Harpoon vale por dos,
   y el Cannon de la Arrow, por 10.
-- **Su cañón** tiene su propia vida, cuando ya no hay escudo: 10 puntos (`vida-canones`), 5 disparos del Blaster de la Arrow o uno del Cannon. Cuenta
-  también la cabeza en la que gira. Sin él, la Torre sigue en pie pero ya no te ve ni dispara, y en el radar se
+- **Sus cañones** tienen su propia vida, la misma para los dos, cuando ya no hay escudo: 10 puntos (`vida-canones`), 5 disparos del Blaster de la Arrow o uno del Cannon. Cuenta
+  también la cabina en la que giran. Sin ellos, la cabina queda partida, la Torre se apaga y sigue en pie, pero ya no te ve ni dispara, y en el radar se
   queda gris oscuro.
-- **Al romperse** revientan según lo que miden: el cañón, con una explosión 4 veces mayor que la de un mecha y 12
+- **Al romperse** revientan según lo que miden: los cañones, con una explosión 4 veces mayor que la de un mecha y 12
   trozos (`explosion-canones` y `trozos-canones`); la Torre entera, 9 veces mayor y con 30 trozos más grandes
   (`explosion-torres` y `trozos-torres`). No te hacen daño.
 - **Cómo se ve su daño:** se agrieta entera. Cuantas más grietas naranjas tiene, y más anchas y brillantes,
@@ -992,8 +995,12 @@ Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen
 
 ![Una Torre entera, con un cuarto del daño, a la mitad y a punto de caer](capturas/grietas.jpg)
 
-**Cómo vencerla:** gástale el escudo con el botón derecho y dispárale al cañón: es mucho más rápido que derribarla, y no hace falta más. Acércate por detrás de
-una construcción, y rómpeselo a las que vigilan el punto estratégico que vas a atacar.
+| Los dos proyectiles, camino de la nave | Una Torre a la que le han roto los cañones |
+| --- | --- |
+| ![Una Torre dispara a la vez por sus dos cañones](capturas/torre-disparo.jpg) | ![Una Torre sin cañones, con la cabina partida y apagada](capturas/torre-rota.jpg) |
+
+**Cómo vencerla:** gástale el escudo con el botón derecho y dispárale a los cañones: es mucho más rápido que derribarla, y no hace falta más. Acércate por detrás de
+una construcción, y rómpeselos a las que vigilan el punto estratégico que vas a atacar.
 
 ### Qué ven y cómo reaccionan
 

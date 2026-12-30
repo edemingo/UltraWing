@@ -1,7 +1,7 @@
 //! Los cuerpos geométricos: sus caras, y cómo las pierden.
 
 use crate::mates::*;
-use crate::torre::{ALTO, MEDIO_ANCHO, MEDIO_FONDO};
+use crate::torre::{ALTO, RADIO_BASE};
 
 /// Una cara, o una punta en los estrellados: lo que se pierde con cada impacto.
 #[derive(Clone)]
@@ -70,7 +70,7 @@ impl Forma {
     /// Una torre de pie, que ya mide lo suyo: se usa con radio 1. Cada lado tiene tres caras, una encima
     /// de otra.
     pub fn ortoedro() -> Self {
-        let medio = [MEDIO_ANCHO, ALTO / 2.0, MEDIO_FONDO];
+        let medio = [RADIO_BASE, ALTO / 2.0, RADIO_BASE];
         let punto = |signos: V3| [0, 1, 2].map(|i| medio[i] * signos[i]);
         let cara = |borde: [V3; 4], normal: V3| {
             let centro = media(&borde);

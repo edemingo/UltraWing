@@ -54,7 +54,7 @@ const IZQUIERDA: usize = 3;
 const PIERNAS: usize = 4;
 const ARRIBA: usize = 5;
 
-type Poligonos = Vec<Vec<V3>>;
+pub type Poligonos = Vec<Vec<V3>>;
 
 /// Un trozo convexo entre dos tapas con los mismos puntos: sus lados, y las tapas al final. Todos
 /// miran hacia fuera.
@@ -160,7 +160,7 @@ fn mover(mut trozo: Poligonos, a: V3) -> Poligonos {
 }
 
 /// Los triángulos de un polígono convexo, sin marcar los lados de dentro.
-fn triangular(poligono: &[V3]) -> impl Iterator<Item = Triangulo> {
+pub fn triangular(poligono: &[V3]) -> impl Iterator<Item = Triangulo> {
     let n = poligono.len();
     (1..n - 1).map(move |i| {
         let esquinas = [poligono[0], poligono[i], poligono[i + 1]];

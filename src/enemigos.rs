@@ -4,7 +4,6 @@ use crate::armas::{Arma, Auxiliar};
 use crate::atencion::{Atencion, DUDA};
 use crate::caza::{self, Caza};
 use crate::config::Config;
-use crate::construcciones;
 use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
 use crate::fichas::{Auxiliares, repartido};
 use crate::freno::Freno;
@@ -403,9 +402,8 @@ impl Enemigo {
         Self::con_torre(torre, sitio, None, config)
     }
 
-    /// Una de las del casco, sobre su base y perpendicular a él.
+    /// Una de las del casco, perpendicular a él.
     pub fn torre_del_casco(cual: usize, marco: Marco, config: &Config) -> Self {
-        let marco = marco.mueve([0.0, construcciones::BASE, 0.0]);
         Self::con_torre(Torre::mirando(cual % 2 == 1), [0.0; 2], Some(marco), config)
     }
 
@@ -491,12 +489,12 @@ impl Enemigo {
         (self.peligro, self.visto) = (Some(origen), None);
     }
 
-    /// Si es una torre a la que le han roto el cañón: ya no hace nada.
+    /// Si es una torre a la que le han roto los cañones: ya no hace nada.
     pub fn desarmada(&self) -> bool {
         self.tipo.vigila() && self.canon == 0
     }
 
-    /// Le dan en el cañón. Devuelve si se le ha roto.
+    /// Le dan en los cañones. Devuelve si se le han roto.
     pub fn danar_canon(&mut self, dano: usize) -> bool {
         self.canon = self.canon.saturating_sub(dano);
         let roto = self.canon == 0;
@@ -833,7 +831,7 @@ impl Enemigo {
         blanco.is_some_and(|j| caza.apunta(queda, j.donde_estara(queda)))
     }
 
-    /// Lo que hace una torre: si ve al jugador le apunta el cañón. Devuelve si
+    /// Lo que hace una torre: si ve al jugador le apunta los cañones. Devuelve si
     /// dispara.
     fn vigilar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
         let sabe = self.ve || self.atencion.en_alerta();

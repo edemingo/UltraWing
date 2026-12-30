@@ -5,7 +5,6 @@ use crate::casco::{Casco, Plano, Tono};
 use crate::flota::azar;
 use crate::mates::*;
 use crate::objetivos;
-use crate::torre;
 use std::sync::{Arc, Mutex};
 
 /// Las más que se pueden pedir en la cubierta y en el resto del casco.
@@ -29,8 +28,9 @@ const INTENTOS: usize = 6000;
 /// Lo que tiene que haber libre por encima, y lo que se aparta de un punto estratégico.
 const DESPEJADO: f32 = 25.0;
 const DEL_PUNTO: f32 = 12.0;
-/// La altura de la base de una Torre del casco: ahí empieza la Torre.
-pub const BASE: f32 = 1.4;
+/// Lo alto que tiene que estar libre donde va una Torre del casco. Le sobra: es lo que medían antes, y así todo lo
+/// demás sigue en su sitio.
+const HUECO_DE_TORRE: f32 = 12.56;
 
 /// Un grupo: la casamata, lo que lleva encima y los bultos de alrededor. Medidas a cada lado del centro.
 #[derive(Clone, Debug)]
@@ -340,7 +340,7 @@ fn buscar(plano: &Plano, macizo: &[Triangulo]) -> Vec<Sitio> {
         };
         // Ni a los lados, en todo lo que mide de alto.
         let (cima, aire) = match toca_torre {
-            true => (BASE + torre::ALTO, 1.6),
+            true => (HUECO_DE_TORRE, 1.6),
             false => (grupo.cima, 0.5),
         };
         let holgada = || {
@@ -369,26 +369,16 @@ fn buscar(plano: &Plano, macizo: &[Triangulo]) -> Vec<Sitio> {
 }
 
 impl Casco {
-    /// Lo que se le añade a una nave: las construcciones del casco y las bases de todas las Torres.
+    /// Lo que se le añade a una nave: las construcciones del casco.
     pub fn construir(&mut self, plano: &Plano) {
         let sitios = match plano.grupos + plano.torres {
             0 => Arc::default(),
             _ => del_casco(plano, &self.macizo),
         };
         for s in sitios.iter() {
-            match &s.lleva {
-                Lleva::Grupo(grupo) => self.grupo(&s.marco, grupo, -HUNDIDA),
-                Lleva::Torre => {
-                    let (abajo, arriba) = (([2.6, 2.6], -HUNDIDA), ([2.0, 2.1], BASE));
-                    self.tronco(&s.marco, abajo, arriba, [Tono::Oscuro, Tono::Casco]);
-                }
+            if let Lleva::Grupo(grupo) = &s.lleva {
+                self.grupo(&s.marco, grupo, -HUNDIDA);
             }
-        }
-        for i in 0..plano.en_el_borde {
-            let [x, z] = torre::en_el_borde([i, plano.en_el_borde], [plano.ancho, plano.largo]).1;
-            let marco = Marco::recto([x, 0.0, z]);
-            let (abajo, arriba) = (([2.1, 2.4], -0.5), ([1.6, 1.8], 0.5));
-            self.tronco(&marco, abajo, arriba, [Tono::Oscuro, Tono::Casco]);
         }
     }
 
@@ -508,7 +498,6 @@ mod tests {
         Plano {
             grupos: 40,
             torres: 12,
-            en_el_borde: 10,
             ..Plano::pelado(capital, medidas)
         }
     }

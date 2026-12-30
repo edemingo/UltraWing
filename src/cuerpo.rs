@@ -4,7 +4,7 @@ use crate::gravedad::ARRIBA;
 use crate::mates::*;
 use crate::mecha::{self, Mecha};
 use crate::solido::{Solido, Triangulo};
-use crate::torre::{ALTO, CABEZA, CANON, GRUESO, Torre};
+use crate::torre::{ALTO, CABEZA, CANON, Torre};
 
 /// Altura del salto, en huecos, y segundos que dura.
 const ALTURA_SALTO: f32 = 0.6;
@@ -209,9 +209,15 @@ impl Cuerpo {
         if let Some(mecha) = &self.mecha {
             return self.llevar(mecha.boca());
         }
-        let canon = self.torre.as_ref().map_or([0.0; 3], |t| t.canon);
+        let canon = self.torre.as_ref().map_or([0.0; 3], Torre::canon);
         let canon = self.marco.map_or(canon, |m| m.hacia(canon));
         suma(self.cabeza(), por(canon, CANON))
+    }
+
+    /// Las de los dos cañones de una torre. La de antes queda entre ellas.
+    pub fn bocas(&self) -> Option<[V3; 2]> {
+        let (torre, cabeza) = (self.torre.as_ref()?, self.cabeza());
+        Some((torre.bocas()).map(|b| suma(cabeza, self.marco.map_or(b, |m| m.hacia(b)))))
     }
 
     /// Lo más cercano a un punto de su línea central, o su centro si no es una torre.
@@ -231,22 +237,19 @@ impl Cuerpo {
         let Some(torre) = &self.torre else {
             return largo(resta(punto, self.centro())) < radio + margen;
         };
-        let dentro = |centro: V3, medios: V3| {
-            let d = resta(self.traer(punto), centro);
-            (0..3).all(|i| d[i].abs() < medios[i] + margen)
-        };
-        dentro(self.centro_suyo(), torre.medios()) || self.toca_canon(punto, margen)
+        // La base es redonda.
+        let ([radio, medio, _], [x, y, z]) =
+            (torre.medios(), resta(self.traer(punto), self.centro_suyo()));
+        (x.hypot(z) < radio + margen && y.abs() < medio + margen) || self.toca_canon(punto, margen)
     }
 
-    /// Si algo que está en un punto toca el cañón de una torre, o la cabeza en la que gira.
+    /// Si algo que está en un punto toca los cañones de una torre, o la cabina en la que giran.
     pub fn toca_canon(&self, punto: V3, margen: f32) -> bool {
         let Some(torre) = &self.torre else {
             return false;
         };
         let d = resta(self.traer(punto), self.cabeza_suya());
-        let a_lo_largo = escalar(d, torre.canon).clamp(0.0, CANON);
-        largo(resta(d, por(torre.canon, a_lo_largo))) < GRUESO + margen
-            || (0..3).all(|i| d[i].abs() < CABEZA[i] + margen)
+        torre.toca_canones(d, margen) || (0..3).all(|i| d[i].abs() < CABEZA[i] + margen)
     }
 
     /// Pierde la cara que recibe un impacto: viene de una dirección y le ha dado en un punto.

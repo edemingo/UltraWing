@@ -10,7 +10,7 @@ metadata:
 
 Pedido el 2026-12-30: por fuera de la cubierta, la nave capital quedaba «arriba». Tiene que quedar siempre «abajo» para todos, y la gravedad tirar hacia su superficie.
 
-**Estado (2026-12-30):** diseño aprobado; versión 1.31.0 con manual, capturas y pruebas hechas en la copia de trabajo. SIN commit: pendiente de su permiso para commit, push y publicar.
+**Estado (2026-12-30):** v1.31.0 PUBLICADA (commit `1ceda67`), tarea cerrada. Falta que diga qué le parece el giro en los bordes al jugar.
 
 - `src/gravedad.rs`: `Gravedad` (media de las caras del casco liso) y `Base` (hacia dónde tiene lo alto cada uno). La llevan `Nave` (y los cazas), `Helicoptero` y `Camara`; los ángulos `rumbo/alza` son locales a ella.
 - En la cubierta no cambia nada. Volando recto se rodea la nave.

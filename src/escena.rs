@@ -19,7 +19,8 @@ use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, R
 use crate::nave::{ENDEREZA, Modelo, TAMANO, ladeo_de};
 use crate::objetivos::{self, Meta};
 use crate::tablero::Tablero;
-use crate::torre::{CABEZA, CANON, GRUESO, Torre};
+use crate::torre::piezas::{Tono as DeLaTorre, piezas as piezas_de_la_torre};
+use crate::torre::{self, Torre};
 use crate::viaje::Viaje;
 use eframe::egui::{self, Pos2, Rect, vec2};
 use eframe::egui_glow::{CallbackFn, ShaderVersion};
@@ -256,8 +257,8 @@ impl Camara {
         escalar(self.ejes()[2], resta(punto, self.ojo)) > 0.1
     }
 
-    /// Si puede verse algo de una bola: no queda detrás ni a un lado de la imagen, ni la tapa un muro.
-    fn puede_ver(&self, aspecto: f32, tablero: &Tablero, centro: V3, radio: f32) -> bool {
+    /// Si una bola queda dentro de lo que se ve, la tape algo o no.
+    fn cabe(&self, aspecto: f32, centro: V3, radio: f32) -> bool {
         let ejes = self.ejes();
         let v = resta(centro, self.ojo);
         let [x, y, z] = ejes.map(|eje| escalar(eje, v));
@@ -265,11 +266,16 @@ impl Camara {
         let cabe = |lado: f32, tangente: f32| {
             lado.abs() <= z.max(0.0) * tangente + radio * tangente.hypot(1.0)
         };
-        if z < -radio || !cabe(y, arriba) || !cabe(x, arriba * aspecto) {
+        z >= -radio && cabe(y, arriba) && cabe(x, arriba * aspecto)
+    }
+
+    /// Si puede verse algo de una bola: no queda detrás ni a un lado de la imagen, ni la tapa un muro.
+    fn puede_ver(&self, aspecto: f32, tablero: &Tablero, centro: V3, radio: f32) -> bool {
+        if !self.cabe(aspecto, centro, radio) {
             return false;
         }
+        let [derecha, encima, _] = self.ejes();
         // El centro y los bordes: basta con que asome uno.
-        let [derecha, encima, _] = ejes;
         let bordes = [derecha, encima].map(|eje| [por(eje, radio), por(eje, -radio)]);
         [[0.0; 3]]
             .iter()
@@ -312,8 +318,6 @@ struct Malla(Vec<f32>);
 
 const PARTES: [i32; 4] = [3, 3, 4, 3];
 const POR_VERTICE: usize = 13;
-/// Dónde va la opacidad de un vértice.
-const OPACIDAD: usize = 9;
 
 /// Qué tipo de superficie es, en el extra de la malla sólida.
 const LISA: V3 = [0.0; 3];
@@ -331,11 +335,10 @@ const COLOR_CANON: V3 = [0.95, 0.35, 0.25];
 const PERDIDA: f32 = 2.0;
 /// Lo que mide como mucho un enemigo desde su centro, sin contar las torres.
 const ABULTA: f32 = 1.75;
+/// Lo mismo, de una torre.
+const ABULTA_TORRE: f32 = 4.4;
 /// Huecos hasta los que se dibujan los detalles de un mecha.
 const DETALLE: f32 = 9.0;
-/// En las torres, en vez del daño: lo que es macizo, y los filos, que no tienen sombra.
-const MACIZO: f32 = 2.0;
-const FILOS: f32 = 3.0;
 
 /// Lo que se aclara la panza de la nave capital, y cada cuántos huecos del dibujo tiene una junta.
 const PANZA: f32 = 1.6;
@@ -1818,101 +1821,112 @@ fn malla_del_mecha() -> (Malla, i32) {
     (malla, detalles)
 }
 
-/// Una torre: un bloque de una pieza, con la cabeza y el cañón, que apunta hacia donde sea.
-fn poner_torre(malla: &mut Malla, cuerpo: &Cuerpo, torre: &Torre, color: V3, e: &Enemigo) {
-    let (dano, desde) = (e.danado(), malla.0.len());
-    let cabeza = cuerpo.cabeza_suya();
-    poner_bloque(malla, cuerpo.centro_suyo(), torre.medios(), color, dano);
-    if e.desarmada() {
-        // Solo queda la mitad de la cabeza, quemada.
-        let [x, y, z] = CABEZA;
-        let resto = suma(cabeza, [0.0, -y / 2.0, 0.0]);
-        poner_bloque(malla, resto, [x, y / 2.0, z], por(color, 0.35), 1.0);
-    } else {
-        poner_bloque(malla, cabeza, CABEZA, color, dano);
-        poner_canon(malla, cabeza, torre.canon);
-    }
-    let Some(marco) = cuerpo.marco else { return };
-    // Las del casco, como estén de tumbadas.
-    for v in malla.0[desde..].chunks_exact_mut(POR_VERTICE) {
-        let (sitio, normal) = ([v[0], v[1], v[2]], [v[3], v[4], v[5]]);
-        v[..3].copy_from_slice(&marco.en(sitio));
-        v[3..6].copy_from_slice(&marco.hacia(normal));
-    }
-}
-
-/// Una caja con los filos marcados. En el extra va cada punto respecto al centro, para las grietas.
-fn poner_bloque(malla: &mut Malla, centro: V3, medios: V3, color: V3, dano: f32) {
-    const FILO: f32 = 0.03;
-    let claro = suma(por(color, 0.5), [0.45; 3]);
-    for eje in 0..3 {
-        let [a, b] = [(eje + 1) % 3, (eje + 2) % 3];
-        for signo in [-1.0, 1.0] {
-            let mut normal = [0.0; 3];
-            normal[eje] = signo;
-            for (u, v) in [(-1, -1), (1, -1), (1, 1), (-1, -1), (1, 1), (-1, 1)] {
-                let mut punto = [0.0; 3];
-                punto[eje] = signo * medios[eje];
-                punto[a] = signo * u as f32 * medios[a];
-                punto[b] = v as f32 * medios[b];
-                malla.vertice(suma(centro, punto), normal, color, dano, punto);
-            }
-        }
-    }
-    // Después de las caras, que así tapan a los filos de detrás.
-    for eje in 0..3 {
-        let [a, b] = [(eje + 1) % 3, (eje + 2) % 3];
-        for (u, v) in [(-1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)] {
-            let mut filo = centro;
-            filo[a] += u * medios[a];
-            filo[b] += v * medios[b];
-            let mut medio = [FILO; 3];
-            medio[eje] += medios[eje];
-            let desde = malla.0.len();
-            malla.caja(resta(filo, medio), suma(filo, medio), claro, Some(LISA));
-            for vertice in malla.0[desde..].chunks_exact_mut(POR_VERTICE) {
-                vertice[OPACIDAD] = FILOS;
-            }
-        }
-    }
-}
-
-/// El cañón de una torre.
-fn poner_canon(malla: &mut Malla, centro: V3, hacia: V3) {
-    const LADOS: usize = 12;
-    let lado = unitario(vectorial([0.0, 1.0, 0.0], hacia));
-    let alto = vectorial(hacia, lado);
-    let aro = |lejos: f32, i: usize| {
-        let (s, c) = (i as f32 * TAU / LADOS as f32).sin_cos();
-        let fuera = suma(por(lado, c * GRUESO), por(alto, s * GRUESO));
-        suma(centro, suma(por(hacia, lejos), fuera))
-    };
-    let punta = suma(centro, por(hacia, CANON));
-    for i in 0..LADOS {
-        let [a, b, c, d] = [
-            aro(0.0, i),
-            aro(0.0, i + 1),
-            aro(CANON, i + 1),
-            aro(CANON, i),
-        ];
-        for cara in [[a, b, c], [a, c, d], [punta, d, c]] {
-            malla.triangulo(cara, COLOR_CANON, MACIZO, [LISA; 3]);
-        }
-    }
-}
-
-/// Las torres. Lo más lejano va primero.
-fn malla_torres(mundo: &Mundo, camara: &Camara) -> Malla {
-    let lejos = |e: &Enemigo| largo(resta(e.cuerpo.centro(), camara.ojo));
-    let mut torres: Vec<_> = (mundo.enemigos.iter())
-        .filter_map(|e| Some((e, e.cuerpo.torre.as_ref()?)))
-        .collect();
-    torres.sort_by(|(a, _), (b, _)| lejos(b).total_cmp(&lejos(a)));
+/// Las de una torre, igual: en el color van su hueso y su tono.
+fn malla_de_la_torre() -> (Malla, i32) {
     let mut malla = Malla::default();
-    for (e, torre) in torres {
-        poner_torre(&mut malla, &e.cuerpo, torre, rgb(e.color), e);
+    let mut detalles = 0;
+    for fina in [false, true] {
+        detalles = (malla.0.len() / POR_VERTICE) as i32;
+        for pieza in piezas_de_la_torre().iter().filter(|p| p.fina == fina) {
+            let datos = [pieza.hueso as f32, pieza.tono as usize as f32, 0.0];
+            for (esquinas, lisos) in &pieza.triangulos {
+                let mut bordes = ESQUINAS;
+                for i in (0..3).filter(|i| lisos[*i]) {
+                    bordes.iter_mut().for_each(|b| b[i] = 1.0);
+                }
+                malla.triangulo(*esquinas, datos, 0.0, bordes);
+            }
+        }
     }
-    malla
+    (malla, detalles)
+}
+
+/// Una torre, lista para dibujar.
+struct EstampaDeTorre {
+    huesos: [f32; 16 * torre::piezas::HUESOS],
+    tonos: [f32; 4 * torre::piezas::TONOS],
+    /// Lo agrietada que está, y por dónde se ha partido la cabina.
+    estado: [f32; 2],
+    cerca: bool,
+}
+
+impl EstampaDeTorre {
+    fn new(torre: &Torre, e: &Enemigo, cerca: bool) -> Self {
+        let (cuerpo, color, rota) = (&e.cuerpo, rgb(e.color), e.desarmada());
+        // Se enciende según se acerca su disparo.
+        let carga = por([1.0, 0.25, 0.18], 0.45 + 0.6 * e.brillo().min(1.0));
+        let mut tonos = [0.0; 4 * torre::piezas::TONOS];
+        for (suyos, tono) in tonos.chunks_exact_mut(4).zip([
+            DeLaTorre::Cuerpo,
+            DeLaTorre::Claro,
+            DeLaTorre::Oscuro,
+            DeLaTorre::Negro,
+            DeLaTorre::Franja,
+            DeLaTorre::Carga,
+            DeLaTorre::Blanco,
+            DeLaTorre::Luz,
+        ]) {
+            // Con un 2, brilla solo.
+            let ([r, g, b], luz) = match tono {
+                DeLaTorre::Cuerpo => (por(color, 0.8), 0.0),
+                DeLaTorre::Claro => (por(color, 1.12), 0.0),
+                DeLaTorre::Oscuro => (por(color, 0.52), 0.0),
+                DeLaTorre::Negro => (por(color, 0.2), 0.0),
+                DeLaTorre::Franja => ([0.8, 0.55, 0.16], 0.0),
+                DeLaTorre::Blanco => ([0.95; 3], 0.0),
+                // Sin los cañones, se apaga entera.
+                DeLaTorre::Carga | DeLaTorre::Luz if rota => ([0.08; 3], 0.0),
+                DeLaTorre::Carga => (carga, 2.0),
+                DeLaTorre::Luz => ([0.35, 0.8, 1.0], 2.0),
+            };
+            suyos.copy_from_slice(&[r, g, b, luz]);
+        }
+        let [x, _, z] = cuerpo.centro_suyo();
+        let pies = [x, cuerpo.pies, z];
+        let de_pie = [[1.0, 0.0, 0.0], ARRIBA, [0.0, 0.0, 1.0]];
+        let postura = [
+            (de_pie, pies),
+            (torre.ejes_de_la_cabina(), pies),
+            (torre.ejes(), cuerpo.cabeza_suya()),
+        ];
+        let mut huesos = [0.0; 16 * torre::piezas::HUESOS];
+        for (m, (i, (ejes, sitio))) in (huesos.chunks_exact_mut(16)).zip(postura.iter().enumerate())
+        {
+            if rota && i == torre::piezas::CANONES {
+                // Los cañones ya no están: todo en un punto, que no se ve.
+                continue;
+            }
+            for (k, eje) in ejes.iter().enumerate() {
+                let eje = cuerpo.marco.map_or(*eje, |m| m.hacia(*eje));
+                m[4 * k..4 * k + 3].copy_from_slice(&eje);
+            }
+            let sitio = cuerpo.marco.map_or(*sitio, |m| m.en(*sitio));
+            m[12..15].copy_from_slice(&sitio);
+            m[15] = 1.0;
+        }
+        let corte = if rota { torre::piezas::CORTE } else { 1e3 };
+        Self {
+            huesos,
+            tonos,
+            estado: [e.danado(), corte],
+            cerca,
+        }
+    }
+}
+
+/// Las torres que se ven. Son macizas, como los mechas.
+fn estampas_de_torres(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeTorre> {
+    (mundo.enemigos.iter())
+        .filter_map(|e| Some((e, e.cuerpo.torre.as_ref()?)))
+        .filter(|(e, _)| {
+            let medio = suma(e.cuerpo.centro(), por(e.cuerpo.arriba(), 1.0));
+            camara.cabe(aspecto, medio, ABULTA_TORRE)
+        })
+        .map(|(e, torre)| {
+            let cerca = largo(resta(e.cuerpo.centro(), camara.ojo)) < 2.0 * DETALLE;
+            EstampaDeTorre::new(torre, e, cerca)
+        })
+        .collect()
 }
 
 /// Todo lo que es de cristal: la nave y los enemigos. Lo más lejano va primero.
@@ -1973,7 +1987,7 @@ fn estampas(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estampa> {
         .collect()
 }
 
-/// Un resplandor que mide más que esto es el de algo grande: un objetivo, una torre o su cañón.
+/// Un resplandor que mide más que esto es el de algo grande: un objetivo o una torre.
 const GRANDE: f32 = 3.0;
 
 /// Lo que solo es luz: el interior y el halo de los cuerpos, los disparos, los destellos y
@@ -2075,7 +2089,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             if vigila {
                 // Se enciende según se acerca su disparo.
                 if !e.desarmada() {
-                    bocas.push((centro, e.brillo()));
+                    bocas.extend((e.cuerpo.bocas().into_iter().flatten()).map(|b| (b, e.brillo())));
                 }
             } else if e.cuerpo.mecha.is_none() {
                 // Un mecha es macizo: no se le ve la luz de dentro.
@@ -2091,7 +2105,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     }
     malla.0.extend(fuegos.0);
     for (boca, brillo) in bocas {
-        malla.halo(camara, boca, 2.4, COLOR_CANON, 0.9 * brillo);
+        malla.halo(camara, boca, 0.9, COLOR_CANON, 0.6 * brillo);
     }
     for (sitio, (senal, hace, queda)) in senales {
         // Un fogonazo al salir, y después un resplandor.
@@ -2195,9 +2209,9 @@ layout(location = 3) in vec3 a_extra;
 uniform mat4 u_matriz;
 uniform highp int u_modo;
 uniform vec3 u_ojo;
-// Un mecha: la postura de sus huesos, los colores con su brillo y las placas que conserva.
+// Un mecha o una torre: la postura de sus huesos, los colores con su brillo y las placas que conserva.
 uniform mat4 u_huesos[19];
-uniform vec4 u_tonos[6];
+uniform vec4 u_tonos[8];
 uniform float u_vivas[6];
 // Lo que hay del centro de una arista a su borde, como poco, por hueco de distancia.
 const float ARISTA_LEJOS = 0.0009;
@@ -2205,18 +2219,23 @@ out vec3 v_sitio;
 out vec3 v_normal;
 out vec4 v_color;
 out vec3 v_extra;
+// De una torre: el punto y la normal como los ve su hueso.
+out vec3 v_suyo;
+out vec3 v_mira;
 void main() {
+    v_suyo = a_sitio;
+    v_mira = a_normal;
     v_sitio = a_sitio;
     v_normal = a_normal;
     v_color = a_color;
     v_extra = a_extra;
     gl_Position = u_matriz * vec4(a_sitio, 1.0);
-    if (u_modo == 8) {
+    if (u_modo == 8 || u_modo == 3) {
         mat4 hueso = u_huesos[int(a_color.x + 0.5)];
         v_sitio = (hueso * vec4(a_sitio, 1.0)).xyz;
         v_normal = mat3(hueso) * a_normal;
         v_color = u_tonos[int(a_color.y + 0.5)];
-        if (u_vivas[int(a_color.z + 0.5)] < 0.5) v_color.a += 2.0;
+        if (u_modo == 8 && u_vivas[int(a_color.z + 0.5)] < 0.5) v_color.a += 2.0;
         gl_Position = u_matriz * vec4(v_sitio, 1.0);
         return;
     }
@@ -2252,7 +2271,11 @@ in vec3 v_sitio;
 in vec3 v_normal;
 in vec4 v_color;
 in vec3 v_extra;
+in vec3 v_suyo;
+in vec3 v_mira;
 uniform highp int u_modo;
+// De una torre: lo agrietada que esta, y por donde se ha partido.
+uniform vec2 u_estado;
 uniform vec3 u_ojo;
 // Los cuadritos de la luz del suelo por hueco.
 uniform float u_cuadritos;
@@ -2358,16 +2381,34 @@ void main() {
     vec3 normal = normalize(v_normal);
     vec3 mirada = normalize(u_ojo - v_sitio);
     if (u_modo == 3) {
-        // Las torres: los filos, el canon y el bloque, que se agrieta entero segun el dano.
-        float claro = 0.5 + 0.5 * dot(normal, normalize(vec3(0.35, 1.0, 0.55)));
-        if (v_color.a > 1.5) {
-            f_color = vec4(v_color.rgb * (v_color.a > 2.5 ? 1.0 : 0.45 + 0.6 * claro), 1.0);
+        // Una torre: maciza, y se agrieta entera segun el dano. Con los canones rotos, la cabina se parte.
+        float borde = u_estado.y + 0.10 * sin(v_suyo.x * 9.0 + 1.0) * sin(v_suyo.z * 7.0) + 0.06 * sin(v_suyo.x * 23.0 - v_suyo.z * 17.0);
+        if (v_suyo.y > borde) discard;
+        if (!gl_FrontFacing) {
+            // Por dentro de la que se ha partido: hueca, con brasas.
+            float brasa = 0.5 + 0.5 * sin(v_suyo.x * 8.0) * sin(v_suyo.y * 11.0) * sin(v_suyo.z * 9.0);
+            f_color = vec4(mix(vec3(0.03, 0.025, 0.03), vec3(0.75, 0.24, 0.05), brasa * brasa * 0.7), 1.0);
             return;
         }
-        vec2 p = abs(normal.x) > 0.5 ? v_extra.zy : abs(normal.y) > 0.5 ? v_extra.xz : v_extra.xy;
-        float raja = grieta(p * 0.9 + normal.xz * 7.3, v_color.a) * step(0.001, v_color.a);
-        vec3 color = v_color.rgb * (0.5 + 0.2 * claro) * (1.0 - 0.35 * v_color.a);
-        f_color = vec4(mix(color, vec3(1.0, 0.45, 0.15), raja), max(0.62, raja));
+        if (v_color.a > 1.5) {
+            f_color = vec4(v_color.rgb, 1.0);
+            return;
+        }
+        float dano = u_estado.x;
+        float claro = 0.5 + 0.5 * dot(normal, normalize(vec3(0.35, 1.0, 0.55)));
+        vec3 color = v_color.rgb * (0.25 + 0.72 * claro) * (1.0 - 0.35 * dano);
+        // Lo quemado, junto al corte.
+        color *= mix(0.15, 1.0, smoothstep(0.0, 0.7, u_estado.y - v_suyo.y));
+        vec3 lados = v_extra / max(fwidth(v_extra), vec3(1e-6));
+        float lado = min(v_extra.x, min(v_extra.y, v_extra.z));
+        float arista = 1.0 - smoothstep(0.6, 1.6, min(lados.x, min(lados.y, lados.z)));
+        // De lejos las aristas lo taparian todo.
+        arista *= clamp(1.4 - 6.0 * fwidth(lado), 0.0, 1.0);
+        color = mix(color, vec3(0.48, 0.51, 0.6), 0.75 * arista);
+        vec3 mira = abs(v_mira);
+        vec2 p = mira.y > max(mira.x, mira.z) ? v_suyo.xz : mira.x > mira.z ? v_suyo.zy : v_suyo.xy;
+        float raja = grieta(p * 1.5 + 3.7, dano) * step(0.001, dano);
+        f_color = vec4(mix(color, vec3(1.0, 0.45, 0.15), raja), 1.0);
         return;
     }
     if (u_modo == 1) {
@@ -2549,7 +2590,7 @@ struct Imagen {
     ojo: V3,
     dianas: Malla,
     descarga: Malla,
-    torres: Malla,
+    torres: Vec<EstampaDeTorre>,
     mechas: Vec<Estampa>,
     cristal: Malla,
     luz: Malla,
@@ -2629,6 +2670,9 @@ struct Pintor {
     /// Las piezas de un mecha, y el vértice en el que empiezan los detalles.
     mecha: Buffer,
     detalles: i32,
+    /// Lo mismo, de una torre.
+    torre: Buffer,
+    detalles_de_torre: i32,
     movil: Buffer,
     luz: Buffer,
     cielo: V3,
@@ -2790,10 +2834,28 @@ impl Pintor {
                 };
                 self.mecha.dibujar_solo(gl, cuantos);
             }
+
+            modo(3);
+            let donde = ["u_huesos", "u_tonos", "u_estado"].map(u);
+            for t in &imagen.torres {
+                gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &t.huesos);
+                gl.uniform_4_f32_slice(donde[1].as_ref(), &t.tonos);
+                gl.uniform_2_f32_slice(donde[2].as_ref(), &t.estado);
+                // De una partida se ve también lo de dentro.
+                if t.estado[1] < torre::piezas::CORTE + 1.0 {
+                    gl.disable(glow::CULL_FACE);
+                } else {
+                    gl.enable(glow::CULL_FACE);
+                }
+                let cuantos = if t.cerca {
+                    self.torre.vertices
+                } else {
+                    self.detalles_de_torre
+                };
+                self.torre.dibujar_solo(gl, cuantos);
+            }
             gl.disable(glow::CULL_FACE);
 
-            // Las torres: transparentes, pero de ellas solo se ve lo de delante.
-            modo(3);
             gl.enable(glow::BLEND);
             gl.blend_equation(glow::FUNC_ADD);
             gl.blend_func_separate(
@@ -2802,8 +2864,6 @@ impl Pintor {
                 glow::ZERO,
                 glow::ONE,
             );
-            self.movil.cargar(gl, &imagen.torres);
-            self.movil.dibujar(gl);
 
             // Las caras de detrás del cristal, la luz de dentro y las caras de delante.
             gl.depth_mask(false);
@@ -2869,6 +2929,9 @@ impl Escena {
         let (piezas, detalles) = malla_del_mecha();
         let mut mecha = Buffer::new(gl)?;
         mecha.cargar(gl, &piezas);
+        let (piezas, detalles_de_torre) = malla_de_la_torre();
+        let mut torre = Buffer::new(gl)?;
+        torre.cargar(gl, &piezas);
         let pintor = Pintor {
             programa: compilar(gl)?,
             tablero: Buffer::new(gl)?,
@@ -2886,6 +2949,8 @@ impl Escena {
             huellas: unsafe { [gl.create_texture()?, gl.create_texture()?] },
             mecha,
             detalles,
+            torre,
+            detalles_de_torre,
             movil: Buffer::new(gl)?,
             luz: Buffer::new(gl)?,
             cielo: rgb(config.color_cielo),
@@ -3054,7 +3119,7 @@ impl Escena {
             ojo: camara.ojo,
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
             descarga: malla_descarga(mundo, camara, self.color),
-            torres: malla_torres(mundo, camara),
+            torres: estampas_de_torres(mundo, camara, zona.aspect_ratio()),
             mechas: estampas(mundo, camara, zona.aspect_ratio()),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
             luz,
@@ -3123,20 +3188,28 @@ mod tests {
     }
 
     #[test]
-    fn el_bloque_de_una_torre_es_de_una_pieza_y_mira_hacia_fuera() {
-        for medios in [[1.32, 5.58, 1.14], CABEZA] {
-            let mut malla = Malla::default();
-            poner_bloque(&mut malla, [0.0; 3], medios, [1.0; 3], 0.5);
-            // Dos triángulos por cara, y nada más que los filos aparte.
-            let (bloque, filos) = malla.0.split_at(12 * 3 * POR_VERTICE);
-            let lleno = 8.0 * medios.iter().product::<f32>();
-            assert!((volumen(&Malla(bloque.to_vec())) / lleno - 1.0).abs() < 1e-3);
-            assert!(bloque.chunks(POR_VERTICE).all(|v| v[OPACIDAD] == 0.5));
-            assert!(filos.chunks(POR_VERTICE).all(|v| v[OPACIDAD] == FILOS));
+    fn una_torre_se_dibuja_donde_esta_y_apunta_adonde_dispara() {
+        let config = Config::default();
+        let tablero = Tablero::new(&config, Some("")).unwrap();
+        let mundo = Mundo::new(&config, tablero);
+        let torres = mundo.enemigos.iter().filter(|e| e.tipo.vigila());
+        for e in torres {
+            let t = EstampaDeTorre::new(e.cuerpo.torre.as_ref().unwrap(), e, true);
+            let en = |hueso: usize, p: V3| {
+                let m = &t.huesos[16 * hueso..16 * (hueso + 1)];
+                [0, 1, 2].map(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i])
+            };
+            use torre::piezas::{BASE, CABINA, CANONES};
+            assert!(largo(resta(en(BASE, [0.0; 3]), e.cuerpo.suelo())) < 1e-3);
+            let eje = [0.0, torre::ALTO + torre::CABEZA[1], 0.0];
+            assert!(largo(resta(en(CABINA, eje), e.cuerpo.cabeza())) < 1e-3);
+            for (boca, lado) in e.cuerpo.bocas().unwrap().iter().zip([1.0, -1.0]) {
+                let suya = en(CANONES, [lado * torre::LADO, 0.0, torre::CANON]);
+                assert!(largo(resta(suya, *boca)) < 1e-3);
+            }
         }
-        let mut canon = Malla::default();
-        poner_canon(&mut canon, [0.0; 3], unitario([0.3, -0.5, 0.8]));
-        assert!(volumen(&canon) > 1.0);
+        let (malla, detalles) = malla_de_la_torre();
+        assert!(detalles > 0 && (detalles as usize) < malla.0.len() / POR_VERTICE);
     }
 
     #[test]
@@ -3228,7 +3301,7 @@ mod tests {
         let malla = malla_aristas(&config, &tablero);
         assert!(!malla.0.is_empty());
         for v in malla.0.chunks_exact(POR_VERTICE) {
-            assert_eq!(v[6..OPACIDAD + 1], [0.0, 0.0, 1.0, 0.4]);
+            assert_eq!(v[6..10], [0.0, 0.0, 1.0, 0.4]);
             assert_eq!(v[POR_VERTICE - 1], 0.05);
         }
         config.intensidad_aristas = 0.0;
