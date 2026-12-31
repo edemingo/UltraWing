@@ -11,7 +11,7 @@ estratégicos, cuatro en la cubierta y dos en el casco, y después las luces de 
 En la versión para repartir, se abre `UltraWing.AppImage`.
 
 - [Controles](#controles)
-- [La nave](#la-nave): las siete que hay, vuelo, choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
+- [La nave](#la-nave): las siete que hay, vuelo, [el turbo](#el-turbo), choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
 - [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Las construcciones de la nave](#las-construcciones-de-la-nave), [los hangares](#los-hangares) y [el laberinto](#el-laberinto), que viene apagado
@@ -34,6 +34,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 | E | Solo con las [armas avanzadas](#las-armas-avanzadas): pasa a la siguiente auxiliar |
 | Rueda del ratón | Hacia abajo abre la cámara y se ve más; hacia arriba la cierra |
 | ↑ o W | Acelera |
+| Barra espaciadora | [Turbo](#el-turbo), mientras se aprieta |
 | ↓ o S | Frena, sin llegar a pararse |
 | ← → o A D | Se desliza a los lados |
 | Esc | Pausa y suelta el ratón; con sus botones se sigue, se empieza de nuevo, se guarda, se carga, se vuelve a la portada (MENU) o se cierra |
@@ -177,6 +178,7 @@ Avanza siempre hacia la mira. No hay forma de pararse: solo de ir más o menos d
 | Frenando | 2,5: la mitad |
 | Sin tocar nada | 5: la velocidad de la nave |
 | Acelerando | 8: un 60 % más |
+| Con el [turbo](#el-turbo) | 16: el doble que acelerando |
 | Deslizándose a un lado | 3, además de lo que avanza |
 
 Son los de la Arrow. Las demás van en proporción a su velocidad.
@@ -185,6 +187,31 @@ Son los de la Arrow. Las demás van en proporción a su velocidad.
   [volar alrededor de la nave capital](#volar-alrededor-de-la-nave).
 - En el límite de la zona la nave se queda pegada, sin hacerse daño. Al acercarse, un aviso dice que hay que volver.
 - Lejos de la nave estás a la vista de todos. Pegado a ella te tapan sus construcciones.
+
+### El turbo
+
+![La nave con el turbo: las llamas se alargan y la barra BOOST se gasta](capturas/turbo.jpg)
+
+Mientras se aprieta la barra espaciadora, la nave corre el doble de lo más que corre al acelerar. Cada una, según su
+[velocidad](#la-nave): la Arrow llega a 16 huecos por segundo, y la Harpoon, a 20. Al soltarla vuelve a su velocidad y deja de gastar.
+
+- **Dura 4 segundos** seguidos con la barra **BOOST** llena. Está en medio del [círculo del estado](#el-estado-de-la-nave).
+- **Se recarga solo** en cuanto lo sueltas: cada segundo gastado tarda 1,4 en volver. Vacío del todo, 5,6 segundos.
+- Si lo vacías sin soltar la tecla, se va recargando, pero no vuelve a empujar hasta que la sueltes y la aprietes otra vez.
+- Con el turbo se gira y se dispara igual, y no hace falta acelerar a la vez. Los disparos salen más deprisa, para que la nave no los alcance.
+- Un [disparo que te frena](#los-escudos-y-las-armas-de-los-enemigos) también frena el turbo. Chocar con él hace el mismo daño que sin él.
+- Al perder una vida y al empezar cada nivel, está lleno.
+
+![La página del turbo en SETUP](capturas/setup-turbo.jpg)
+
+Se cambia en SETUP › ALL SHIPS › Boost, y es igual para todas las naves:
+
+| Fila | Parámetro | Qué es | Límites | De serie |
+|---|---|---|---|---|
+| **Boost time** | `turbo` | Los segundos que dura lleno. Con 0 no hay turbo ni barra | 0 a 30 | 4 |
+| **Boost speed** | `velocidad-turbo` | Lo que corre, en tanto por ciento de lo más que corre al acelerar | 100 a 300 | 200 |
+| **Boost recharge** | `recarga-turbo` | Los segundos que tarda en volver cada segundo gastado | 0 a 20 | 1.4 |
+| **Bar colour** | `color-turbo` | El color de la barra | Un color | `189E4E` |
 
 ### Choques
 
@@ -204,7 +231,7 @@ segundos (`estela`; con 0 no hay). Dibujan el camino que has hecho al girar. Es 
 
 ### El estado de la nave
 
-![El círculo del estado: con la vida y el escudo enteros, y con el escudo a medias](capturas/estado.jpg)
+![El círculo del estado: con todo entero, y con el turbo a medio gastar](capturas/estado.jpg)
 
 Abajo a la izquierda, un círculo enseña cómo va la nave:
 
@@ -212,6 +239,7 @@ Abajo a la izquierda, un círculo enseña cómo va la nave:
 |---|---|
 | Arriba a la izquierda | La [vida](#vida-placas-y-vidas), en azul, con su tanto por ciento |
 | Arriba a la derecha | El [escudo](#el-escudo), en celeste, con el suyo. Brilla en blanco al recibir un impacto, y se ve apagado mientras no protege |
+| En medio | El [turbo](#el-turbo) que queda, en verde, con la palabra BOOST: en blanco sobre lo que queda, y en verde sobre lo gastado |
 | Abajo | La energía del arma elegida, de su color y por los dos lados, y su símbolo |
 
 - Las barras se gastan hacia la línea de en medio: lo último que queda está junto a ella.
@@ -564,7 +592,7 @@ Para ver siempre la misma, elígela en [SETUP](#la-pantalla-setup), en GENERAL �
 
 ![Rumbo a la nave del nivel siguiente](capturas/rumbo.jpg)
 
-- Un clic, Espacio o Enter se la saltan. Escape la pausa.
+- Un clic, Espacio o Enter se la saltan. Si ganas con el turbo apretado, no: hay que volver a apretar. Escape la pausa.
 - Después de la última no hay adónde ir: se la ve arder, también en una de las cuatro escenas, y se gana la
   partida.
 - Con `flota = 0` no se ve la nave a la que va. Con `secuencia = 0` no hay escena, sino una cuenta atrás de 5
@@ -1414,7 +1442,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas y túneles. **Game**: las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar, ayudas y dianas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
-| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color; solo sale con las armas avanzadas. **Shields**: el color de los disparos contra los escudos |
+| ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color; solo sale con las armas avanzadas. **Shields**: el color de los disparos contra los escudos. **Boost**: el [turbo](#el-turbo) |
 | ENEMIES | Aerodeslizadores, mechas, mechas ligeros, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
@@ -1516,6 +1544,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `dano-choque` | La vida que se pierde al chocar. Con 0, chocar no hace daño | 1 |
 | `chispas-choque` | Las chispas que saltan al tocar algo, en %. Con 0, ninguna | 100 |
 | `estela` | Los segundos que tarda en apagarse la estela de la nave. Con 0 no hay | 0.65 |
+| `turbo`, `velocidad-turbo`, `recarga-turbo` y `color-turbo` | [El turbo](#el-turbo): lo que dura, lo que corre, lo que tarda en volver y el color de su barra | 4, 200, 1.4 y `189E4E` |
 | `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar vida, y los que tarda cada punto | 5 y 2 |
 | `color` | El color de la nave, de su luz y del Blaster. No cambia el de los menús | verde |
 | `color-menus` | El color de los bordes, los títulos y los botones de los menús. En SETUP, en GENERAL › Colours | verde |

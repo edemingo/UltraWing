@@ -1714,6 +1714,43 @@ pub const SECCIONES: &[Seccion] = &[
                 foto: Some("nave"),
                 ajustes: &[color("color-rompescudos", "Shield breaker colour")],
             },
+            Pagina {
+                nombre: "Boost",
+                foto: Some("nave"),
+                ajustes: &[
+                    barra(
+                        (
+                            "turbo",
+                            "Boost time",
+                            "seconds",
+                            "How long a full boost lasts while you hold the space bar. At 0 there is no boost.",
+                        ),
+                        [0.0, 30.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "velocidad-turbo",
+                            "Boost speed",
+                            "% of the top speed",
+                            "At 200 every ship flies twice as fast as when it speeds up.",
+                        ),
+                        [100.0, 300.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "recarga-turbo",
+                            "Boost recharge",
+                            "seconds per second",
+                            "How long each second of boost you use takes to come back.",
+                        ),
+                        [0.0, 20.0],
+                        0.1,
+                    ),
+                    color("color-turbo", "Bar colour"),
+                ],
+            },
         ],
     },
     Seccion {

@@ -468,6 +468,13 @@ pub struct Config {
     pub chispas_choque: f32,
     /// Segundos que tarda en apagarse la estela de la nave.
     pub estela: f32,
+    /// Los segundos que dura el turbo lleno, lo que corre con él, en tanto por ciento de lo que corre al acelerar, y
+    /// los segundos que tarda en volver cada uno que se gasta.
+    pub turbo: f32,
+    pub velocidad_turbo: f32,
+    pub recarga_turbo: f32,
+    /// El color de su barra.
+    pub color_turbo: u32,
     /// La que lleva el jugador, y la ficha de cada una, en el orden de `MODELOS`.
     pub nave: Modelo,
     pub fichas: [Ficha; 7],
@@ -685,6 +692,10 @@ impl Default for Config {
             dano_choque: 1,
             chispas_choque: 100.0,
             estela: 0.65,
+            turbo: 4.0,
+            velocidad_turbo: 200.0,
+            recarga_turbo: 1.4,
+            color_turbo: 0x189E4E,
             nave: Modelo::Arrow,
             fichas: MODELOS.map(Ficha::de_fabrica),
             modelo_aerodeslizadores: aerodeslizador::Modelo::Cobra,
@@ -1019,6 +1030,10 @@ impl Config {
             "dano-choque" => self.dano_choque = numero(nombre, valor, 0..=20)?,
             "chispas-choque" => self.chispas_choque = numero(nombre, valor, 0.0..=300.0)?,
             "estela" => self.estela = numero(nombre, valor, 0.0..=3.0)?,
+            "turbo" => self.turbo = numero(nombre, valor, 0.0..=30.0)?,
+            "velocidad-turbo" => self.velocidad_turbo = numero(nombre, valor, 100.0..=300.0)?,
+            "recarga-turbo" => self.recarga_turbo = numero(nombre, valor, 0.0..=20.0)?,
+            "color-turbo" => self.color_turbo = color(valor)?,
             "nave" => {
                 self.nave = match Modelo::de_antes(valor) {
                     Some(nave) => nave,
@@ -1239,6 +1254,10 @@ impl Config {
             "dano-choque" => self.dano_choque.to_string(),
             "chispas-choque" => self.chispas_choque.to_string(),
             "estela" => self.estela.to_string(),
+            "turbo" => self.turbo.to_string(),
+            "velocidad-turbo" => self.velocidad_turbo.to_string(),
+            "recarga-turbo" => self.recarga_turbo.to_string(),
+            "color-turbo" => nombre_de_color(self.color_turbo),
             "altura-tuneles" => self.altura_tuneles.to_string(),
             "espera-curacion" => self.espera_curacion.to_string(),
             "ritmo-curacion" => self.ritmo_curacion.to_string(),

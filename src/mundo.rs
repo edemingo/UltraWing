@@ -15,12 +15,13 @@ use crate::hangares;
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
 use crate::mecha::Ruido;
-use crate::nave::{CASCO, Modelo, Nave, TAMANO, piezas};
+use crate::nave::{CASCO, DEPRISA, Modelo, Nave, TAMANO, piezas};
 use crate::objetivos::{self, Meta, Objetivo};
 use crate::solido::{Forma, Solido};
 use crate::sonido::{Sonido, Suceso};
 use crate::tablero::{CUERPO, Tablero};
 use crate::torre::{CABEZA, PUESTOS};
+use crate::turbo::Turbo;
 
 /// Distancia del centro de la nave a sus vértices, en huecos.
 pub const RADIO: f32 = 0.4;
@@ -113,6 +114,8 @@ const APARTADA: f32 = 6.0;
 pub struct Ordenes {
     /// Deslizarse hacia la derecha y acelerar, de -1 a 1.
     pub mover: [f32; 2],
+    /// Apretar el turbo.
+    pub turbo: bool,
     pub disparar: bool,
     /// El botón derecho: disparar la auxiliar elegida, sin dejar el arma que se lleva. Sin las armas avanzadas, con
     /// la que se lleva, contra los escudos.
@@ -474,6 +477,7 @@ pub struct Mundo {
     color: u32,
     /// La luz que deja en el aire, y las puntas de las alas de las que sale, sin girar.
     pub estela: Estela,
+    pub turbo: Turbo,
     alas: [V3; 2],
     /// Segundos desde que la nave tocó algo, para el siguiente raspado, y la parte de una chispa que falta por saltar.
     sin_tocar: f32,
@@ -859,6 +863,7 @@ impl Mundo {
             tras_ganar: 0.0,
             color: config.color,
             estela: Estela::new(config.estela),
+            turbo: Turbo::new(config),
             alas: {
                 let [x, y, z] = por(config.nave.ala(), TAMANO);
                 [[x, y, z], [-x, y, z]]
@@ -1097,6 +1102,11 @@ impl Mundo {
         self.nave.empuje(self.velocidad)
     }
 
+    /// Lo que corre de más por el turbo, en huecos por segundo. Sus disparos lo llevan también: si no, los alcanzaría.
+    fn de_mas(&self) -> f32 {
+        (self.nave.empuje(1.0) - DEPRISA * self.velocidad).max(0.0)
+    }
+
     /// Si va más despacio por un disparo: los segundos que lleva así y los que le quedan.
     pub fn frenado(&self) -> Option<(f32, f32)> {
         self.freno.tiempos().filter(|_| self.vivo())
@@ -1254,6 +1264,7 @@ impl Mundo {
         self.arsenal.llenar(&self.config);
         self.cargadores = AUXILIARES.map(|a| Cargador::new(a, &self.config));
         self.barrera = self.config.ficha().escudo as f32;
+        self.turbo = Turbo::new(&self.config);
         (self.espera, self.quiere_disparar) = (0.0, 0.0);
         self.escudo = self.config.escudo;
     }
@@ -1262,6 +1273,8 @@ impl Mundo {
     fn volar(&mut self, segundos: f32, ordenes: &Ordenes) {
         let velocidad = self.velocidad * (1.0 - self.lentitud());
         let desde = self.centro();
+        let empuja = (self.turbo).avanzar(segundos, ordenes.turbo, &self.config);
+        self.nave.turbo = empuja.then_some(self.config.velocidad_turbo / 100.0);
         let (sitio, golpe) = (self.nave).volar(segundos, desde, ordenes, velocidad, &self.tablero);
         self.cuerpo.poner(sitio);
         self.cuerpo.solido.orientar(self.nave.giro());
@@ -1428,6 +1441,7 @@ impl Mundo {
             }
             let (centro, color) = (self.centro(), cual.color(&self.config));
             let mut disparo = Disparo::new(centro, &ordenes.mira, &self.tablero, color);
+            disparo.rapidez += self.de_mas();
             let sonido = match cual {
                 Auxiliar::Rompescudos => {
                     disparo.rompe = self.config.ficha().rompescudos.dano;
@@ -1706,6 +1720,7 @@ impl Mundo {
             let mira = correr(mira, aparte, self.nave.base.arriba());
             let mut disparo = Disparo::new(self.boca(canon), &mira, &self.tablero, color);
             disparo.fuerza = self.config.ficha().dano_de(arma);
+            disparo.rapidez += self.de_mas();
             disparo.rompe = if rompe { disparo.fuerza } else { 0 };
             (disparo.de, disparo.andanada) = (de, andanada);
             match arma {
@@ -4717,6 +4732,38 @@ mod tests {
         // Al levantarse deja de sonar.
         oye(&mut m, 0.3, 0.6);
         assert_eq!(oye(&mut m, 0.2, 0.6), [0, 0]);
+    }
+
+    #[test]
+    fn el_turbo_dobla_lo_mas_que_corre_cada_nave_y_se_acaba() {
+        for modelo in crate::nave::MODELOS {
+            let mut m = en_vuelo(&format!("nave = {modelo:?}"));
+            let tope = DEPRISA * m.velocidad;
+            let ordenes = |turbo, gas| Ordenes {
+                turbo,
+                mover: [0.0, gas],
+                ..Default::default()
+            };
+            pasar(&mut m, 1.0, ordenes(true, 1.0));
+            assert!((m.nave.empuje(tope) - 2.0).abs() < 0.03, "{modelo:?}");
+            // Sus disparos le sacan lo mismo que sin turbo.
+            m.disparos.clear();
+            let tira = Ordenes {
+                disparar: true,
+                mira: apunta(&m, suma(m.centro(), por(m.nave.frente(), 30.0))),
+                ..ordenes(true, 1.0)
+            };
+            m.avanzar(DT, &tira);
+            let saca = m.disparos[0].rapidez - m.nave.empuje(1.0);
+            assert!(saca > VELOCIDAD_DISPARO - tope - 0.1, "{modelo:?} {saca}");
+            // Al soltarlo vuelve a lo de antes, y se recarga.
+            let queda = m.turbo.parte(&m.config);
+            pasar(&mut m, 1.0, ordenes(false, 0.0));
+            assert!(m.nave.empuje(tope) < 1.0 && m.turbo.parte(&m.config) > queda);
+            // Con él apretado sin parar se acaba.
+            pasar(&mut m, 6.0, ordenes(true, 0.0));
+            assert!(m.nave.empuje(tope) < 0.7, "{modelo:?}");
+        }
     }
 
     #[test]

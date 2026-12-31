@@ -13,13 +13,15 @@ pub const TAMANO: f32 = 0.62;
 /// Lo que le falta para tocar el techo al aparecer: sale lo más alta posible.
 const SALIDA: f32 = 0.1;
 /// Lo que corre al acelerar y al frenar, en veces su velocidad: nunca se para.
-const DEPRISA: f32 = 1.6;
+pub const DEPRISA: f32 = 1.6;
 const DESPACIO: f32 = 0.5;
 /// Lo que se desliza de lado, en veces su velocidad.
 const DE_LADO: f32 = 0.6;
 /// Rapidez con la que coge el rumbo, la velocidad y el balanceo, y los radianes que gira por segundo.
 const RUMBO: f32 = 7.0;
 const ACELERAR: f32 = 2.5;
+/// Con la que entra el turbo, que se nota al momento.
+const ARRANCAR: f32 = 6.0;
 const BALANCEO: f32 = 6.0;
 const GIRO: f32 = 3.4;
 /// Lo más que se ladea.
@@ -199,6 +201,8 @@ pub struct Nave {
     pub velocidad: V3,
     /// Hacia dónde mira lo que ha tocado en este instante, si ha tocado algo.
     pub toca: Option<V3>,
+    /// Lo que corre con el turbo, en veces lo que corre al acelerar, mientras empuja.
+    pub turbo: Option<f32>,
     /// Lo que sobresale por delante, sin girar y en huecos.
     puntas: Vec<V3>,
 }
@@ -241,6 +245,7 @@ impl Nave {
             aturdida: 0.0,
             velocidad: [0.0; 3],
             toca: None,
+            turbo: None,
             puntas: Vec::new(),
         }
     }
@@ -335,14 +340,20 @@ impl Nave {
         let vira = gira(self.rumbo, ordenes.frente);
         self.rumbo += vira;
         self.alza += gira(self.alza, ordenes.alza);
-        let quiere = if gas > 0.0 {
+        let quiere = if let Some(veces) = self.turbo {
+            DEPRISA * veces
+        } else if gas > 0.0 {
             DEPRISA
         } else if gas < 0.0 {
             DESPACIO
         } else {
             1.0
         };
-        self.rapidez = hacia(self.rapidez, velocidad * quiere, ACELERAR, segundos);
+        let coge = match self.turbo {
+            Some(_) => ARRANCAR,
+            None => ACELERAR,
+        };
+        self.rapidez = hacia(self.rapidez, velocidad * quiere, coge, segundos);
         self.deslizar = hacia(
             self.deslizar,
             lado * velocidad * DE_LADO,

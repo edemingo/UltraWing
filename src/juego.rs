@@ -141,12 +141,12 @@ pub const TECLA_AUXILIARES: &str = "E";
 
 const AYUDA: &str = "\
 Mouse: steer and aim      Left button: shoot      Right button: shoot at shields
-Arrows or W A S D: speed up, slow down or slide sideways
+Arrows or W A S D: speed up, slow down or slide sideways      Space: boost
 Q: next weapon      Wheel: zoom      Esc: pause";
 /// Con las armas avanzadas.
 const AYUDA_AVANZADA: &str = "\
 Mouse: steer and aim      Left button: shoot      Right button: auxiliary weapon
-Arrows or W A S D: speed up, slow down or slide sideways
+Arrows or W A S D: speed up, slow down or slide sideways      Space: boost
 Q: next weapon      E: next auxiliary      Wheel: zoom      Esc: pause";
 
 impl Juego {
@@ -600,6 +600,7 @@ impl Juego {
                 boton(PointerButton::Secondary),
             )
         });
+        let turbo = ui.input(|i| i.key_down(Key::Space));
         let [otra_arma, otra_auxiliar, tabulador] = ui.input(|i| {
             let pulsada = |tecla: Key| {
                 (i.events.iter()).any(|e| {
@@ -620,6 +621,7 @@ impl Juego {
         self.gatillo_derecho = sigue(self.gatillo_derecho, derecho);
         Ordenes {
             mover,
+            turbo,
             disparar: self.gatillo,
             disparar_auxiliar: self.gatillo_derecho,
             otra_arma,
@@ -649,7 +651,19 @@ impl Juego {
             }
         } else if self.viaje.is_some() {
             let saltar = ui.input(|i| {
-                i.pointer.any_pressed() || i.key_pressed(Key::Space) || i.key_pressed(Key::Enter)
+                // El turbo apretado desde antes no cuenta.
+                i.pointer.any_pressed()
+                    || (i.events.iter()).any(|e| {
+                        matches!(
+                            e,
+                            Event::Key {
+                                key: Key::Space | Key::Enter,
+                                pressed: true,
+                                repeat: false,
+                                ..
+                            }
+                        )
+                    })
             });
             self.viajar(segundos, saltar);
         } else {
@@ -936,35 +950,61 @@ impl Juego {
         93.6 * self.config.tamano_circulos / 100.0
     }
 
-    /// Abajo a la izquierda, un círculo en cuartos. Arriba, la vida de la nave y su escudo; abajo, la energía y
+    /// Abajo a la izquierda, un círculo en cuartos. Arriba, la vida de la nave y su escudo; en medio, el turbo; abajo, la energía y
     /// el símbolo del arma y de la auxiliar que se llevan. Todas las barras siguen el borde.
     fn estado(&self, pintor: &egui::Painter, zona: Rect) {
         let (mundo, config, radio) = (&self.mundo, &self.config, self.radio());
         let veces = radio / 93.6;
         let centro = zona.left_bottom() + vec2(radio + 16.0, -radio - 16.0);
         let gris = Color32::from_gray;
-        pintor.circle_filled(centro, radio, Color32::from_black_alpha(170));
+        // Entre los dos semicírculos, la barra del turbo.
+        let franja = if config.turbo > 0.0 {
+            FRANJA * radio
+        } else {
+            0.0
+        };
+        let arriba = centro - vec2(0.0, franja);
+        let borde: Vec<_> = (0..=96)
+            .map(|i| {
+                let a = std::f32::consts::PI * i as f32 / 48.0;
+                (if i <= 48 { centro } else { arriba }) + egui::Vec2::angled(a) * radio
+            })
+            .collect();
+        let fondo = Color32::from_black_alpha(170);
+        pintor.add(egui::Shape::convex_polygon(
+            borde.clone(),
+            fondo,
+            Stroke::NONE,
+        ));
         let [ancho, alto] = [centro.x, centro.y].map(|c| c - radio..=c + radio);
         // Sin auxiliares, la de abajo es toda del arma.
         let auxiliar = config.auxiliares()[mundo.auxiliar()];
         let solo_el_arma = config.auxiliares().iter().all(Option::is_none);
         let alto = if solo_el_arma {
-            (centro.y - radio..=centro.y).into()
+            (arriba.y - radio..=arriba.y).into()
         } else {
-            egui::Rangef::from(alto)
+            egui::Rangef::new(arriba.y - radio, *alto.end())
         };
         pintor.vline(centro.x, alto, Stroke::new(1.0, gris(70)));
-        pintor.hline(ancho, centro.y, Stroke::new(1.5, gris(110)));
-        pintor.circle_stroke(centro, radio, Stroke::new(1.5, gris(130)));
+        let raya = Stroke::new(1.5, gris(110));
+        if franja > 0.0 {
+            let sitio = Rect::from_min_max(arriba - vec2(radio, 0.0), centro + vec2(radio, 0.0));
+            let parte = mundo.turbo.parte(config);
+            barra_del_turbo(pintor, sitio, parte, opaco(config.color_turbo));
+            pintor.hline(ancho.clone(), arriba.y, raya);
+        }
+        pintor.hline(ancho, centro.y, raya);
+        pintor.add(egui::Shape::closed_line(borde, Stroke::new(1.5, gris(130))));
         // Cada barra empieza junto a la línea de en medio: ahí queda lo último que se gasta.
         let barra = |lado: f32, abajo: f32, grosor: f32, parte: f32, color: Color32| {
+            let centro = if abajo < 0.0 { arriba } else { centro };
             let radios = [radio - 6.0 * veces - grosor * veces, radio - 6.0 * veces];
             for (parte, color) in [(1.0, gris(52)), (parte, color)] {
                 pintor.add(arco(centro, radios, [lado, abajo], parte, color));
             }
         };
         let numero = |lado: f32, parte: f32, color: Color32| {
-            let sitio = centro + vec2(lado * 32.0, -27.0) * veces;
+            let sitio = arriba + vec2(lado * 32.0, -27.0) * veces;
             let letra = FontId::proportional(18.0 * veces);
             let texto = format!("{} %", porcentaje(parte));
             let ancla = Align2::CENTER_CENTER;
@@ -1700,6 +1740,32 @@ fn hueco_partida(zona: Rect, i: usize) -> Rect {
     Rect::from_center_size(sitio, vec2(370.0, 60.0))
 }
 
+/// Lo alta que es la barra del turbo, en partes de un semicírculo.
+const FRANJA: f32 = 0.2;
+
+/// La barra del turbo, con su nombre: blanco sobre lo que queda, y del color de la barra sobre lo gastado.
+fn barra_del_turbo(pintor: &egui::Painter, sitio: Rect, parte: f32, color: Color32) {
+    pintor.rect_filled(sitio, 0.0, Color32::from_rgb(8, 12, 10));
+    let (lleno, vacio) = sitio.split_left_right_at_fraction(parte);
+    pintor.rect_filled(lleno, 0.0, color);
+    // Más claro que la barra: sobre negro se lee mejor.
+    let [r, g, b, _] = color.to_array().map(f32::from);
+    let aclara = 226.0 / r.max(g).max(b).max(1.0);
+    let claro = |c: f32| (c * aclara).min(255.0) as u8;
+    let claro = Color32::from_rgb(claro(r), claro(g), claro(b));
+    let letra = titular(0.86 * sitio.height());
+    for (trozo, tinta) in [(lleno, Color32::WHITE), (vacio, claro)] {
+        let pintor = pintor.with_clip_rect(trozo.intersect(pintor.clip_rect()));
+        pintor.text(
+            sitio.center(),
+            Align2::CENTER_CENTER,
+            "BOOST",
+            letra.clone(),
+            tinta,
+        );
+    }
+}
+
 /// La luz de una nave que revienta.
 const LUZ: Color32 = Color32::from_rgb(255, 246, 226);
 
@@ -2406,9 +2472,20 @@ mod tests {
             [Sonido::Acelera, Sonido::EstallaNave].map(|s| suena(&j, s)),
             [1, 1]
         );
-        // La última acaba en la victoria, y se puede saltar.
+        // El turbo va mientras se aprieta la barra espaciadora.
+        pasar(&ctx, &mut j, 60, vec![tecla(Key::Space, true)]);
+        let queda = j.mundo.turbo.parte(&j.config);
+        assert!((queda - 0.75).abs() < 0.02, "{queda}");
+        pasar(&ctx, &mut j, 30, vec![tecla(Key::Space, false)]);
+        assert!(j.mundo.turbo.parte(&j.config) > queda);
+        // La última acaba en la victoria, y se puede saltar. Tenerla apretada desde antes no la salta.
+        pasar(&ctx, &mut j, 5, vec![tecla(Key::Space, true)]);
         j.mundo.enemigos.clear();
-        pasar(&ctx, &mut j, 60, vec![]);
+        for _ in 0..60 {
+            pasar(&ctx, &mut j, 1, vec![tecla(Key::Space, true)]);
+        }
+        assert!(j.viaje.is_some() && j.fin().is_none());
+        pasar(&ctx, &mut j, 1, vec![tecla(Key::Space, false)]);
         assert!(j.viaje.is_some() && j.fin().is_none());
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Space, true)]);
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Space, false)]);
@@ -3310,6 +3387,7 @@ mod tests {
             "theHunt",
             ".conf",
             ".dat",
+            "BOOST",
             TECLA_ARMAS,
             TECLA_AUXILIARES,
             "ultrawing",

@@ -36,6 +36,7 @@ mod solido;
 mod sonido;
 mod tablero;
 mod torre;
+mod turbo;
 mod viaje;
 
 use config::Config;
