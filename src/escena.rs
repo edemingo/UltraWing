@@ -12,7 +12,7 @@ use crate::cuerpo::Cuerpo;
 use crate::disenos;
 use crate::enemigos::{Enemigo, se_ven};
 use crate::fichas::Ficha;
-use crate::flota::{self, Flota, Postura, Rota, Rotor};
+use crate::flota::{self, Flota, Postura, Rota, Rotor, azar};
 use crate::gravedad::{ARRIBA, Base};
 use crate::hangares::{Brillo, Hangar};
 use crate::huella::Ventana;
@@ -30,6 +30,7 @@ use crate::torre::piezas::{
 };
 use crate::torre::piezas_de_cohetes::{self, CABEZAS};
 use crate::torre::{self, Torre};
+use crate::ventanas::{ESTILOS, Estilo, Ventanas};
 use crate::viaje::Viaje;
 use eframe::egui::{self, Pos2, Rect, vec2};
 use eframe::egui_glow::{CallbackFn, ShaderVersion};
@@ -2029,12 +2030,12 @@ fn malla_del_mecha(piezas: &[PiezaDeMecha]) -> (Malla, i32) {
 }
 
 /// Las de una torre, igual: en el color van su hueso, su tono y, si es un cohete en su tubo, cuál, contando desde uno.
-fn malla_de_la_torre(piezas: &[PiezaDeTorre]) -> (Malla, i32) {
+fn malla_de_la_torre<'a>(piezas: impl Iterator<Item = &'a PiezaDeTorre> + Clone) -> (Malla, i32) {
     let mut malla = Malla::default();
     let mut detalles = 0;
     for fina in [false, true] {
         detalles = (malla.0.len() / POR_VERTICE) as i32;
-        for pieza in piezas.iter().filter(|p| p.fina == fina) {
+        for pieza in piezas.clone().filter(|p| p.fina == fina) {
             let cohete = pieza.cohete.map_or(0, |c| c + 1);
             let datos = [pieza.hueso, pieza.tono as usize, cohete].map(|n| n as f32);
             for (esquinas, lisos) in &pieza.triangulos {
@@ -2049,8 +2050,18 @@ fn malla_de_la_torre(piezas: &[PiezaDeTorre]) -> (Malla, i32) {
     (malla, detalles)
 }
 
+/// La de cañones, con las ventanas de cada estilo.
+fn mallas_de_las_torres(ventanas: &Ventanas) -> [(Malla, i32); 3] {
+    ESTILOS.map(|estilo| {
+        let suyas = torre::piezas::ventanas(estilo, ventanas);
+        malla_de_la_torre(piezas_de_la_torre().iter().chain(&suyas))
+    })
+}
+
 /// Una torre, lista para dibujar.
 struct EstampaDeTorre {
+    /// El estilo de sus ventanas.
+    estilo: Estilo,
     huesos: [f32; 16 * piezas_de_cohetes::HUESOS],
     tonos: [f32; 4 * torre::piezas::TONOS],
     /// Lo agrietada que está, y por dónde se ha partido la cabina.
@@ -2061,11 +2072,12 @@ struct EstampaDeTorre {
 }
 
 impl EstampaDeTorre {
-    fn new(torre: &Torre, e: &Enemigo, cerca: bool) -> Self {
+    fn new(torre: &Torre, e: &Enemigo, cerca: bool, ventanas: &Ventanas) -> Self {
         let (cuerpo, color, rota) = (&e.cuerpo, rgb(e.color), e.desarmada());
         let lanzadera = torre.lanzadera.as_ref();
         // Se enciende según se acerca su disparo.
         let carga = por([1.0, 0.25, 0.18], 0.45 + 0.6 * e.brillo().min(1.0));
+        let [_, ventana] = ventanas.colores();
         let mut tonos = [0.0; 4 * torre::piezas::TONOS];
         for (suyos, tono) in tonos.chunks_exact_mut(4).zip([
             DeLaTorre::Cuerpo,
@@ -2076,6 +2088,7 @@ impl EstampaDeTorre {
             DeLaTorre::Carga,
             DeLaTorre::Blanco,
             DeLaTorre::Luz,
+            DeLaTorre::Cristal,
         ]) {
             // Con un 2, brilla solo.
             let ([r, g, b], luz) = match tono {
@@ -2086,12 +2099,13 @@ impl EstampaDeTorre {
                 DeLaTorre::Franja => ([0.8, 0.55, 0.16], 0.0),
                 DeLaTorre::Blanco => ([0.95; 3], 0.0),
                 // Sin los cañones, se apaga entera.
-                DeLaTorre::Carga | DeLaTorre::Luz if rota => ([0.08; 3], 0.0),
+                DeLaTorre::Carga | DeLaTorre::Luz | DeLaTorre::Cristal if rota => ([0.08; 3], 0.0),
                 // La punta de los cohetes, y el visor.
                 DeLaTorre::Carga if lanzadera.is_some() => ([0.95, 0.24, 0.12], 0.0),
                 DeLaTorre::Luz if lanzadera.is_some() => ([1.0, 0.3, 0.14], 2.0),
                 DeLaTorre::Carga => (carga, 2.0),
-                DeLaTorre::Luz => ([0.35, 0.8, 1.0], 2.0),
+                DeLaTorre::Luz => (ventana, 2.0),
+                DeLaTorre::Cristal => (por(ventana, 0.4), 2.0),
             };
             suyos.copy_from_slice(&[r, g, b, luz]);
         }
@@ -2127,7 +2141,11 @@ impl EstampaDeTorre {
             true => torre::piezas::CORTE,
             false => 1e3,
         };
+        // Según dónde está, que no cambia nunca.
+        let [a, _, b] = cuerpo.centro().map(|n| (n.abs() * 10.0) as usize);
+        let estilo = ventanas.toca((azar(a, b) * ESTILOS.len() as f32) as usize);
         Self {
+            estilo,
             huesos,
             tonos,
             estado: [e.danado(), corte],
@@ -2139,7 +2157,12 @@ impl EstampaDeTorre {
 }
 
 /// Las torres que se ven. Son macizas, como los mechas.
-fn estampas_de_torres(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeTorre> {
+fn estampas_de_torres(
+    mundo: &Mundo,
+    camara: &Camara,
+    aspecto: f32,
+    ventanas: &Ventanas,
+) -> Vec<EstampaDeTorre> {
     (mundo.enemigos.iter())
         .filter_map(|e| Some((e, e.cuerpo.torre.as_ref()?)))
         .filter(|(e, _)| {
@@ -2148,7 +2171,7 @@ fn estampas_de_torres(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estam
         })
         .map(|(e, torre)| {
             let cerca = largo(resta(e.cuerpo.centro(), camara.ojo)) < 2.0 * DETALLE;
-            EstampaDeTorre::new(torre, e, cerca)
+            EstampaDeTorre::new(torre, e, cerca, ventanas)
         })
         .collect()
 }
@@ -2474,7 +2497,7 @@ uniform highp int u_modo;
 uniform vec3 u_ojo;
 // Un mecha, una torre o un caza: la postura de sus huesos, los colores con su brillo y las placas que conserva.
 uniform mat4 u_huesos[19];
-uniform vec4 u_tonos[8];
+uniform vec4 u_tonos[9];
 uniform float u_vivas[20];
 // Lo que hay del centro de una arista a su borde, como poco, por hueco de distancia.
 const float ARISTA_LEJOS = 0.0009;
@@ -2964,9 +2987,9 @@ struct Pintor {
     detalles: i32,
     /// Las de los cazas, igual, en el orden de sus modelos, y detrás las de los aerodeslizadores.
     naves: Vec<(Buffer, i32)>,
-    /// Lo mismo, de una torre.
-    torre: Buffer,
-    detalles_de_torre: i32,
+    /// Lo mismo, de una torre, con las ventanas de cada estilo, y las que hay que cargar si cambian.
+    torres: [(Buffer, i32); 3],
+    torres_nuevas: Option<[(Malla, i32); 3]>,
     lanzacohetes: Buffer,
     detalles_de_lanzacohetes: i32,
     movil: Buffer,
@@ -2983,6 +3006,12 @@ impl Pintor {
             self.estrellas.cargar(gl, &estrellas);
             self.tablero.cargar(gl, &tablero);
             self.aristas.cargar(gl, &aristas);
+        }
+        if let Some(nuevas) = self.torres_nuevas.take() {
+            for ((buffer, suyos), (malla, detalles)) in self.torres.iter_mut().zip(nuevas) {
+                buffer.cargar(gl, &malla);
+                *suyos = detalles;
+            }
         }
         if let Some(nuevos) = self.hangares_nuevos.take() {
             let nada = [(); 2].map(|_| [(); 2].map(|_| Malla::default()));
@@ -3180,7 +3209,10 @@ impl Pintor {
                         gl.uniform_1_f32_slice(donde[3].as_ref(), quedan);
                         (&self.lanzacohetes, self.detalles_de_lanzacohetes)
                     }
-                    None => (&self.torre, self.detalles_de_torre),
+                    None => {
+                        let (suya, detalles) = &self.torres[t.estilo as usize];
+                        (suya, *detalles)
+                    }
                 };
                 piezas.dibujar_solo(gl, if t.cerca { piezas.vertices } else { detalles });
             }
@@ -3234,6 +3266,7 @@ pub struct Escena {
     pintor: Arc<Mutex<Pintor>>,
     /// La de la nave del jugador, con sus colores.
     ficha: Ficha,
+    ventanas: Ventanas,
     color_dianas: V3,
     color_objetivos: V3,
     luces_de_la_flota: Vec<flota::Luz>,
@@ -3273,10 +3306,8 @@ impl Escena {
             malla.cargar(gl, &piezas);
             naves.push((malla, detalles));
         }
-        let (piezas, detalles_de_torre) = malla_de_la_torre(piezas_de_la_torre());
-        let mut torre = Buffer::new(gl)?;
-        torre.cargar(gl, &piezas);
-        let (piezas, detalles_de_lanzacohetes) = malla_de_la_torre(piezas_de_cohetes::piezas());
+        let (piezas, detalles_de_lanzacohetes) =
+            malla_de_la_torre(piezas_de_cohetes::piezas().iter());
         let mut lanzacohetes = Buffer::new(gl)?;
         lanzacohetes.cargar(gl, &piezas);
         let pintor = Pintor {
@@ -3301,8 +3332,12 @@ impl Escena {
             ligero,
             detalles_de_ligero,
             naves,
-            torre,
-            detalles_de_torre,
+            torres: [
+                (Buffer::new(gl)?, 0),
+                (Buffer::new(gl)?, 0),
+                (Buffer::new(gl)?, 0),
+            ],
+            torres_nuevas: Some(mallas_de_las_torres(&config.ventanas)),
             lanzacohetes,
             detalles_de_lanzacohetes,
             movil: Buffer::new(gl)?,
@@ -3313,6 +3348,7 @@ impl Escena {
         Ok(Self {
             pintor: Arc::new(Mutex::new(pintor)),
             ficha: *config.ficha(),
+            ventanas: config.ventanas,
             color_dianas: rgb(config.color_dianas),
             color_objetivos: rgb(config.color_objetivos),
             luces_de_la_flota: flota.luces,
@@ -3341,6 +3377,10 @@ impl Escena {
         pintor.cielo = rgb(config.color_cielo);
         pintor.cuadritos = config.cuadritos as f32;
         self.ficha = *config.ficha();
+        if self.ventanas != config.ventanas {
+            pintor.torres_nuevas = Some(mallas_de_las_torres(&config.ventanas));
+            self.ventanas = config.ventanas;
+        }
         self.color_dianas = rgb(config.color_dianas);
         self.color_objetivos = rgb(config.color_objetivos);
     }
@@ -3475,7 +3515,7 @@ impl Escena {
             ojo: camara.ojo,
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
             descarga: malla_descarga(mundo, camara, rgb(self.ficha.color)),
-            torres: estampas_de_torres(mundo, camara, zona.aspect_ratio()),
+            torres: estampas_de_torres(mundo, camara, zona.aspect_ratio(), &self.ventanas),
             mechas: estampas(mundo, camara, zona.aspect_ratio()),
             naves: (estampas_de_naves(mundo, camara, zona.aspect_ratio()).into_iter())
                 .chain(estampa_del_jugador(mundo, &self.ficha))
@@ -3557,7 +3597,7 @@ mod tests {
         assert!(!torres.is_empty() && !lanzan.is_empty());
         for e in lanzan {
             let torre = e.cuerpo.torre.as_ref().unwrap();
-            let t = EstampaDeTorre::new(torre, e, true);
+            let t = EstampaDeTorre::new(torre, e, true, &Ventanas::default());
             for (cual, hueso) in CABEZAS.into_iter().enumerate() {
                 let m = &t.huesos[16 * hueso..16 * (hueso + 1)];
                 let p = [
@@ -3572,7 +3612,12 @@ mod tests {
             }
         }
         for e in torres {
-            let t = EstampaDeTorre::new(e.cuerpo.torre.as_ref().unwrap(), e, true);
+            let t = EstampaDeTorre::new(
+                e.cuerpo.torre.as_ref().unwrap(),
+                e,
+                true,
+                &Ventanas::default(),
+            );
             let en = |hueso: usize, p: V3| {
                 let m = &t.huesos[16 * hueso..16 * (hueso + 1)];
                 [0, 1, 2].map(|i| m[i] * p[0] + m[4 + i] * p[1] + m[8 + i] * p[2] + m[12 + i])
@@ -3587,7 +3632,7 @@ mod tests {
             }
         }
         for piezas in [piezas_de_la_torre(), piezas_de_cohetes::piezas()] {
-            let (malla, detalles) = malla_de_la_torre(piezas);
+            let (malla, detalles) = malla_de_la_torre(piezas.iter());
             assert!(detalles > 0 && (detalles as usize) < malla.0.len() / POR_VERTICE);
         }
     }

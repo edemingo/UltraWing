@@ -15,6 +15,7 @@ use crate::nave::{MODELOS, Modelo};
 use crate::tablero::Cuadro;
 use crate::torre::PUESTOS;
 use crate::torre::cohetes::TUBOS;
+use crate::ventanas::{ESTILOS, Estilo, MEZCLADAS, Ventanas};
 use crate::viaje::{ESCENAS, Escena};
 use std::fmt::Display;
 use std::ops::RangeInclusive;
@@ -35,6 +36,11 @@ Los nombres están en el manual, MANUAL.md, y en lo que se exporta desde SETUP";
 pub const VARIADAS: &str = "Variadas";
 /// Y para que se sorteen en cada partida.
 pub const ALEATORIA: &str = "Aleatoria";
+
+/// Cómo se llama en el fichero un estilo de ventanas, o que vayan mezclados.
+fn nombre_de_ventanas(estilo: Option<Estilo>) -> &'static str {
+    estilo.map_or(MEZCLADAS, Estilo::nombre)
+}
 
 /// Cómo se cuenta la destrucción de una nave: siempre igual, o cada vez de una manera.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -436,6 +442,7 @@ pub struct Config {
     /// El color de lo que arde dentro, y lo que brilla, en tanto por ciento.
     pub color_turbinas: u32,
     pub fuego_turbinas: f32,
+    pub ventanas: Ventanas,
     /// Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, hay una cuenta atrás.
     pub secuencia: bool,
     /// Y cuál de las escenas es.
@@ -590,6 +597,7 @@ impl Default for Config {
             giro_turbinas: 20.0,
             color_turbinas: 0xFF2A12,
             fuego_turbinas: 100.0,
+            ventanas: Ventanas::default(),
             secuencia: true,
             escena_final: EscenaFinal::Aleatoria,
             intensidad_aristas: 100.0,
@@ -904,6 +912,14 @@ impl Config {
             }
             "color-turbinas" => self.color_turbinas = color(valor)?,
             "fuego-turbinas" => self.fuego_turbinas = numero(nombre, valor, 0.0..=100.0)?,
+            "ventanas" => {
+                let mut todas = vec![None];
+                todas.extend(ESTILOS.map(Some));
+                self.ventanas.estilo = modelo("ventanas", &todas, nombre_de_ventanas, valor)?;
+            }
+            "grosor-ventanas" => self.ventanas.grosor = numero(nombre, valor, 25.0..=200.0)?,
+            "color-ventanas" => self.ventanas.color = color(valor)?,
+            "color-ventanas-altas" => self.ventanas.color_altas = color(valor)?,
             "giro-turbinas" => self.giro_turbinas = numero(nombre, valor, 0.0..=120.0)?,
             "flota" => self.flota = numero(nombre, valor, 0..=1)? == 1,
             "distancia-flota" => {
@@ -1107,6 +1123,10 @@ impl Config {
             "giro-turbinas" => self.giro_turbinas.to_string(),
             "color-turbinas" => nombre_de_color(self.color_turbinas),
             "fuego-turbinas" => self.fuego_turbinas.to_string(),
+            "ventanas" => nombre_de_ventanas(self.ventanas.estilo).to_owned(),
+            "grosor-ventanas" => self.ventanas.grosor.to_string(),
+            "color-ventanas" => nombre_de_color(self.ventanas.color),
+            "color-ventanas-altas" => nombre_de_color(self.ventanas.color_altas),
             "flota" => (self.flota as u8).to_string(),
             "distancia-flota" => self.distancia_flota.to_string(),
             "intensidad-aristas" => self.intensidad_aristas.to_string(),

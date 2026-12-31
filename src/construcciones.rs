@@ -6,14 +6,13 @@ use crate::flota::azar;
 use crate::hangares::Hangar;
 use crate::mates::*;
 use crate::objetivos;
+use crate::ventanas::{self, Banda, Ventanas};
 use std::sync::{Arc, Mutex};
 
 /// Las más que se pueden pedir en la cubierta y en el resto del casco.
 pub const EN_LA_CUBIERTA: usize = 24;
 pub const EN_EL_CASCO: usize = 60;
 
-const VENTANA: Tono = Tono::Luz([1.0, 0.72, 0.3]);
-const AZULADA: Tono = Tono::Luz([0.35, 0.85, 1.0]);
 /// Los cuadros por hueco a los que se ajustan las de la cubierta, y los escalones de altura por hueco: así son
 /// macizas justo donde se ven.
 const CUADROS: f32 = 5.0;
@@ -46,7 +45,6 @@ pub struct Grupo {
     bloque: [f32; 2],
     cima: f32,
     bultos: Vec<([f32; 2], [f32; 2], f32)>,
-    semilla: usize,
     escala: f32,
 }
 
@@ -105,7 +103,6 @@ impl Grupo {
                     )
                 })
                 .collect(),
-            semilla,
             escala: k,
         }
     }
@@ -400,18 +397,20 @@ impl Casco {
             0 => Arc::default(),
             _ => del_casco(plano, &self.macizo),
         };
-        for s in sitios.iter() {
-            if let Lleva::Grupo(grupo) = &s.lleva {
-                self.grupo(&s.marco, grupo, -HUNDIDA);
-            }
+        let grupos = sitios.iter().filter_map(|s| match &s.lleva {
+            Lleva::Grupo(grupo) => Some((s, grupo)),
+            _ => None,
+        });
+        for (i, (s, grupo)) in grupos.enumerate() {
+            self.grupo(&s.marco, grupo, -HUNDIDA, (&plano.ventanas, i));
         }
     }
 
     /// Las de una cubierta.
-    pub fn sobre_la_cubierta(&mut self, puestos: &[Puesto]) {
-        for p in puestos {
+    pub fn sobre_la_cubierta(&mut self, puestos: &[Puesto], ventanas: &Ventanas) {
+        for (i, p) in puestos.iter().enumerate() {
             let marco = Marco::recto([p.sitio[0], 0.0, p.sitio[1]]);
-            self.grupo(&marco, &p.grupo, 0.0);
+            self.grupo(&marco, &p.grupo, 0.0, (ventanas, i));
         }
     }
 
@@ -451,52 +450,75 @@ impl Casco {
         self.plana(marco, &a, pared, medio, true);
     }
 
-    /// Ventanas en fila por las cuatro paredes de un tronco: a qué altura y lo que miden de alto. Unas cuantas están
-    /// apagadas.
+    /// Las ventanas de un tronco, por sus cuatro paredes: a qué altura están y lo que miden de alto.
     fn luces(
         &mut self,
         marco: &Marco,
         ([ax, az], y0): ([f32; 2], f32),
         ([bx, bz], y1): ([f32; 2], f32),
         [y, alto]: [f32; 2],
-        tono: Tono,
-        semilla: usize,
+        (bandas, trozos, color): (&[Banda], &[[f32; 2]], V3),
     ) {
-        let en = |y: f32| {
-            let t = (y - y0) / (y1 - y0);
-            [ax + (bx - ax) * t + 0.05, az + (bz - az) * t + 0.05]
-        };
-        let ([wx, wz], [vx, vz], arriba) = (en(y), en(y + alto), y + alto);
-        for lado in 0..4 {
-            let medio = if lado % 2 == 0 { bx } else { bz };
-            let util = 2.0 * medio - 1.0;
-            let n = (util / 1.5) as usize;
-            for i in (0..n).filter(|i| azar(semilla + lado, i * 3) >= 0.35) {
-                let s = -medio + 0.5 + (i as f32 + 0.2) * util / n as f32;
-                let q = s + 0.9;
-                let cara = match lado {
-                    0 => [[s, y, -wz], [q, y, -wz], [q, arriba, -vz], [s, arriba, -vz]],
-                    2 => [[s, y, wz], [q, y, wz], [q, arriba, vz], [s, arriba, vz]],
-                    1 => [[wx, y, s], [wx, y, q], [vx, arriba, q], [vx, arriba, s]],
-                    _ => [[-wx, y, s], [-wx, y, q], [-vx, arriba, q], [-vx, arriba, s]],
-                };
-                self.plana(marco, &cara, tono, [0.0, y, 0.0], false);
+        for b in bandas {
+            let [y, arriba] = b.altos.map(|a| y + (0.5 + a) * alto);
+            let en = |y: f32| {
+                let t = (y - y0) / (y1 - y0);
+                [ax + (bx - ax) * t + 0.05, az + (bz - az) * t + 0.05]
+            };
+            let ([wx, wz], [vx, vz]) = (en(y), en(arriba));
+            for lado in 0..4 {
+                for [p, q] in trozos {
+                    // Las paredes van de dos en dos: la línea dobla la esquina que comparten.
+                    let [p, q] = match lado {
+                        0 | 3 => [1.0 - q, 1.0 - p],
+                        _ => [*p, *q],
+                    };
+                    let s = |w: f32, t: f32| (2.0 * t - 1.0) * w;
+                    let cara = match lado {
+                        0 | 2 => {
+                            let l = lado as f32 - 1.0;
+                            [[p, y], [q, y], [q, arriba], [p, arriba]].map(|[t, alto]| {
+                                let (x, z) = if alto == y { (wx, wz) } else { (vx, vz) };
+                                [s(x, t), alto, l * z]
+                            })
+                        }
+                        _ => {
+                            let l = 2.0 - lado as f32;
+                            [[p, y], [q, y], [q, arriba], [p, arriba]].map(|[t, alto]| {
+                                let (x, z) = if alto == y { (wx, wz) } else { (vx, vz) };
+                                [l * x, alto, s(z, t)]
+                            })
+                        }
+                    };
+                    let tono = Tono::Luz(por(color, b.luz));
+                    self.plana(marco, &cara, tono, [0.0, y, 0.0], false);
+                }
             }
         }
     }
 
-    fn grupo(&mut self, marco: &Marco, g: &Grupo, suelo: f32) {
+    fn grupo(
+        &mut self,
+        marco: &Marco,
+        g: &Grupo,
+        suelo: f32,
+        (ventanas, puesto): (&Ventanas, usize),
+    ) {
+        // Mezclados, van por turnos: así no se juntan los del mismo. Los dos cuerpos de un edificio llevan el suyo.
+        let estilo = ventanas.toca(puesto);
+        let (bandas, trozos) = (ventanas.bandas(estilo), ventanas::trozos(estilo));
+        let [de_abajo, de_arriba] = ventanas.colores();
         let (claro, oscuro) = (Tono::Casco, Tono::Oscuro);
         let menos = |m: [f32; 2], n: f32| m.map(|m| m - n);
         let (abajo, arriba) = ((g.casa, suelo), (menos(g.casa, ENTRA), g.alto));
         self.tronco(marco, abajo, arriba, [oscuro, claro]);
-        let ventanas = [g.alto * 0.45, 0.5 * g.escala.max(0.6)];
-        self.luces(marco, abajo, arriba, ventanas, VENTANA, g.semilla);
+        let donde = [g.alto * 0.45, 0.5 * g.escala.max(0.6)];
+        self.luces(marco, abajo, arriba, donde, (&bandas, trozos, de_abajo));
         let encima = marco.mueve([0.0, 0.0, g.atras]);
         let (abajo, arriba) = ((g.bloque, g.alto), (menos(g.bloque, ENTRA), g.cima));
         self.tronco(&encima, abajo, arriba, [claro, claro]);
-        let ventanas = [g.cima - 1.4 * g.escala.max(0.6), 0.6 * g.escala.max(0.6)];
-        self.luces(&encima, abajo, arriba, ventanas, AZULADA, g.semilla + 9);
+        let donde = [g.cima - 1.4 * g.escala.max(0.6), 0.6 * g.escala.max(0.6)];
+        self.luces(&encima, abajo, arriba, donde, (&bandas, trozos, de_arriba));
         // La antena no para a nadie.
         let macizo = self.macizo.len();
         let antena = marco.mueve([g.bloque[0] * 0.3, 0.0, g.atras]);
@@ -630,6 +652,33 @@ mod tests {
                     let muros = |c| matches!(c, Cuadro::Muro | Cuadro::Bloque | Cuadro::Tunel(_));
                     assert!(t.cajas().iter().all(|(.., c)| !muros(*c)));
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn las_ventanas_solo_cambian_lo_que_se_ve() {
+        use crate::ventanas::{Estilo, Ventanas};
+        for capital in CAPITALES {
+            let caras = |estilo| {
+                let ventanas = Ventanas {
+                    estilo,
+                    ..Ventanas::default()
+                };
+                let plano = Plano {
+                    ventanas,
+                    ..plano(capital, [60.0, 240.0])
+                };
+                let casco = Casco::new(plano);
+                // Las ventanas no paran a nadie ni cambian nada más.
+                let luces = casco.caras.iter().filter(|c| matches!(c.1, Tono::Luz(_)));
+                (casco.macizo.len(), casco.filos.len(), luces.count())
+            };
+            let mezcladas = caras(None);
+            let puras = [Estilo::Continua, Estilo::Ventanal, Estilo::Corte].map(|e| caras(Some(e)));
+            for p in puras {
+                assert_eq!((p.0, p.1), (mezcladas.0, mezcladas.1), "{capital:?}");
+                assert_ne!(p.2, mezcladas.2);
             }
         }
     }

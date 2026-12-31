@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.44.0 PUBLICADA (2026-12-31), nada a medias: ventanas y luces en línea, tres estilos mezclados.** Todo en [[ultrawing-ventanas]].
+
 **v1.43.0 PUBLICADA (2026-12-31), nada a medias: las siete naves del jugador nuevas, de sus fotos, con aristas configurables y toda la configuración por nave.** Todo en [[ultrawing-naves-1-43]].
 
 **v1.42.0 PUBLICADA (2026-12-31), nada a medias: turbo con la barra espaciadora y barra BOOST.** Todo en [[ultrawing-turbo]].

@@ -1524,6 +1524,32 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.0, 100.0],
                         5.0,
                     ),
+                    con(
+                        (
+                            "ventanas",
+                            "Windows",
+                            "",
+                            "Those of buildings and Towers, and the lights on the sides of command ships. Mixed: some of each. Line: thin, all the way around. Glass: a wide band with a bright edge. Broken line: a long stroke and a short one.",
+                        ),
+                        Control::Lista(&[
+                            ("Mezcladas", "Mixed"),
+                            ("Continua", "Line"),
+                            ("Ventanal", "Glass"),
+                            ("Corte", "Broken line"),
+                        ]),
+                    ),
+                    barra(
+                        (
+                            "grosor-ventanas",
+                            "Window line width",
+                            "%",
+                            "How thick the light line of the windows is.",
+                        ),
+                        [25.0, 200.0],
+                        5.0,
+                    ),
+                    color("color-ventanas", "Lower windows"),
+                    color("color-ventanas-altas", "Upper windows and Towers"),
                     barra(
                         (
                             "estrellas",

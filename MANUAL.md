@@ -14,7 +14,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [La nave](#la-nave): las siete que hay, [sus parámetros](#los-parámetros-de-una-nave) y [sus colores](#los-colores-de-una-nave), vuelo, [el turbo](#el-turbo), choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
 - [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
-- [Las construcciones de la nave](#las-construcciones-de-la-nave), [los hangares](#los-hangares) y [el laberinto](#el-laberinto), que viene apagado
+- [Las construcciones de la nave](#las-construcciones-de-la-nave), [sus ventanas](#las-ventanas), [los hangares](#los-hangares) y [el laberinto](#el-laberinto), que viene apagado
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas), [las barras de las armas](#las-barras-de-las-armas),
   [el disparo contra los escudos](#el-disparo-contra-los-escudos) y [las armas avanzadas](#las-armas-avanzadas)
@@ -369,7 +369,7 @@ Las turbinas giran a 20 vueltas por minuto. Lo cambia `giro-turbinas`, de 0, par
 `color-turbinas` cambia el color, y `fuego-turbinas`, lo que brilla, de 0, apagado, a 100. Al reventar la nave se van
 frenando, y en las destruidas están quietas.
 
-El color de la nave y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con
+El color de la nave, el de [sus luces](#las-ventanas) y las estrellas se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con
 `color-casco` y `estrellas`. La velocidad y el fuego de las turbinas, también ahí.
 
 ### Volar alrededor de la nave
@@ -530,7 +530,7 @@ luz sale hacia fuera, así que se ve al asomarse por ese lado.
 Los puntos estratégicos alimentan el escudo azul del puente: mientras quede uno, los disparos a sus luces no hacen
 nada. Al caer el último, también los del casco, el escudo se apaga y sale **Bridge shield down**.
 
-Entonces hay que romper las once luces de lo alto. Cada una aguanta 20 puntos (`vida-luces`): 10 disparos del Blaster
+Entonces hay que romper las once luces de lo alto, que juntas forman una sola línea. Cada una aguanta 20 puntos (`vida-luces`): 10 disparos del Blaster
 de la Arrow, o uno de su Cannon. Al romperse se quedan a oscuras. Están muy por encima de la cubierta: apunta hacia arriba, o sube hasta ellas.
 
 Con **Attack the ship** apagado en [SETUP](#la-pantalla-setup), en GENERAL › Game (`objetivos = 0`), el objetivo es
@@ -540,7 +540,7 @@ eliminar a todos los enemigos. También lo es en un tablero propio que no sea al
 
 ![La cubierta del nivel 6, con sus construcciones y las Torres en los bordes](capturas/construcciones.jpg)
 
-La nave lleva por todos sus lados grupos pequeños de construcciones: una casamata con ventanas encendidas, algo encima y
+La nave lleva por todos sus lados grupos pequeños de construcciones: una casamata con [ventanas](#las-ventanas) encendidas, algo encima y
 unos bultos alrededor. Son de su misma chapa y del mismo color, y siempre están en los mismos sitios.
 
 - Hay diez grupos en la cubierta (`construcciones`) y cuarenta entre los costados y la panza (`construcciones-casco`). En
@@ -548,6 +548,31 @@ unos bultos alrededor. Son de su misma chapa y del mismo color, y siempre están
 - Son macizas: paran los disparos, los tuyos y los de los enemigos, y sirven para esconderse.
 - Dejan libres la salida, los alrededores de los puntos estratégicos y los de [los hangares](#los-hangares).
 - El color es el de la nave: `color-casco`, en SETUP › GENERAL › Space.
+
+### Las ventanas
+
+![Los tres estilos: línea, ventanal y línea con corte](capturas/ventanas.jpg)
+
+Las ventanas de los edificios y de las Torres son líneas de luz, igual que las luces de los costados de las naves capitales. Las hay de tres estilos:
+
+- **Line:** una línea fina que da la vuelta entera.
+- **Glass:** una banda ancha de cristal con el filo encendido.
+- **Broken line:** una línea larga que dobla la esquina, un corte y un trazo corto.
+
+De serie van mezclados: los edificios se turnan, cada Torre lleva siempre el suyo, y cada nave, uno en sus costados: línea la Daga,
+ventanal el Martillo y la Lanza, y línea con corte el Tridente. La Manta solo tiene las de sus edificios. Se cambian en
+[SETUP](#la-pantalla-setup), en GENERAL › Space:
+
+| Fila | Parámetro | Qué es | De serie |
+|---|---|---|---|
+| **Windows** | `ventanas` | `Mezcladas`, o un estilo para todas: `Continua`, `Ventanal` o `Corte` | `Mezcladas` |
+| **Window line width** | `grosor-ventanas` | Lo gruesa que es la línea, en tanto por ciento, de 25 a 200 | 100 |
+| **Lower windows** | `color-ventanas` | El color de las del cuerpo de abajo de los edificios, y el de las luces del Martillo | `FFB84D` |
+| **Upper windows and Towers** | `color-ventanas-altas` | El de las del cuerpo de arriba y las Torres, y el de las luces de la Daga y del Tridente | `59D9FF` |
+
+![La página GENERAL › Space de SETUP](capturas/setup-espacio.jpg)
+
+Al quedarse sin cañones, las de una Torre se apagan.
 
 ### Los hangares
 
@@ -1041,7 +1066,7 @@ ráfaga: cinco disparos al escudo y tres a la nave. Al que escapa hay que ir a b
 
 ### Mechas
 
-![Un mecha por detrás, de lado y por delante, con la boca del cañón encendida](capturas/mechas.jpg)
+![Un mecha por un lado, por detrás y por el otro lado](capturas/mechas.jpg)
 
 Un robot de combate de 1,6 huecos de alto, con dos piernas, dos manos y un cañón largo sobre el hombro. Es macizo, como
 los demás enemigos y tus naves.
@@ -1088,7 +1113,7 @@ que eran antes: así siguen valiendo los mapas y las configuraciones que ya ten�
 
 ### Mechas ligeros
 
-![Un mecha ligero por detrás, de lado y por delante, con la boca del cañón encendida](capturas/mechas-ligeros.jpg)
+![Un mecha ligero por un lado, por detrás y por el otro lado](capturas/mechas-ligeros.jpg)
 
 Más pequeño de cuerpo que el otro y siempre agachado, con las rodillas hacia atrás, dos cañones cortos por brazos y uno muy largo en el
 techo, que es con el que dispara. De un solo color, con el visor amarillo. Son 6 en cada nivel, además de los otros mechas, y la mitad anda por el casco.
@@ -1497,7 +1522,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas, túneles y dianas. **Game**: la nave que sale ya elegida, las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar y ayudas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas, túneles y dianas. **Game**: la nave que sale ya elegida, las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar y ayudas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, las [ventanas](#las-ventanas), la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas), con todo lo suyo en tres pestañas. **Weapons**: las armas de sus huecos, los números de cada una, la recarga, y si cada cañón hace el daño entero. **Defence**: vida, blindaje, escudo y su regeneración, vidas, protección de la salida, choques y curación. **Flight and colours**: velocidad, [turbo](#el-turbo), estela y [sus colores](#los-colores-de-una-nave) |
 | ENEMIES | Aerodeslizadores, mechas, mechas ligeros, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
@@ -1603,6 +1628,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `color-motores-enemigos` | El de los mechas al saltar, y el de los cazas que no tengan rojo ni el casco ni los disparos | `FF2A12` |
 | `color-motores-rojos` | El de los aerodeslizadores y el de los enemigos que son de color rojo. Si le cambias el color a uno, pasa solo de este al otro | `2F7BFF` |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
+| `ventanas`, `grosor-ventanas`, `color-ventanas` y `color-ventanas-altas` | [Las ventanas](#las-ventanas) de los edificios y las Torres, y las luces de los costados | `Mezcladas`, 100, `FFB84D` y `59D9FF` |
 | `giro-turbinas` | Las vueltas por minuto de las turbinas de la Daga y del Tridente, de 0 a 120 | 20 |
 | `color-turbinas` | El color de lo que arde dentro de ellas | `FF2A12` |
 | `fuego-turbinas` | Lo que brilla ese fuego, de 0 (apagado) a 100 | 100 |

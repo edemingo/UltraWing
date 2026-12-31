@@ -8,6 +8,7 @@ use crate::construcciones::{Sitio, del_casco};
 use crate::flota::azar;
 use crate::mates::*;
 use crate::tablero::Tablero;
+use crate::ventanas::{Estilo, Ventanas};
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -55,7 +56,6 @@ pub const MOTOR: V3 = [0.47, 0.78, 1.0];
 const NUCLEO: V3 = [0.92, 0.98, 1.0];
 /// Las luces de los costados y de la admisión.
 const AZUL: V3 = [0.35, 0.85, 1.0];
-const AMBAR: V3 = [1.0, 0.72, 0.3];
 /// Lo que queda por detrás del corte el centro de una turbina embutida, por cada unidad de su radio.
 pub const AL_RAS: f32 = 0.72;
 /// Las palas de una turbina y los lados de sus círculos.
@@ -93,14 +93,14 @@ pub fn puente(ancho: f32, largo: f32) -> [[V3; 2]; 3] {
     })
 }
 
-/// Las luces del puente, en la cara que da al tablero.
+/// Las luces del puente, en la cara que da al tablero: once trozos de una sola línea.
 pub fn ventanas(ancho: f32, largo: f32) -> [[V3; 2]; 11] {
     let (k, medio) = (ancho / ANCHO, ancho / 2.0);
     std::array::from_fn(|i| {
         let x = medio + (i as f32 - 5.0) * 3.8 * k;
         [
-            [x - 1.45 * k, 23.7 * k, largo + 9.6 * k],
-            [x + 1.45 * k, 26.5 * k, largo + 10.1 * k],
+            [x - 1.9 * k, 23.7 * k, largo + 9.6 * k],
+            [x + 1.9 * k, 26.5 * k, largo + 10.1 * k],
         ]
     })
 }
@@ -151,6 +151,8 @@ pub struct Plano {
     pub grupos: usize,
     pub torres: usize,
     pub lanzacohetes: usize,
+    /// Cómo son las ventanas y las luces de los costados.
+    pub ventanas: Ventanas,
 }
 
 impl Plano {
@@ -167,6 +169,7 @@ impl Plano {
                 true => config.cohetes.fuera,
                 false => 0,
             },
+            ventanas: config.ventanas,
             ..Self::pelado(config.capital, medidas)
         }
     }
@@ -180,6 +183,7 @@ impl Plano {
             grupos: 0,
             torres: 0,
             lanzacohetes: 0,
+            ventanas: Ventanas::default(),
         }
     }
 
@@ -187,6 +191,11 @@ impl Plano {
     pub fn sitios(&self) -> Arc<Vec<Sitio>> {
         let pelado = Self::pelado(self.capital, [self.ancho, self.largo]);
         del_casco(self, &Casco::new(pelado).macizo)
+    }
+
+    /// El de sus luces.
+    pub fn estilo(&self) -> Estilo {
+        self.ventanas.estilo.unwrap_or(self.capital.estilo())
     }
 
     pub fn escala(&self) -> f32 {
@@ -373,7 +382,7 @@ fn centro(anillo: &[V3]) -> V3 {
 /// Dibuja con las medidas del tablero de 60 x 240 y el centro en x = 0, y lo lleva a las de otro.
 pub struct Obra {
     casco: Casco,
-    plano: Plano,
+    pub plano: Plano,
 }
 
 impl Obra {
@@ -469,20 +478,14 @@ impl Obra {
         self.cuerpo(0.0, &trinchera, &[Tono::Oscuro]);
         let abajo = en(&|_, w| vec![[w + VUELO, -10.0], [w * 0.92, -16.0], [w * 0.42, -40.0]]);
         self.cuerpo(0.0, &abajo, &[Tono::Oscuro]);
-        for i in 0..33 {
-            let z = 8.0 * i as f32 - 3.0;
-            let color = if i % 5 == 0 { AMBAR } else { AZUL };
-            for signo in [1.0, -1.0] {
-                let en = |y: f32, z: f32| [signo * (costado(z) - 3.8), y, z];
-                let cara = [
-                    en(-9.4, z - 2.8),
-                    en(-9.4, z + 2.8),
-                    en(-6.6, z + 2.8),
-                    en(-6.6, z - 2.8),
-                ];
-                self.pegada(&cara, Tono::Luz(color), [0.0, -8.0, z]);
-            }
-        }
+        // En el fondo de la trinchera: lo de arriba, desde la placa que sobresale, no se ve. Por eso el cristal va del
+        // revés, con el filo abajo.
+        let medida = match self.plano.estilo() {
+            Estilo::Ventanal => [-8.0, -1.6],
+            _ => [-8.75, 2.0],
+        };
+        let azul = self.plano.ventanas.colores()[1];
+        self.tira(&|z| costado(z) - 3.8, medida, (-6.0, [-6.0, 256.0]), azul);
         // El conducto que lleva a los motores lo que traga la turbina.
         let conducto = [
             (PROA, 15.0, 10.0),
@@ -706,7 +709,7 @@ impl Casco {
     /// La de un nivel, con lo que tiene construido encima del tablero.
     pub fn de(config: &Config, tablero: &Tablero) -> Self {
         let mut casco = Self::new(Plano::new(config, tablero));
-        casco.sobre_la_cubierta(&tablero.construcciones);
+        casco.sobre_la_cubierta(&tablero.construcciones, &config.ventanas);
         casco
     }
 

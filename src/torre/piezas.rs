@@ -4,6 +4,7 @@
 use super::{ALTO, CABEZA, CANON, LADO, RADIO_BASE};
 use crate::mates::*;
 use crate::mecha::piezas::{Poligonos, Triangulo, triangular, unir};
+use crate::ventanas::{Estilo, Ventanas};
 use std::f32::consts::TAU;
 use std::sync::OnceLock;
 
@@ -24,9 +25,11 @@ pub enum Tono {
     Carga,
     Blanco,
     Luz,
+    /// El cristal de las ventanas, con poca luz.
+    Cristal,
 }
 
-pub const TONOS: usize = 8;
+pub const TONOS: usize = 9;
 
 pub struct Pieza {
     pub hueso: usize,
@@ -215,30 +218,46 @@ fn base(obra: &mut Obra) {
     pon(Tono::Cuerpo, [0.32, ALTO - 0.3], [1.0, 1.0]);
     pon(Tono::Negro, [ALTO - 0.62, ALTO - 0.5], [1.03, 1.03]);
     pon(Tono::Claro, [ALTO - 0.3, ALTO], [1.1, 1.17]);
-    // Dos luces en cada uno de los cuatro lados, pegadas a una cara.
-    let cara = r * (TAU / (2 * LADOS) as f32).cos();
-    for i in 0..4 {
-        let (s, c) = (i as f32 * TAU / 4.0).sin_cos();
-        for parte in [0.32, 0.58] {
-            let en = |fuera: f32| {
-                let punto = |a: f32, b: f32| {
-                    let (lado, lejos) = (a * 0.11 * r, cara + fuera);
-                    [
-                        s * lejos + c * lado,
-                        ALTO * parte + b * 0.17,
-                        c * lejos - s * lado,
-                    ]
+}
+
+/// Las ventanas de la base, de un estilo: una línea por sus caras.
+pub fn ventanas(estilo: Estilo, ventanas: &Ventanas) -> Vec<Pieza> {
+    /// La altura a la que están, y lo que miden.
+    const CENTRO: f32 = 0.5 * ALTO;
+    const MIDE: f32 = 0.5;
+    let mut obra = Obra::default();
+    for b in ventanas.bandas(estilo) {
+        let tono = if b.luz < 1.0 {
+            Tono::Cristal
+        } else {
+            Tono::Luz
+        };
+        let altos = b.altos.map(|a| CENTRO + a * MIDE);
+        for cara in 0..LADOS {
+            // El corte se repite dos veces alrededor.
+            if estilo == Estilo::Corte && matches!(cara % (LADOS / 2), 6 | 8 | 9) {
+                continue;
+            }
+            let en = |radio: f32| -> Vec<V3> {
+                let esquina = |i: usize, y: f32| {
+                    let (s, c) = ((i as f32 + 0.5) * TAU / LADOS as f32).sin_cos();
+                    [radio * s, y, radio * c]
                 };
                 vec![
-                    punto(-1.0, -1.0),
-                    punto(1.0, -1.0),
-                    punto(1.0, 1.0),
-                    punto(-1.0, 1.0),
+                    esquina(cara, altos[0]),
+                    esquina(cara + 1, altos[0]),
+                    esquina(cara + 1, altos[1]),
+                    esquina(cara, altos[1]),
                 ]
             };
-            obra.pon(BASE, Tono::Luz, unir(en(-0.02), en(PLACA)));
+            obra.pon(
+                BASE,
+                tono,
+                unir(en(RADIO_BASE - 0.02), en(RADIO_BASE + PLACA)),
+            );
         }
     }
+    obra.0
 }
 
 fn cabina(obra: &mut Obra) {
@@ -411,6 +430,28 @@ mod tests {
         }
         let total: usize = piezas().iter().map(|p| p.triangulos.len()).sum();
         assert!((2000..4000).contains(&total), "{total}");
+    }
+
+    #[test]
+    fn las_ventanas_asoman_de_la_base_y_solo_el_corte_deja_huecos() {
+        let v = Ventanas::default();
+        let caras = |estilo| {
+            let suyas = ventanas(estilo, &v);
+            for p in suyas
+                .iter()
+                .flat_map(|p| p.triangulos.iter().flat_map(|(t, _)| t))
+            {
+                assert!((0.38 * ALTO..0.62 * ALTO).contains(&p[1]));
+            }
+            let volumen = |p: &Pieza| -> f32 {
+                let seis = |[a, b, c]: &[V3; 3]| escalar(*a, vectorial(*b, *c));
+                p.triangulos.iter().map(|(t, _)| seis(t)).sum()
+            };
+            assert!(suyas.iter().all(|p| volumen(p) > 0.0));
+            suyas.iter().filter(|p| p.tono == Tono::Luz).count()
+        };
+        let [continua, ventanal, corte] = crate::ventanas::ESTILOS.map(caras);
+        assert_eq!([continua, ventanal, corte], [20, 20, 14]);
     }
 
     #[test]

@@ -4,6 +4,7 @@
 use crate::casco::{AL_RAS, MOTOR, Obra, PROA, Seccion, Tono};
 use crate::flota::azar;
 use crate::mates::*;
+use crate::ventanas::{self, Estilo};
 use std::f32::consts::TAU;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -24,7 +25,6 @@ pub const CAPITALES: [Capital; 5] = [
     Capital::Lanza,
 ];
 
-const AZUL: V3 = [0.35, 0.85, 1.0];
 const AMBAR: V3 = [1.0, 0.72, 0.3];
 const ROJO: V3 = [1.0, 0.25, 0.18];
 const VIOLETA: V3 = [0.72, 0.4, 1.0];
@@ -60,6 +60,15 @@ const ALA: [[f32; 4]; 12] = [
     [272.0, 30.0, -8.0, 14.0],
 ];
 impl Capital {
+    /// El estilo de sus luces, si van mezclados.
+    pub fn estilo(self) -> Estilo {
+        match self {
+            Self::Daga | Self::Manta => Estilo::Continua,
+            Self::Martillo | Self::Lanza => Estilo::Ventanal,
+            Self::Tridente => Estilo::Corte,
+        }
+    }
+
     pub fn nombre(self) -> &'static str {
         match self {
             Self::Daga => "Daga",
@@ -220,6 +229,37 @@ impl Capital {
 }
 
 impl Obra {
+    /// Una línea de luz por los dos costados, del estilo de la nave: lo que se separa del centro en cada sitio a lo largo,
+    /// a qué altura está y lo que mide su ventana, desde dónde se cuentan los cortes y de dónde a dónde llega.
+    pub fn tira(
+        &mut self,
+        ancho: &dyn Fn(f32) -> f32,
+        [y, alto]: [f32; 2],
+        (desde, zs): (f32, [f32; 2]),
+        color: V3,
+    ) {
+        // Por donde se dobla el casco, o cambia lo que se estira a lo largo.
+        const CODOS: [f32; 3] = [0.0, 150.0, 240.0];
+        let estilo = self.plano.estilo();
+        for b in self.plano.ventanas.bandas(estilo) {
+            let [y0, y1] = b.altos.map(|a| y + a * alto);
+            for [de, a] in ventanas::trozos_del_costado(estilo, desde, zs) {
+                let mut cortes = vec![de];
+                cortes.extend(CODOS.into_iter().filter(|z| de < *z && *z < a));
+                cortes.push(a);
+                for par in cortes.windows(2) {
+                    for signo in [1.0, -1.0] {
+                        let en = |z: f32, y: f32| [signo * ancho(z), y, z];
+                        let [p, q] = [par[0], par[1]];
+                        let cara = [en(p, y0), en(q, y0), en(q, y1), en(p, y1)];
+                        let tono = Tono::Luz(por(color, b.luz));
+                        self.pegada(&cara, tono, [0.0, y, (p + q) / 2.0]);
+                    }
+                }
+            }
+        }
+    }
+
     /// Una luz plana en los dos costados. `medio` es la mitad de lo que mide a lo alto y a lo largo.
     fn luz(&mut self, [x, y, z]: V3, medio: [f32; 2], color: V3) {
         for signo in [1.0, -1.0] {
@@ -318,17 +358,19 @@ impl Obra {
             let i = i as f32;
             self.luz([47.3, -5.0 - 3.4 * i, -20.5], [0.5, 4.5 - 0.4 * i], AMBAR);
         }
-        // Las cuadernas, con luces entre ellas.
+        // Las cuadernas. Una línea de luz las recorre todas.
+        let [ambar, _] = self.plano.ventanas.colores();
         for i in 0..7 {
-            let z = 14.0 + 30.0 * i as f32;
+            let i = i as f32;
+            let z = 14.0 + 30.0 * i;
             let cuaderna = [
                 (z, cuerpo(36.0, -1.5, -28.0)),
                 (z + 7.0, cuerpo(36.0, -1.5, -28.0)),
             ];
             self.cuerpo(0.0, &cuaderna, &[n]);
-            for j in 0..3 {
-                self.luz([36.3, -9.0, z + 11.0 + 5.0 * j as f32], [0.9, 1.4], AMBAR);
-            }
+            let (mia, sigue) = (z + 7.0, if i == 6.0 { 212.0 } else { z + 30.0 });
+            self.tira(&|_| 36.3, [-9.0, 1.4], (14.0, [mia, sigue]), ambar);
+            self.tira(&|_| 39.25, [-9.0, 1.4], (14.0, [z, mia]), ambar);
         }
         // Los hangares de los costados.
         let punta = vec![[5.0, -5.0], [8.0, -12.0], [5.0, -19.0]];
@@ -393,12 +435,12 @@ impl Obra {
         for z in [10.0, 78.0, 146.0, 214.0] {
             self.cajas([32.0, -12.0, z], [56.0, -5.0, z + 14.0], n);
         }
-        for i in 0..34 {
-            self.luz([79.6, -5.0, 4.0 + 6.4 * i as f32], [0.7, 1.6], AZUL);
-        }
-        for i in 0..20 {
-            self.luz([51.8, -5.0, 30.0 + 9.0 * i as f32], [0.7, 1.6], AZUL);
-        }
+        // Por fuera y por dentro de cada casco, que se ensancha hacia la popa.
+        let azul = self.plano.ventanas.colores()[1];
+        let zs = [20.0, 215.0];
+        let mas = |z: f32| 1.9 * (z - zs[0]) / (zs[1] - zs[0]);
+        self.tira(&|z| 78.05 + mas(z), [-5.0, 1.4], (zs[0], zs), azul);
+        self.tira(&|z| 53.95 - mas(z), [-5.0, 1.4], (zs[0], zs), azul);
         self.bultos([60.0, 72.0], 5.0, [40.0, 190.0], [14, 21], 3.0);
     }
 
@@ -456,7 +498,7 @@ impl Obra {
             ];
             let banda = if i % 3 == 1 { GRANATE } else { c };
             self.cuerpo(0.0, &anillo, &[c, banda, n]);
-            self.luz([41.5, -11.8, z + 30.0], [2.6, 1.3], VERDE);
+            self.tira(&|_| 41.5, [-11.8, 1.4], (-6.0, [z + 27.0, z + 33.0]), VERDE);
         }
         // Los raíles del cañón, lo que brilla entre ellos y sus aros.
         let rail = [
