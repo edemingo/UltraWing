@@ -200,6 +200,9 @@ const PESTANAS: [&str; 2] = ["Behaviour and colour", "Defence and weapons"];
 /// Las de las naves del jugador.
 const DE_LAS_NAVES: [&str; 3] = ["Weapons", "Defence", "Flight and colours"];
 
+/// Las de las corbetas.
+const DE_LAS_CORBETAS: [&str; 3] = ["Behaviour", "Defence and colours", "Weapons"];
+
 fn trozo(l: Lienzo, [x, y, ancho, alto]: [f32; 4]) -> Rect {
     l.rect(x, y, ancho, alto)
 }
@@ -224,6 +227,7 @@ fn pestanas_de(pagina: &Pagina) -> &'static [&'static str] {
         Some(Dueno::Nave(_)) => &DE_LAS_NAVES,
         Some(_) => &PESTANAS,
         None if pagina.foto == Some("lanzacohetes") => &PESTANAS,
+        None if pagina.foto == Some("corbetas") => &DE_LAS_CORBETAS,
         None => &[],
     }
 }
@@ -254,6 +258,9 @@ impl Configurador {
                 puesta == 2 && self.config.armas_avanzadas
             }
             Some(Dueno::Nave(_)) => ajustes::pestana_de_nave(nombre) == puesta,
+            None if pagina.foto == Some("corbetas") => {
+                ajustes::pestana_de_corbeta(nombre) == puesta
+            }
             _ => pestanas_de(pagina).is_empty() || ajustes::de_combate(nombre) == (puesta == 1),
         }
     }

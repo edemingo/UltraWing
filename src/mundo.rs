@@ -7597,13 +7597,36 @@ mod tests {
             let techo = f.limites()[1][1];
             for c in &m.corbetas {
                 let [x, y, z] = c.centro;
-                assert!((y - 0.9 * techo).abs() < 1.0 && (y - alto).abs() < 1.0);
+                // Por encima del jugador, cerca, y sin pasar del 90 %.
+                assert!(y <= alto + 0.1 && (alto - 0.9 * techo).abs() < 0.1);
+                let encima = y - sitio[1];
+                assert!((5.0..25.0).contains(&encima), "{capital:?} {encima}");
                 // Por encima de la nave capital.
                 assert!(x > f.chapa.min[0] - 1.0 && x < f.chapa.max[0] + 1.0);
                 assert!(z > f.chapa.min[2] - 1.0 && z < f.chapa.max[2] + 1.0);
             }
             let [a, b] = [0, 1].map(|i| m.corbetas[i].centro);
             assert!(largo(resta(a, b)) > 8.0, "{capital:?} {a:?} {b:?}");
+            // Lo persiguen de punta a punta de la nave sin tocar nada, y si sube, hasta su altura.
+            for paso in 0..60 {
+                let z = 120.0 + 100.0 * (paso as f32 * std::f32::consts::TAU / 60.0).sin();
+                let x = 30.0 + 20.0 * (paso as f32 * std::f32::consts::TAU / 20.0).sin();
+                for _ in 0..30 {
+                    m.cuerpo.poner([x, 9.0, z]);
+                    m.mover_corbetas(1.0 / 30.0);
+                    for c in &m.corbetas {
+                        for z in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+                            let punto = c.en([0.0, 0.0, z]);
+                            assert!(!m.tablero.choca_bola(punto, 1.0), "{capital:?} {punto:?}");
+                        }
+                    }
+                }
+            }
+            for _ in 0..60 * 20 {
+                m.cuerpo.poner([30.0, techo - 3.0, 120.0]);
+                m.mover_corbetas(1.0 / 60.0);
+            }
+            assert!(m.corbetas.iter().all(|c| (c.centro[1] - alto).abs() < 1.0));
         }
     }
 
@@ -7639,7 +7662,8 @@ mod tests {
         let centro = m.corbetas[1].centro;
         let desde = suma(centro, [0.0, 0.0, 20.0]);
         let lejos = m.en_linea(desde, [0.0, 0.0, -1.0], [0.0, 60.0]).unwrap();
-        assert!((lejos - 20.0).abs() < 4.5, "{lejos}");
+        let medio = 1.2 * m.corbetas[1].escala();
+        assert!(lejos > 20.0 - medio && lejos < 21.0, "{lejos}");
         disparar_a(&mut m, desde, centro, 4);
         let vida = m.config.corbetas.vida;
         assert_eq!(m.corbetas[1].vida, vida - 4);

@@ -103,12 +103,13 @@ fn altura([a, b, c]: Triangulo, [x, z]: [f32; 2]) -> Option<(f32, bool)> {
 }
 
 impl Chapa {
-    /// Hasta dónde llega a la izquierda y a la derecha, entre dos sitios a lo largo.
-    pub fn costados(&self, [desde, hasta]: [f32; 2]) -> [f32; 2] {
+    /// Hasta dónde llega a la izquierda y a la derecha, entre dos sitios a lo largo y entre dos alturas.
+    pub fn costados(&self, [desde, hasta]: [f32; 2], [abajo, arriba]: [f32; 2]) -> [f32; 2] {
         let mut lados = [0.0, self.plano.ancho];
         for t in &self.triangulos {
             let en = |f: fn(f32, f32) -> f32, i: usize| f(f(t[0][i], t[1][i]), t[2][i]);
-            if en(f32::max, 2) >= desde && en(f32::min, 2) <= hasta {
+            let a_lo_largo = en(f32::max, 2) >= desde && en(f32::min, 2) <= hasta;
+            if a_lo_largo && en(f32::max, 1) >= abajo && en(f32::min, 1) <= arriba {
                 lados = [en(f32::min, 0).min(lados[0]), en(f32::max, 0).max(lados[1])];
             }
         }

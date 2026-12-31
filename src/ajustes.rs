@@ -89,6 +89,38 @@ pub fn pestana_de_nave(nombre: &str) -> usize {
     }
 }
 
+/// La de la página de las corbetas: lo que hacen, lo que aguantan con sus colores, o sus armas.
+pub fn pestana_de_corbeta(nombre: &str) -> usize {
+    let empieza = |que: &&str| nombre.starts_with(que);
+    let suyos = [
+        "vida-",
+        "blindaje-",
+        "escudo-corbetas",
+        "explosion-",
+        "trozos-",
+        "color-",
+    ];
+    let vuelo = [
+        "corbetas",
+        "activar-",
+        "despiertan-",
+        "modelo-",
+        "altura-",
+        "encima-",
+        "distancia-",
+        "separacion-",
+        "tamano-",
+        "velocidad-corbetas",
+    ];
+    if suyos.iter().any(empieza) {
+        1
+    } else if vuelo.iter().any(empieza) {
+        0
+    } else {
+        2
+    }
+}
+
 /// Si en la página de un enemigo va con su escudo y sus armas, y no con lo que hace.
 pub fn de_combate(nombre: &str) -> bool {
     let empieza = |que: &&str| nombre.starts_with(que);
@@ -2510,10 +2542,20 @@ pub const SECCIONES: &[Seccion] = &[
                             "altura-corbetas",
                             "Hunting height",
                             "% of the ceiling",
-                            "How high they fly over the capital ship when they hunt you, compared to the highest you can fly.",
+                            "The highest they go over the capital ship when they hunt you, compared to the highest you can fly.",
                         ),
                         [20.0, 100.0],
                         5.0,
+                    ),
+                    barra(
+                        (
+                            "encima-corbetas",
+                            "Height above you",
+                            "cells",
+                            "How far above you they fly, never higher than their hunting height nor touching the ship.",
+                        ),
+                        [2.0, 80.0],
+                        1.0,
                     ),
                     barra(
                         (
@@ -2527,12 +2569,22 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     barra(
                         (
+                            "separacion-corbetas",
+                            "Escort distance",
+                            "cells",
+                            "How far they are from the edge of the capital ship while they escort it.",
+                        ),
+                        [1.0, 60.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
                             "tamano-corbetas",
                             "Size",
                             "times your ship",
                             "How many times bigger than your ships they are.",
                         ),
-                        [2.0, 10.0],
+                        [2.0, 20.0],
                         0.5,
                     ),
                     barra(
@@ -2604,12 +2656,6 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.0, 200.0],
                         5.0,
                     ),
-                ],
-            },
-            Pagina {
-                nombre: "Corvette arms",
-                foto: Some("corbetas"),
-                ajustes: &[
                     barra(
                         (
                             "alcance-corbetas",
@@ -2851,7 +2897,18 @@ mod tests {
                 (a.nombre.starts_with("arma") && a.nombre != "armas-avanzadas")
                     || a.nombre == "cohetes-salva"
             });
-            let filas = pagina.ajustes.len();
+            let filas = match pagina.foto {
+                // Por pestañas.
+                Some("corbetas") => {
+                    let en = |cual| {
+                        let suyos = (pagina.ajustes.iter())
+                            .filter(|a| pestana_de_corbeta(a.nombre) == cual);
+                        suyos.count() + 2
+                    };
+                    (0..3).map(en).max().unwrap()
+                }
+                _ => pagina.ajustes.len(),
+            };
             assert!(con_huecos || filas <= 16, "{}: {filas}", pagina.nombre);
         }
     }

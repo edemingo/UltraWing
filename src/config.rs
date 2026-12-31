@@ -879,9 +879,11 @@ impl Config {
             "activar-corbetas" => self.corbetas.activar = numero(nombre, valor, 0.0..=100.0)?,
             "despiertan-corbetas" => self.corbetas.despiertan = numero(nombre, valor, 0..=1)? == 1,
             "altura-corbetas" => self.corbetas.altura = numero(nombre, valor, 20.0..=100.0)?,
-            "tamano-corbetas" => self.corbetas.tamano = numero(nombre, valor, 2.0..=10.0)?,
+            "tamano-corbetas" => self.corbetas.tamano = numero(nombre, valor, 2.0..=20.0)?,
             "velocidad-corbetas" => self.corbetas.velocidad = numero(nombre, valor, 1.0..=20.0)?,
             "distancia-corbetas" => self.corbetas.distancia = numero(nombre, valor, 5.0..=80.0)?,
+            "separacion-corbetas" => self.corbetas.separacion = numero(nombre, valor, 1.0..=60.0)?,
+            "encima-corbetas" => self.corbetas.encima = numero(nombre, valor, 2.0..=80.0)?,
             "alcance-corbetas" => self.corbetas.alcance = numero(nombre, valor, 20.0..=200.0)?,
             "cara-a-cara-corbetas" => {
                 self.corbetas.cara_a_cara = numero(nombre, valor, 0..=1)? == 1
@@ -1166,6 +1168,8 @@ impl Config {
             "tamano-corbetas" => self.corbetas.tamano.to_string(),
             "velocidad-corbetas" => self.corbetas.velocidad.to_string(),
             "distancia-corbetas" => self.corbetas.distancia.to_string(),
+            "separacion-corbetas" => self.corbetas.separacion.to_string(),
+            "encima-corbetas" => self.corbetas.encima.to_string(),
             "alcance-corbetas" => self.corbetas.alcance.to_string(),
             "cara-a-cara-corbetas" => (self.corbetas.cara_a_cara as u8).to_string(),
             "vida-corbetas" => self.corbetas.vida.to_string(),

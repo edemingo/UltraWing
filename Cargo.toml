@@ -1,6 +1,6 @@
 [package]
 name = "ultrawing"
-version = "1.45.0"
+version = "1.45.1"
 description = "UltraWing"
 edition = "2024"
 license-file = "LICENSE"

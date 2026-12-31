@@ -18,14 +18,14 @@ use std::sync::OnceLock;
 
 /// Los cohetes que caben en cada lanzadera.
 pub const TUBOS: usize = 6;
-/// Lo que se separan del casco al escoltar, y lo que están por encima de la cubierta.
-const APARTADAS: f32 = 9.0;
-const SOBRE_LA_CUBIERTA: f32 = 7.0;
-/// Hasta qué parte de su altura suben sin moverse del sitio.
-const SUBIENDO: f32 = 0.8;
+/// Lo que está su panza por encima de la cubierta al escoltar, y lo más cerca que pasa de lo que tiene debajo al atacar.
+const SOBRE_LA_CUBIERTA: f32 = 3.0;
+const SALVA: f32 = 2.0;
+/// Cada cuántos segundos mira lo que tiene debajo.
+const MIRAR_ABAJO: f32 = 0.1;
 /// Los radianes por segundo que giran, lo más que levantan y bajan el morro, y lo que se ladean al virar.
 const VIRAR: f32 = 0.9;
-const MORRO: [f32; 2] = [-1.35, 0.6];
+const MORRO: [f32; 2] = [-1.0, 0.6];
 const LADEO: f32 = 0.3;
 /// Lo que se separan del frente del jugador, cada una hacia su lado, y lo cerca que se dejan llegar una a otra.
 const ABIERTAS: f32 = 0.6;
@@ -49,7 +49,11 @@ pub struct Ajustes {
     pub altura: f32,
     pub tamano: f32,
     pub velocidad: f32,
+    /// Los huecos que hay de ellas al borde de la nave capital cuando escoltan y, cuando atacan, a los que se ponen por
+    /// delante del jugador y por encima de él, sin pasar de su altura.
+    pub separacion: f32,
     pub distancia: f32,
+    pub encima: f32,
     pub alcance: f32,
     /// Si solo atacan de frente a frente, como los demás.
     pub cara_a_cara: bool,
@@ -89,9 +93,11 @@ impl Default for Ajustes {
             despiertan: true,
             modelos: [None; 2],
             altura: 90.0,
-            tamano: 5.0,
+            tamano: 16.0,
             velocidad: 9.0,
-            distancia: 26.0,
+            separacion: 2.0,
+            distancia: 32.0,
+            encima: 10.0,
             alcance: 90.0,
             cara_a_cara: false,
             vida: 100,
@@ -163,6 +169,13 @@ impl Bulto {
         dentro.then(|| i as usize + ANCHO * j as usize)
     }
 
+    /// Lo que mide de medio a lo ancho.
+    fn medio(&self) -> f32 {
+        let llenas = (0..ANCHO * LARGO).filter(|n| self.celdas[*n].is_some());
+        let lejos = llenas.map(|n| (n % ANCHO) as f32 + 1.0 - ANCHO as f32 / 2.0);
+        lejos.fold(0.0, f32::max) * CELDA
+    }
+
     /// El punto más cercano a otro, de los que hay a menos de cierta distancia.
     fn mas_cerca(&self, p: V3, radio: f32) -> Option<V3> {
         let rango = |n: f32, total: usize| {
@@ -224,6 +237,8 @@ pub struct Corbeta {
     cargas: [(usize, f32); 2],
     turno: usize,
     siguiente: f32,
+    /// La menor altura a la que puede estar, y los segundos que faltan para volver a mirarla.
+    salva: (f32, f32),
 }
 
 /// Lo que dispara en un instante.
@@ -253,19 +268,18 @@ pub fn escoltas(ajustes: &Ajustes, tablero: &Tablero, azar: &mut Azar) -> Vec<Co
     let escala = TAMANO * ajustes.tamano;
     // Hacia la mitad de la cubierta: se ven desde ella.
     let z = tablero.filas as f32 * 0.5;
-    let costados = fuera.chapa.costados([z - 2.0 * escala, z + 2.0 * escala]);
+    let y = SOBRE_LA_CUBIERTA + 0.35 * escala;
+    let alturas = [y - 0.5 * escala, y + 0.5 * escala];
+    let costados = (fuera.chapa).costados([z - 1.2 * escala, z + 1.2 * escala], alturas);
     let [[izquierda, derecha], _, _] = fuera.limites();
     (0..2)
         .map(|i| {
             let lado = [-1.0, 1.0][i];
-            let x = costados[i] + lado * (APARTADAS + 0.5 * escala);
+            let modelo = ajustes.modelos[i].unwrap_or(modelos[i]);
+            let x = costados[i] + lado * (ajustes.separacion + bulto(modelo).medio() * escala);
             Corbeta {
-                modelo: ajustes.modelos[i].unwrap_or(modelos[i]),
-                centro: [
-                    x.clamp(izquierda + escala, derecha - escala),
-                    SOBRE_LA_CUBIERTA,
-                    z,
-                ],
+                modelo,
+                centro: [x.clamp(izquierda + escala, derecha - escala), y, z],
                 lado,
                 escala,
                 rumbo: 0.0,
@@ -283,12 +297,13 @@ pub fn escoltas(ajustes: &Ajustes, tablero: &Tablero, azar: &mut Azar) -> Vec<Co
                 cargas: [(ajustes.cohetes, 0.0); 2],
                 turno: 0,
                 siguiente: 0.0,
+                salva: (0.0, 0.0),
             }
         })
         .collect()
 }
 
-/// La altura a la que cazan.
+/// La mayor altura a la que cazan.
 pub fn altura(ajustes: &Ajustes, tablero: &Tablero) -> f32 {
     let techo = (tablero.fuera.as_ref()).map_or(tablero.techo, |f| f.limites()[1][1]);
     techo * ajustes.altura / 100.0
@@ -391,7 +406,7 @@ impl Corbeta {
     }
 
     fn volar(&mut self, segundos: f32, a: &Ajustes, tablero: &Tablero, jugador: Option<Jugador>) {
-        let alto = altura(a, tablero);
+        let techo = altura(a, tablero);
         let mut meta = match jugador {
             // Delante de él, cada una hacia su lado: así las ve venir.
             Some(j) => {
@@ -405,10 +420,13 @@ impl Corbeta {
                 self.ronda += 0.12 * segundos;
                 let medio = [tablero.columnas, tablero.filas].map(|n| n as f32 / 2.0);
                 let [x, _, z] = direccion(self.ronda, 0.0);
-                [medio[0] + x * a.distancia, alto, medio[1] + z * a.distancia]
+                [
+                    medio[0] + x * a.distancia,
+                    techo,
+                    medio[1] + z * a.distancia,
+                ]
             }
         };
-        meta[1] = alto;
         if let Some(f) = &tablero.fuera {
             // Siempre por encima de la nave.
             for i in [0, 2] {
@@ -416,7 +434,15 @@ impl Corbeta {
             }
         }
         let mut falta = resta(meta, self.centro);
-        if self.centro[1] < alto * SUBIENDO {
+        // Por encima del jugador, pero sin rozar lo que tiene debajo ni lo que se va a encontrar.
+        self.salva.1 -= segundos;
+        if self.salva.1 <= 0.0 {
+            self.salva = (self.salva(tablero, [falta[0], 0.0, falta[2]]), MIRAR_ABAJO);
+        }
+        let salva = self.salva.0;
+        let encima = jugador.map_or(techo, |j| j.centro[1] + a.encima);
+        falta[1] = encima.max(salva).min(techo) - self.centro[1];
+        if self.centro[1] < salva - 1.0 {
             (falta[0], falta[2]) = (0.0, 0.0);
         }
         // Frena al llegar.
@@ -444,6 +470,36 @@ impl Corbeta {
         self.alza = hacia(self.alza, if jugador.is_some() { alza } else { 0.0 }, tope);
         let ladeo = -(vira * 1.5).clamp(-1.0, 1.0) * LADEO;
         self.alabeo = hacia(self.alabeo, ladeo, 0.5 * segundos);
+    }
+
+    /// La menor altura a la que puede estar yendo hacia un lado.
+    fn salva(&self, tablero: &Tablero, hacia: V3) -> f32 {
+        let radio = 1.1 * self.escala;
+        let rumbo = if largo(hacia) > 1.0 {
+            unitario(hacia)
+        } else {
+            [0.0; 3]
+        };
+        let mut alto = 0.0f32;
+        for paso in 0..3 {
+            let [x, _, z] = suma(self.centro, por(rumbo, radio * paso as f32));
+            // Dentro del tablero, lo más cerca que se puede preguntar.
+            let suyo = [(x, tablero.columnas), (z, tablero.filas)].map(|(n, total)| {
+                let borde = (radio + 0.01).min(total as f32 / 2.0);
+                n.clamp(borde, total as f32 - borde)
+            });
+            let tope = tablero.tope(suyo, radio);
+            if (suyo[0] - x).hypot(suyo[1] - z) < 2.0 * radio && tope.is_finite() {
+                alto = alto.max(tope);
+            }
+            let Some(f) = &tablero.fuera else { continue };
+            for (i, j) in [(0.0, 0.0), (-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                let sitio = [x + i * radio, f.chapa.max[1] + 1.0, z + j * radio];
+                alto = alto.max(f.chapa.suelo(sitio));
+            }
+        }
+        // Con el morro hacia abajo es cuando más baja.
+        alto + SALVA + 0.95 * self.escala
     }
 
     fn disparar(&mut self, a: &Ajustes, tablero: &Tablero, j: Jugador) -> Tiros {

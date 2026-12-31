@@ -608,7 +608,7 @@ Con [el laberinto](#el-laberinto) no los hay. Se ajustan en [SETUP](#la-pantalla
 
 ![Los ocho modelos de corbeta](capturas/corbetas.jpg)
 
-A cada lado de la nave capital vuela una corbeta de escolta, cinco veces más grande que tus naves. Hay ocho modelos: Anvil,
+A cada lado de la nave capital vuela una corbeta de escolta, pegada al borde y dieciséis veces más grande que tus naves. Hay ocho modelos: Anvil,
 Cyclops, Moray, Sentinel, Mastiff, Javelin, Barracuda y Nautilus, de izquierda a derecha y de arriba abajo. En cada nivel salen
 dos distintos, al azar.
 
@@ -618,9 +618,9 @@ dos distintos, al azar.
 - **Se activan** cuando destruyes el 60 % de los puntos estratégicos de la cubierta (`activar-corbetas`): como hay cuatro, al caer
   el tercero. Los del casco no cuentan. Suena una alarma y se avisa en pantalla. También va a por ti, ella sola, la que
   ataques antes; se quita con **Wake up if attacked** (`despiertan-corbetas = 0`).
-- **Te buscan por encima de la nave capital,** al 90 % de la mayor altura a la que se puede volar (`altura-corbetas`): primero suben sin moverse
-  de su sitio y después cruzan hasta ponerse delante de ti, cada una hacia un lado, con el morro hacia abajo. Tardan unos
-  quince segundos en llegar.
+- **Te buscan por encima de la nave capital:** se ponen delante de ti, a unos 32 huecos (`distancia-corbetas`), cada una hacia un lado, y 10 por
+  encima (`encima-corbetas`), con el morro hacia ti. Si subes, suben contigo, pero nunca pasan del 90 % de la mayor altura a la que se
+  puede volar (`altura-corbetas`). Si vuelas muy bajo, se quedan algo más arriba para no tocar los edificios.
 - **Cuatro cañones delanteros,** que disparan a la vez a donde vas a estar. Si llevas escudo, le quitan 3 puntos entre los cuatro,
   con disparos rosas. Si no, 3 de vida, con disparos naranjas.
 - **Dos lanzaderas de cohetes** en el lomo, de cuatro cohetes cada una. Lanza una y luego la otra, y tardan 5 segundos en recargarse.
@@ -633,11 +633,11 @@ dos distintos, al azar.
 - Si chocas con una, te hace daño.
 - No hace falta derribarlas para superar el nivel.
 
-![Las dos corbetas atacan desde arriba, volando aquí más bajo para que se vean](capturas/corbetas-ataque.jpg)
+![Las dos corbetas atacan desde arriba](capturas/corbetas-ataque.jpg)
 
 Una vez activas, arriba a la izquierda se ve cuántas quedan, y encima de cada una, su escudo y su vida. Solo las hay si se puede
-[volar alrededor de la nave](#volar-alrededor-de-la-nave). Todo se ajusta en [SETUP](#la-pantalla-setup) › ENEMIES, en **Corvettes** y en
-**Corvette arms**, y se quitan con **Escort corvettes** o con `corbetas = 0`:
+[volar alrededor de la nave](#volar-alrededor-de-la-nave). Todo se ajusta en [SETUP](#la-pantalla-setup) › ENEMIES › **Corvettes**, que tiene tres
+pestañas: **Behaviour**, **Defence and colours** y **Weapons**. Se quitan con **Escort corvettes** o con `corbetas = 0`:
 
 ![La página de las corbetas en SETUP](capturas/setup-corbetas.jpg)
 
@@ -1696,9 +1696,10 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `activar-corbetas` | El tanto por ciento de los puntos de la cubierta que hay que destruir para que ataquen, de 0 a 100 | 60 |
 | `despiertan-corbetas` | Con 1, también ataca la que ataques antes | 1 |
 | `modelo-corbeta-izquierda`, `modelo-corbeta-derecha` | Anvil, Cyclops, Moray, Sentinel, Mastiff, Javelin, Barracuda, Nautilus o Azar | Azar |
-| `altura-corbetas` | A qué tanto por ciento de la mayor altura a la que se puede volar atacan, de 20 a 100 | 90 |
-| `distancia-corbetas` | A cuántos huecos de ti se ponen, de 5 a 80 | 26 |
-| `tamano-corbetas` | Las veces que son mayores que tus naves, de 2 a 10 | 5 |
+| `altura-corbetas` | Lo más que suben al atacar, en tanto por ciento de la mayor altura a la que se puede volar, de 20 a 100 | 90 |
+| `distancia-corbetas`, `encima-corbetas` | A cuántos huecos por delante de ti se ponen, de 5 a 80, y a cuántos por encima, de 2 a 80 | 32 y 10 |
+| `separacion-corbetas` | Los huecos que hay de ellas al borde de la nave capital mientras escoltan, de 1 a 60 | 2 |
+| `tamano-corbetas` | Las veces que son mayores que tus naves, de 2 a 20 | 16 |
 | `velocidad-corbetas` | Huecos por segundo, de 1 a 20 | 9 |
 | `cara-a-cara-corbetas` | Con 1, solo disparan si las tienes de frente | 0 |
 | `vida-corbetas`, `blindaje-corbetas`, `escudo-corbetas` | El daño que aguantan, de 1 a 1000; la parte que para su blindaje, de 0 a 90 %; y sus puntos de escudo, de 0 a 1000 | 100, 50 y 50 |
