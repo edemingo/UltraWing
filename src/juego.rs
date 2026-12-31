@@ -3034,7 +3034,7 @@ mod tests {
         en_setup(&ctx, &mut j, 149.0, 438.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 149.0, 291.0);
-        en_setup(&ctx, &mut j, 160.0, 388.0);
+        en_setup(&ctx, &mut j, 160.0, 364.0);
         for _ in 0..10 {
             en_setup(&ctx, &mut j, 819.0, 117.0);
         }
@@ -3554,13 +3554,13 @@ mod tests {
         let seccion = |que: &str| secciones.iter().position(|s| s.nombre == que).unwrap();
         let enemigos = seccion("ENEMIES");
         let cazas = (secciones[enemigos].paginas.iter())
-            .position(|p| p.nombre == "Fighters")
+            .position(|p| p.nombre == "Dagger")
             .unwrap();
         j.configurador.ir_a(enemigos, cazas, None);
-        let ve = |j: &Juego| ["arma-cazas", "auxiliares-cazas"].map(|n| j.configurador.valor(n));
+        let ve = |j: &Juego| ["arma-dagger", "auxiliares-dagger"].map(|n| j.configurador.valor(n));
         let de_serie = ["Blaster", "Rompescudos, Ninguna"];
         assert_eq!(ve(&j), de_serie);
-        // En la primera pestaña no hay huecos: ahí están los modelos.
+        // En la primera pestaña no hay huecos.
         en_setup(&ctx, &mut j, 536.0, 393.0);
         assert_eq!(ve(&j), de_serie);
         en_setup(&ctx, &mut j, 605.0, 76.0);
@@ -3574,8 +3574,38 @@ mod tests {
         assert_eq!(ve(&j), ["Ninguna", "Rompescudos, Ralentizador"]);
         en_setup(&ctx, &mut j, 512.0, 670.0);
         let escrito = crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
-        assert!(escrito.contains("arma-cazas = Ninguna\n"));
-        assert!(escrito.contains("auxiliares-cazas = Rompescudos, Ralentizador\n"));
+        assert!(escrito.contains("arma-dagger = Ninguna\n"));
+        assert!(escrito.contains("auxiliares-dagger = Rompescudos, Ralentizador\n"));
+        std::fs::remove_dir_all(carpeta).unwrap();
+    }
+
+    #[test]
+    fn el_boton_del_color_por_defecto_solo_toca_los_colores_de_esa_nave() {
+        let (mut j, carpeta) = con_setup("color-defecto", "color-aguijon = verde\n");
+        let ctx = egui::Context::default();
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        let secciones = crate::ajustes::SECCIONES;
+        let enemigos = (secciones.iter()).position(|s| s.nombre == "ENEMIES");
+        let enemigos = enemigos.unwrap();
+        let paginas = secciones[enemigos].paginas;
+        let pagina = paginas.iter().position(|p| p.nombre == "Red Scorpion");
+        j.configurador.ir_a(enemigos, pagina.unwrap(), None);
+        let ve = |j: &Juego| {
+            [
+                "color-red-scorpion",
+                "color-disparos-red-scorpion",
+                "vision-red-scorpion",
+                "color-aguijon",
+            ]
+            .map(|n| j.configurador.valor(n))
+        };
+        // Los colores, y una casilla más de vista.
+        en_setup(&ctx, &mut j, 646.0, 381.0);
+        en_setup(&ctx, &mut j, 672.0, 414.0);
+        en_setup(&ctx, &mut j, 819.0, 282.0);
+        assert_eq!(ve(&j), ["verde", "azul", "13", "verde"]);
+        en_setup(&ctx, &mut j, 793.0, 453.0);
+        assert_eq!(ve(&j), ["FF3B30", "FF3B30", "13", "verde"]);
         std::fs::remove_dir_all(carpeta).unwrap();
     }
 }

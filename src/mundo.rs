@@ -2,7 +2,7 @@
 
 use crate::armas::{AUXILIARES, Arma, Arsenal, Auxiliar, Ayuda, PREMIOS, Premio, UN_DISPARO};
 use crate::casco::{self, Plano};
-use crate::caza::alrededor;
+use crate::caza::{Modelo as ModeloDeCaza, alrededor, reparto};
 use crate::config::{Clase, Config};
 use crate::construcciones::Lleva;
 use crate::cuerpo::{Cuerpo, Estorbo, margen};
@@ -750,8 +750,19 @@ impl Mundo {
                 Tipo::Mecha | Tipo::Ligero => tablero.fuera.is_some(),
                 _ => !(de_fuera.is_empty() && rondas.is_empty()),
             };
+            let mut todos = multiplicados(clase);
+            // El modelo de cada caza, según los que ya hay.
+            let mut hay = [0; 3];
+            let mut modelo = |azar: &mut Azar| {
+                let toca = reparto(config.cazas.each_ref().map(|c| c.proporcion), hay, azar)?;
+                hay[toca as usize] += 1;
+                Some(toca)
+            };
+            if tipo == Tipo::Caza && config.cazas.iter().all(|c| c.proporcion == 0) {
+                todos = 0;
+            }
             let mut salen = match hay_fuera {
-                true => (multiplicados(clase) as f32 * parte / 100.0).round() as usize,
+                true => (todos as f32 * parte / 100.0).round() as usize,
                 false => 0,
             };
             if tipo.es_mecha() {
@@ -776,7 +787,8 @@ impl Mundo {
                     true => de_fuera[i / 2 % de_fuera.len()],
                     false => rondas[(2 * i + 1) * rondas.len() / (2 * salen)],
                 };
-                let mut enemigo = Enemigo::new(tipo, [0.0; 2], config);
+                let suyo = modelo(&mut azar).unwrap_or(ModeloDeCaza::Dagger);
+                let mut enemigo = Enemigo::de(tipo, suyo, [0.0; 2], config);
                 enemigo.fuera = Some(punto);
                 // El sitio en el que queda más lejos de los demás, o el primero en el que ya basta.
                 let mut mejor = (f32::MIN, punto);
@@ -799,16 +811,17 @@ impl Mundo {
                 ocupados.push((enemigo.cuerpo.centro(), tipo.largo()));
                 enemigos.push(enemigo);
             }
-            for i in salen..multiplicados(clase) {
+            for i in salen..todos {
                 let suelto = zonas.is_empty() || i % SUELTOS == SUELTOS - 1;
                 let zona = (!suelto).then(|| zonas[(i + desde) % zonas.len()]);
                 let puesto = Puesto::buscar(&sitios, &tablero, config, tipo, zona, &ocupados);
                 let Some(Puesto { cual, centro, zona }) = puesto else {
                     let nombre = tipo.nombre();
-                    eprintln!("aviso: solo caben {i} {nombre} de {}", multiplicados(clase));
+                    eprintln!("aviso: solo caben {i} {nombre} de {todos}");
                     break;
                 };
-                let mut enemigo = Enemigo::new(tipo, sitios.swap_remove(cual), config);
+                let suyo = modelo(&mut azar).unwrap_or(ModeloDeCaza::Dagger);
+                let mut enemigo = Enemigo::de(tipo, suyo, sitios.swap_remove(cual), config);
                 enemigo.guardia = zona;
                 if let Some(centro) = centro {
                     enemigo.cuerpo.poner(centro);
@@ -992,11 +1005,7 @@ impl Mundo {
         }
     }
 
-    pub fn modelo_cazas(&self) -> crate::caza::Modelo {
-        self.config.modelo_cazas
-    }
-
-    /// El color con el que se pinta un caza: el Red Scorpion lleva el de todos, y los otros, el suyo.
+    /// El color con el que se pinta el casco de un caza o de un aerodeslizador.
     pub fn pintura(&self, e: &Enemigo) -> u32 {
         if let Some(a) = &e.aerodeslizador {
             return match a.modelo {
@@ -1004,11 +1013,7 @@ impl Mundo {
                 crate::aerodeslizador::Modelo::Libelula => self.config.color_libelula,
             };
         }
-        match self.config.modelo_cazas {
-            crate::caza::Modelo::Dagger => self.config.color_dagger,
-            crate::caza::Modelo::RedScorpion => e.color,
-            crate::caza::Modelo::Aguijon => self.config.color_aguijon,
-        }
+        (e.caza.as_ref()).map_or(e.color, |c| self.config.cazas[c.modelo as usize].casco)
     }
 
     pub fn color_hangares(&self) -> u32 {
@@ -1113,7 +1118,11 @@ impl Mundo {
             // Con el casco amarillo o rojo, un fuego rojo no se distinguiría.
             return self.config.color_motores_rojos;
         }
-        self.config.motores_de(e.color)
+        match self.config.motores_de(self.pintura(e)) {
+            // Con el casco de otro color, según el de sus disparos.
+            otro if otro == self.config.color_motores_enemigos => self.config.motores_de(e.color),
+            suyo => suyo,
+        }
     }
 
     pub fn color_ralentizador(&self) -> u32 {
@@ -2600,7 +2609,15 @@ impl Mundo {
             false => None,
         };
         let camino = self.hangares[hangar].hangar.salida();
-        let mut enemigo = Enemigo::de_un_hangar(tipo, hangar, camino, casa, &self.config);
+        // Si es un caza, del modelo del que más falta.
+        let mut hay = [0; 3];
+        for caza in self.enemigos.iter().filter_map(|e| e.caza.as_ref()) {
+            hay[caza.modelo as usize] += 1;
+        }
+        let proporcion = self.config.cazas.each_ref().map(|c| c.proporcion);
+        let modelo = reparto(proporcion, hay, &mut self.azar).unwrap_or(ModeloDeCaza::Dagger);
+        let quien = (tipo, modelo);
+        let mut enemigo = Enemigo::de_un_hangar(quien, hangar, camino, casa, &self.config);
         let defienden = |zona: &([f32; 2], f32)| {
             let suyos = self.enemigos.iter().filter(|e| e.guardia == Some(*zona));
             suyos.count()
@@ -3648,7 +3665,9 @@ mod tests {
     fn con_vista(mapa: &str, tipo: Tipo, sitio: [f32; 2], vision: f32) -> Mundo {
         let mut m = con_enemigo(mapa, tipo, sitio);
         let mut config = Config::default().sin_escudos();
-        config.clases[tipo as usize].vision = vision;
+        for clase in config.cada_clase(tipo) {
+            clase.vision = vision;
+        }
         m.enemigos = vec![Enemigo::new(tipo, sitio, &config)];
         m
     }
@@ -3823,14 +3842,11 @@ mod tests {
     }
 
     #[test]
-    fn el_caza_vuela_persigue_y_dispara_con_el_modelo_que_diga_la_configuracion() {
+    fn cada_caza_vuela_persigue_y_dispara() {
         for modelo in crate::caza::MODELOS {
-            let config = Config {
-                modelo_cazas: modelo,
-                ..Config::default().sin_escudos()
-            };
+            let config = Config::default().sin_escudos();
             let mut m = mundo("");
-            m.enemigos = vec![Enemigo::new(Tipo::Caza, [5.5, 0.5], &config)];
+            m.enemigos = vec![Enemigo::de(Tipo::Caza, modelo, [5.5, 0.5], &config)];
             m.total_enemigos = 1;
             m.config.sin_dano = true;
             assert_eq!(m.enemigos[0].cuerpo.solido.total(), 12);
@@ -5789,6 +5805,7 @@ mod tests {
             for (dureza, dano) in [(1, 2), (3, 2), (2, 5), (5, 1), (1, 4), (3, 4)] {
                 let mut config = Config::default().con_ficha(|f| f.dano = dano);
                 config.clases[tipo as usize].dureza = dureza;
+                config.cazas[0].vida = 12 * dureza;
                 let mut e = Enemigo::new(tipo, [3.5, 3.5], &config);
                 let mut tiros = 0;
                 'tirar: loop {
@@ -5804,11 +5821,59 @@ mod tests {
                 }
                 assert_eq!(
                     tiros,
-                    tipo.aguanta(&config),
+                    tipo.aguanta(ModeloDeCaza::Dagger, &config),
                     "{} {dureza} {dano}",
                     tipo.nombre()
                 );
             }
+        }
+    }
+
+    #[test]
+    fn cada_caza_aguanta_su_vida_con_su_blindaje_y_recupera_su_escudo() {
+        let mut config = Config::default().con_ficha(|f| f.dano = 1);
+        config.cazas[2].regeneracion = 2.0;
+        // El último golpe es el que lo destruye, ya sin placas.
+        for (modelo, tiros) in crate::caza::MODELOS.into_iter().zip([13, 24, 9]) {
+            assert_eq!(Tipo::Caza.aguanta(modelo, &config), tiros, "{modelo:?}");
+            let mut m = mundo("");
+            m.enemigos = vec![Enemigo::de(Tipo::Caza, modelo, [5.5, 2.0], &config)];
+            assert_eq!(m.enemigos[0].cuerpo.solido.total(), 12);
+            let mut dados = 0;
+            while !m.enemigos.is_empty() {
+                let en = m.enemigos[0].cuerpo.centro();
+                m.herir_enemigo(0, [0.0, 0.0, 1.0], en, 1);
+                dados += 1;
+            }
+            assert_eq!(dados, tiros, "{modelo:?}");
+        }
+        for (modelo, vuelve) in crate::caza::MODELOS.into_iter().zip([0, 0, 4]) {
+            let mut m = mundo("");
+            m.enemigos = vec![Enemigo::de(Tipo::Caza, modelo, [5.5, 0.5], &config)];
+            assert!(m.enemigos[0].gastar_escudo(100));
+            pasar(&mut m, 2.1, Ordenes::default());
+            assert_eq!(m.enemigos[0].escudo, vuelve, "{modelo:?}");
+        }
+    }
+
+    #[test]
+    fn los_cazas_salen_mezclados_segun_su_proporcion() {
+        for (proporcion, salen) in [
+            ([1, 1, 1], [4, 4, 4]),
+            ([2, 0, 1], [8, 0, 4]),
+            ([0; 3], [0; 3]),
+        ] {
+            let mut config = Config::default().sin_enemigos();
+            config.clases[Tipo::Caza as usize].cuantos = 12;
+            for (caza, n) in config.cazas.iter_mut().zip(proporcion) {
+                caza.proporcion = n;
+            }
+            let m = Mundo::new(&config, Tablero::new(&config, Some("")).unwrap());
+            let de = |modelo| {
+                let suyos = m.enemigos.iter().filter_map(|e| e.caza.as_ref());
+                suyos.filter(|c| c.modelo == modelo).count()
+            };
+            assert_eq!(crate::caza::MODELOS.map(de), salen);
         }
     }
 
@@ -6871,7 +6936,7 @@ mod tests {
                 // Empiezan por encima de la cubierta.
                 e.cuerpo
                     .poner([4.0 + 5.0 * i as f32, 12.0, 20.0 + 18.0 * i as f32]);
-                let mut caza = Caza::new(0.0, 6.0);
+                let mut caza = Caza::new(ModeloDeCaza::Dagger, 0.0, 6.0);
                 let mut sitio = e.cuerpo.centro();
                 for _ in 0..3000 {
                     let otros = &[];

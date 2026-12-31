@@ -39,9 +39,10 @@ pub fn arma_de(nombre: &str) -> Option<Pieza> {
         return Some(Pieza::Auxiliar(Auxiliar::Ralentizador));
     }
     let de_nave = MODELOS.iter().find_map(|m| nombre.strip_suffix(m.clave()));
+    let de_caza = || (caza::MODELOS.iter()).find_map(|m| nombre.strip_suffix(m.clave()));
     let de_enemigo =
         || (TIPOS.iter()).find_map(|t| nombre.strip_suffix(t.nombre())?.strip_suffix('-'));
-    Some(match de_nave.or_else(de_enemigo)? {
+    Some(match de_nave.or_else(de_caza).or_else(de_enemigo)? {
         "dano" | "cadencia" => Pieza::Principal(Arma::Normal),
         "bombas" | "dano-bombas" => Pieza::Principal(Arma::Bombas),
         que => match que.split_once('-')?.1 {
@@ -60,9 +61,11 @@ pub fn de_combate(nombre: &str) -> bool {
         "fuerza-",
         "espera-",
         "atacantes",
-        "vida-canones",
+        // De los cazas, y de los cañones y las cabezas de las torres.
+        "vida-",
+        "blindaje-",
+        "regeneracion-",
         // De las torres de cohetes, que no tienen otras armas.
-        "vida-cabezas",
         "cohetes-salva",
         "ritmo-cohetes",
         "velocidad-cohetes",
@@ -382,6 +385,9 @@ const MAXIMO: &str = "Shots in a full bar.";
 /// El escudo y las armas de un enemigo, por como se llama en el fichero. Lo del ralentizador es de todos.
 macro_rules! combate {
     ($clave:literal, [$($otros:expr),*], [$($ajuste:expr),* $(,)?]) => {
+        combate!($clave, ESCUDO_ENEMIGO, [$($otros),*], [$($ajuste),*], [])
+    };
+    ($clave:literal, $escudo:expr, [$($otros:expr),*], [$($ajuste:expr),* $(,)?], [$($final:expr),* $(,)?]) => {
         &[
             $($ajuste,)*
             barra(
@@ -389,7 +395,7 @@ macro_rules! combate {
                     concat!("escudo-", $clave),
                     "Shield",
                     "points",
-                    "While it is up they lose no plates. It doesn't come back. With 0, they have none.",
+                    $escudo,
                 ),
                 [0.0, 200.0],
                 1.0,
@@ -463,7 +469,117 @@ macro_rules! combate {
                 [0.1, 60.0],
                 0.5,
             ),
+            $($final,)*
         ]
+    };
+}
+
+const ESCUDO_ENEMIGO: &str =
+    "While it is up they lose no plates. It doesn't come back. With 0, they have none.";
+
+/// La página de un caza: su nombre, y como acaban los de sus parámetros.
+macro_rules! caza {
+    ($nombre:literal, $clave:literal) => {
+        Pagina {
+            nombre: $nombre,
+            foto: Some(concat!("caza-", $clave)),
+            ajustes: combate!(
+                $clave,
+                "While it is up it loses no life. With 0, it has none.",
+                [barra(
+                    (
+                        concat!("regeneracion-", $clave),
+                        "Regeneration",
+                        "points per second",
+                        "How fast its shield comes back on its own. With 0, never.",
+                    ),
+                    [0.0, 50.0],
+                    0.1,
+                )],
+                [
+                    barra(
+                        (
+                            "multiplicador-cazas",
+                            "Multiplier",
+                            "%, all fighters",
+                            MULTIPLICADOR,
+                        ),
+                        [0.0, 300.0],
+                        10.0,
+                    ),
+                    barra(
+                        ("cazas", "How many", "all fighters", CUANTOS),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("proporcion-", $clave),
+                            "Share",
+                            "of each kind of fighter",
+                            "The three kinds come out mixed. With 2 here and 1 in the others, there are twice as many of this one. With 0, none.",
+                        ),
+                        [0.0, 10.0],
+                        1.0,
+                    ),
+                    rapidez(
+                        (concat!("lentitud-", $clave), "Speed", "% of the base", RAPIDEZ),
+                        90.0,
+                    ),
+                    rapidez(
+                        (
+                            concat!("lentitud-persecucion-", $clave),
+                            "Chase speed",
+                            "% of the base",
+                            "How fast it comes after you once it has seen you.",
+                        ),
+                        90.0,
+                    ),
+                    barra(
+                        (concat!("vision-", $clave), "Sight", "cells", VISION),
+                        [1.0, 50.0],
+                        1.0,
+                    ),
+                    ALERTA,
+                    SEPARACION,
+                    color(concat!("color-", $clave), "Hull colour"),
+                    color(concat!("color-disparos-", $clave), "Shots colour"),
+                    barra(
+                        (
+                            concat!("vida-", $clave),
+                            "Life",
+                            "points",
+                            "The damage it can take before losing all its plates. The next hit destroys it.",
+                        ),
+                        [1.0, 600.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("blindaje-", $clave),
+                            "Armour",
+                            "% of each hit",
+                            "The part of the damage of each hit that it stops. At 50, it lasts twice as long.",
+                        ),
+                        [0.0, 90.0],
+                        5.0,
+                    ),
+                ],
+                [
+                    barra(
+                        (
+                            concat!("espera-", $clave),
+                            "Time between shots",
+                            "seconds",
+                            "The time it needs between two shots, whatever the weapon.",
+                        ),
+                        [0.2, 60.0],
+                        0.1,
+                    ),
+                    ATACANTES,
+                ]
+            ),
+        }
     };
 }
 
@@ -1866,50 +1982,9 @@ pub const SECCIONES: &[Seccion] = &[
                     ]
                 ),
             },
-            Pagina {
-                nombre: "Fighters",
-                foto: Some("modelo-cazas"),
-                ajustes: combate!(
-                    "cazas",
-                    [
-                        barra(("dureza-cazas", "Toughness", "", DUREZA), [1.0, 50.0], 1.0),
-                        barra(
-                            ("espera-cazas", "Time between shots", "seconds", ESPERA),
-                            [0.2, 60.0],
-                            0.2,
-                        ),
-                        ATACANTES
-                    ],
-                    [
-                        barra(
-                            ("multiplicador-cazas", "Multiplier", "%", MULTIPLICADOR),
-                            [0.0, 300.0],
-                            10.0,
-                        ),
-                        barra(("cazas", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
-                        rapidez(("lentitud-cazas", "Speed", "% of the base", RAPIDEZ), 90.0),
-                        rapidez(
-                            (
-                                "lentitud-persecucion",
-                                "Chase speed",
-                                "% of the base",
-                                "How fast they come after you once they have seen you.",
-                            ),
-                            90.0,
-                        ),
-                        barra(("vision-cazas", "Sight", "cells", VISION), [1.0, 50.0], 1.0),
-                        ALERTA,
-                        SEPARACION,
-                        color("color-cazas", "Colour"),
-                        con(
-                            ("modelo-cazas", "Model", "", "The three behave the same."),
-                            Control::Modelo(cazas),
-                        ),
-                        color("color-dagger", "Dagger armour"),
-                        color("color-aguijon", "Aguijon hull"),
-                    ]
-                ),
-            },
+            caza!("Dagger", "dagger"),
+            caza!("Red Scorpion", "red-scorpion"),
+            caza!("Aguijon", "aguijon"),
             Pagina {
                 nombre: "Towers",
                 foto: Some("ortoedros"),
@@ -2317,20 +2392,23 @@ fn aerodeslizadores() -> Vec<&'static str> {
     aerodeslizador::MODELOS.map(|m| m.nombre()).to_vec()
 }
 
-fn cazas() -> Vec<&'static str> {
-    caza::MODELOS.map(|m| m.nombre()).to_vec()
-}
-
 /// Todos los ajustes. Los que salen en varias páginas, varias veces.
 pub fn todos() -> impl Iterator<Item = &'static Ajuste> {
     let paginas = SECCIONES.iter().flat_map(|s| s.paginas);
     paginas.flat_map(|p| p.ajustes)
 }
 
-/// El tipo de enemigo cuya dureza dice un parámetro.
-pub fn dureza_de(nombre: &str) -> Option<Tipo> {
-    let tipo = nombre.strip_prefix("dureza-")?;
-    TIPOS.into_iter().find(|t| t.nombre() == tipo)
+/// Los disparos normales que aguanta el enemigo cuya dureza, vida o blindaje dice un parámetro.
+pub fn aguante(nombre: &str, config: &Config) -> Option<usize> {
+    if let Some(tipo) = nombre.strip_prefix("dureza-") {
+        let tipo = TIPOS.into_iter().find(|t| t.nombre() == tipo)?;
+        return Some(tipo.aguanta(caza::Modelo::Dagger, config));
+    }
+    let suya = ["vida", "blindaje"]
+        .iter()
+        .find_map(|p| nombre.strip_prefix(p))?;
+    let modelo = caza::MODELOS.into_iter().find(|m| m.clave() == suya)?;
+    Some(Tipo::Caza.aguanta(modelo, config))
 }
 
 /// La configuración que dice un fichero.
@@ -2458,7 +2536,7 @@ mod tests {
         for (nombre, v) in [
             ("tanques", "13"),
             ("color", "morado"),
-            ("vision-cazas", "9"),
+            ("vision-dagger", "9"),
         ] {
             ahora.aplicar(nombre, v).unwrap();
         }

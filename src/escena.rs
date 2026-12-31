@@ -1905,7 +1905,7 @@ fn estampas_de_naves(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estamp
             let (color, brillo) = (rgb(mundo.pintura(e)), e.brillo());
             let (cual, giro, tamano, tonos) = match (&e.caza, &e.aerodeslizador) {
                 (Some(c), _) => {
-                    let m = mundo.modelo_cazas();
+                    let m = c.modelo;
                     (
                         m as usize,
                         c.giro(),
@@ -2136,8 +2136,8 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
         }
         if let Some(caza) = &e.caza {
             // De ellos solo es de cristal la burbuja del Dagger, y de lejos no se distingue.
-            let entera = mundo.modelo_cazas() == caza::Modelo::Dagger
-                && e.cuerpo.solido.conserva(dagger::CABINA);
+            let entera =
+                caza.modelo == caza::Modelo::Dagger && e.cuerpo.solido.conserva(dagger::CABINA);
             if entera && largo(resta(centro, camara.ojo)) < DETALLE {
                 let giro = caza.giro();
                 poner(centro, &|malla| {
@@ -2272,7 +2272,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         let (centro, giro) = (e.cuerpo.centro(), caza.giro());
         if se_ven(&mundo.tablero, camara.ojo, centro) {
             let fuego = rgb(mundo.motores_de(e));
-            for [x, y, z] in mundo.modelo_cazas().toberas() {
+            for [x, y, z] in caza.modelo.toberas() {
                 let en = |z: f32| suma(centro, por(giro.girar([x, y, z]), TAMANO_DEL_CAZA));
                 fuegos.halo(camara, en(z + 0.03), 0.12, fuego, -1.4);
                 fuegos.estela(camara, en(z + 0.75), en(z), 0.075, fuego, -1.8);

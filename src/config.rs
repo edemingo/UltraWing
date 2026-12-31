@@ -130,6 +130,150 @@ pub struct Clase {
     pub espera: f32,
 }
 
+/// Lo que es de cada modelo de caza.
+#[derive(Clone, Debug)]
+pub struct DeCaza {
+    /// De lo que tienen todos los enemigos no usa `cuantos` ni `multiplicador`, que son de los tres juntos, ni `dureza`.
+    pub clase: Clase,
+    /// Los que salen de este por cada uno de los otros: con 0, ninguno.
+    pub proporcion: usize,
+    /// Cuánto más lento es que el jugador al perseguirlo, en tanto por ciento.
+    pub persecucion: f32,
+    /// El daño que aguanta antes de quedarse sin placas, y lo que para de cada golpe, en tanto por ciento.
+    pub vida: usize,
+    pub blindaje: f32,
+    /// Los puntos de escudo que recupera por segundo.
+    pub regeneracion: f32,
+    /// El color de su casco. El de `clase` es el de sus disparos, su luz en el suelo y su punto en el radar.
+    pub casco: u32,
+}
+
+/// Con los que viene cada uno.
+fn cazas_de_fabrica() -> [DeCaza; 3] {
+    caza::MODELOS.map(|modelo| {
+        // El Dagger, equilibrado; el Red Scorpion, lento y duro; y el Aguijón, rápido y frágil.
+        let ([lentitud, persecucion, blindaje], [vida, escudo], (arma, dano, espera), casco) =
+            match modelo {
+                caza::Modelo::Dagger => (
+                    [52.0, 10.0, 0.0],
+                    [12, 10],
+                    (Arma::Normal, 2, 3.0),
+                    0xFF750D,
+                ),
+                caza::Modelo::RedScorpion => (
+                    [58.0, 20.0, 20.0],
+                    [18, 16],
+                    (Arma::Canon, 2, 4.5),
+                    0xFF3B30,
+                ),
+                caza::Modelo::Aguijon => {
+                    ([44.0, 0.0, 0.0], [8, 6], (Arma::Rapida, 2, 1.5), 0xFFB317)
+                }
+            };
+        DeCaza {
+            clase: Clase {
+                cuantos: 0,
+                lentitud,
+                principal: Some(arma),
+                auxiliares: [Some(Auxiliar::Rompescudos), None],
+                danos: [dano, 1, 1, 5],
+                rompe: 2,
+                fuerza: 100.0,
+                escudo,
+                color: 0xFF3B30,
+                multiplicador: 100.0,
+                dureza: 1,
+                vision: 12.0,
+                espera,
+            },
+            proporcion: 1,
+            persecucion,
+            vida,
+            blindaje,
+            regeneracion: 0.0,
+            casco,
+        }
+    })
+}
+
+impl Clase {
+    /// Lo que hay que escribir en el fichero de lo que tienen todos los enemigos.
+    fn valor(&self, que: &str) -> Option<String> {
+        Some(match que {
+            "lentitud" => self.lentitud.to_string(),
+            "dano" => self.danos[0].to_string(),
+            "dano-rapida" => self.danos[1].to_string(),
+            "dano-tridente" => self.danos[2].to_string(),
+            "dano-canon" => self.danos[3].to_string(),
+            "dano-rompescudos" => self.rompe.to_string(),
+            "escudo" => self.escudo.to_string(),
+            "arma" => fichas::escribir_principal(self.principal),
+            "auxiliares" => fichas::escribir_auxiliares(&self.auxiliares),
+            "espera" => self.espera.to_string(),
+            "vision" => self.vision.to_string(),
+            _ => return None,
+        })
+    }
+
+    /// Pone uno de esos; `nombre` es el del fichero, y `lejos`, hasta dónde puede ver. Dice si es uno de ellos.
+    fn aplicar(
+        &mut self,
+        que: &str,
+        nombre: &str,
+        valor: &str,
+        lejos: f32,
+    ) -> Result<bool, String> {
+        match que {
+            "lentitud" => self.lentitud = numero(nombre, valor, 0.0..=90.0)?,
+            "dano" => self.danos[0] = numero(nombre, valor, 0..=20)?,
+            "dano-rapida" => self.danos[1] = numero(nombre, valor, 0..=20)?,
+            "dano-tridente" => self.danos[2] = numero(nombre, valor, 0..=20)?,
+            "dano-canon" => self.danos[3] = numero(nombre, valor, 0..=50)?,
+            "dano-rompescudos" => self.rompe = numero(nombre, valor, 1..=50)?,
+            "escudo" => self.escudo = numero(nombre, valor, 0..=200)?,
+            "arma" => self.principal = fichas::leer_principal(nombre, valor)?,
+            "auxiliares" => self.auxiliares = fichas::leer_auxiliares(nombre, valor)?,
+            "espera" => self.espera = numero(nombre, valor, 0.2..=60.0)?,
+            "vision" => self.vision = numero(nombre, valor, 1.0..=lejos)?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+}
+
+impl DeCaza {
+    /// Lo que hay que escribir en el fichero, sin el nombre del modelo.
+    fn valor(&self, que: &str) -> Option<String> {
+        Some(match que {
+            "proporcion" => self.proporcion.to_string(),
+            "lentitud-persecucion" => self.persecucion.to_string(),
+            "vida" => self.vida.to_string(),
+            "blindaje" => self.blindaje.to_string(),
+            "regeneracion" => self.regeneracion.to_string(),
+            "color" => nombre_de_color(self.casco),
+            "color-disparos" => nombre_de_color(self.clase.color),
+            _ => return self.clase.valor(que),
+        })
+    }
+
+    fn aplicar(&mut self, que: &str, nombre: &str, valor: &str) -> Result<bool, String> {
+        match que {
+            "proporcion" => self.proporcion = numero(nombre, valor, 0..=10)?,
+            "lentitud-persecucion" => self.persecucion = numero(nombre, valor, 0.0..=90.0)?,
+            "vida" => self.vida = numero(nombre, valor, 1..=VIDA_DE_UN_CAZA)?,
+            "blindaje" => self.blindaje = numero(nombre, valor, 0.0..=90.0)?,
+            "regeneracion" => self.regeneracion = numero(nombre, valor, 0.0..=50.0)?,
+            "color" => self.casco = color(valor)?,
+            "color-disparos" => self.clase.color = color(valor)?,
+            _ => return self.clase.aplicar(que, nombre, valor, 50.0),
+        }
+        Ok(true)
+    }
+}
+
+/// La vida más grande que puede tener un caza: la que daba la mayor dureza de antes a sus doce placas.
+const VIDA_DE_UN_CAZA: usize = 50 * caza::piezas::PLACAS;
+
 /// Lo que es solo de las torres de cohetes.
 #[derive(Clone, Copy, Debug)]
 pub struct Cohetes {
@@ -244,10 +388,6 @@ pub struct Config {
     pub reponer_cada: f32,
     pub reponer_desde: f32,
     pub color_hangares: u32,
-    /// El blindaje de los cazas Dagger.
-    pub color_dagger: u32,
-    /// El casco de los cazas Aguijón.
-    pub color_aguijon: u32,
     /// Los de los cascos de los aerodeslizadores.
     pub color_cobra: u32,
     pub color_libelula: u32,
@@ -333,7 +473,8 @@ pub struct Config {
     pub fichas: [Ficha; 7],
     /// Los modelos de los enemigos.
     pub modelo_aerodeslizadores: aerodeslizador::Modelo,
-    pub modelo_cazas: caza::Modelo,
+    /// En el orden de `caza::MODELOS`.
+    pub cazas: [DeCaza; 3],
     /// Lo que miden de alto los túneles por dentro.
     pub altura_tuneles: f32,
     /// Segundos quieto y sin recibir daño para empezar a recuperar caras, y los que tarda
@@ -396,8 +537,6 @@ pub struct Config {
     /// Lo más lento que huye un aerodeslizador que la nave, en tanto por ciento.
     pub lentitud_huida: f32,
     /// Lo más lentos que persiguen los cazas que la nave, en tanto por
-    /// ciento, y la fuerza con la que un choque aparta a la nave.
-    pub lentitud_persecucion: f32,
     pub empuje: f32,
     /// Radio de la zona que vigila un mecha.
     pub zona_tanques: f32,
@@ -456,8 +595,6 @@ impl Default for Config {
             reponer_cada: 8.0,
             reponer_desde: 70.0,
             color_hangares: 0xFF1A12,
-            color_dagger: 0xFF750D,
-            color_aguijon: 0xFFB317,
             color_cobra: 0xFFE63D,
             color_libelula: 0xF75C3D,
             escudo_hangares: 100,
@@ -551,7 +688,7 @@ impl Default for Config {
             nave: Modelo::Arrow,
             fichas: MODELOS.map(Ficha::de_fabrica),
             modelo_aerodeslizadores: aerodeslizador::Modelo::Cobra,
-            modelo_cazas: caza::Modelo::Dagger,
+            cazas: cazas_de_fabrica(),
             altura_tuneles: 3.0,
             espera_curacion: 5.0,
             ritmo_curacion: 2.0,
@@ -606,7 +743,6 @@ impl Default for Config {
             freno: 30.0,
             tiempo_freno: 3.5,
             lentitud_huida: 25.0,
-            lentitud_persecucion: 10.0,
             empuje: 1.0,
             zona_tanques: 6.0,
             trepa_tanques: 2.4,
@@ -777,8 +913,6 @@ impl Config {
             "reponer-cada" => self.reponer_cada = numero(nombre, valor, 0.5..=120.0)?,
             "reponer-desde" => self.reponer_desde = numero(nombre, valor, 0.0..=100.0)?,
             "color-hangares" => self.color_hangares = color(valor)?,
-            "color-dagger" => self.color_dagger = color(valor)?,
-            "color-aguijon" => self.color_aguijon = color(valor)?,
             "color-cobra" => self.color_cobra = color(valor)?,
             "color-libelula" => self.color_libelula = color(valor)?,
             "escudo-hangares" => self.escudo_hangares = numero(nombre, valor, 0..=1000)?,
@@ -904,8 +1038,11 @@ impl Config {
                     "tenaza" | "redscorpion" | "red-scorpion" => "Red Scorpion",
                     _ => valor,
                 };
-                let nombre = caza::Modelo::nombre;
-                self.modelo_cazas = modelo("caza", &caza::MODELOS, nombre, valor)?;
+                // De cuando solo salía uno: los otros no salen.
+                let elegido = modelo("caza", &caza::MODELOS, caza::Modelo::nombre, valor)?;
+                for (caza, m) in self.cazas.iter_mut().zip(caza::MODELOS) {
+                    caza.proporcion = (m == elegido) as usize;
+                }
             }
             "altura-tuneles" => self.altura_tuneles = numero(nombre, valor, 1.5..=6.0)?,
             "espera-curacion" => self.espera_curacion = numero(nombre, valor, 0.0..=600.0)?,
@@ -921,9 +1058,6 @@ impl Config {
             "freno-helicopteros" => self.freno = numero(nombre, valor, 0.0..=100.0)?,
             "tiempo-freno" => self.tiempo_freno = numero(nombre, valor, 0.1..=60.0)?,
             "lentitud-huida" => self.lentitud_huida = numero(nombre, valor, 0.0..=90.0)?,
-            "lentitud-persecucion" => {
-                self.lentitud_persecucion = numero(nombre, valor, 0.0..=90.0)?
-            }
             "empuje" => self.empuje = numero(nombre, valor, 0.0..=5.0)?,
             // Los trucos, con mayúsculas o sin ellas.
             n if n.eq_ignore_ascii_case("godMode") => {
@@ -937,10 +1071,12 @@ impl Config {
             "vision-enemigos" => {
                 let vision = numero(nombre, valor, 1.0..=50.0)?;
                 self.los_demas().for_each(|c| c.vision = vision);
+                self.cazas.iter_mut().for_each(|c| c.clase.vision = vision);
             }
             "espera-enemigos" => {
                 let espera = numero(nombre, valor, 0.2..=60.0)?;
                 self.los_demas().for_each(|c| c.espera = espera);
+                self.cazas.iter_mut().for_each(|c| c.clase.espera = espera);
             }
             "zona-tanques" => self.zona_tanques = numero(nombre, valor, 1.0..=20.0)?,
             "trepa-tanques" => self.trepa_tanques = numero(nombre, valor, 0.0..=8.0)?,
@@ -958,7 +1094,10 @@ impl Config {
             "maniobra-ligeros" => self.ligeros.maniobra = numero(nombre, valor, 1.0..=60.0)?,
             "separacion-enemigos" => self.separacion_enemigos = numero(nombre, valor, 0.0..=6.0)?,
             _ => {
-                if !self.aplicar_ficha(nombre, valor)? && !self.aplicar_rasgo(nombre, valor)? {
+                if !self.aplicar_ficha(nombre, valor)?
+                    && !self.aplicar_rasgo(nombre, valor)?
+                    && !self.aplicar_caza(nombre, valor)?
+                {
                     return self.aplicar_clase(nombre, valor);
                 }
             }
@@ -1017,8 +1156,6 @@ impl Config {
             "reponer-cada" => self.reponer_cada.to_string(),
             "reponer-desde" => self.reponer_desde.to_string(),
             "color-hangares" => nombre_de_color(self.color_hangares),
-            "color-dagger" => nombre_de_color(self.color_dagger),
-            "color-aguijon" => nombre_de_color(self.color_aguijon),
             "color-cobra" => nombre_de_color(self.color_cobra),
             "color-libelula" => nombre_de_color(self.color_libelula),
             "escudo-hangares" => self.escudo_hangares.to_string(),
@@ -1114,7 +1251,6 @@ impl Config {
             "freno-helicopteros" => self.freno.to_string(),
             "tiempo-freno" => self.tiempo_freno.to_string(),
             "lentitud-huida" => self.lentitud_huida.to_string(),
-            "lentitud-persecucion" => self.lentitud_persecucion.to_string(),
             "empuje" => self.empuje.to_string(),
             "alerta-enemigos" => self.alerta_enemigos.to_string(),
             "zona-tanques" => self.zona_tanques.to_string(),
@@ -1130,13 +1266,13 @@ impl Config {
             "separacion-enemigos" => self.separacion_enemigos.to_string(),
             "nave" => self.nave.nombre().to_owned(),
             "modelo-helicopteros" => self.modelo_aerodeslizadores.nombre().to_owned(),
-            "modelo-cazas" => self.modelo_cazas.nombre().to_owned(),
             "godMode" => (self.sin_dano as u8).to_string(),
             "noReload" => (self.sin_gasto as u8).to_string(),
             _ => {
                 return self
                     .valor_de_ficha(nombre)
                     .or_else(|| self.valor_de_rasgo(nombre))
+                    .or_else(|| self.valor_de_caza(nombre))
                     .or_else(|| self.valor_de_clase(nombre));
             }
         })
@@ -1258,30 +1394,75 @@ impl Config {
         self.rasgos[cual].cuantos[clase]
     }
 
+    /// Lo que es de todos los enemigos en uno de un tipo. De los cazas, el suyo.
+    pub fn clase(&self, tipo: Tipo, modelo: caza::Modelo) -> &Clase {
+        match tipo {
+            Tipo::Caza => &self.cazas[modelo as usize].clase,
+            _ => &self.clases[tipo as usize],
+        }
+    }
+
+    /// Las de un tipo, para cambiarlas: de los cazas, las tres.
+    #[cfg(test)]
+    pub fn cada_clase(&mut self, tipo: Tipo) -> Vec<&mut Clase> {
+        match tipo {
+            Tipo::Caza => self.cazas.iter_mut().map(|c| &mut c.clase).collect(),
+            _ => vec![&mut self.clases[tipo as usize]],
+        }
+    }
+
+    /// Los de cada caza: "vida-dagger", "color-disparos-aguijon"...
+    fn valor_de_caza(&self, nombre: &str) -> Option<String> {
+        (self.cazas.iter().zip(caza::MODELOS))
+            .find_map(|(caza, modelo)| caza.valor(nombre.strip_suffix(modelo.clave())?))
+    }
+
+    /// Dice si es uno de ellos, o de los de antes, que valen para los tres.
+    fn aplicar_caza(&mut self, nombre: &str, valor: &str) -> Result<bool, String> {
+        for (caza, modelo) in self.cazas.iter_mut().zip(caza::MODELOS) {
+            if let Some(que) = nombre.strip_suffix(modelo.clave()) {
+                return caza.aplicar(que, nombre, valor);
+            }
+        }
+        let Some(que) = de_los_tres_cazas(nombre) else {
+            return Ok(false);
+        };
+        for (caza, modelo) in self.cazas.iter_mut().zip(caza::MODELOS) {
+            match que {
+                "dureza" => {
+                    // Lo que aguantaba cada una de sus placas.
+                    let dureza: usize = numero(nombre, valor, 1..=50)?;
+                    caza.vida = dureza * caza::piezas::PLACAS;
+                }
+                "color" => {
+                    caza.clase.color = color(valor)?;
+                    // El Red Scorpion llevaba el de todos.
+                    if modelo == caza::Modelo::RedScorpion {
+                        caza.casco = caza.clase.color;
+                    }
+                }
+                _ => {
+                    caza.aplicar(que, nombre, valor)?;
+                }
+            }
+        }
+        Ok(true)
+    }
+
     fn valor_de_clase(&self, nombre: &str) -> Option<String> {
         self.clases.iter().zip(TIPOS).find_map(|(clase, tipo)| {
             let que = nombre.strip_suffix(tipo.nombre())?;
-            if tipo.solo_cohetes(que) {
+            let de_uno = !["", "multiplicador-"].contains(&que);
+            if tipo.solo_cohetes(que) || tipo == Tipo::Caza && de_uno {
                 return None;
             }
             Some(match que {
                 "" => clase.cuantos.to_string(),
-                "lentitud-" => clase.lentitud.to_string(),
-                "dano-" => clase.danos[0].to_string(),
-                "dano-rapida-" => clase.danos[1].to_string(),
-                "dano-tridente-" => clase.danos[2].to_string(),
-                "dano-canon-" => clase.danos[3].to_string(),
-                "dano-rompescudos-" => clase.rompe.to_string(),
                 "fuerza-" if tipo == Tipo::Ligero => clase.fuerza.to_string(),
-                "escudo-" => clase.escudo.to_string(),
-                "arma-" => fichas::escribir_principal(clase.principal),
-                "auxiliares-" => fichas::escribir_auxiliares(&clase.auxiliares),
                 "color-" => nombre_de_color(clase.color),
                 "dureza-" => clase.dureza.to_string(),
-                "espera-" => clase.espera.to_string(),
-                "vision-" => clase.vision.to_string(),
                 "multiplicador-" if !tipo.vigila() => clase.multiplicador.to_string(),
-                _ => return None,
+                _ => return clase.valor(que.strip_suffix('-')?),
             })
         })
     }
@@ -1303,29 +1484,21 @@ impl Config {
             }
             match prefijo {
                 "" => clase.cuantos = numero(nombre, valor, 0..=50)?,
-                "lentitud-" => clase.lentitud = numero(nombre, valor, 0.0..=90.0)?,
-                "dano-" => clase.danos[0] = numero(nombre, valor, 0..=20)?,
-                "dano-rapida-" => clase.danos[1] = numero(nombre, valor, 0..=20)?,
-                "dano-tridente-" => clase.danos[2] = numero(nombre, valor, 0..=20)?,
-                "dano-canon-" => clase.danos[3] = numero(nombre, valor, 0..=50)?,
-                "dano-rompescudos-" => clase.rompe = numero(nombre, valor, 1..=50)?,
                 "fuerza-" if tipo == Tipo::Ligero => {
                     clase.fuerza = numero(nombre, valor, 0.0..=300.0)?;
                 }
-                "escudo-" => clase.escudo = numero(nombre, valor, 0..=200)?,
-                "arma-" => clase.principal = fichas::leer_principal(nombre, valor)?,
-                "auxiliares-" => clase.auxiliares = fichas::leer_auxiliares(nombre, valor)?,
                 "color-" => clase.color = color(valor)?,
                 "dureza-" => clase.dureza = numero(nombre, valor, 1..=50)?,
-                "espera-" => clase.espera = numero(nombre, valor, 0.2..=60.0)?,
-                "vision-" => {
-                    let lejos = if tipo.vigila() { 100.0 } else { 50.0 };
-                    clase.vision = numero(nombre, valor, 1.0..=lejos)?;
-                }
                 "multiplicador-" if !tipo.vigila() => {
                     clase.multiplicador = numero(nombre, valor, 0.0..=300.0)?;
                 }
-                _ => continue,
+                _ => {
+                    let lejos = if tipo.vigila() { 100.0 } else { 50.0 };
+                    let que = prefijo.strip_suffix('-').unwrap_or_default();
+                    if !clase.aplicar(que, nombre, valor, lejos)? {
+                        continue;
+                    }
+                }
             }
             return Ok(());
         }
@@ -1504,11 +1677,121 @@ pub fn al_dia(texto: &str) -> Option<String> {
         barras_al_dia,
         mechas_al_dia,
         ligeros_al_dia,
+        cazas_al_dia,
     ];
     pasos.into_iter().fold(None, |nuevo, paso| {
         paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
     })
 }
+
+/// Los que en las versiones de antes eran de los cazas, fuera cual fuera el modelo, y lo que valían de fábrica. Ahora
+/// valen para los tres a la vez.
+const DE_LOS_TRES: [(&str, &str); 15] = [
+    ("dureza-cazas", "1"),
+    ("lentitud-cazas", "52"),
+    ("lentitud-persecucion", "10"),
+    ("vision-cazas", "12"),
+    ("espera-cazas", "3"),
+    ("color-cazas", "FF3B30"),
+    ("escudo-cazas", "10"),
+    ("arma-cazas", "Blaster"),
+    ("auxiliares-cazas", "Rompescudos, Ninguna"),
+    ("dano-cazas", "2"),
+    ("dano-rapida-cazas", "1"),
+    ("dano-tridente-cazas", "1"),
+    ("dano-canon-cazas", "5"),
+    ("dano-rompescudos-cazas", "2"),
+    ("modelo-cazas", "Dagger"),
+];
+
+/// De qué habla uno de ellos: "vision", "dureza"... El modelo va aparte.
+fn de_los_tres_cazas(nombre: &str) -> Option<&str> {
+    let suyo = DE_LOS_TRES.iter().any(|(n, _)| *n == nombre) && nombre != "modelo-cazas";
+    suyo.then(|| nombre.strip_suffix("-cazas").unwrap_or(nombre))
+}
+
+/// Donde empieza lo de cada caza en el fichero de fábrica: va delante de las naves.
+const DE_LOS_CAZAS: &str = "# ===== LOS CAZAS";
+
+/// Lo de cuando los tres cazas compartían sus números, y solo salía uno. Lo que se hubiera cambiado pasa a los tres; lo
+/// que siguiera de fábrica, lo de ahora.
+fn cazas_al_dia(texto: &str) -> Option<String> {
+    // Unas líneas sueltas dicen justo lo que quieren.
+    en_mapa(texto, "espera-cazas").and(en_mapa(texto, "vision-cazas"))?;
+    let mut config = Config::default();
+    let puesto = |nombre: &str| en_mapa(texto, nombre).map(str::to_owned);
+    // Lo que no valga sale como de fábrica.
+    for (nombre, de_fabrica) in DE_LOS_TRES {
+        if let Some(valor) = puesto(nombre).filter(|v| llano(v) != llano(de_fabrica)) {
+            let _ = config.aplicar(nombre, &valor);
+        }
+    }
+    let cambiada = |n: &str| puesto(n).is_some_and(|v| DE_LOS_TRES.iter().all(|d| *d != (n, &*v)));
+    if cambiada("arma-cazas") {
+        // Con unas armas disparaban más deprisa que lo que se ponía, y con otras, más despacio: ahora es lo que se pone.
+        let ponia: f32 = (puesto("espera-cazas")?.parse()).unwrap_or(3.0);
+        for clase in config.cazas.iter_mut().map(|c| &mut c.clase) {
+            let veces = match clase.principal {
+                Some(Arma::Rapida) => 1.0 / 3.0,
+                Some(Arma::Canon) => 2.0,
+                _ => 1.0,
+            };
+            clase.espera = (10.0 * ponia * veces).round().clamp(2.0, 600.0) / 10.0;
+        }
+    }
+    for modelo in caza::MODELOS {
+        let nombre = format!("color{}", modelo.clave());
+        if let Some(valor) = puesto(&nombre) {
+            let _ = config.aplicar(&nombre, &valor);
+        }
+    }
+    let parametro = |linea: &str| {
+        let (nombre, _) = linea.split_once('=')?;
+        (!linea.trim_start().starts_with('#')).then(|| nombre.trim().to_owned())
+    };
+    let quita = |linea: &str| {
+        parametro(linea).is_some_and(|n| {
+            let suyo = caza::MODELOS.iter().any(|m| n.ends_with(m.clave()));
+            suyo || DE_LOS_TRES.iter().any(|(d, _)| *d == n)
+        })
+    };
+    // Fuera los párrafos que solo hablaban de ellos, y las líneas sueltas.
+    let parrafos: Vec<_> = (texto.split("\n\n"))
+        .filter(|p| {
+            let mut suyos = p.lines().filter(|l| parametro(l).is_some()).peekable();
+            suyos.peek().is_none() || !suyos.all(quita)
+        })
+        .map(|p| {
+            let quedan: Vec<_> = p.lines().filter(|l| !quita(l)).collect();
+            quedan
+                .join("\n")
+                .replace(EXPLICABA_LA_PERSECUCION, EXPLICA_EL_EMPUJE)
+        })
+        .collect();
+    let texto = parrafos.join("\n\n");
+    let [desde, hasta] = [DE_LOS_CAZAS, DE_LAS_NAVES].map(|m| DE_FABRICA.find(m));
+    let cazas = &DE_FABRICA[desde?..hasta?];
+    // En una muy antigua ya se ha puesto su sección, con la de los escudos.
+    let nuevo = if texto.contains(DE_LOS_CAZAS) {
+        let (antes, resto) = texto.split_once(DE_LOS_CAZAS)?;
+        let despues = resto.find(DE_LAS_NAVES).map_or("", |i| &resto[i..]);
+        format!("{}\n\n{cazas}{despues}", antes.trim_end())
+    } else {
+        let (antes, despues) = texto.split_at(texto.find(DE_LAS_NAVES).unwrap_or(texto.len()));
+        format!("{}\n\n{cazas}{despues}", antes.trim_end())
+    };
+    let cambios = crate::ajustes::cambios(&Config::default(), &config);
+    let nuevo = nuevo.trim_end().to_owned() + "\n";
+    Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
+        escribir_en_mapa(&texto, nombre, Some(valor))
+    }))
+}
+
+/// Lo que decía el fichero de la persecución y del empuje, que iban juntos, y lo que queda.
+const EXPLICABA_LA_PERSECUCION: &str = "# Los cazas te persiguen al verte. Cuánto más lentos son entonces que esa velocidad, en tanto por ciento,
+# de 0 a 90, y la fuerza con la que te aparta el choque con un enemigo, de 0 a 5";
+const EXPLICA_EL_EMPUJE: &str =
+    "# La fuerza con la que te aparta el choque con un enemigo, de 0 a 5";
 
 /// Lo de cuando no había mechas ligeros: ven un 30 % más lejos que los pesados que tuviera puestos, y sus armas son las
 /// mismas, que ya hacen menos daño.
@@ -1996,7 +2279,19 @@ pub fn los_que_fijan(mapas: &[String]) -> std::collections::HashSet<String> {
         };
         (MODELOS.iter()).flat_map(move |m| suyos.iter().map(move |s| format!("{s}{}", m.clave())))
     });
-    let de_cada_una: Vec<_> = de_cada_una.collect();
+    // Y los de antes de los cazas, el de los tres.
+    let de_cada_caza = suyos.iter().flat_map(|nombre| {
+        let que: &[&str] = match de_los_tres_cazas(nombre) {
+            Some("dureza") => &["vida"],
+            Some("color") => &["color-disparos"],
+            Some(que) => &[que],
+            None if nombre == "modelo-cazas" => &["proporcion"],
+            None => &[],
+        };
+        let que: Vec<_> = que.iter().map(|q| q.to_string()).collect();
+        (caza::MODELOS.iter()).flat_map(move |m| que.clone().into_iter().map(|q| q + m.clave()))
+    });
+    let de_cada_una: Vec<_> = de_cada_una.chain(de_cada_caza).collect();
     suyos.into_iter().chain(de_cada_una).collect()
 }
 
@@ -2174,12 +2469,12 @@ mod tests {
     }
 
     #[test]
-    fn los_cazas_se_eligen_por_su_nombre() {
+    fn el_modelo_de_los_cazas_de_antes_deja_solo_ese() {
         use caza::Modelo::*;
-        assert_eq!(leer("", "", &[]).unwrap().modelo_cazas, Dagger);
+        let salen = |c: Config| c.cazas.map(|c| c.proporcion);
+        assert_eq!(salen(leer("", "", &[]).unwrap()), [1; 3]);
         for (texto, modelo) in [
             ("Dagger", Dagger),
-            // Como se llamaban antes.
             ("Daga", Dagger),
             ("Red Scorpion", RedScorpion),
             ("redscorpion", RedScorpion),
@@ -2188,14 +2483,100 @@ mod tests {
             ("Aguijón", Aguijon),
         ] {
             let c = leer(&format!("modelo-cazas = {texto}"), "", &[]).unwrap();
-            assert_eq!(c.modelo_cazas, modelo);
+            assert_eq!(salen(c), caza::MODELOS.map(|m| (m == modelo) as usize));
         }
         // Un nivel puede llevar los suyos.
         let fichero = "plantilla = m.txt\nmodelo-cazas = Dagger";
-        let c = leer(fichero, "modelo-cazas = Aguijon\n1,1", &[]).unwrap();
-        assert_eq!(c.modelo_cazas, Aguijon);
+        let c = leer(fichero, "proporcion-aguijon = 3\n1,1", &[]).unwrap();
+        assert_eq!(salen(c), [1, 0, 3]);
         let error = leer("modelo-cazas = 2", "", &[]).unwrap_err();
         assert!(error.contains("Dagger, Red Scorpion, Aguijon"), "{error}");
+    }
+
+    #[test]
+    fn cada_caza_tiene_lo_suyo_y_los_parametros_de_antes_valen_para_los_tres() {
+        let c = leer(
+            "vida-red-scorpion = 40\nblindaje-aguijon = 35\narma-dagger = Tridente\ncolor-dagger = 010203",
+            "",
+            &["--regeneracion-aguijon", "1.5"],
+        )
+        .unwrap();
+        assert_eq!([0, 1, 2].map(|i| c.cazas[i].vida), [12, 40, 8]);
+        assert_eq!([0, 1, 2].map(|i| c.cazas[i].blindaje), [0.0, 20.0, 35.0]);
+        assert_eq!(c.cazas[0].clase.principal, Some(Arma::Tridente));
+        assert_eq!((c.cazas[0].casco, c.cazas[2].regeneracion), (0x010203, 1.5));
+        assert_eq!(c.valor("vida-red-scorpion").as_deref(), Some("40"));
+        let c = leer(
+            "dureza-cazas = 3\nlentitud-persecucion = 30\ncolor-cazas = verde\nescudo-cazas = 7\nvision-enemigos = 21",
+            "",
+            &[],
+        )
+        .unwrap();
+        for caza in &c.cazas {
+            assert_eq!((caza.vida, caza.persecucion), (36, 30.0));
+            assert_eq!((caza.clase.escudo, caza.clase.vision), (7, 21.0));
+            assert_eq!(caza.clase.color, c.cazas[1].casco);
+        }
+        assert_eq!(c.cazas[0].casco, 0xFF750D);
+        for mala in [
+            "vida-dagger = 0",
+            "proporcion-dagger = 11",
+            "nada-dagger = 1",
+        ] {
+            assert!(leer(mala, "", &[]).is_err(), "{mala}");
+        }
+    }
+
+    /// Como la de la 1.40.0, con unos cuantos cambios.
+    fn de_la_1_40(cambios: &[(&str, &str)]) -> String {
+        let nueva = de_fabrica();
+        let (antes, resto) = nueva.split_once(DE_LOS_CAZAS).unwrap();
+        let naves = &resto[resto.find(DE_LAS_NAVES).unwrap()..];
+        let suyos = DE_LOS_TRES.map(|(n, v)| {
+            let puesto = cambios.iter().find(|(c, _)| *c == n);
+            format!("{n} = {}\n", puesto.map_or(v, |(_, v)| v))
+        });
+        let antes = antes.replace(EXPLICA_EL_EMPUJE, EXPLICABA_LA_PERSECUCION);
+        format!("{antes}{}color-dagger = 112233\n\n{naves}", suyos.concat())
+    }
+
+    #[test]
+    fn una_configuracion_con_los_cazas_iguales_se_pone_al_dia() {
+        let lee = |texto: &str| {
+            let nueva = al_dia(texto).unwrap();
+            assert_eq!((al_dia(&nueva), linea_mala(&nueva)), (None, None));
+            for (nombre, _) in DE_LOS_TRES {
+                assert_eq!(en_mapa(&nueva, nombre), None, "{nombre}");
+            }
+            assert!(!nueva.contains("Los cazas te persiguen al verte"));
+            assert_eq!(nueva.matches(DE_LOS_CAZAS).count(), 1);
+            leer(&nueva, "", &[]).unwrap()
+        };
+        // Sin cambiar nada, cada uno sale con lo suyo, y los tres mezclados.
+        let c = lee(&de_la_1_40(&[]));
+        let mut serie = leer(&de_fabrica(), "", &[]).unwrap();
+        serie.cazas[0].casco = 0x112233;
+        assert_eq!(format!("{c:?}"), format!("{serie:?}"));
+        // Lo cambiado pasa a los tres, y lo demás es de cada uno.
+        let c = lee(&de_la_1_40(&[
+            ("vision-cazas", "30"),
+            ("dureza-cazas", "2"),
+        ]));
+        assert!(
+            c.cazas
+                .iter()
+                .all(|c| c.clase.vision == 30.0 && c.vida == 24)
+        );
+        assert_eq!([0, 1, 2].map(|i| c.cazas[i].clase.escudo), [10, 16, 6]);
+        // Con otra arma siguen disparando al mismo ritmo, y con otro modelo, solo sale ese.
+        let c = lee(&de_la_1_40(&[
+            ("arma-cazas", "Canon"),
+            ("modelo-cazas", "Red Scorpion"),
+        ]));
+        assert!(c.cazas.iter().all(|c| c.clase.espera == 6.0));
+        assert_eq!(c.cazas.map(|c| c.proporcion), [0, 1, 0]);
+        // Unas líneas sueltas se quedan como están.
+        assert_eq!(al_dia("vision-cazas = 9\n"), None);
     }
 
     #[test]
@@ -2367,10 +2748,11 @@ mod tests {
     fn cada_tipo_de_enemigo_tiene_sus_parametros() {
         let fichero = "tanques = 1\nortoedros = 2\nlentitud-helicopteros = 30\n\
                        dano-cazas = 5\ncolor-ortoedros = 010203";
-        let c = leer(fichero, "", &[]).unwrap().clases;
+        let config = leer(fichero, "", &[]).unwrap();
+        let c = config.clases;
         assert_eq!((c[1].cuantos, c[3].cuantos), (1, 2));
         assert_eq!(
-            (c[0].lentitud, c[2].danos[0], c[3].color),
+            (c[0].lentitud, config.cazas[2].clase.danos[0], c[3].color),
             (30.0, 5, 0x010203)
         );
         assert!(leer("plantilla = a.txt,,b.txt", "", &[]).is_err());
@@ -2646,7 +3028,7 @@ mod tests {
             "escudo-claw",
             "auxiliares-claw",
             "escudo-tanques",
-            "arma-cazas",
+            "arma-dagger",
             "color-rompescudos",
             DE_LOS_ESCUDOS,
             DE_LAS_NAVES,
@@ -2768,9 +3150,9 @@ mod tests {
             assert_eq!(es_rojo(color), nombre == "rojo", "{nombre}");
         }
         // Si se les cambia el color, cambia el de sus motores.
-        c.aplicar("color-cazas", "verde").unwrap();
+        c.aplicar("color-tanques", "8B0000").unwrap();
         c.aplicar("color-helicopteros", "8B0000").unwrap();
-        assert_eq!([0, 2].map(|t| de(&c, t)), [azul, rojo]);
+        assert_eq!([0, 1].map(|t| de(&c, t)), [azul, azul]);
         c.aplicar("color-motores-rojos", "blanco").unwrap();
         assert_eq!(de(&c, 0), blanco);
     }
@@ -2806,7 +3188,7 @@ mod tests {
         assert_eq!((mecha.escudo, mecha.rompe, mecha.danos[3]), (25, 4, 9));
         assert_eq!(mecha.principal, Some(Arma::Canon));
         assert_eq!(mecha.auxiliares, [Some(Auxiliar::Ralentizador), None]);
-        assert_eq!(c.clases[2].principal, None);
+        assert!(c.cazas.iter().all(|c| c.clase.principal.is_none()));
         assert_eq!(c.fichas[Modelo::Claw as usize].escudo, 0);
         assert_eq!(c.valor("arma-tanques").as_deref(), Some("Canon"));
     }

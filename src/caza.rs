@@ -65,7 +65,7 @@ const DESVIOS: [[f32; 2]; 20] = [
     [PI, 0.6],
 ];
 
-/// Los modelos de caza que se pueden elegir. Solo cambia cómo se ven.
+/// Los modelos de caza. Cada uno tiene su velocidad, su defensa, sus armas y sus colores.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Modelo {
     Dagger,
@@ -82,6 +82,15 @@ impl Modelo {
             Self::Dagger => "Dagger",
             Self::RedScorpion => "Red Scorpion",
             Self::Aguijon => "Aguijon",
+        }
+    }
+
+    /// Como acaban sus parámetros.
+    pub fn clave(self) -> &'static str {
+        match self {
+            Self::Dagger => "-dagger",
+            Self::RedScorpion => "-red-scorpion",
+            Self::Aguijon => "-aguijon",
         }
     }
 
@@ -113,7 +122,19 @@ impl Modelo {
     }
 }
 
+/// El modelo que toca sacar para que haya de cada uno los que dice su proporción, según los que ya hay. Si a dos les
+/// falta lo mismo, uno cualquiera de ellos. Ninguno, si no se quiere ninguno.
+pub fn reparto(proporcion: [usize; 3], hay: [usize; 3], azar: &mut Azar) -> Option<Modelo> {
+    // Lo que le falta a cada uno: se comparan en cruz, sin decimales.
+    let falta = |i: usize, j: usize| proporcion[i] * (2 * hay[j] + 1);
+    let mejores: Vec<usize> = (0..3)
+        .filter(|i| proporcion[*i] > 0 && (0..3).all(|j| falta(*i, j) >= falta(j, *i)))
+        .collect();
+    (!mejores.is_empty()).then(|| MODELOS[mejores[azar.menor(mejores.len())]])
+}
+
 pub struct Caza {
+    pub modelo: Modelo,
     nave: Nave,
     /// Adónde va si no persigue a nadie, y los segundos que le quedan para llegar.
     meta: V3,
@@ -185,11 +206,12 @@ pub fn alrededor(tablero: &Tablero, punto: V3, azar: &mut Azar) -> V3 {
 }
 
 impl Caza {
-    pub fn new(rumbo: f32, velocidad: f32) -> Self {
+    pub fn new(modelo: Modelo, rumbo: f32, velocidad: f32) -> Self {
         let mut nave = Nave::new(velocidad);
         nave.rumbo = recortar(rumbo);
         nave.cada = PENSAR;
         Self {
+            modelo,
             hacia: direccion(nave.rumbo, 0.0),
             nave,
             meta: [0.0; 3],
@@ -344,10 +366,30 @@ mod tests {
     }
 
     #[test]
+    fn salen_de_cada_modelo_los_que_dice_su_proporcion() {
+        let mut azar = Azar::new();
+        for (proporcion, cuantos, salen) in [
+            ([1, 1, 1], 9, [3, 3, 3]),
+            ([2, 1, 1], 8, [4, 2, 2]),
+            ([0, 3, 1], 8, [0, 6, 2]),
+            ([0, 0, 5], 4, [0, 0, 4]),
+            ([0, 0, 0], 4, [0, 0, 0]),
+        ] {
+            let mut hay = [0; 3];
+            for _ in 0..cuantos {
+                if let Some(modelo) = reparto(proporcion, hay, &mut azar) {
+                    hay[modelo as usize] += 1;
+                }
+            }
+            assert_eq!(hay, salen, "{proporcion:?}");
+        }
+    }
+
+    #[test]
     fn patrulla_volando_por_todas_partes_sin_atravesar_nada() {
         let t = tablero("b4-6,4-6\n2,1-8\n8,3-10");
         let mut azar = Azar::new();
-        let (mut caza, mut sitio) = (Caza::new(0.0, 5.0), [0.5, 0.0, 0.5]);
+        let (mut caza, mut sitio) = (Caza::new(Modelo::Dagger, 0.0, 5.0), [0.5, 0.0, 0.5]);
         let (mut vistos, mut golpes) = (std::collections::HashSet::new(), 0);
         let mut altos = (f32::MAX, 0f32);
         for i in 0..28800 {
@@ -368,7 +410,7 @@ mod tests {
     fn persigue_apunta_y_se_aparta_antes_de_chocar() {
         let t = tablero("");
         let (mut azar, presa) = (Azar::new(), [5.5, 2.0, 5.5]);
-        let (mut caza, mut sitio) = (Caza::new(0.0, 5.0), [5.5, 6.0, 10.0]);
+        let (mut caza, mut sitio) = (Caza::new(Modelo::Dagger, 0.0, 5.0), [5.5, 6.0, 10.0]);
         let (mut pasadas, mut apuntaba, mut cerca) = (0, false, f32::MAX);
         for _ in 0..3600 {
             sitio = caza.volar(DT, sitio, Some(presa), None, None, 4.5, &t, &[], &mut azar);

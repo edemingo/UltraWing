@@ -43,21 +43,13 @@ const FOTOS: [(&str, &str, &[u8]); 21] = [
     ),
     ("tanques", "", include_bytes!("modelos/mecha.png")),
     ("ligeros", "", include_bytes!("modelos/ligero.png")),
+    ("caza-dagger", "", include_bytes!("modelos/dagger.png")),
     (
-        "modelo-cazas",
-        "Dagger",
-        include_bytes!("modelos/dagger.png"),
-    ),
-    (
-        "modelo-cazas",
-        "Red Scorpion",
+        "caza-red-scorpion",
+        "",
         include_bytes!("modelos/red-scorpion.png"),
     ),
-    (
-        "modelo-cazas",
-        "Aguijon",
-        include_bytes!("modelos/aguijon.png"),
-    ),
+    ("caza-aguijon", "", include_bytes!("modelos/aguijon.png")),
     ("ortoedros", "", include_bytes!("modelos/torre.png")),
     (
         "lanzacohetes",
@@ -93,6 +85,8 @@ const FOTOS: [(&str, &str, &[u8]); 21] = [
 
 /// Los ficheros que caben en la ventana de elegir uno.
 const POR_PAGINA: usize = 10;
+/// Lo más abajo que puede empezar lo que va detrás de las filas.
+const HASTA_LOS_BOTONES: f32 = 612.0;
 /// Las letras que puede tener el nombre de un fichero.
 const LETRAS: usize = 32;
 /// Los que solo cuentan en un laberinto al azar.
@@ -656,6 +650,7 @@ impl Configurador {
             let fijo = fijados.contains(ajuste.nombre);
             self.fila(ui, l, y, ajuste, fijo, series, serie);
         }
+        self.color_por_defecto(ui, l, pagina);
         for ajuste in pagina.ajustes {
             if let Control::Modelo(nombres) = ajuste.control
                 && self.con_modelos(pagina)
@@ -696,10 +691,10 @@ impl Configurador {
                 continue;
             }
             // Si son muchas, más juntas.
-            let alto = if seccion.paginas.len() > 5 {
-                37.0
-            } else {
-                44.0
+            let alto = match seccion.paginas.len() {
+                0..=5 => 44.0,
+                6..=7 => 37.0,
+                _ => 28.0,
             };
             for (j, pagina) in (seccion.paginas.iter().enumerate()).filter(|(j, _)| vale(*j)) {
                 let sitio = l.rect(70.0, y, 184.0, alto);
@@ -719,9 +714,10 @@ impl Configurador {
                 if ["SHIPS", "ENEMIES", "CAPITAL SHIPS"].contains(&SECCIONES[i].nombre)
                     && let Some(foto) = pagina.foto.and_then(|p| self.foto(p))
                 {
-                    let foto_alto = alto - 8.0;
+                    let margen = if alto > 30.0 { 4.0 } else { 2.0 };
+                    let foto_alto = alto - 2.0 * margen;
                     let ancho = foto_alto * 4.0 / 3.0;
-                    let sitio = l.rect(130.0 - ancho, y + 4.0, ancho, foto_alto);
+                    let sitio = l.rect(130.0 - ancho, y + margen, ancho, foto_alto);
                     pintar(ui, foto, sitio, Color32::WHITE);
                     x = 140.0;
                 }
@@ -893,6 +889,43 @@ impl Configurador {
         }
     }
 
+    /// El botón que devuelve los colores que se ven a los de fábrica, debajo de la última fila. Apagado, si ya lo son.
+    fn color_por_defecto(&mut self, ui: &egui::Ui, l: Lienzo, pagina: &'static Pagina) {
+        let filas = self.filas(pagina);
+        let serie = Config::default();
+        let colores: Vec<_> = (filas.iter())
+            .filter(|(_, a)| matches!(a.control, Control::Color))
+            .map(|(_, a)| (a.nombre, ajustes::valor(&serie, a.nombre)))
+            .collect();
+        let ultima = filas.iter().map(|(y, _)| *y).fold(0.0, f32::max);
+        if colores.is_empty() {
+            return;
+        }
+        let y = (ultima + ALTO + 8.0).min(HASTA_LOS_BOTONES);
+        let sitio = l.rect(690.0, y, 206.0, 29.0);
+        let cambiados = (colores.iter()).any(|(n, v)| ajustes::valor(&self.config, n) != *v);
+        let nombre = "Default colours";
+        if !cambiados {
+            ui.painter().text(
+                sitio.center(),
+                Align2::CENTER_CENTER,
+                t(nombre).to_uppercase(),
+                titular(14.0 * l.escala),
+                APAGADO,
+            );
+            return;
+        }
+        if l.boton_de(ui, sitio, nombre, false, 14.0) {
+            for (nombre, valor) in colores {
+                self.poner(nombre, &valor);
+            }
+            self.mensaje = con(
+                "{}: the colours are back to their defaults",
+                &[&t(pagina.nombre)],
+            );
+        }
+    }
+
     /// Las fotos de los modelos, para elegir uno.
     fn modelos(&mut self, ui: &egui::Ui, l: Lienzo, nombre: &'static str, nombres: &[&str]) {
         let ahora = ajustes::valor(&self.config, nombre);
@@ -935,7 +968,12 @@ impl Configurador {
         let modelo = match parametro {
             "nave" => return self.foto_de_nave(self.config.nave),
             "ortoedros" | "lanzacohetes" | "tanques" | "ligeros" => String::new(),
-            p if p.starts_with("capital-") || p.starts_with("nave-") => String::new(),
+            p if ["capital-", "nave-", "caza-"]
+                .iter()
+                .any(|c| p.starts_with(c)) =>
+            {
+                String::new()
+            }
             _ => ajustes::valor(&self.config, parametro),
         };
         self.foto_de(parametro, &modelo)
@@ -983,8 +1021,7 @@ impl Configurador {
     fn detalles(&self, ajuste: &Ajuste, fijados: &HashSet<String>) -> Vec<(String, Color32)> {
         let nombre = ajuste.nombre;
         let mut lineas = vec![(t(ajuste.ayuda).to_owned(), SUAVE)];
-        if let Some(tipo) = ajustes::dureza_de(nombre) {
-            let tiros = tipo.aguanta(&self.config);
+        if let Some(tiros) = ajustes::aguante(nombre, &self.config) {
             lineas.push((
                 con("Now: {} normal shots to destroy one.", &[&tiros]),
                 SUAVE,

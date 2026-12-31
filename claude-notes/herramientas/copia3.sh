@@ -8,4 +8,5 @@ python3 -I $S/ligero_escena.py
 python3 -I $S/ventana.py
 python3 -I $S/posa.py
 python3 -I $S/hangares_escena.py
+python3 -I $S/cazas_escena.py
 sh $S/c.sh build --example captura 2>&1 | grep -E "^error" -A9

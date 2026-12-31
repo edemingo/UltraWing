@@ -51,7 +51,7 @@ impl Tipo {
         }
     }
 
-    fn solido(self, config: &Config) -> Solido {
+    fn solido(self, config: &Config, modelo: caza::Modelo) -> Solido {
         let de_pie = |m: &Medidas, pisos| Forma::ortoedro([m.radio, m.alto / 2.0, m.radio], pisos);
         let (forma, radio) = match self {
             Self::Aerodeslizador => (
@@ -59,7 +59,7 @@ impl Tipo {
                 aerodeslizador::TAMANO,
             ),
             Self::Mecha | Self::Ligero => (mecha::forma(self == Self::Ligero), 1.0),
-            Self::Caza => (caza::forma(config.modelo_cazas), caza::TAMANO),
+            Self::Caza => (caza::forma(modelo), caza::TAMANO),
             Self::Ortoedro => (de_pie(&Medidas::CANONES, 3), 1.0),
             Self::Lanzacohetes => (de_pie(&Medidas::COHETES, 2), 1.0),
         };
@@ -76,9 +76,21 @@ impl Tipo {
         }
     }
 
-    /// Los disparos normales que hacen falta para eliminar a uno: el último, ya sin caras.
-    pub fn aguanta(self, config: &Config) -> usize {
-        let mut queda = self.solido(config).total() * config.clases[self as usize].dureza;
+    /// Los disparos normales que hacen falta para eliminar a uno: el último, ya sin caras. De los cazas, a uno de un
+    /// modelo.
+    pub fn aguanta(self, modelo: caza::Modelo, config: &Config) -> usize {
+        if self == Self::Caza {
+            let mut casco = Casco::new(modelo, config);
+            for tiros in 1.. {
+                for dano in repartido(config.ficha().dano) {
+                    if casco.vida == 0 {
+                        return tiros;
+                    }
+                    casco.encajar(dano);
+                }
+            }
+        }
+        let mut queda = self.solido(config, modelo).total() * config.clases[self as usize].dureza;
         for tiros in 1.. {
             for dano in repartido(config.ficha().dano) {
                 if queda == 0 {
@@ -162,6 +174,40 @@ impl Tipo {
             "dano-canon-",
         ];
         self == Self::Lanzacohetes && otras.contains(&que)
+    }
+}
+
+/// Lo que aguanta un caza, igual que la nave del jugador: su vida, lo que para su blindaje y lo que ha parado a medias.
+struct Casco {
+    vida: usize,
+    entera: usize,
+    blindaje: f32,
+    mella: f32,
+}
+
+impl Casco {
+    fn new(modelo: caza::Modelo, config: &Config) -> Self {
+        let suyo = &config.cazas[modelo as usize];
+        Self {
+            vida: suyo.vida,
+            entera: suyo.vida,
+            blindaje: suyo.blindaje,
+            mella: 0.0,
+        }
+    }
+
+    /// Un golpe: le quita lo que no para el blindaje, sin perder las fracciones.
+    fn encajar(&mut self, dano: usize) {
+        self.mella += dano as f32 * (1.0 - self.blindaje / 100.0);
+        // Un poco más, por lo que se pierde al sumar décimas.
+        let quita = (self.mella + 1e-3).floor();
+        self.mella = (self.mella - quita).max(0.0);
+        self.vida = self.vida.saturating_sub(quita as usize);
+    }
+
+    /// Las placas que le tocan de unas cuantas: solo se queda sin ninguna cuando no le queda vida.
+    fn placas(&self, total: usize) -> usize {
+        (total * self.vida).div_ceil(self.entera)
     }
 }
 
@@ -277,6 +323,11 @@ pub struct Enemigo {
     /// Los puntos que le quedan de escudo y los que tenía, y los segundos desde el último impacto en él.
     pub escudo: usize,
     pub escudo_entero: usize,
+    /// Los que recupera por segundo, y la parte del siguiente que ya tiene.
+    regeneracion: f32,
+    recupera: f32,
+    /// Si es un caza, lo que le queda de vida.
+    casco: Option<Casco>,
     pub tocado: f32,
     rapidez: f32,
     /// La que lleva al perseguir volando o al huir.
@@ -427,18 +478,25 @@ fn repartir(enemigos: &mut [&mut Enemigo], atacantes: usize, jugador: Option<Jug
 }
 
 impl Enemigo {
+    /// Si es un caza, un Dagger.
     pub fn new(tipo: Tipo, sitio: [f32; 2], config: &Config) -> Self {
-        let clase = &config.clases[tipo as usize];
+        Self::de(tipo, caza::Modelo::Dagger, sitio, config)
+    }
+
+    /// El modelo solo cuenta en los cazas.
+    pub fn de(tipo: Tipo, modelo: caza::Modelo, sitio: [f32; 2], config: &Config) -> Self {
+        let clase = config.clase(tipo, modelo);
+        let suyo = (tipo == Tipo::Caza).then(|| &config.cazas[modelo as usize]);
         Self {
             tipo,
             cuerpo: match tipo {
                 Tipo::Mecha | Tipo::Ligero => {
-                    Cuerpo::mecha(tipo.solido(config), tipo.talle(), sitio)
+                    Cuerpo::mecha(tipo.solido(config, modelo), tipo.talle(), sitio)
                 }
                 // En el suelo no cabe: al empezar a volar busca una altura.
-                Tipo::Caza => Cuerpo::nave(tipo.solido(config), [sitio[0], 0.0, sitio[1]]),
+                Tipo::Caza => Cuerpo::nave(tipo.solido(config, modelo), [sitio[0], 0.0, sitio[1]]),
                 Tipo::Aerodeslizador | Tipo::Ortoedro | Tipo::Lanzacohetes => Cuerpo::nave(
-                    tipo.solido(config),
+                    tipo.solido(config, modelo),
                     [sitio[0], aerodeslizador::BAJO, sitio[1]],
                 ),
             },
@@ -446,8 +504,10 @@ impl Enemigo {
                 let fase = sitio[0] * 1.7 + sitio[1] * 2.3;
                 Aerodeslizador::new(config.modelo_aerodeslizadores, fase)
             }),
-            caza: (tipo == Tipo::Caza)
-                .then(|| Caza::new(sitio[0] * 1.7 + sitio[1] * 2.3, config.velocidad_enemigos)),
+            caza: (tipo == Tipo::Caza).then(|| {
+                let rumbo = sitio[0] * 1.7 + sitio[1] * 2.3;
+                Caza::new(modelo, rumbo, config.velocidad_enemigos)
+            }),
             color: clase.color,
             principal: clase.principal,
             auxiliares: clase.auxiliares,
@@ -456,14 +516,13 @@ impl Enemigo {
             fuerza: clase.fuerza / 100.0,
             escudo: clase.escudo,
             escudo_entero: clase.escudo,
+            regeneracion: suyo.map_or(0.0, |s| s.regeneracion),
+            recupera: 0.0,
+            casco: suyo.map(|_| Casco::new(modelo, config)),
             tocado: f32::INFINITY,
             rapidez: config.velocidad_enemigos * (1.0 - clase.lentitud / 100.0),
             carrera: {
-                let lentitud = if tipo.huye() {
-                    config.lentitud_huida
-                } else {
-                    config.lentitud_persecucion
-                };
+                let lentitud = suyo.map_or(config.lentitud_huida, |s| s.persecucion);
                 config.velocidad_enemigos * (1.0 - lentitud / 100.0)
             },
             vision: clase.vision,
@@ -503,16 +562,16 @@ impl Enemigo {
 
     /// Uno que sale por la puerta de un hangar. Si anda, va después a patrullar alrededor de un sitio.
     pub fn de_un_hangar(
-        tipo: Tipo,
+        (tipo, modelo): (Tipo, caza::Modelo),
         hangar: usize,
         [desde, hasta]: [V3; 2],
         casa: Option<[f32; 2]>,
         config: &Config,
     ) -> Self {
-        let mut suyo = Self::new(tipo, [desde[0], desde[2]], config);
+        let mut suyo = Self::de(tipo, modelo, [desde[0], desde[2]], config);
         // Las puertas miran a proa.
         if let Some(caza) = &mut suyo.caza {
-            *caza = Caza::new(0.0, config.velocidad_enemigos);
+            *caza = Caza::new(modelo, 0.0, config.velocidad_enemigos);
         }
         if let Some(h) = &mut suyo.aerodeslizador {
             *h = Aerodeslizador::new(config.modelo_aerodeslizadores, 0.0);
@@ -586,7 +645,12 @@ impl Enemigo {
         let canon = lanzadera.vida();
         torre.lanzadera = Some(lanzadera);
         Self {
-            cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio, marco),
+            cuerpo: Cuerpo::vigilante(
+                tipo.solido(config, caza::Modelo::Dagger),
+                torre,
+                sitio,
+                marco,
+            ),
             canon,
             alcance: config.cohetes.alcance,
             atras: config.cohetes.atras,
@@ -602,7 +666,12 @@ impl Enemigo {
     fn con_torre(torre: Torre, sitio: [f32; 2], marco: Option<Marco>, config: &Config) -> Self {
         let tipo = Tipo::Ortoedro;
         Self {
-            cuerpo: Cuerpo::vigilante(tipo.solido(config), torre, sitio, marco),
+            cuerpo: Cuerpo::vigilante(
+                tipo.solido(config, caza::Modelo::Dagger),
+                torre,
+                sitio,
+                marco,
+            ),
             canon: config.vida_canones,
             alcance: config.alcance_ortoedros,
             atras: config.atras_ortoedros,
@@ -614,8 +683,10 @@ impl Enemigo {
     /// rompescudos; sin él, primero lo frena y después cambia al arma que hace daño.
     pub fn elegir(&mut self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
         let tiro = self.le_conviene(con_escudo, frenado);
-        if let Some(Tiro::Dano(arma, _)) = tiro {
-            // El ritmo es el suyo, menos el de las dos que van por su cuenta.
+        if let Some(Tiro::Dano(arma, _)) = tiro
+            && self.caza.is_none()
+        {
+            // El ritmo es el suyo, menos el de las dos que van por su cuenta. El de un caza es el que dice su ficha.
             self.espera *= match arma {
                 Arma::Rapida => 1.0 / 3.0,
                 Arma::Canon => 2.0,
@@ -900,6 +971,7 @@ impl Enemigo {
     ) -> bool {
         self.espera = (self.espera - segundos).max(0.0);
         self.tocado += segundos;
+        self.regenerar(segundos);
         self.agredido = (self.agredido - segundos).max(0.0);
         if self.desarmada() {
             return false;
@@ -953,6 +1025,18 @@ impl Enemigo {
         dispara
     }
 
+    /// Su escudo va volviendo solo, aunque se lo hayan gastado del todo.
+    fn regenerar(&mut self, segundos: f32) {
+        if self.regeneracion == 0.0 || self.escudo >= self.escudo_entero {
+            self.recupera = 0.0;
+            return;
+        }
+        self.recupera += self.regeneracion * segundos;
+        let puntos = self.recupera.floor();
+        self.recupera -= puntos;
+        self.escudo = (self.escudo + puntos as usize).min(self.escudo_entero);
+    }
+
     /// Un mecha gira el torso hacia donde estará el jugador, o al frente si no lo ve. Devuelve si ya
     /// le apunta; los demás no lo necesitan.
     fn apuntar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
@@ -979,8 +1063,14 @@ impl Enemigo {
         if self.cuerpo.solido.quedan() == 0 {
             return Some(1);
         }
-        // A una torre le da igual lo fuerte que sea el impacto.
         self.tocado = 0.0;
+        if let Some(casco) = &mut self.casco {
+            casco.encajar(caras);
+            let solido = &self.cuerpo.solido;
+            let quita = (solido.quedan()).saturating_sub(casco.placas(solido.total()));
+            return (quita > 0).then_some(quita);
+        }
+        // A una torre le da igual lo fuerte que sea el impacto.
         self.golpes += if self.tipo.vigila() { 1 } else { caras };
         let quita = self.golpes / self.dureza;
         self.golpes %= self.dureza;
@@ -989,6 +1079,9 @@ impl Enemigo {
 
     /// El daño que lleva, de 0 a 1: cuenta también los impactos que no han llegado a quitarle una cara.
     pub fn danado(&self) -> f32 {
+        if let Some(casco) = &self.casco {
+            return 1.0 - casco.vida as f32 / casco.entera as f32;
+        }
         let (solido, dureza) = (&self.cuerpo.solido, self.dureza);
         let lleva = (solido.total() - solido.quedan()) * dureza + self.golpes;
         (lleva as f32 / (solido.total() * dureza) as f32).min(1.0)

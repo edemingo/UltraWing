@@ -850,13 +850,13 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
   defienden van hacia ti, y al destruirlo pasan a defender lo más cercano que quede.
 - Para que haya más o menos en todos los niveles, sin tocar sus mapas: `multiplicador-helicopteros`,
   `multiplicador-tanques`, `multiplicador-ligeros` y `multiplicador-cazas`, de 0 a 300. Con 200 sale el doble, y con 0, ninguno.
-- Para que aguanten más: `dureza-helicopteros`, `dureza-tanques`, `dureza-ligeros` y `dureza-cazas`. Con 2, hace falta el doble de
-  daño para quitarles cada placa.
+- Para que aguanten más: `dureza-helicopteros`, `dureza-tanques` y `dureza-ligeros`. Con 2, hace falta el doble de
+  daño para quitarles cada placa. Los [cazas](#cazas) tienen vida y blindaje, como tu nave.
 
 ### Los escudos y las armas de los enemigos
 
-Todos llevan un escudo de 10 puntos, menos los mechas ligeros y las torres de cohetes, que lo llevan de 5. Encima de cada uno hay dos barras: la celeste enseña lo que le queda de escudo, y la
-amarilla, de vida. La celeste desaparece cuando el escudo cae. Mientras está en pie no pierden placas. No se regenera: lo que le quites, quitado está. Solo lo gastan
+Todos llevan un escudo de 10 puntos, menos los mechas ligeros y las torres de cohetes, que lo llevan de 5, el Red Scorpion, de 16, y el Aguijón, de 6. Encima de cada uno hay dos barras: la celeste enseña lo que le queda de escudo, y la
+amarilla, de vida. La celeste desaparece cuando el escudo cae. Mientras está en pie no pierden placas. No se regenera, salvo que se le ponga a un [caza](#cazas): lo que le quites, quitado está. Solo lo gastan
 [los disparos del botón derecho](#el-disparo-contra-los-escudos).
 
 Cada enemigo tiene un arma principal y hasta dos auxiliares, y cada disparo es de una sola. Elige según cómo vayas:
@@ -873,21 +873,24 @@ Si le quitas el rompescudos a un enemigo, dispara la principal también contra t
 | Aerodeslizador | Blaster (1) | Rompescudos y ralentizador |
 | Mecha | Blaster (1) | Rompescudos y ralentizador |
 | Mecha ligero | Blaster (0,6) | Rompescudos y ralentizador |
-| Caza | Blaster (2) | Rompescudos |
+| Dagger | Blaster (2) | Rompescudos |
+| Red Scorpion | Cannon (5) | Rompescudos |
+| Aguijón | Rapid fire (1) | Rompescudos |
 | Torre | Blaster (2) | Rompescudos |
 | Torre de cohetes | Cohetes (1) | Ninguna: los cohetes también gastan el escudo |
 
 ![La pestaña del escudo y las armas de los aerodeslizadores](capturas/setup-armas.jpg)
 
-Se cambian en SETUP › ENEMIES, en la pestaña **Shield and weapons** de cada uno, con clics o arrastrando, como
+Se cambian en SETUP › ENEMIES, en la pestaña **Defence and weapons** de cada uno, con clics o arrastrando, como
 [las de tu nave](#los-huecos-de-las-armas). No pueden llevar bombas. Con más armas no disparan más a menudo, salvo que se
-les ponga Rapid fire, que va tres veces más deprisa; con el Cannon, la mitad. En el fichero, cada parámetro lleva detrás
-`-helicopteros`, `-tanques`, `-ligeros`, `-cazas` u `-ortoedros`, que son las Torres:
+les ponga Rapid fire, que va tres veces más deprisa; con el Cannon, la mitad. A los cazas eso no les cambia el ritmo: es el que dice **Time between shots**. En el fichero, cada
+parámetro lleva detrás `-helicopteros`, `-tanques`, `-ligeros` u `-ortoedros`, que son las Torres, o el nombre del caza: `-dagger`,
+`-red-scorpion` o `-aguijon`:
 
 | Parámetro | Qué es | Límites | De serie |
 |---|---|---|---|
-| `escudo-tanques` | Los puntos que aguanta su escudo. Con 0 no lleva | 0 a 200 | 10, y 5 en los mechas ligeros |
-| `arma-tanques` | La principal: `Blaster`, `Rapida`, `Tridente`, `Canon` o `Ninguna` | Una | `Blaster` |
+| `escudo-tanques` | Los puntos que aguanta su escudo. Con 0 no lleva | 0 a 200 | 10, 5 en los mechas ligeros, 16 en el Red Scorpion y 6 en el Aguijón |
+| `arma-tanques` | La principal: `Blaster`, `Rapida`, `Tridente`, `Canon` o `Ninguna` | Una | `Blaster`, `Canon` en el Red Scorpion y `Rapida` en el Aguijón |
 | `auxiliares-tanques` | `Rompescudos`, `Ralentizador` o `Ninguna` | Dos, sin repetir | `Rompescudos, Ralentizador` en aerodeslizadores, mechas y mechas ligeros; `Rompescudos, Ninguna` en los demás |
 | `dano-rompescudos-tanques` | Los puntos de escudo que quita cada impacto | 1 a 50 | 2 |
 | `dano-tanques` | El daño de cada disparo del Blaster | 0 a 20 | 1, y 2 en cazas y Torres |
@@ -901,15 +904,11 @@ Lo que frena su ralentizador es igual para todos: `freno-helicopteros` y `tiempo
 
 ### Elegir los modelos
 
-Aerodeslizadores y cazas tienen varios modelos, que se comportan igual. Se eligen en la configuración, o
-en un mapa para que ese nivel lleve los suyos:
+Los aerodeslizadores tienen dos modelos, que se comportan igual. Se elige uno en la configuración, o en un mapa para que ese
+nivel lleve los suyos: `modelo-helicopteros` es `Cobra`, el de serie, o `Libelula`. También vale al arrancar:
+`cargo run -- --modelo-helicopteros Libelula`.
 
-| Parámetro | Modelos | De serie |
-|---|---|---|
-| `modelo-helicopteros` | `Cobra` o `Libelula` | `Cobra` |
-| `modelo-cazas` | `Dagger`, `Red Scorpion` o `Aguijon` | `Dagger` |
-
-También valen al arrancar: `cargo run -- --modelo-cazas "Red Scorpion" --modelo-helicopteros Libelula`.
+Los tres [cazas](#cazas) no se eligen: salen mezclados, y se dice cuántos hay de cada uno.
 
 ### Aerodeslizadores
 
@@ -1051,32 +1050,67 @@ acaban en `-ligeros`:
 
 De izquierda a derecha:
 
-- **Dagger:** el que sale si no cambias nada. Una cabina de cristal pequeña con su piloto, entre dos hojas verticales y dos
+- **Dagger:** el equilibrado. Una cabina de cristal pequeña con su piloto, entre dos hojas verticales y dos
   motores con el blindaje encima. Lleva un cañón largo a un solo lado.
-- **Red Scorpion:** rojo, con el morro largo y la cubierta negra. Lleva una pinza en la punta de cada ala, corta por arriba y larga
-  por abajo, y un motor cuadrado bajo cada una.
-- **Aguijón:** amarillo, con el morro largo como una aguja, dos motores inclinados que abren en V y las alas finas.
+- **Red Scorpion:** lento, duro y con un cañón que pega fuerte. Es rojo, con el morro largo y la cubierta negra. Lleva una pinza en la
+  punta de cada ala, corta por arriba y larga por abajo, y un motor cuadrado bajo cada una.
+- **Aguijón:** rápido y frágil, y no para de disparar. Es amarillo, con el morro largo como una aguja, dos motores inclinados que
+  abren en V y las alas finas.
 
-Los tres se comportan igual y aguantan lo mismo. Con cada impacto pierden una de sus doce placas. Cada placa es una parte: la
-cabina, un ala, una pinza, un motor, un cañón... La que se pierde se queda negra.
+Salen mezclados en todos los niveles, y cada uno tiene su página en SETUP › ENEMIES, con lo suyo:
 
-Se eligen en SETUP › ENEMIES › Fighters:
-
-![La página de los cazas, con los tres modelos abajo](capturas/setup-cazas.jpg)
-
-| Fila | Parámetro | Qué es | De serie |
+| | Dagger | Red Scorpion | Aguijón |
 |---|---|---|---|
-| **Model** | `modelo-cazas` | El modelo. Los ficheros de antes siguen valiendo: `Daga` es el Dagger, y `Tenaza`, el Red Scorpion | `Dagger` |
-| **Dagger armour** | `color-dagger` | El color del blindaje del Dagger y de la punta de su cañón | `FF750D` |
-| **Aguijon hull** | `color-aguijon` | El color del casco del Aguijón | `FFB317` |
-| **Colour** | `color-cazas` | El del casco del Red Scorpion. En todos, el de sus disparos, su luz en el suelo y su punto en el radar | `FF3B30` |
+| Velocidad, y al perseguirte | 48 % y 90 % | 42 % y 80 % | 56 % y 100 % |
+| Vida | 12 | 18 | 8 |
+| Blindaje | 0 % | 20 % | 0 % |
+| Escudo | 10 | 16 | 6 |
+| Arma, y su daño | Blaster, 2 | Cannon, 5 | Rapid fire, 1 |
+| Tiempo entre disparos | 3 s | 4,5 s | 1,5 s |
+
+Tienen doce placas, y las van perdiendo según la vida que les queda. Cada placa es una parte: la
+cabina, un ala, una pinza, un motor, un cañón... La que se pierde se queda negra. Cuando ya no les queda ninguna, el siguiente
+impacto los destruye.
+
+![La página del Red Scorpion, con su conducta y sus colores](capturas/setup-cazas.jpg)
+
+La pestaña **Behaviour and colour** dice cómo vuela. En el fichero, cada parámetro lleva detrás el nombre del caza: `-dagger`,
+`-red-scorpion` o `-aguijon`. Los de esta tabla son los del Dagger:
+
+| Fila | Parámetro | Qué es | Límites | De serie |
+|---|---|---|---|---|
+| **Multiplier** y **How many** | `multiplicador-cazas` y `cazas` | Cuántos hay entre los tres. Son los mismos en las tres páginas | 0 a 300, y 0 a 50 | 100 y 4 |
+| **Share** | `proporcion-dagger` | Los que salen de este por cada uno de los otros. Con 2 aquí y 1 en los otros, hay el doble de Dagger. Con 0 no sale. Con 0 en los tres no hay cazas | 0 a 10 | 1 |
+| **Speed** | `lentitud-dagger` | Cuánto más lento es que la velocidad de base, en tanto por ciento | 0 a 90 | 52 |
+| **Chase speed** | `lentitud-persecucion-dagger` | Lo mismo, cuando va a por ti | 0 a 90 | 10 |
+| **Sight** | `vision-dagger` | Los huecos a los que te ve | 1 a 50 | 12 |
+| **Hull colour** | `color-dagger` | El de su casco. El Dagger lo lleva en el blindaje de los motores y en la punta de su cañón | Un color | `FF750D`, `FF3B30` y `FFB317` |
+| **Shots colour** | `color-disparos-dagger` | El de sus disparos, su luz en el suelo y su punto en el radar | Un color | `FF3B30` |
+
+Y la pestaña **Defence and weapons**, lo que aguanta y con qué dispara:
+
+![La defensa y las armas del Red Scorpion](capturas/setup-cazas-armas.jpg)
+
+| Fila | Parámetro | Qué es | Límites |
+|---|---|---|---|
+| **Life** | `vida-dagger` | El daño que aguanta antes de quedarse sin placas | 1 a 600 |
+| **Armour** | `blindaje-dagger` | Lo que para de cada golpe, en tanto por ciento | 0 a 90 |
+| **Shield** | `escudo-dagger` | Los puntos que aguanta su escudo. Con 0 no lleva | 0 a 200 |
+| **Regeneration** | `regeneracion-dagger` | Los puntos de escudo que recupera por segundo. De serie, 0: no vuelve | 0 a 50 |
+| Los huecos | `arma-dagger` y `auxiliares-dagger` | [Sus armas](#los-escudos-y-las-armas-de-los-enemigos), con el daño de cada una debajo | |
+| **Time between shots** | `espera-dagger` | Los segundos entre dos disparos, sea cual sea el arma | 0,2 a 60 |
+
+Los parámetros de antes, que eran de todos los cazas, siguen valiendo y cambian los tres a la vez: `vision-cazas`,
+`lentitud-cazas`, `lentitud-persecucion`, `escudo-cazas`, `arma-cazas`, `dano-cazas`, `espera-cazas`, `color-cazas`... Con `dureza-cazas = 2`
+tienen todos 24 de vida, y con `modelo-cazas` sale solo ese. Al abrir una configuración de antes, lo que habías cambiado en los
+cazas pasa a los tres, y lo que seguía de fábrica es ya lo de cada uno.
 
 - **Cómo se mueve:** vuela como tu nave, alrededor de lo que defiende y sin pararse nunca, entre 1,5 y 11 huecos de alto
   cuando patrulla la cubierta. Esquiva las construcciones.
 - **Por fuera:** la mitad defiende los [puntos del casco](#los-puntos-del-casco) (`cazas-fuera`). Todos pueden seguirte
   alrededor de la nave: si la tienen en medio, la rodean.
-- **Cómo ataca:** si te ve te persigue, casi tan rápido como la Arrow (`lentitud-persecucion`), y te dispara cuando te
-  tiene delante del morro. Sin tu escudo, cada disparo quita 2 puntos (`dano-cazas`).
+- **Cómo ataca:** si te ve te persigue, casi tan rápido como la Arrow, y el Aguijón, igual de rápido. Te dispara cuando te
+  tiene delante del morro.
 - **Al llegar cerca,** a menos de 6,7 huecos, se aparta, se aleja 1,6 segundos y vuelve a la carga. Mientras se
   aleja no dispara.
 - **Si te pierde,** vuela hacia donde te vio por última vez.
@@ -1185,10 +1219,10 @@ Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 
 ### Qué ven y cómo reaccionan
 
-- Ven a 12 huecos si no hay nada en medio (`vision-helicopteros`, `vision-tanques` y `vision-cazas`), las
+- Ven a 12 huecos si no hay nada en medio (`vision-helicopteros`, `vision-tanques` y `vision-dagger`, y los de los otros cazas), las
   Torres, a 30, y las de cohetes, a 24. En la cubierta cuenta la distancia
   sobre el mapa: subir no te aleja de ellos. En los de fuera cuenta la distancia en todas direcciones.
-- Disparan una vez cada 3 segundos (`espera-helicopteros`, `espera-tanques` y `espera-cazas`), y las Torres, cada 1,2. Las de cohetes van por salvas. Cuanto más brillan, menos les
+- Disparan una vez cada 3 segundos (`espera-helicopteros` y `espera-tanques`), los [cazas](#cazas), cada uno a su ritmo, y las Torres, cada 1,2. Las de cohetes van por salvas. Cuanto más brillan, menos les
   falta para el siguiente disparo.
 - **Solo te disparan cara a cara:** si los tienes delante de tu nave y ellos te tienen delante a ti. Las Torres, además,
   durante el medio segundo siguiente a que las dejes atrás, y a las de cohetes les da igual hacia dónde miran ellas. El frente
@@ -1277,7 +1311,7 @@ nave-capital = Manta
 helicopteros = 4
 tanques = 6
 cazas = 2
-modelo-cazas = Dagger
+proporcion-aguijon = 0
 3-8,2 5,3-6
 b10-16,10-15 v12-14,4-9
 ```
@@ -1381,7 +1415,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color; solo sale con las armas avanzadas. **Shields**: el color de los disparos contra los escudos |
-| ENEMIES | Aerodeslizadores, mechas, mechas ligeros, cazas, Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
+| ENEMIES | Aerodeslizadores, mechas, mechas ligeros, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 
@@ -1390,6 +1424,8 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 - Los números se cambian con la barra, con − y +, o con la rueda del ratón encima de la fila. A la derecha se
   explica lo que hace el que se señala, con sus límites y su valor de serie.
 - En amarillo, lo que se ha cambiado y no se ha guardado.
+- **Default colours**, debajo de las filas en las páginas que tienen colores, devuelve los de esa página a los de fábrica, y no toca nada
+  más. Está apagado cuando ya lo son.
 - **set by the levels**: ese valor lo dicen los niveles que se juegan, y cambiarlo aquí no les afecta. Pasa con el
   tamaño y el número de enemigos; para cambiar estos en todos los niveles está **Multiplier**.
 - Las velocidades de los enemigos se ven como parte de la de base: un 48 % es una lentitud de 52 en el fichero.
@@ -1490,7 +1526,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `color-vida` y `color-escudo` | Los colores de las barras de la vida y del escudo de tu nave | `2F7BFF` y `8CF4FF` |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
 | `color-motores` | El color del fuego de los motores de tu nave | blanco |
-| `color-motores-enemigos` | El de los mechas al saltar, y el de los cazas si no son rojos | `FF2A12` |
+| `color-motores-enemigos` | El de los mechas al saltar, y el de los cazas que no tengan rojo ni el casco ni los disparos | `FF2A12` |
 | `color-motores-rojos` | El de los aerodeslizadores y el de los enemigos que son de color rojo. Si le cambias el color a uno, pasa solo de este al otro | `2F7BFF` |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
 | `giro-turbinas` | Las vueltas por minuto de las turbinas de la Daga y del Tridente, de 0 a 120 | 20 |

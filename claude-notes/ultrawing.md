@@ -5,7 +5,9 @@ metadata:
   type: project
 ---
 
-**v1.40.0 (2026-12-31), nada a medias: los helicópteros son ahora aerodeslizadores.** Todo en [[ultrawing-aerodeslizadores]]; antes, los tres cazas nuevos: [[ultrawing-dagger]], [[ultrawing-red-scorpion]], [[ultrawing-aguijon]]. Donde abajo dice «helicóptero», es lo que ahora se llama aerodeslizador.
+**v1.41.0 (2026-12-31), nada a medias: cada caza enemigo con su configuración y «Color por defecto».** Todo en [[ultrawing-cazas-por-separado]].
+
+**v1.40.0 PUBLICADA (2026-12-31), nada a medias: los helicópteros son ahora aerodeslizadores.** Todo en [[ultrawing-aerodeslizadores]]; antes, los tres cazas nuevos: [[ultrawing-dagger]], [[ultrawing-red-scorpion]], [[ultrawing-aguijon]]. Donde abajo dice «helicóptero», es lo que ahora se llama aerodeslizador.
 
 **v1.36.0 PUBLICADA (2026-12-31), nada a medias: hangares que reponen enemigos.** Todo en [[ultrawing-hangares]].
 
