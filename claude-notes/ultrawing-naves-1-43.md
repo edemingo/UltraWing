@@ -11,6 +11,8 @@ Pidió (2026-12-31) rehacer sus siete naves calcadas de sus fotos (Arrow, del se
 - Todo va en `Ficha` (`src/fichas.rs`); `DE_LA_FLOTA` = nombres antiguos comunes, que siguen valiendo para todas en mapas, series y línea de comandos (`escudo` → `proteccion`, `color` → `color-disparos`). `flota_al_dia` pone al día los `.dat`; prueba con `src/de_antes/1.42.0.conf`.
 - SETUP: ya no hay ALL SHIPS; cada nave, tres pestañas. La nave de serie, en GENERAL › Game.
 - Capturas: `herramientas/naves143/` (`retratos.sh`, `manual.sh`, `hud.sh`, `guarda.sh`); visor sin tarjeta gráfica en `herramientas/visor-naves/`.
+- **v1.46.0:** la Falcon no le convencía; rehecha de `RecursosExternos/modelos/Naves/falcon_new_006_v2.png` (nunca al repositorio): ala en delta ancha, sin aletas (solo salían en una de las cinco vistas) y con el emblema del triángulo en las dos alas en vez de las letras. Mismas características, armas y colores.
+- Retrato de un menú: `RETRATO="207,-22,1.2"`, recortado a 400×300.
 
 **Why:** las suyas quedaban sencillas al lado de las enemigas.
 **How to apply:** ver [[ultrawing-disenos-sin-aprobacion]] y [[ultrawing-manual-al-dia]]; no tocar estos diseños sin que lo pida.

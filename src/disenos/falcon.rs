@@ -1,5 +1,5 @@
-//! La Falcon: gris y azul marino con rayas rojas, una burbuja azul muy grande, dos motores redondos detrás de ella y
-//! un cañón largo en cada ala, que es en delta.
+//! La Falcon: un ala en delta muy ancha, gris por los bordes y azul marino por dentro, con una franja roja en cada punta.
+//! Una burbuja azul en el morro, un blindaje a cada lado, dos motores redondos detrás y un cañón largo debajo de cada ala.
 
 use super::Diseno;
 use super::taller::*;
@@ -16,8 +16,10 @@ const LUZ: usize = 5;
 const AMBAR: usize = 6;
 const MEDIO: usize = 7;
 
-/// El centro de cada motor.
-const MOTOR: [f32; 2] = [0.155, 0.055];
+const ARRIBA: V3 = [0.0, 1.0, 0.0];
+/// El centro de cada motor y de cada cañón.
+const MOTOR: [f32; 2] = [0.14, 0.03];
+const CANON: [f32; 2] = [0.445, -0.058];
 
 pub const FALCON: Diseno = Diseno {
     piezas,
@@ -26,12 +28,9 @@ pub const FALCON: Diseno = Diseno {
     color_aristas: 0xF4F4F6,
     ancho_aristas: 1.6,
     brillo_aristas: 55.0,
-    canones: &[[0.38, -0.055, -0.42], [-0.38, -0.055, -0.42]],
-    motores: &[
-        ([0.155, 0.055, 0.98], 0.085),
-        ([-0.155, 0.055, 0.98], 0.085),
-    ],
-    ala: [0.8, 0.0, 0.7],
+    canones: &[[0.445, -0.058, -0.5], [-0.445, -0.058, -0.5]],
+    motores: &[([0.14, 0.03, 0.67], 0.09), ([-0.14, 0.03, 0.67], 0.09)],
+    ala: [1.12, 0.0, 0.06],
 };
 
 fn piezas() -> &'static [Pieza] {
@@ -41,11 +40,176 @@ fn piezas() -> &'static [Pieza] {
 
 fn armar() -> Vec<Pieza> {
     let mut o = Obra::default();
-    fuselaje(&mut o);
     ala(&mut o);
+    fuselaje(&mut o);
+    blindaje(&mut o);
     motor(&mut o);
     canon(&mut o);
     o.acabar()
+}
+
+/// Los cortes del ala, del fuselaje a la punta: dónde está, sus filos de delante y de detrás, lo alto del de delante, del
+/// lomo y de la panza, y lo ancho de sus bandas grises.
+const CORTES: [[f32; 8]; 10] = [
+    [0.02, -0.64, 0.56, -0.06, 0.05, -0.11, 0.2, 0.05],
+    [0.15, -0.474, 0.56, -0.045, 0.04, -0.1, 0.17, 0.05],
+    [0.281, -0.331, 0.52, -0.032, 0.04, -0.085, 0.15, 0.06],
+    [0.4, -0.212, 0.461, -0.02, 0.038, -0.062, 0.12, 0.065],
+    [0.45, -0.197, 0.436, -0.018, 0.034, -0.054, 0.085, 0.065],
+    [0.9, -0.052, 0.21, -0.004, 0.013, -0.02, 0.062, 0.05],
+    [0.959, -0.033, 0.18, -0.002, 0.011, -0.018, 0.06, 0.045],
+    [1.026, -0.012, 0.15, 0.0, 0.009, -0.014, 0.05, 0.04],
+    [1.09, 0.012, 0.11, 0.0, 0.007, -0.01, 0.03, 0.025],
+    [1.128, 0.034, 0.07, 0.0, 0.003, -0.004, 0.012, 0.01],
+];
+
+fn ala(o: &mut Obra) {
+    let c = CORTES.map(|[x, de, a, filo, lomo, panza, b1, b2]| {
+        let largo = a - de;
+        let cresta = de + (0.34 * largo).max(b1 + 0.02);
+        vec![
+            [x, filo, de],
+            [x, filo + 0.6 * (lomo - filo), de + b1],
+            [x, lomo, cresta],
+            [x, 0.45 * lomo, a - b2],
+            [x, 0.005, a],
+            [x, -0.005, a],
+            [x, panza, de + 0.5 * largo],
+            [x, filo + 0.55 * (panza - filo), de + 0.004],
+        ]
+    });
+    o.pares(
+        false,
+        casco(&c, [false, true], 9.0, |i, j| match (i, j) {
+            (6, 0..=3) => ROJO,
+            (5 | 7 | 8, 0..=3) => GRIS,
+            (_, 1 | 2) => MARINO,
+            (_, 0 | 3) => GRIS,
+            _ => MEDIO,
+        }),
+    );
+    // Un dibujo sobre una cara de arriba, por dónde está visto desde encima: x y z de sus cuatro esquinas.
+    let marca = |t: usize, i: usize, j: usize, alto: f32, p: [[f32; 2]; 4]| {
+        let [a, b, _, d] = cara(&c, i, j);
+        let mut n = vectorial(resta(b, a), resta(d, a));
+        if n[1] < 0.0 {
+            n = por(n, -1.0);
+        }
+        let en = |[x, z]: [f32; 2]| {
+            let y = a[1] - (n[0] * (x - a[0]) + n[2] * (z - a[2])) / n[1];
+            [x, y + 0.001 + alto, z]
+        };
+        pintado(t, p.map(en), &tira([0.0, 0.0], [1.0, 1.0]), ARRIBA)
+    };
+    // Una raya de un punto a otro.
+    let raya = |t: usize, i: usize, j: usize, a: [f32; 2], b: [f32; 2], r: f32| {
+        let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+        let k = r / dx.hypot(dz);
+        let (nx, nz) = (-dz * k, dx * k);
+        let p = [
+            [a[0] - nx, a[1] - nz],
+            [b[0] - nx, b[1] - nz],
+            [b[0] + nx, b[1] + nz],
+            [a[0] + nx, a[1] + nz],
+        ];
+        marca(t, i, j, 0.001, p)
+    };
+    let mut t = vec![];
+    // El emblema: un triángulo con una punta de flecha dentro.
+    let [a, b, d] = [[0.505, 0.075], [0.685, 0.075], [0.595, 0.195]];
+    t.extend([
+        raya(GRIS, 4, 2, a, b, 0.007),
+        raya(GRIS, 4, 2, b, d, 0.007),
+        raya(GRIS, 4, 2, d, a, 0.007),
+        marca(
+            GRIS,
+            4,
+            2,
+            0.001,
+            [
+                [0.595, 0.165],
+                [0.555, 0.098],
+                [0.595, 0.115],
+                [0.635, 0.098],
+            ],
+        ),
+    ]);
+    // El borde del panel oscuro, y sus juntas.
+    let junta = |i, j, a, b| raya(NEGRO, i, j, a, b, 0.0025);
+    t.extend([
+        junta(4, 2, [0.47, 0.03], [0.47, 0.35]),
+        junta(4, 2, [0.47, 0.315], [0.88, 0.115]),
+        junta(4, 2, [0.75, 0.05], [0.75, 0.2]),
+        junta(4, 1, [0.47, -0.095], [0.47, 0.01]),
+        junta(4, 1, [0.66, -0.045], [0.66, 0.02]),
+        junta(2, 2, [0.33, 0.0], [0.36, 0.4]),
+        junta(3, 2, [0.425, 0.03], [0.425, 0.38]),
+        junta(1, 2, [0.2, 0.32], [0.275, 0.3]),
+        marca(
+            NEGRO,
+            2,
+            2,
+            0.0,
+            [[0.345, 0.29], [0.39, 0.27], [0.392, 0.35], [0.355, 0.37]],
+        ),
+        // Las de las bandas grises.
+        junta(4, 0, [0.56, -0.155], [0.575, -0.09]),
+        junta(4, 0, [0.72, -0.105], [0.735, -0.035]),
+        junta(4, 3, [0.55, 0.38], [0.53, 0.33]),
+        junta(4, 3, [0.7, 0.3], [0.68, 0.25]),
+        junta(1, 0, [0.175, -0.385], [0.26, -0.285]),
+        junta(1, 0, [0.26, -0.285], [0.255, -0.24]),
+        junta(2, 0, [0.31, -0.25], [0.375, -0.175]),
+        junta(6, 1, [0.96, 0.03], [1.025, 0.035]),
+        junta(6, 2, [0.96, 0.09], [1.025, 0.085]),
+        junta(7, 1, [1.06, 0.03], [1.06, 0.05]),
+    ]);
+    // Las luces ámbar del codo.
+    for k in 0..3 {
+        let x = 0.35 + 0.021 * k as f32;
+        let z = -0.262 + 0.05 + (x - 0.35) * 0.75;
+        t.push(marca(
+            AMBAR,
+            2,
+            0,
+            0.001,
+            [
+                [x, z - 0.004],
+                [x + 0.014, z + 0.006],
+                [x + 0.01, z + 0.026],
+                [x - 0.004, z + 0.016],
+            ],
+        ));
+    }
+    // El canto de delante: sus luces azules, dentro de sus huecos.
+    let canto = [0.4, -0.3, -1.0];
+    let filo = |t: usize, i: usize, k: f32, p: [[f32; 2]; 2]| {
+        let q = cara(&c, i, 7).map(|v| suma(v, por(unitario(canto), k)));
+        pintado(t, q, &tira(p[0], p[1]), canto)
+    };
+    t.extend([
+        filo(NEGRO, 4, 0.0, [[0.12, 0.3], [0.9, 0.8]]),
+        filo(LUZ, 4, 0.0015, [[0.28, 0.34], [0.78, 0.74]]),
+        filo(NEGRO, 1, 0.0, [[0.1, 0.02], [0.92, 0.98]]),
+        filo(LUZ, 1, 0.0015, [[0.28, 0.1], [0.78, 0.9]]),
+        filo(NEGRO, 2, 0.0, [[0.15, 0.1], [0.85, 0.95]]),
+        filo(MARINO, 2, 0.0015, [[0.3, 0.2], [0.7, 0.5]]),
+        filo(AMBAR, 2, 0.0015, [[0.3, 0.62], [0.75, 0.88]]),
+    ]);
+    // La panza: una plancha oscura y sus juntas.
+    let abajo = |t: usize, i: usize, j: usize, k: f32, p: [[f32; 2]; 2]| {
+        let q = cara(&c, i, j).map(|v| suma(v, [0.0, -k, 0.0]));
+        pintado(t, q, &tira(p[0], p[1]), [0.0, -1.0, 0.0])
+    };
+    t.extend([
+        abajo(MARINO, 4, 5, 0.0, [[0.25, 0.05], [0.95, 0.9]]),
+        abajo(MARINO, 4, 6, 0.0, [[0.05, 0.05], [0.7, 0.9]]),
+        abajo(NEGRO, 1, 6, 0.0, [[0.1, 0.1], [0.7, 0.9]]),
+        abajo(NEGRO, 2, 5, 0.0, [[0.3, 0.1], [0.8, 0.8]]),
+        abajo(ROJO, 6, 5, 0.0, [[0.0, 0.0], [1.0, 1.0]]),
+        abajo(ROJO, 6, 6, 0.0, [[0.0, 0.0], [1.0, 1.0]]),
+    ]);
+    o.pares(true, t);
 }
 
 fn fuselaje(o: &mut Obra) {
@@ -54,126 +218,97 @@ fn fuselaje(o: &mut Obra) {
         medio(
             z,
             &[
-                [w * 0.42, alto],
-                [w * 0.82, alto - 0.2 * h],
-                [w, alto - 0.52 * h],
-                [w * 0.82, bajo + 0.17 * h],
-                [w * 0.4, bajo],
+                [w * 0.45, alto],
+                [w * 0.84, alto - 0.18 * h],
+                [w, alto - 0.55 * h],
+                [w * 0.8, bajo + 0.15 * h],
+                [w * 0.35, bajo],
             ],
         )
     };
     let c = [
-        corte(-1.0, 0.03, -0.035, -0.08),
-        corte(-0.965, 0.058, -0.02, -0.098),
-        corte(-0.85, 0.088, 0.008, -0.113),
-        corte(-0.66, 0.124, 0.043, -0.123),
-        corte(-0.42, 0.16, 0.08, -0.13),
-        corte(-0.12, 0.19, 0.105, -0.13),
-        corte(0.2, 0.2, 0.14, -0.125),
-        corte(0.52, 0.15, 0.14, -0.11),
-        corte(0.8, 0.1, 0.1, -0.085),
-        corte(0.9, 0.06, 0.07, -0.05),
+        corte(-0.669, 0.006, -0.062, -0.072),
+        corte(-0.61, 0.045, -0.032, -0.098),
+        corte(-0.5, 0.088, 0.012, -0.115),
+        corte(-0.36, 0.115, 0.06, -0.122),
+        corte(-0.2, 0.115, 0.1, -0.122),
+        corte(-0.07, 0.092, 0.122, -0.118),
+        corte(0.1, 0.066, 0.126, -0.112),
+        corte(0.3, 0.052, 0.118, -0.1),
+        corte(0.5, 0.045, 0.092, -0.08),
+        corte(0.575, 0.034, 0.066, -0.05),
     ];
     o.pon(
         false,
-        casco(&c, [true, true], 24.0, |i, j| match (i, j) {
-            (0, TAPA) => GRIS,
-            (8, _) => NEGRO,
-            (7, 0 | 8 | 9) => MARINO,
+        casco(&c, [true, true], 20.0, |i, j| match (i, j) {
+            (_, TAPA) => NEGRO,
             (_, 3..=5) => MEDIO,
+            (0 | 1, _) => GRIS,
+            (2.., 1 | 2 | 6 | 7) => MARINO,
+            (6.., _) => MARINO,
             _ => GRIS,
         }),
     );
-    let fuera = |q: &[V3; 4]| resta(q[0], [0.0, 0.0, q[0][2]]);
-    let pinta = |t: usize, i: usize, j: usize, p: &[[f32; 2]]| {
+    let pinta = |t: usize, i: usize, j: usize, k: f32, p: &[[f32; 2]]| {
         let q = cara(&c, i, j);
-        pintado(t, q, p, fuera(&q))
-    };
-    let alzado = |t: usize, i: usize, j: usize, p: &[[f32; 2]]| {
-        let q = cara(&c, i, j);
-        let n = por(unitario(fuera(&q)), 0.0012);
-        pintado(t, q.map(|v| suma(v, n)), p, n)
+        let fuera = resta(q[0], [0.0, 0.0, q[0][2]]);
+        let n = por(unitario(fuera), k);
+        pintado(t, q.map(|v| suma(v, n)), p, fuera)
     };
     o.pares(
         true,
         [
-            // La luz del morro, y las de los costados.
-            pinta(NEGRO, 1, 2, &tira([0.1, 0.0], [0.95, 0.5])),
-            alzado(LUZ, 1, 2, &tira([0.3, 0.0], [0.7, 0.42])),
-            pinta(NEGRO, 2, 2, &tira([0.05, 0.3], [0.7, 0.98])),
-            alzado(LUZ, 2, 2, &tira([0.22, 0.36], [0.5, 0.92])),
-            // La raya roja de la mejilla, que baja hacia delante.
-            pinta(
-                ROJO,
-                3,
-                1,
-                &[[0.0, 0.66], [1.0, 0.36], [1.0, 0.86], [0.0, 1.0]],
-            ),
-            pinta(
-                ROJO,
-                3,
-                2,
-                &[[0.0, 0.36], [0.62, 0.2], [0.62, 0.66], [0.0, 0.86]],
-            ),
-            pinta(
-                NEGRO,
-                3,
-                2,
-                &[[0.66, 0.2], [0.9, 0.14], [0.9, 0.6], [0.66, 0.66]],
-            ),
-            pinta(
-                ROJO,
-                4,
-                0,
-                &[[0.4, 0.0], [1.0, 0.0], [1.0, 0.2], [0.4, 0.1]],
-            ),
-            // Las juntas.
-            pinta(MARINO, 2, 0, &tira([0.0, 0.94], [1.0, 1.0])),
-            pinta(MARINO, 2, 1, &tira([0.0, 0.96], [1.0, 1.0])),
-            pinta(MARINO, 1, 9, &tira([0.55, 0.5], [0.8, 0.9])),
-            pinta(MARINO, 3, 1, &tira([0.0, 0.1], [1.0, 0.13])),
-            pinta(MARINO, 4, 1, &tira([0.0, 0.45], [1.0, 0.47])),
-            pinta(MARINO, 4, 1, &tira([0.4, 0.47], [0.44, 1.0])),
-            // El lomo, con su raya roja y sus tapas negras.
-            pinta(
-                MARINO,
-                6,
-                0,
-                &[[0.1, 0.1], [1.0, 0.0], [1.0, 1.0], [0.1, 1.0]],
-            ),
-            pinta(
-                ROJO,
-                6,
-                9,
-                &[[0.72, 0.12], [0.92, 0.12], [0.86, 0.75], [0.72, 0.75]],
-            ),
-            pinta(NEGRO, 6, 9, &tira([0.55, 0.05], [0.66, 0.3])),
+            // El panel oscuro de cada lado, detrás de la burbuja, y las juntas del lomo.
+            pinta(NEGRO, 4, 0, 0.0, &tira([0.25, 0.0], [1.0, 0.75])),
+            pinta(MARINO, 4, 0, 0.001, &tira([0.35, 0.1], [0.95, 0.65])),
+            pinta(MARINO, 5, 0, 0.0, &tira([0.0, 0.3], [1.0, 0.33])),
+            pinta(GRIS, 6, 0, 0.0, &tira([0.0, 0.0], [0.5, 0.4])),
+            pinta(NEGRO, 7, 0, 0.0, &tira([0.1, 0.1], [0.8, 0.35])),
+            pinta(NEGRO, 7, 0, 0.0, &tira([0.1, 0.55], [0.8, 0.8])),
+            pinta(NEGRO, 1, 1, 0.0, &tira([0.0, 0.93], [1.0, 1.0])),
+            pinta(NEGRO, 1, 0, 0.0, &tira([0.0, 0.0], [1.0, 0.05])),
         ],
     );
-    // La burbuja, dentro de su marco negro.
-    const N: usize = 20;
+    o.pon(
+        true,
+        [
+            pinta(GRIS, 6, 9, 0.0, &tira([0.0, 0.0], [1.0, 0.5])),
+            pinta(NEGRO, 5, 9, 0.0, &tira([0.0, 0.62], [1.0, 0.65])),
+            pinta(NEGRO, 6, 9, 0.001, &tira([0.0, 0.46], [1.0, 0.5])),
+            pinta(MEDIO, 6, 9, 0.001, &tira([0.3, 0.12], [0.7, 0.36])),
+            pinta(AMBAR, 6, 9, 0.001, &tira([0.4, 0.7], [0.6, 0.76])),
+            pinta(GRIS, 7, 9, 0.0, &tira([0.2, 0.2], [0.8, 0.7])),
+        ],
+    );
+    // La burbuja, dentro de su marco gris.
+    const N: usize = 24;
     let en = |(z, a, y, b): (f32, f32, f32, f32)| ovalo(N, [0.0, y, z], [a, b]);
     let burbuja = [
-        (-0.7, 0.004, 0.035, 0.004),
-        (-0.66, 0.036, 0.045, 0.024),
-        (-0.56, 0.072, 0.062, 0.054),
-        (-0.4, 0.1, 0.088, 0.082),
-        (-0.2, 0.112, 0.11, 0.096),
-        (-0.02, 0.1, 0.128, 0.084),
-        (0.11, 0.066, 0.142, 0.05),
-        (0.18, 0.004, 0.15, 0.004),
+        (-0.552, 0.004, 0.0, 0.004),
+        (-0.525, 0.032, 0.012, 0.02),
+        (-0.46, 0.066, 0.034, 0.044),
+        (-0.37, 0.088, 0.062, 0.062),
+        (-0.28, 0.09, 0.085, 0.064),
+        (-0.2, 0.072, 0.102, 0.05),
+        (-0.15, 0.044, 0.112, 0.03),
+        (-0.124, 0.004, 0.118, 0.004),
     ];
-    let marco = burbuja.map(|(z, a, y, b)| {
-        (
-            z * 1.05 + 0.012,
-            a * 1.13 + 0.004,
-            y - 0.022,
-            b * 0.86 + 0.003,
-        )
+    // Por debajo, su hueco negro; y en el borde, un aro que tapa la junta.
+    let hueco = burbuja.map(|(z, a, y, b)| {
+        let z = -0.338 + (z + 0.338) * 1.08;
+        (z, a * 1.12 + 0.003, y - 0.026, b * 0.95 + 0.002)
     });
     o.pon(
         false,
-        casco(&marco.map(en), [false, false], 60.0, |_, _| NEGRO),
+        casco(&hueco.map(en), [false, false], 60.0, |_, _| NEGRO),
+    );
+    let orilla = burbuja.map(|(z, a, y, b)| {
+        let z = -0.338 + (z + 0.338) * 1.03;
+        [a + 0.002, y - 0.22 * b, z]
+    });
+    o.pares(
+        false,
+        (orilla.windows(2)).map(|p| barra(GRIS, p[0], p[1], 0.011)),
     );
     let burbuja = burbuja.map(en);
     o.pon(false, casco(&burbuja, [false, false], 60.0, |_, _| CRISTAL));
@@ -181,262 +316,192 @@ fn fuselaje(o: &mut Obra) {
         let q = cara(&burbuja, i, j);
         pintado(t, q, p, resta(q[0], [0.0, 0.05, q[0][2]]))
     };
-    // El reflejo largo del cristal, y las luces de los mandos.
+    // El reflejo del cristal, y las luces de los mandos.
     o.pares(
         true,
         [
-            dentro(LUZ, 1, 2, &tira([0.4, 0.3], [0.55, 1.0])),
-            dentro(LUZ, 2, 2, &tira([0.4, 0.0], [0.55, 1.0])),
-            dentro(LUZ, 3, 2, &tira([0.42, 0.0], [0.53, 0.6])),
-            dentro(LUZ, 2, 4, &tira([0.2, 0.5], [0.7, 0.58])),
-            dentro(LUZ, 2, 4, &tira([0.2, 0.8], [0.7, 0.88])),
+            dentro(LUZ, 2, 2, &tira([0.4, 0.2], [0.52, 1.0])),
+            dentro(LUZ, 3, 2, &tira([0.4, 0.0], [0.52, 1.0])),
+            dentro(LUZ, 4, 2, &tira([0.42, 0.0], [0.5, 0.6])),
+            dentro(LUZ, 2, 4, &tira([0.2, 0.5], [0.7, 0.57])),
+            dentro(LUZ, 2, 4, &tira([0.2, 0.8], [0.7, 0.87])),
             dentro(LUZ, 3, 3, &tira([0.1, 0.72], [0.9, 0.76])),
-            dentro(LUZ, 4, 3, &tira([0.1, 0.2], [0.9, 0.24])),
-            dentro(LUZ, 4, 3, &tira([0.1, 0.24], [0.16, 0.7])),
         ],
-    );
-    o.pon(
-        false,
-        [caja(GRIS, [-0.03, 0.14, 0.17], [0.03, 0.166, 0.42])],
-    );
-    o.pon(
-        true,
-        [caja(MARINO, [-0.018, 0.15, 0.2], [0.018, 0.172, 0.3])],
     );
 }
 
-fn ala(o: &mut Obra) {
-    let arriba = [0.0, 1.0, 0.0];
-    // El encastre de delante, y el ala, que se va hacia atrás.
+/// El blindaje que hay a cada lado, entre la burbuja y el motor: unas placas que sobresalen por encima de sus tomas de aire.
+fn blindaje(o: &mut Obra) {
+    const CIMA: V3 = [0.178, 0.158, 0.03];
+    let borde = [
+        [0.112, 0.105, -0.145],
+        [0.165, 0.102, -0.115],
+        [0.292, 0.092, -0.02],
+        [0.308, 0.07, 0.085],
+        [0.24, 0.072, 0.2],
+        [0.165, 0.09, 0.25],
+        [0.105, 0.125, 0.16],
+        [0.1, 0.135, 0.0],
+    ];
+    // De la cima al borde, y lo que baja.
+    let anillo = |k: f32, baja: f32| -> Vec<V3> {
+        let en = |p: &V3| {
+            let q = suma(CIMA, por(resta(*p, CIMA), k));
+            [q[0], if k < 0.5 { CIMA[1] } else { p[1] } - baja, q[2]]
+        };
+        borde.iter().map(en).collect()
+    };
+    let suelo = |k: f32| -> Vec<V3> { anillo(k, 0.0).iter().map(|p| [p[0], 0.0, p[2]]).collect() };
     let c = [
-        perfil([0.12, 0.0, -0.4], [0.12, 0.0, 0.76], 0.06, arriba),
-        perfil([0.25, -0.005, -0.16], [0.25, -0.005, 0.76], 0.045, arriba),
-        perfil([0.42, -0.005, 0.08], [0.42, -0.005, 0.75], 0.03, arriba),
-        perfil([0.69, 0.0, 0.385], [0.69, 0.0, 0.725], 0.018, arriba),
-        perfil([0.78, 0.0, 0.485], [0.78, 0.0, 0.715], 0.014, arriba),
-        perfil([0.81, 0.0, 0.56], [0.81, 0.0, 0.7], 0.009, arriba),
+        suelo(0.84),
+        anillo(0.8, 0.026),
+        anillo(1.0, 0.024),
+        anillo(1.0, 0.0),
+        anillo(0.34, 0.004),
     ];
     o.pares(
         false,
-        casco(&c, [true, true], 14.0, |i, j| match (i, j) {
-            (3, 0..=2) => ROJO,
-            (_, 4 | 5) => MEDIO,
-            (1 | 2, 2) => MARINO,
+        casco(&c, [false, true], 0.0, |i, j| match (i, j) {
+            (0 | 1, _) => NEGRO,
+            (3, 4 | 5) => MARINO,
             _ => GRIS,
         }),
     );
-    let techo = |i: usize, j: usize| cara(&c, i, j);
-    let mas = |q: [V3; 4], k: f32| q.map(|p| suma(p, [0.0, k, 0.0]));
-    // En estas caras, el primer número va del filo hacia atrás, y el segundo, hacia la punta.
-    o.pares(
-        true,
-        [
-            // Lo de detrás de la raya roja es oscuro.
-            pintado(
-                MARINO,
-                techo(2, 1),
-                &[[0.55, 0.0], [1.0, 0.0], [1.0, 1.0], [0.55, 1.0]],
-                arriba,
-            ),
-            pintado(ROJO, techo(2, 1), &tira([0.47, 0.0], [0.55, 1.0]), arriba),
-            pintado(
-                MARINO,
-                techo(1, 1),
-                &[[0.72, 0.1], [1.0, 0.1], [1.0, 1.0], [0.62, 1.0]],
-                arriba,
-            ),
-            pintado(
-                ROJO,
-                techo(1, 1),
-                &[[0.55, 0.55], [0.62, 0.5], [0.62, 1.0], [0.53, 1.0]],
-                arriba,
-            ),
-            pintado(GRIS, techo(2, 2), &tira([0.86, 0.0], [1.0, 1.0]), arriba),
-            pintado(
-                GRIS,
-                mas(techo(2, 2), 0.0),
-                &tira([0.05, 0.3], [0.86, 0.306]),
-                arriba,
-            ),
-            pintado(
-                MEDIO,
-                mas(techo(2, 1), 0.001),
-                &tira([0.55, 0.62], [1.0, 0.63]),
-                arriba,
-            ),
-            // La marca: una punta de flecha.
-            pintado(
-                GRIS,
-                mas(techo(2, 2), 0.001),
-                &[[0.1, 0.62], [0.5, 0.44], [0.42, 0.62]],
-                arriba,
-            ),
-            pintado(
-                GRIS,
-                mas(techo(2, 2), 0.001),
-                &[[0.1, 0.62], [0.42, 0.62], [0.5, 0.8]],
-                arriba,
-            ),
-        ],
-    );
-    let delante = [0.5, 0.2, -1.0];
-    let filo = |t: usize, i: usize, j: usize, k: f32, p: &[[f32; 2]]| {
-        let q = cara(&c, i, j).map(|v| suma(v, por(unitario(delante), k)));
-        pintado(t, q, p, delante)
-    };
-    o.pares(
-        true,
-        [
-            // Las luces del filo: azules, y ámbar junto al fuselaje y en la punta.
-            filo(NEGRO, 2, 0, 0.0, &tira([0.1, 0.3], [0.75, 0.75])),
-            filo(LUZ, 2, 0, 0.001, &tira([0.25, 0.35], [0.6, 0.7])),
-            filo(NEGRO, 1, 0, 0.0, &tira([0.1, 0.05], [0.8, 0.6])),
-            filo(AMBAR, 1, 0, 0.001, &tira([0.25, 0.12], [0.65, 0.52])),
-            filo(NEGRO, 0, 0, 0.0, &tira([0.05, 0.25], [0.95, 0.9])),
-            filo(LUZ, 0, 0, 0.001, &tira([0.1, 0.5], [0.25, 0.85])),
-            filo(MARINO, 0, 0, 0.001, &tira([0.45, 0.35], [0.6, 0.85])),
-            filo(NEGRO, 4, 0, 0.0, &tira([0.1, 0.0], [0.8, 0.9])),
-            filo(AMBAR, 4, 0, 0.001, &tira([0.25, 0.1], [0.65, 0.8])),
-        ],
-    );
-    // Las aletas, por fuera de los motores.
-    let aleta = [
-        [0.27, 0.05, 0.42],
-        [0.27, 0.05, 0.8],
-        [0.34, 0.33, 0.94],
-        [0.34, 0.33, 0.79],
+    let placa = |t: usize, j: usize, p: &[[f32; 2]]| pintado(t, cara(&c, 3, j), p, ARRIBA);
+    // El costado rojo, delante y hacia dentro, que baja por delante de la toma.
+    let rojo = [
+        [0.108, 0.104, -0.152],
+        [0.17, 0.1, -0.12],
+        [0.182, 0.03, -0.142],
+        [0.128, 0.03, -0.17],
     ];
-    o.pares(false, [plancha(GRIS, &aleta, 0.01)]);
-    let n = unitario([0.97, -0.24, 0.0]);
-    for s in [1.0, -1.0] {
-        let q = |k: f32| aleta.map(|p| suma(p, por(n, k * s)));
-        o.pares(
-            true,
-            [
-                pintado(
-                    MARINO,
-                    q(0.0105),
-                    &tira([0.4, 0.05], [0.97, 0.94]),
-                    por(n, s),
-                ),
-                pintado(ROJO, q(0.0105), &tira([0.27, 0.0], [0.4, 0.94]), por(n, s)),
-                pintado(
-                    MEDIO,
-                    q(0.0115),
-                    &tira([0.4, 0.42], [0.97, 0.43]),
-                    por(n, s),
-                ),
-            ],
-        );
-    }
+    o.pares(false, [plancha(GRIS, &rojo, 0.008)]);
+    let delante = [0.45, 0.3, -1.0];
+    let q = rojo.map(|p| suma(p, por(unitario(delante), 0.0095)));
+    o.pares(
+        true,
+        [
+            pintado(ROJO, q, &tira([0.1, 0.06], [0.9, 0.95]), delante),
+            pintado(
+                NEGRO,
+                q.map(|p| suma(p, por(unitario(delante), 0.001))),
+                &tira([0.3, 0.3], [0.7, 0.35]),
+                delante,
+            ),
+            placa(MEDIO, 2, &tira([0.48, 0.0], [0.52, 1.0])),
+            placa(MEDIO, 7, &tira([0.3, 0.2], [0.34, 1.0])),
+            placa(NEGRO, 3, &tira([0.3, 0.3], [0.7, 0.6])),
+            // Las rejillas de la toma, y los tubos que van al motor.
+            barra(MEDIO, [0.18, 0.055, -0.075], [0.27, 0.055, -0.01], 0.006),
+            barra(MARINO, [0.105, 0.075, 0.1], [0.1, 0.085, 0.4], 0.016),
+            barra(MARINO, [0.285, 0.035, 0.1], [0.255, 0.03, 0.34], 0.014),
+        ],
+    );
 }
 
 fn motor(o: &mut Obra) {
     const N: usize = 20;
     let [x, y] = MOTOR;
-    let en = |[z, r]: [f32; 2]| ovalo(N, [x, y, z], [r, r]);
+    // El carenado, con la boca hacia delante y el labio de arriba por encima de ella.
+    let corte = |z: f32, [a, b]: [f32; 2], alto: f32, vuela: f32| -> Vec<V3> {
+        let puntos = cajon([x, alto, z], [a, b], 0.045).into_iter();
+        puntos
+            .map(|[x, y, z]| [x, y, z - vuela * (y - alto) / b])
+            .collect()
+    };
     let c = [
-        [0.44, 0.075],
-        [0.46, 0.096],
-        [0.6, 0.106],
-        [0.78, 0.104],
-        [0.8, 0.098],
-        [0.86, 0.1],
-        [0.88, 0.094],
-        [0.98, 0.086],
+        corte(0.33, [0.09, 0.062], 0.085, 0.045),
+        corte(0.38, [0.106, 0.085], 0.062, 0.02),
+        corte(0.5, [0.112, 0.106], y + 0.006, 0.0),
+        corte(0.535, [0.108, 0.103], y + 0.003, 0.0),
+    ];
+    o.pares(
+        false,
+        casco(&c, [true, true], 0.0, |_, j| match j {
+            TAPA => NEGRO,
+            3..=5 => MEDIO,
+            _ => GRIS,
+        }),
+    );
+    let en = |[z, r]: [f32; 2]| ovalo(N, [x, y, z], [r, r]);
+    let cola = [
+        [0.4, 0.1],
+        [0.54, 0.104],
+        [0.55, 0.108],
+        [0.625, 0.108],
+        [0.63, 0.103],
+        [0.636, 0.109],
+        [0.66, 0.107],
+        [0.669, 0.099],
     ]
     .map(en);
     o.pares(
         false,
-        casco(&c, [true, true], 40.0, |i, _| match i {
-            0..=2 => GRIS,
-            3 | 5 => MEDIO,
-            _ => NEGRO,
+        casco(&cola, [true, true], 40.0, |i, _| match i {
+            0..=2 => MARINO,
+            3 | 4 => NEGRO,
+            5 => MEDIO,
+            _ => GRIS,
         }),
     );
-    // El hueco de delante, oscuro, con sus tubos, y el arco gris que lo cruza.
-    let toma = |z: f32, a: f32, b: f32| cajon([x + 0.01, 0.06, z], [a, b], 0.04);
-    let hueco = [
-        toma(-0.02, 0.07, 0.05),
-        toma(0.1, 0.09, 0.065),
-        toma(0.46, 0.085, 0.07),
+    // La cuña de fuera, que lo une con el ala.
+    let cuna = [
+        cajon([0.268, 0.035, 0.27], [0.008, 0.012], 0.003),
+        cajon([0.268, 0.035, 0.37], [0.045, 0.04], 0.014),
+        cajon([0.262, 0.025, 0.51], [0.036, 0.03], 0.012),
     ];
     o.pares(
         false,
-        casco(&hueco, [true, true], 0.0, |_, j| {
-            if j == TAPA { NEGRO } else { MARINO }
-        }),
+        casco(
+            &cuna,
+            [true, true],
+            0.0,
+            |_, j| {
+                if j == 0 { GRIS } else { MARINO }
+            },
+        ),
     );
-    let arco = [
-        toma(0.12, 0.108, 0.076),
-        toma(0.14, 0.114, 0.088),
-        toma(0.22, 0.112, 0.092),
-        toma(0.24, 0.1, 0.085),
-    ];
-    o.pares(false, casco(&arco, [true, true], 0.0, |_, _| GRIS));
+    let pinta = |t: usize, i: usize, j: usize, p: &[[f32; 2]]| {
+        let q = cara(&c, i, j);
+        pintado(t, q, p, resta(q[0], [x, y, q[0][2]]))
+    };
     let mut t = vec![
+        // La tapa del lomo y sus juntas.
+        pinta(NEGRO, 1, 0, &tira([0.22, 0.3], [0.78, 0.34])),
+        pinta(NEGRO, 1, 0, &tira([0.22, 0.76], [0.78, 0.8])),
+        pinta(NEGRO, 1, 0, &tira([0.22, 0.34], [0.27, 0.76])),
+        pinta(NEGRO, 1, 0, &tira([0.73, 0.34], [0.78, 0.76])),
+        pinta(NEGRO, 1, 1, &tira([0.0, 0.5], [1.0, 0.53])),
+        pinta(NEGRO, 1, 7, &tira([0.0, 0.5], [1.0, 0.53])),
         barra(
-            NEGRO,
-            [x - 0.03, 0.128, 0.22],
-            [x - 0.02, 0.14, 0.47],
-            0.016,
+            MARINO,
+            [x - 0.06, 0.07, 0.34],
+            [x + 0.06, 0.07, 0.34],
+            0.006,
         ),
-        barra(
-            MEDIO,
-            [x + 0.02, 0.13, 0.22],
-            [x + 0.02, 0.138, 0.47],
-            0.014,
-        ),
-        barra(
-            NEGRO,
-            [x + 0.06, 0.112, 0.22],
-            [x + 0.055, 0.12, 0.47],
-            0.014,
-        ),
-        barra(
-            NEGRO,
-            [x - 0.02, 0.112, -0.04],
-            [x - 0.01, 0.13, 0.14],
-            0.012,
-        ),
-        barra(
-            MEDIO,
-            [x + 0.03, 0.112, -0.02],
-            [x + 0.03, 0.13, 0.14],
-            0.01,
-        ),
-        tubo(NEGRO, MOTOR, N, &[[0.98, 0.076], [0.983, 0.076]]),
-        tubo(LUZ, MOTOR, N, &[[0.983, 0.068], [0.987, 0.062]]),
+        barra(MARINO, [x - 0.06, 0.1, 0.32], [x + 0.06, 0.1, 0.32], 0.006),
+        tubo(NEGRO, MOTOR, N, &[[0.669, 0.09], [0.672, 0.09]]),
+        tubo(LUZ, MOTOR, N, &[[0.672, 0.082], [0.676, 0.074]]),
     ];
     for j in 0..N {
-        // Las ranuras del anillo de cola.
-        let q = cara(&c, 6, j);
-        t.push(pintado(
-            MEDIO,
-            q,
-            &tira([0.35, 0.1], [0.65, 0.9]),
-            resta(q[0], [x, y, q[0][2]]),
-        ));
-    }
-    for j in [2, 18] {
-        let q = cara(&c, 1, j);
+        // Las costillas de la cola.
+        let q = cara(&cola, 2, j);
         let fuera = resta(q[0], [x, y, q[0][2]]);
-        t.push(pintado(MARINO, q, &tira([0.0, 0.7], [1.0, 0.74]), fuera));
-        t.push(pintado(
-            ROJO,
-            cara(&c, 2, j),
-            &tira([0.2, 0.3], [0.7, 0.42]),
-            fuera,
-        ));
+        if j % 2 == 0 {
+            t.push(pintado(NEGRO, q, &tira([0.1, 0.15], [0.9, 0.85]), fuera));
+        }
+        let q = cara(&cola, 5, j);
+        t.push(pintado(GRIS, q, &tira([0.0, 0.6], [1.0, 0.8]), fuera));
     }
     o.pares(true, t);
 }
 
 fn canon(o: &mut Obra) {
+    let [x, y] = CANON;
     let r = |t, z0: f32, z1: f32, r0: f32, r1: f32| {
         redondo(
             t,
-            [[0.38, -0.055, z0], [0.38, -0.055, z1]],
+            [[x, y, z0], [x, y, z1]],
             14,
             &[[0.0, r0], [1.0, r1]],
             1.0,
@@ -446,23 +511,32 @@ fn canon(o: &mut Obra) {
     o.pares(
         false,
         [
-            r(MARINO, 0.32, 0.08, 0.02, 0.044),
-            r(NEGRO, 0.08, -0.03, 0.046, 0.046),
-            r(GRIS, -0.03, -0.12, 0.04, 0.034),
-            r(NEGRO, -0.12, -0.36, 0.019, 0.017),
-            r(GRIS, -0.36, -0.42, 0.024, 0.022),
-            caja(GRIS, [0.355, -0.05, 0.02], [0.405, -0.004, 0.2]),
+            r(MARINO, 0.06, -0.19, 0.02, 0.037),
+            r(GRIS, -0.19, -0.235, 0.039, 0.037),
+            r(NEGRO, -0.235, -0.25, 0.032, 0.032),
+            r(GRIS, -0.25, -0.31, 0.031, 0.028),
+            r(NEGRO, -0.31, -0.44, 0.02, 0.018),
+            r(GRIS, -0.44, -0.5, 0.024, 0.022),
+            caja(MARINO, [x - 0.022, y, -0.16], [x + 0.022, -0.01, 0.06]),
         ],
     );
     o.pares(
         true,
         [
-            r(MEDIO, 0.0, -0.012, 0.0475, 0.0475),
-            r(MEDIO, 0.05, 0.038, 0.0475, 0.0475),
-            r(NEGRO, -0.42, -0.422, 0.014, 0.014),
-            r(MARINO, -0.07, -0.08, 0.0385, 0.0385),
-            caja(LUZ, [0.374, -0.0385, -0.34], [0.386, -0.034, -0.14]),
-            caja(LUZ, [0.397, -0.06, -0.34], [0.4005, -0.05, -0.14]),
+            r(NEGRO, -0.5, -0.502, 0.015, 0.015),
+            r(MEDIO, -0.37, -0.385, 0.0215, 0.0215),
+            r(NEGRO, -0.275, -0.281, 0.0305, 0.0305),
+            r(NEGRO, -0.455, -0.46, 0.0246, 0.0246),
+            caja(
+                LUZ,
+                [x - 0.005, y + 0.015, -0.43],
+                [x + 0.005, y + 0.0215, -0.32],
+            ),
+            caja(
+                LUZ,
+                [x + 0.015, y - 0.005, -0.43],
+                [x + 0.0215, y + 0.005, -0.32],
+            ),
         ],
     );
 }
@@ -471,11 +545,11 @@ fn tonos(color: V3, brillo: f32) -> [f32; 4 * TONOS] {
     let b = 0.7 + 0.3 * brillo.min(1.0);
     juntar_tonos([
         (color, b),
-        ([0.17, 0.19, 0.25], b),
+        ([0.2, 0.22, 0.28], b),
         ([0.05, 0.055, 0.07], b),
-        ([0.82, 0.13, 0.09], b),
-        ([0.05, 0.2, 0.36], b),
-        ([0.3, 0.72, 1.0], 1.5),
+        ([0.8, 0.12, 0.1], b),
+        ([0.03, 0.13, 0.3], b),
+        ([0.2, 0.6, 1.0], 1.5),
         ([1.0, 0.62, 0.16], 1.4),
         (por(color, 0.6), b),
     ])

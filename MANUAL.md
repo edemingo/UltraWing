@@ -64,7 +64,7 @@ Todas llevan además un [escudo](#el-escudo) de 10 puntos, que se regenera solo.
 - **Claw:** una cabina acristalada entre dos brazos enormes, cada uno con dos bocas, y alas verdes.
 - **Gunner:** blanca y verde, con dos motores en alto y una quilla de la que asoma un cañón doble.
 - **Harpoon:** color hueso y violeta, con dos brazos en arco y una aguja en medio.
-- **Falcon:** un caza blanco con las puntas rojas, la cabina azul y dos motores.
+- **Falcon:** un ala en delta muy ancha, gris por los bordes y azul marino por dentro, con una franja roja en cada punta, la cabina azul y dos motores redondos.
 - **Kross:** un fuselaje fino y cuatro alas en cruz, con un cañón en la punta de cada una.
 - **FlatWing:** un ala ancha y gris, con el lomo de placas y dos cañones en el morro.
 

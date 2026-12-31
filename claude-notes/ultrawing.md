@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.46.0 PUBLICADA (2026-12-31), nada a medias: la Falcon nueva, de su foto.** Todo en [[ultrawing-naves-1-43]].
+
 **v1.45.1 PUBLICADA (2026-12-31), nada a medias: dos corbetas de escolta por nave capital, 16 veces la nave del jugador.** Todo en [[ultrawing-corbetas]].
 
 **v1.44.0 PUBLICADA (2026-12-31), nada a medias: ventanas y luces en línea, tres estilos mezclados.** Todo en [[ultrawing-ventanas]].
