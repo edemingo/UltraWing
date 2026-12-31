@@ -50,8 +50,8 @@ const FOTOS: [(&str, &str, &[u8]); 21] = [
     ),
     (
         "modelo-cazas",
-        "Tenaza",
-        include_bytes!("modelos/tenaza.png"),
+        "Red Scorpion",
+        include_bytes!("modelos/red-scorpion.png"),
     ),
     (
         "modelo-cazas",

@@ -992,10 +992,17 @@ impl Mundo {
         }
     }
 
-    /// Si los cazas son Dagger, el color de su blindaje.
-    pub fn daggers(&self) -> Option<u32> {
-        (self.config.modelo_cazas == crate::caza::Modelo::Dagger)
-            .then_some(self.config.color_dagger)
+    /// El modelo de los cazas, si es de los macizos.
+    pub fn cazas_macizos(&self) -> Option<crate::caza::Modelo> {
+        Some(self.config.modelo_cazas).filter(|m| m.macizo())
+    }
+
+    /// El color con el que se pinta un caza macizo: el Dagger tiene el suyo para el blindaje.
+    pub fn pintura(&self, e: &Enemigo) -> u32 {
+        match self.config.modelo_cazas {
+            crate::caza::Modelo::Dagger => self.config.color_dagger,
+            _ => e.color,
+        }
     }
 
     pub fn color_hangares(&self) -> u32 {
@@ -7108,11 +7115,14 @@ mod tests {
             }
             assert!(largo(resta(m.enemigos[0].cuerpo.suelo(), fuera)) < 0.3);
             // Después anda por ahí, sin volver a meterse en él.
+            let mut se_fue = false;
             for _ in 0..1800 {
                 m.mover_enemigos(DT);
                 assert!(!m.tablero.choca(m.enemigos[0].cuerpo.centro()), "{tipo:?}");
+                // Al patrullar puede volver a pasar por delante.
+                se_fue |= m.puerta_libre(cual);
             }
-            assert!(m.puerta_libre(cual), "{tipo:?}");
+            assert!(se_fue, "{tipo:?}");
         }
     }
 

@@ -4,7 +4,8 @@ use crate::armas::{Arma, COLOR_BOMBAS, Premio};
 use crate::atencion::{Atencion, Senal};
 use crate::casco::{self, Casco, Plano};
 use crate::caza::TAMANO as TAMANO_DEL_CAZA;
-use crate::caza::dagger::{self, Pieza as PiezaDeDagger};
+use crate::caza::piezas::Pieza as PiezaDeCaza;
+use crate::caza::{self, dagger, escorpion};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
@@ -1885,17 +1886,18 @@ impl Estampa {
     }
 }
 
-/// Un caza Dagger, listo para dibujar: dónde está y cómo mira, sus colores y las placas que conserva.
-struct EstampaDeDagger {
+/// Un caza macizo, listo para dibujar: dónde está y cómo mira, sus colores y las placas que conserva.
+struct EstampaDeCaza {
+    modelo: caza::Modelo,
     postura: [f32; 16],
-    tonos: [f32; 4 * dagger::TONOS],
-    vivas: [f32; dagger::PLACAS],
+    tonos: [f32; 4 * caza::piezas::TONOS],
+    vivas: [f32; caza::piezas::PLACAS],
     cerca: bool,
 }
 
-/// Los Dagger que se ven. Son macizos, menos la burbuja, que va con lo que es de cristal.
-fn estampas_de_daggers(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeDagger> {
-    let Some(acento) = mundo.daggers() else {
+/// Los cazas macizos que se ven. La burbuja del Dagger va aparte, con lo que es de cristal.
+fn estampas_de_cazas(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeCaza> {
+    let Some(modelo) = mundo.cazas_macizos() else {
         return Vec::new();
     };
     (mundo.enemigos.iter())
@@ -1912,9 +1914,10 @@ fn estampas_de_daggers(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Esta
             }
             postura[12..15].copy_from_slice(&centro);
             postura[15] = 1.0;
-            EstampaDeDagger {
+            EstampaDeCaza {
+                modelo,
                 postura,
-                tonos: dagger::tonos(rgb(acento), e.brillo()),
+                tonos: modelo.tonos(rgb(mundo.pintura(e)), e.brillo()),
                 vivas: std::array::from_fn(|i| e.cuerpo.solido.conserva(i) as u8 as f32),
                 cerca: largo(resta(centro, camara.ojo)) < 2.0 * DETALLE,
             }
@@ -1922,9 +1925,9 @@ fn estampas_de_daggers(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Esta
         .collect()
 }
 
-/// Las piezas de un Dagger, igual que las de un mecha: en el color van su hueso, que es siempre el mismo, su tono y
+/// Las piezas de un caza macizo, igual que las de un mecha: en el color van su hueso, que es siempre el mismo, su tono y
 /// su placa.
-fn malla_del_dagger(piezas: &[PiezaDeDagger]) -> (Malla, i32) {
+fn malla_del_caza(piezas: &[PiezaDeCaza]) -> (Malla, i32) {
     let mut malla = Malla::default();
     let mut detalles = 0;
     for fina in [false, true] {
@@ -2108,7 +2111,7 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
             poner_cuerpo(malla, &mundo.cuerpo, color, mundo.brillo());
         });
     }
-    let daggers = mundo.daggers().is_some();
+    let macizos = mundo.cazas_macizos();
     let ligeros = |e: &&Enemigo| !e.tipo.vigila() && e.cuerpo.mecha.is_none();
     for e in mundo.enemigos.iter().filter(ligeros) {
         let centro = e.cuerpo.centro();
@@ -2116,9 +2119,9 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
         if !camara.puede_ver(aspecto, &mundo.tablero, centro, ABULTA) {
             continue;
         }
-        if let (Some(caza), true) = (&e.caza, daggers) {
-            // De él solo es de cristal la burbuja, y de lejos no se distingue.
-            let entera = e.cuerpo.solido.conserva(dagger::CABINA);
+        if let (Some(caza), Some(modelo)) = (&e.caza, macizos) {
+            // De ellos solo es de cristal la burbuja del Dagger, y de lejos no se distingue.
+            let entera = modelo == caza::Modelo::Dagger && e.cuerpo.solido.conserva(dagger::CABINA);
             if entera && largo(resta(centro, camara.ojo)) < DETALLE {
                 let giro = caza.giro();
                 poner(centro, &|malla| {
@@ -2283,8 +2286,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         if se_ven(&mundo.tablero, camara.ojo, centro) {
             let en = |z: f32| suma(centro, giro.girar([0.0, 0.0, z]));
             let fuego = rgb(mundo.motores_de(e));
-            if mundo.daggers().is_some() {
-                for [x, y, z] in dagger::toberas() {
+            if let Some(modelo) = mundo.cazas_macizos() {
+                for [x, y, z] in modelo.toberas() {
                     let en = |z: f32| suma(centro, por(giro.girar([x, y, z]), TAMANO_DEL_CAZA));
                     fuegos.halo(camara, en(z + 0.03), 0.12, fuego, -1.4);
                     fuegos.estela(camara, en(z + 0.75), en(z), 0.075, fuego, -1.8);
@@ -2327,8 +2330,10 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 if !e.desarmada() {
                     bocas.extend((e.cuerpo.bocas().into_iter().flatten()).map(|b| (b, e.brillo())));
                 }
-            } else if e.cuerpo.mecha.is_none() && !(e.caza.is_some() && mundo.daggers().is_some()) {
-                // Un mecha y un Dagger son macizos: no se les ve la luz de dentro.
+            } else if e.cuerpo.mecha.is_none()
+                && !(e.caza.is_some() && mundo.cazas_macizos().is_some())
+            {
+                // Los mechas y casi todos los cazas son macizos: no se les ve la luz de dentro.
                 cuerpo(&mut malla, centro, rgb(e.color), 0.7 * e.brillo(), 2.6);
             }
         }
@@ -2462,7 +2467,7 @@ layout(location = 3) in vec3 a_extra;
 uniform mat4 u_matriz;
 uniform highp int u_modo;
 uniform vec3 u_ojo;
-// Un mecha, una torre o un Dagger: la postura de sus huesos, los colores con su brillo y las placas que conserva.
+// Un mecha, una torre o un caza macizo: la postura de sus huesos, los colores con su brillo y las placas que conserva.
 uniform mat4 u_huesos[19];
 uniform vec4 u_tonos[8];
 uniform float u_vivas[12];
@@ -2847,7 +2852,7 @@ struct Imagen {
     descarga: Malla,
     torres: Vec<EstampaDeTorre>,
     mechas: Vec<Estampa>,
-    daggers: Vec<EstampaDeDagger>,
+    cazas: Vec<EstampaDeCaza>,
     cristal: Malla,
     luz: Malla,
     luces: [f32; LUCES * 4],
@@ -2938,9 +2943,11 @@ struct Pintor {
     ligero: Buffer,
     detalles_de_ligero: i32,
     detalles: i32,
-    /// Las de un caza Dagger, igual.
+    /// Las de los cazas macizos, igual.
     dagger: Buffer,
     detalles_de_dagger: i32,
+    escorpion: Buffer,
+    detalles_de_escorpion: i32,
     /// Lo mismo, de una torre.
     torre: Buffer,
     detalles_de_torre: i32,
@@ -3125,15 +3132,15 @@ impl Pintor {
                 let cuantos = if m.cerca { malla.vertices } else { detalles };
                 malla.dibujar_solo(gl, cuantos);
             }
-            for d in &imagen.daggers {
+            for d in &imagen.cazas {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &d.postura);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &d.tonos);
                 gl.uniform_1_f32_slice(donde[2].as_ref(), &d.vivas);
-                let cuantos = match d.cerca {
-                    true => self.dagger.vertices,
-                    false => self.detalles_de_dagger,
+                let (malla, detalles) = match d.modelo {
+                    caza::Modelo::RedScorpion => (&self.escorpion, self.detalles_de_escorpion),
+                    _ => (&self.dagger, self.detalles_de_dagger),
                 };
-                self.dagger.dibujar_solo(gl, cuantos);
+                malla.dibujar_solo(gl, if d.cerca { malla.vertices } else { detalles });
             }
 
             modo(3);
@@ -3235,9 +3242,12 @@ impl Escena {
         let (piezas, detalles_de_ligero) = malla_del_mecha(mecha::ligero::piezas());
         let mut ligero = Buffer::new(gl)?;
         ligero.cargar(gl, &piezas);
-        let (piezas, detalles_de_dagger) = malla_del_dagger(dagger::piezas());
+        let (piezas, detalles_de_dagger) = malla_del_caza(dagger::piezas());
         let mut dagger = Buffer::new(gl)?;
         dagger.cargar(gl, &piezas);
+        let (piezas, detalles_de_escorpion) = malla_del_caza(escorpion::piezas());
+        let mut escorpion = Buffer::new(gl)?;
+        escorpion.cargar(gl, &piezas);
         let (piezas, detalles_de_torre) = malla_de_la_torre(piezas_de_la_torre());
         let mut torre = Buffer::new(gl)?;
         torre.cargar(gl, &piezas);
@@ -3267,6 +3277,8 @@ impl Escena {
             detalles_de_ligero,
             dagger,
             detalles_de_dagger,
+            escorpion,
+            detalles_de_escorpion,
             torre,
             detalles_de_torre,
             lanzacohetes,
@@ -3443,7 +3455,7 @@ impl Escena {
             descarga: malla_descarga(mundo, camara, self.color),
             torres: estampas_de_torres(mundo, camara, zona.aspect_ratio()),
             mechas: estampas(mundo, camara, zona.aspect_ratio()),
-            daggers: estampas_de_daggers(mundo, camara, zona.aspect_ratio()),
+            cazas: estampas_de_cazas(mundo, camara, zona.aspect_ratio()),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
             luz,
             luces,

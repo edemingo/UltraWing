@@ -887,11 +887,11 @@ impl Config {
             // Ahora solo hay un mecha, pero los ficheros de antes lo dicen: no es un error.
             "modelo-tanques" => {}
             "modelo-cazas" => {
-                // Se llamaba Daga, como una de las naves capitales, y los ficheros de antes lo dicen.
-                let valor = if llano(valor) == "daga" {
-                    "Dagger"
-                } else {
-                    valor
+                // Los nombres de antes, que siguen en algunos ficheros, y el que se escribe sin el espacio.
+                let valor = match llano(valor).as_str() {
+                    "daga" => "Dagger",
+                    "tenaza" | "redscorpion" | "red-scorpion" => "Red Scorpion",
+                    _ => valor,
                 };
                 let nombre = caza::Modelo::nombre;
                 self.modelo_cazas = modelo("caza", &caza::MODELOS, nombre, valor)?;
@@ -2165,9 +2165,11 @@ mod tests {
         assert_eq!(leer("", "", &[]).unwrap().modelo_cazas, Dagger);
         for (texto, modelo) in [
             ("Dagger", Dagger),
-            // Como se llamaba antes.
+            // Como se llamaban antes.
             ("Daga", Dagger),
-            ("tenaza", Tenaza),
+            ("Red Scorpion", RedScorpion),
+            ("redscorpion", RedScorpion),
+            ("Tenaza", RedScorpion),
             ("Aguijon", Aguijon),
             ("Aguijón", Aguijon),
         ] {
@@ -2179,7 +2181,7 @@ mod tests {
         let c = leer(fichero, "modelo-cazas = Aguijon\n1,1", &[]).unwrap();
         assert_eq!(c.modelo_cazas, Aguijon);
         let error = leer("modelo-cazas = 2", "", &[]).unwrap_err();
-        assert!(error.contains("Dagger, Tenaza, Aguijon"), "{error}");
+        assert!(error.contains("Dagger, Red Scorpion, Aguijon"), "{error}");
     }
 
     #[test]

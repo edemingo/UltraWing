@@ -5,12 +5,14 @@ use crate::enemigos::rondar;
 use crate::gravedad::Base;
 use crate::mates::*;
 use crate::mundo::Ordenes;
-use crate::nave::{CASCO, Nave, direccion, huso, pareja};
-use crate::solido::{Forma, Parte};
+use crate::nave::{CASCO, Nave, direccion, huso};
+use crate::solido::Forma;
 use crate::tablero::Tablero;
 use std::f32::consts::{PI, TAU};
 
 pub mod dagger;
+pub mod escorpion;
+pub mod piezas;
 
 /// Lo grande que se ve y el radio en el que le dan los disparos, en huecos.
 pub const TAMANO: f32 = 0.72;
@@ -66,19 +68,40 @@ const DESVIOS: [[f32; 2]; 20] = [
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Modelo {
     Dagger,
-    Tenaza,
+    RedScorpion,
     Aguijon,
 }
 
-pub const MODELOS: [Modelo; 3] = [Modelo::Dagger, Modelo::Tenaza, Modelo::Aguijon];
+pub const MODELOS: [Modelo; 3] = [Modelo::Dagger, Modelo::RedScorpion, Modelo::Aguijon];
 
 impl Modelo {
     /// Como se escribe en la configuración.
     pub fn nombre(self) -> &'static str {
         match self {
             Self::Dagger => "Dagger",
-            Self::Tenaza => "Tenaza",
+            Self::RedScorpion => "Red Scorpion",
             Self::Aguijon => "Aguijon",
+        }
+    }
+
+    /// Si es macizo, con sus piezas; si no, es de cristal y se ve con su forma.
+    pub fn macizo(self) -> bool {
+        self != Self::Aguijon
+    }
+
+    /// Los colores de un macizo, con el de su casco o su blindaje.
+    pub fn tonos(self, color: V3, brillo: f32) -> [f32; 4 * piezas::TONOS] {
+        match self {
+            Self::RedScorpion => escorpion::tonos(color, brillo),
+            _ => dagger::tonos(color, brillo),
+        }
+    }
+
+    /// De dónde salen las llamas de un macizo.
+    pub fn toberas(self) -> [V3; 2] {
+        match self {
+            Self::RedScorpion => escorpion::toberas(),
+            _ => dagger::toberas(),
         }
     }
 }
@@ -289,45 +312,7 @@ pub fn forma(modelo: Modelo) -> Forma {
     let mut partes = Vec::new();
     match modelo {
         Modelo::Dagger => return dagger::forma(),
-        // Dos pinzas curvas que apuntan a su presa.
-        Modelo::Tenaza => {
-            partes.push(huso(
-                &[
-                    [0.0, 0.0, -0.42],
-                    [0.24, 0.0, -0.05],
-                    [0.18, 0.0, 0.45],
-                    [-0.18, 0.0, 0.45],
-                    [-0.24, 0.0, -0.05],
-                ],
-                [[0.0, 0.24, 0.08], [0.0, -0.18, 0.1]],
-                [false, true],
-            ));
-            pareja(
-                &mut partes,
-                &[
-                    [0.14, 0.0, 0.1],
-                    [0.66, 0.0, -0.05],
-                    [0.84, 0.0, 0.25],
-                    [0.5, 0.0, 0.5],
-                    [0.14, 0.0, 0.42],
-                ],
-                [[0.48, 0.1, 0.22], [0.48, -0.08, 0.22]],
-                [true, true],
-            );
-            juntar(&mut partes[1..]);
-            pareja(
-                &mut partes,
-                &[
-                    [0.6, 0.0, 0.15],
-                    [0.84, 0.0, 0.25],
-                    [0.86, 0.0, -0.35],
-                    [0.42, 0.0, -0.98],
-                    [0.64, 0.0, -0.3],
-                ],
-                [[0.74, 0.09, -0.15], [0.74, -0.08, -0.15]],
-                [true, true],
-            );
-        }
+        Modelo::RedScorpion => return escorpion::forma(),
         // Una punta con tres aletas.
         Modelo::Aguijon => {
             let mut punta = huso(
@@ -363,13 +348,6 @@ pub fn forma(modelo: Modelo) -> Forma {
     Forma::nave(&partes)
 }
 
-/// Deja cada pieza en una sola placa.
-fn juntar(partes: &mut [Parte]) {
-    for (_, placas) in partes {
-        *placas = vec![placas.concat()];
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -387,8 +365,8 @@ mod tests {
         for modelo in MODELOS {
             let forma = forma(modelo);
             assert_eq!(forma.placas(), 12, "{modelo:?}");
-            // Lo que se ve de la Dagger lo mide su propia prueba.
-            if modelo != Modelo::Dagger {
+            // Lo que se ve de los macizos lo mide la prueba de cada uno.
+            if !modelo.macizo() {
                 let lejos = forma.lejos();
                 assert!((0.95..1.15).contains(&lejos), "{modelo:?} {lejos}");
             }

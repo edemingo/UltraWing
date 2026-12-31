@@ -3302,7 +3302,7 @@ mod tests {
             "Antiaereo",
             "Antiaéreo",
             "Dagger",
-            "Tenaza",
+            "Red Scorpion",
             "Aguijon",
             "Aguijón",
             "Español",

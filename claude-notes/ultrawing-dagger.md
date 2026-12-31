@@ -1,6 +1,6 @@
 ---
 name: ultrawing-dagger
-description: UltraWing 1.37.0 — el caza enemigo Daga es ahora DAGGER, copiado de su referencia, y es el caza de serie; hecho, pendiente de que apruebe commit y publicación
+description: UltraWing 1.37.0 — el caza enemigo Daga es ahora DAGGER, copiado de su referencia, y es el caza de serie; v1.37.0 publicada (commit 4c0d739), tarea cerrada
 metadata:
   type: project
 ---

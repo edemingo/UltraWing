@@ -907,9 +907,9 @@ en un mapa para que ese nivel lleve los suyos:
 | Parámetro | Modelos | De serie |
 |---|---|---|
 | `modelo-helicopteros` | `Cobra` o `Libelula` | `Cobra` |
-| `modelo-cazas` | `Dagger`, `Tenaza` o `Aguijon` | `Dagger` |
+| `modelo-cazas` | `Dagger`, `Red Scorpion` o `Aguijon` | `Dagger` |
 
-También valen al arrancar: `cargo run -- --modelo-cazas Tenaza --modelo-helicopteros Libelula`.
+También valen al arrancar: `cargo run -- --modelo-cazas "Red Scorpion" --modelo-helicopteros Libelula`.
 
 ### Helicópteros
 
@@ -1032,17 +1032,18 @@ acaban en `-ligeros`:
 
 ### Cazas
 
-![De izquierda a derecha: Dagger, Tenaza y Aguijón](capturas/cazas.jpg)
+![De izquierda a derecha: Dagger, Red Scorpion y Aguijón](capturas/cazas.jpg)
 
 De izquierda a derecha:
 
 - **Dagger:** el que sale si no cambias nada. Una cabina de cristal pequeña con su piloto, entre dos hojas verticales y dos
   motores con el blindaje encima. Lleva un cañón largo a un solo lado.
-- **Tenaza:** dos pinzas curvas.
+- **Red Scorpion:** rojo, con el morro largo y la cubierta negra. Lleva una pinza en la punta de cada ala, corta por arriba y larga
+  por abajo, y un motor cuadrado bajo cada una.
 - **Aguijón:** una punta con tres aletas.
 
-Los tres se comportan igual y aguantan lo mismo. Con cada impacto pierden una de sus doce placas. En el Dagger, que es macizo,
-cada placa es una parte: la cabina, una hoja, medio motor, un blindaje o un cañón. La que se pierde se queda negra.
+Los tres se comportan igual y aguantan lo mismo. Con cada impacto pierden una de sus doce placas. En el Dagger y el Red Scorpion, que son
+macizos, cada placa es una parte: la cabina, un ala, una pinza, un motor, un cañón... La que se pierde se queda negra.
 
 Se eligen en SETUP › ENEMIES › Fighters:
 
@@ -1050,9 +1051,9 @@ Se eligen en SETUP › ENEMIES › Fighters:
 
 | Fila | Parámetro | Qué es | De serie |
 |---|---|---|---|
-| **Model** | `modelo-cazas` | El modelo. Los ficheros de antes que dicen `Daga` siguen valiendo: es el Dagger | `Dagger` |
+| **Model** | `modelo-cazas` | El modelo. Los ficheros de antes siguen valiendo: `Daga` es el Dagger, y `Tenaza`, el Red Scorpion | `Dagger` |
 | **Dagger armour** | `color-dagger` | El color del blindaje del Dagger y de la punta de su cañón | `FF750D` |
-| **Colour** | `color-cazas` | El de los otros dos modelos enteros. En todos, el de sus disparos, su luz en el suelo y su punto en el radar | `FF3B30` |
+| **Colour** | `color-cazas` | El del casco del Red Scorpion y el del Aguijón entero. En todos, el de sus disparos, su luz en el suelo y su punto en el radar | `FF3B30` |
 
 - **Cómo se mueve:** vuela como tu nave, alrededor de lo que defiende y sin pararse nunca, entre 1,5 y 11 huecos de alto
   cuando patrulla la cubierta. Esquiva las construcciones.
