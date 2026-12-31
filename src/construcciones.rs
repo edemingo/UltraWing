@@ -3,6 +3,7 @@
 
 use crate::casco::{Casco, Plano, Tono};
 use crate::flota::azar;
+use crate::hangares::Hangar;
 use crate::mates::*;
 use crate::objetivos;
 use std::sync::{Arc, Mutex};
@@ -158,6 +159,7 @@ pub fn de_la_cubierta(
     [ancho, largo]: [f32; 2],
     puntos: &[[f32; 2]],
     salida: [f32; 2],
+    hangares: &[Hangar],
 ) -> Vec<Puesto> {
     const BORDE: f32 = 1.0;
     const CALLE: f32 = 2.4;
@@ -168,7 +170,7 @@ pub fn de_la_cubierta(
         let grupo = Grupo::new(semilla, k);
         let [w, l] = grupo.ocupa();
         let trozo = largo / cuantas as f32;
-        let elegido = (0..60).find_map(|intento| {
+        let elegido = (0..400).find_map(|intento| {
             let n = |j: usize| azar(311 + semilla, intento * 2 + j);
             // A un lado y a otro por turnos; si no cabe, en cualquiera.
             let lado = match i % 2 {
@@ -179,7 +181,11 @@ pub fn de_la_cubierta(
             let entre = |medio: f32, total: f32, parte: f32| {
                 medio + BORDE + parte * (total - 2.0 * (medio + BORDE)).max(0.0)
             };
-            let z = (i as f32 + 0.5 + 1.2 * (n(1) - 0.5)) * trozo;
+            // En su trozo de la cubierta; si ahí no cabe, en cualquiera.
+            let z = match intento < 60 {
+                true => (i as f32 + 0.5 + 1.2 * (n(1) - 0.5)) * trozo,
+                false => n(1) * largo,
+            };
             let sitio = [
                 entre(w, ancho, lado),
                 z.clamp(l + BORDE, (largo - l - BORDE).max(l + BORDE)),
@@ -193,10 +199,9 @@ pub fn de_la_cubierta(
             let cabe =
                 min.iter().all(|n| *n >= 0.5) && max[0] <= ancho - 0.5 && max[1] <= largo - 0.5;
             let libre = |p: &[f32; 2], lejos: f32| aparta(*p, [min, max]) > lejos;
-            let suelta = puestos.iter().all(|p| {
-                let [a, b] = p.rectangulo();
-                (0..2).any(|i| a[i] - max[i] > CALLE || min[i] - b[i] > CALLE)
-            });
+            let suelta = (puestos.iter().map(Puesto::rectangulo))
+                .chain(hangares.iter().map(Hangar::con_su_salida))
+                .all(|[a, b]| (0..2).any(|i| a[i] - max[i] > CALLE || min[i] - b[i] > CALLE));
             let vale = cabe
                 && suelta
                 && libre(&salida, 6.0)
@@ -410,7 +415,7 @@ impl Casco {
         }
     }
 
-    fn plana(&mut self, marco: &Marco, cara: &[V3], tono: Tono, dentro: V3, macizo: bool) {
+    pub fn plana(&mut self, marco: &Marco, cara: &[V3], tono: Tono, dentro: V3, macizo: bool) {
         self.cara(
             cara.iter().map(|p| marco.en(*p)).collect(),
             tono,
@@ -607,7 +612,7 @@ mod tests {
                     let bastan = if columnas < 60 { 3 } else { 9 };
                     assert!(
                         hay <= cuantas && (cuantas == 0 || hay >= bastan),
-                        "{cual} {hay}"
+                        "{cual} {columnas} {hay}"
                     );
                     assert_eq!(t.puntos.len(), 4);
                     assert!(!t.aislados());

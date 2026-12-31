@@ -46,6 +46,8 @@ pub enum Sonido {
     EstallaEnemigo,
     EstallaPropio,
     EstallaBomba,
+    /// Un enemigo que cruza la puerta de un hangar.
+    SaleDelHangar,
     /// Un enemigo ha descubierto al jugador.
     Alarma,
     RecogeArma,
@@ -75,7 +77,7 @@ pub enum Sonido {
 use Sonido::*;
 
 /// En el mismo orden que el enumerado.
-pub const SONIDOS: [Sonido; 40] = [
+pub const SONIDOS: [Sonido; 41] = [
     TiroNormal,
     TiroRapido,
     TiroTridente,
@@ -99,6 +101,7 @@ pub const SONIDOS: [Sonido; 40] = [
     EstallaEnemigo,
     EstallaPropio,
     EstallaBomba,
+    SaleDelHangar,
     Alarma,
     RecogeArma,
     RecogeSalud,
@@ -648,6 +651,13 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
             .tono(0.0, 410.0, 385.0, 0.06, 0.18, 0.3)
             .tono(0.0, 655.0, 630.0, 0.045, 0.1, 0.3)
             .acabada(0.3),
+        // Un campo de energía que se abre: un zumbido que sube y un soplo.
+        SaleDelHangar => Onda::new(1.0)
+            .tono(0.0, 70.0, 190.0, 0.3, 0.7, 0.35)
+            .tono(0.0, 141.0, 384.0, 0.26, 0.3, 0.35)
+            .soplo(0.05, 700.0, 2600.0, 0.22, 0.35)
+            .eco(0.25, 0.4, 0.5)
+            .acabada(0.42),
         // Seguidos se funden.
         Raspado => Onda::new(0.34)
             .soplo(0.0, 3600.0, 2500.0, 0.13, 0.4)

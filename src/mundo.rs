@@ -11,6 +11,7 @@ use crate::estela::Estela;
 use crate::fichas::{golpes, repartido};
 use crate::freno::{Frenazo, Freno};
 use crate::gravedad::{ARRIBA, Base};
+use crate::hangares;
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
 use crate::mecha::Ruido;
@@ -460,6 +461,7 @@ pub enum Final {
 enum Blanco {
     Tablero,
     Objetivo(usize),
+    Hangar(usize),
     Enemigo(usize),
     Diana(usize),
     Ayuda(usize),
@@ -521,6 +523,13 @@ pub struct Mundo {
     tras_ganar: f32,
     pub enemigos: Vec<Enemigo>,
     pub total_enemigos: usize,
+    pub hangares: Vec<hangares::Estado>,
+    /// Los enemigos de cada tipo que había en la cubierta: es lo que reponen los hangares. Y por dónde andaban los
+    /// mechas.
+    plazas: [usize; TIPOS.len()],
+    casas: Vec<[f32; 2]>,
+    /// Si están reponiendo, y los segundos para el siguiente.
+    repone: Option<f32>,
     /// Segundos para el siguiente zumbido de los que flotan.
     zumbido: f32,
     /// Lo mismo, para el siguiente paso de un mecha.
@@ -808,8 +817,26 @@ impl Mundo {
                 enemigos.push(enemigo);
             }
         }
+        let mut plazas = [0; TIPOS.len()];
+        for e in enemigos.iter().filter(|e| e.en_la_cubierta()) {
+            plazas[e.tipo as usize] += 1;
+        }
+        let casas = (enemigos.iter().filter(|e| e.en_la_cubierta()))
+            .filter_map(|e| Some(e.zona?.0))
+            .collect();
         let ficha = *config.ficha();
         Self {
+            hangares: (tablero.hangares.iter())
+                .map(|hangar| hangares::Estado {
+                    hangar: *hangar,
+                    vida: config.vida_hangares,
+                    escudo: config.escudo_hangares,
+                    tocado: f32::INFINITY,
+                })
+                .collect(),
+            plazas,
+            casas,
+            repone: None,
             cuerpo: entera(config, &tablero),
             nave: en_la_salida(config.nave, ficha.velocidad, &tablero),
             plano,
@@ -934,6 +961,11 @@ impl Mundo {
         self.total_enemigos > 0 || self.hay_objetivos()
     }
 
+    /// Los enemigos que quedan. Una torre sin cañones ya está abatida, aunque su peana siga en pie.
+    pub fn enemigos_en_pie(&self) -> usize {
+        self.enemigos.iter().filter(|e| !e.desarmada()).count()
+    }
+
     pub fn hay_objetivos(&self) -> bool {
         !self.objetivos.is_empty()
     }
@@ -954,10 +986,14 @@ impl Mundo {
         if self.hay_objetivos() {
             self.objetivos.iter().all(|o| !o.vivo())
         } else if self.hay_que_eliminar() {
-            self.enemigos.is_empty()
+            self.enemigos_en_pie() == 0
         } else {
             self.total_dianas > 0 && self.dianas.is_empty()
         }
+    }
+
+    pub fn color_hangares(&self) -> u32 {
+        self.config.color_hangares
     }
 
     /// Si está en el tablero, y no esperando a volver.
@@ -1097,6 +1133,7 @@ impl Mundo {
             self.tras_ganar += segundos;
         }
         self.sacar_ayudas(segundos);
+        self.reponer_enemigos(segundos);
         self.mover_enemigos(segundos);
         self.alumbrar(segundos);
         self.mover_disparos(segundos);
@@ -1464,6 +1501,15 @@ impl Mundo {
             let o = &self.objetivos[i];
             if rompe.is_none() && o.vivo() && o.lejos(sitio) < radio {
                 self.herir_objetivo(i, dano, sitio, yo);
+            }
+        }
+        for i in 0..self.hangares.len() {
+            let h = &self.hangares[i];
+            if h.en_pie() && h.hangar.lejos(sitio) < radio {
+                match rompe {
+                    Some(_) => _ = self.para_el_del_hangar(i, dano, sitio),
+                    None => self.herir_hangar(i, dano, sitio),
+                }
             }
         }
         // Del último al primero, porque al eliminar a uno los siguientes se corren.
@@ -2041,8 +2087,14 @@ impl Mundo {
         } else {
             let pared =
                 |[min, max]: &[V3; 2]| (0..3).all(|i| punto[i] >= min[i] && punto[i] <= max[i]);
-            let choca = self.tablero.choca(punto) || self.puente.iter().any(pared);
-            choca.then_some(Blanco::Tablero)
+            if !self.tablero.choca(punto) && !self.puente.iter().any(pared) {
+                return None;
+            }
+            let hangar = self.tablero.hangar_en(punto);
+            Some(match hangar.filter(|i| self.hangares[*i].en_pie()) {
+                Some(i) => Blanco::Hangar(i),
+                None => Blanco::Tablero,
+            })
         }
     }
 
@@ -2194,10 +2246,17 @@ impl Mundo {
                 self.destello(antes, d.color, 1.0);
                 self.suena(Sonido::Frena, antes, 1.0);
             }
+            Some(Blanco::Hangar(i)) if d.rompe > 0 => {
+                let puntos = self.le_toca(d, d.rompe);
+                if !self.para_el_del_hangar(i, puntos, antes) {
+                    self.destello(antes, d.color, 0.5);
+                    self.suena(Sonido::Choque, antes, 1.0);
+                }
+            }
             // A lo demás no le hace nada, pero abre las ayudas como cualquier disparo.
-            Some(Blanco::Enemigo(_) | Blanco::Objetivo(_) | Blanco::Diana(_))
-                if d.frena || d.rompe > 0 =>
-            {
+            Some(
+                Blanco::Enemigo(_) | Blanco::Objetivo(_) | Blanco::Hangar(_) | Blanco::Diana(_),
+            ) if d.frena || d.rompe > 0 => {
                 self.destello(antes, d.color, 0.5);
                 self.suena(Sonido::Choque, antes, 1.0);
             }
@@ -2205,6 +2264,10 @@ impl Mundo {
                 let origen = suma(d.origen, d.desvio);
                 let dano = self.le_toca(d, d.fuerza);
                 self.herir_objetivo(i, dano, antes, origen);
+            }
+            Some(Blanco::Hangar(i)) => {
+                let dano = self.le_toca(d, d.fuerza);
+                self.herir_hangar(i, dano, antes);
             }
             Some(Blanco::Enemigo(i)) if self.enemigos[i].escudo > 0 => {
                 let origen = suma(d.origen, d.desvio);
@@ -2369,6 +2432,155 @@ impl Mundo {
             let lejos = |z: &[f32; 2]| (z[0] - zona[0]).hypot(z[1] - zona[1]);
             e.guardia = (zonas.iter().copied()).min_by(|a, b| lejos(&a.0).total_cmp(&lejos(&b.0)));
         }
+    }
+
+    /// Un impacto en un hangar que puede parar su escudo. Devuelve si lo ha parado.
+    fn para_el_del_hangar(&mut self, i: usize, puntos: usize, punto: V3) -> bool {
+        let h = &mut self.hangares[i];
+        if h.escudo == 0 {
+            return false;
+        }
+        (h.escudo, h.tocado) = (h.escudo.saturating_sub(puntos), 0.0);
+        let (cae, [centro, _]) = (h.escudo == 0, h.hangar.bulto());
+        self.chispa_de_escudo(punto, centro, cae);
+        true
+    }
+
+    /// Un hangar recibe un daño en un punto. Sin vida, revienta: lo que salía de él ya no vuelve.
+    fn herir_hangar(&mut self, i: usize, dano: usize, punto: V3) {
+        if self.para_el_del_hangar(i, 0, punto) {
+            return;
+        }
+        let color = self.config.color_hangares;
+        let h = &mut self.hangares[i];
+        (h.vida, h.tocado) = (h.vida.saturating_sub(dano), 0.0);
+        if h.en_pie() {
+            self.particulas(punto, [0.0; 3], color, 12);
+            self.destello(punto, color, 0.6);
+            self.suena(Sonido::HiereEnemigo, punto, 0.5);
+            return;
+        }
+        let [centro, medios] = h.hangar.bulto();
+        let [min, max] = h.hangar.rectangulo();
+        self.tablero.arrasar(i);
+        let veces = self.config.explosion_hangares;
+        self.reventar_cuerpo(centro, medios, FUEGO, veces);
+        self.despedazar(&Rotura {
+            centro,
+            medios,
+            trozos: self.config.trozos_hangares,
+            veces,
+            colores: [0x3C4250, 0x262A33, 0x565E6E, QUEMADO],
+        });
+        self.suena(Sonido::EstallaEnemigo, centro, 0.4);
+        self.suena(Sonido::EstallaBomba, centro, 0.55);
+        // Los mechas que andaban por encima o trepaban por él caen con él.
+        for i in (0..self.enemigos.len()).rev() {
+            let e = &self.enemigos[i];
+            let sitio = e.cuerpo.sitio;
+            let encima = (0..2).all(|j| (min[j] - 1.0..=max[j] + 1.0).contains(&sitio[j]));
+            if !(e.tipo.es_mecha() && e.en_la_cubierta() && encima && e.cuerpo.pies > 0.1) {
+                continue;
+            }
+            let habia = self.enemigos.len();
+            while self.enemigos.len() == habia {
+                let en = self.enemigos[i].cuerpo.centro();
+                self.herir_enemigo(i, ARRIBA, en, 1);
+            }
+        }
+    }
+
+    /// Los hangares sacan un enemigo cada cierto tiempo desde que en la cubierta quedan pocos y hasta que vuelven a
+    /// estar todos. Solo cuentan los que puede reponer uno de los que siguen en pie.
+    fn reponer_enemigos(&mut self, segundos: f32) {
+        for h in &mut self.hangares {
+            h.tocado += segundos;
+        }
+        if self.hangares.is_empty() || self.ganada() {
+            return;
+        }
+        let mut hay = [0; TIPOS.len()];
+        for e in self.enemigos.iter().filter(|e| e.en_la_cubierta()) {
+            hay[e.tipo as usize] += 1;
+        }
+        let en_pie = |(_, h): &(usize, &hangares::Estado)| h.en_pie();
+        // De cada tipo que se puede reponer, de cuál sale, cuántos caben y cuántos faltan.
+        let mut faltan: Vec<(Tipo, usize, usize, usize)> = Vec::new();
+        for (i, h) in self.hangares.iter().enumerate().filter(en_pie) {
+            for tipo in TIPOS.into_iter().filter(|t| h.hangar.saca(*t)) {
+                let caben = self.plazas[tipo as usize];
+                if caben > 0 {
+                    faltan.push((tipo, i, caben, caben.saturating_sub(hay[tipo as usize])));
+                }
+            }
+        }
+        let caben: usize = faltan.iter().map(|f| f.2).sum();
+        let quedan = caben - faltan.iter().map(|f| f.3).sum::<usize>();
+        if quedan == caben {
+            self.repone = None;
+            return;
+        }
+        let pocos = (quedan as f32) < self.config.reponer_desde / 100.0 * caben as f32;
+        if self.repone.is_none() && !pocos {
+            return;
+        }
+        let espera = self.repone.unwrap_or(self.config.reponer_cada) - segundos;
+        self.repone = Some(espera.max(0.0));
+        if espera > 0.0 {
+            return;
+        }
+        // Del que más falta, si no hay nadie en la puerta.
+        let parte = |f: &(Tipo, usize, usize, usize)| f.3 as f32 / f.2 as f32;
+        faltan.retain(|f| f.3 > 0 && self.puerta_libre(f.1));
+        faltan.sort_by(|a, b| parte(b).total_cmp(&parte(a)));
+        if let Some((tipo, hangar, ..)) = faltan.first() {
+            self.sacar(*tipo, *hangar);
+            self.repone = Some(self.config.reponer_cada);
+        }
+    }
+
+    /// Si no hay nadie saliendo de un hangar, ni parado delante.
+    fn puerta_libre(&self, hangar: usize) -> bool {
+        const HUECO: f32 = 2.5;
+        let [_, hasta] = self.hangares[hangar].hangar.salida();
+        let lejos = |p: V3| largo(resta(p, hasta)) > HUECO;
+        (self.enemigos.iter())
+            .all(|e| e.sale.is_none_or(|s| s.hangar != hangar) && lejos(e.cuerpo.mas_cerca(hasta)))
+            && (!self.vivo() || lejos(self.centro()))
+    }
+
+    /// Sale un enemigo de un hangar, y va a defender lo que menos defensores tiene.
+    fn sacar(&mut self, tipo: Tipo, hangar: usize) {
+        let ocupada = |casa: &[f32; 2]| {
+            self.enemigos
+                .iter()
+                .any(|e| e.zona.is_some_and(|z| z.0 == *casa))
+        };
+        let libres: Vec<_> = (self.casas.iter().copied())
+            .filter(|c| !ocupada(c))
+            .collect();
+        let casas = if libres.is_empty() {
+            &self.casas
+        } else {
+            &libres
+        };
+        let casa = match tipo.es_mecha() && !casas.is_empty() {
+            true => Some(
+                casas[((self.azar.parte() * casas.len() as f32) as usize).min(casas.len() - 1)],
+            ),
+            false => None,
+        };
+        let camino = self.hangares[hangar].hangar.salida();
+        let mut enemigo = Enemigo::de_un_hangar(tipo, hangar, camino, casa, &self.config);
+        let defienden = |zona: &([f32; 2], f32)| {
+            let suyos = self.enemigos.iter().filter(|e| e.guardia == Some(*zona));
+            suyos.count()
+        };
+        enemigo.guardia = zonas(&self.objetivos, &self.tablero)
+            .into_iter()
+            .min_by_key(defienden);
+        self.enemigos.push(enemigo);
+        self.suena(Sonido::SaleDelHangar, camino[0], tipo.tono().sqrt());
     }
 
     /// Un cuerpo salta en trozos. Entre todos hacen una parte de lo que medía: si son menos, son mayores.
@@ -3190,10 +3402,15 @@ mod tests {
         let desde = suma(cabeza, [5.0, 0.5, 0.0]);
         // Son 10, y cada disparo quita dos.
         disparar_a(&mut m, desde, cabeza, 4);
-        assert!(!m.enemigos[0].desarmada());
+        assert!(!m.enemigos[0].desarmada() && m.enemigos_en_pie() == 1);
         disparar_a(&mut m, desde, cabeza, 1);
         let e = &m.enemigos[0];
         assert!(e.desarmada() && e.cuerpo.solido.quedan() == caras);
+        // Cuenta como abatida, y si no hay otra cosa que destruir, basta con eso.
+        assert_eq!(m.enemigos_en_pie(), 0);
+        let objetivos = std::mem::take(&mut m.objetivos);
+        assert!(m.ganada());
+        m.objetivos = objetivos;
         // Ya no dispara aunque lo tenga delante.
         m.cuerpo.poner(desde);
         for _ in 0..600 {
@@ -5113,8 +5330,6 @@ mod tests {
                 while m.disparos.is_empty() {
                     m.avanzar(DT, &Ordenes::default());
                 }
-                // Que no dispare más.
-                m.enemigos[0].danar_canon(1000);
                 m.disparos.truncate(dan);
                 let habia = m.vida;
                 while !m.disparos.is_empty() {
@@ -6798,5 +7013,159 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Los de la cubierta de cada tipo.
+    fn de_cubierta(m: &Mundo) -> [usize; TIPOS.len()] {
+        TIPOS.map(|t| {
+            let suyos = m.enemigos.iter().filter(|e| e.en_la_cubierta());
+            suyos.filter(|e| e.tipo == t).count()
+        })
+    }
+
+    /// Quita de la cubierta los que sobran para que queden unos cuantos.
+    fn dejar(m: &mut Mundo, quedan: usize) {
+        while de_cubierta(m).iter().sum::<usize>() > quedan {
+            let i = m.enemigos.iter().position(|e| e.en_la_cubierta());
+            m.enemigos.remove(i.unwrap());
+        }
+    }
+
+    /// Deja pasar un tiempo con la nave escondida. Devuelve cuándo ha aparecido cada enemigo.
+    fn esperar_en_el_puesto(m: &mut Mundo, segundos: f32) -> Vec<(f32, Tipo)> {
+        let mut salen = Vec::new();
+        for i in 0..(segundos / DT) as usize {
+            let habia = m.enemigos.len();
+            m.reponer_enemigos(DT);
+            if m.enemigos.len() > habia {
+                salen.push((i as f32 * DT, m.enemigos.last().unwrap().tipo));
+            }
+            m.mover_enemigos(DT);
+        }
+        salen
+    }
+
+    fn con_hangares() -> Mundo {
+        let mut m = alrededor_de(Capital::Daga, [60, 240]);
+        m.escudo = f32::INFINITY;
+        assert_eq!(m.hangares.len(), 2);
+        m
+    }
+
+    #[test]
+    fn los_hangares_reponen_a_los_eliminados_de_ocho_en_ocho_segundos() {
+        let mut m = con_hangares();
+        let (enteros, total) = (de_cubierta(&m), m.plazas.iter().sum::<usize>());
+        assert!(enteros == m.plazas && total >= 10, "{enteros:?}");
+        // Mientras quede el 70 % no sale nadie.
+        let justos = (total as f32 * 0.7).ceil() as usize;
+        dejar(&mut m, justos);
+        assert!(esperar_en_el_puesto(&mut m, 20.0).is_empty());
+        dejar(&mut m, justos - 1);
+        let faltan = total + 1 - justos;
+        let salen = esperar_en_el_puesto(&mut m, 8.0 * faltan as f32 + 30.0);
+        // Sigue hasta que vuelven a estar todos, y ni uno más.
+        assert_eq!(salen.len(), faltan);
+        assert_eq!(de_cubierta(&m), enteros);
+        assert!(m.repone.is_none());
+        assert!((salen[0].0 - 8.0).abs() < 0.1, "{salen:?}");
+        for par in salen.windows(2) {
+            let pasa = par[1].0 - par[0].0;
+            assert!((7.9..10.5).contains(&pasa), "{salen:?}");
+        }
+    }
+
+    #[test]
+    fn quien_sale_de_un_hangar_cruza_su_puerta_y_se_va_a_lo_suyo() {
+        for (tipo, cual) in [
+            (Tipo::Caza, 0),
+            (Tipo::Helicoptero, 0),
+            (Tipo::Mecha, 1),
+            (Tipo::Ligero, 1),
+        ] {
+            let mut m = con_hangares();
+            m.enemigos.clear();
+            m.sacar(tipo, cual);
+            let hangar = m.hangares[cual].hangar;
+            let [dentro, fuera] = hangar.salida();
+            let e = &m.enemigos[0];
+            assert!(e.sale.is_some() && e.guardia.is_some());
+            assert!(largo(resta(e.cuerpo.suelo(), dentro)) < 0.01, "{tipo:?}");
+            // Mira hacia fuera, y no puede salir otro a la vez.
+            assert!(!m.puerta_libre(cual));
+            let mut antes = e.cuerpo.sitio[1];
+            while m.enemigos[0].sale.is_some() {
+                m.mover_enemigos(DT);
+                let z = m.enemigos[0].cuerpo.sitio[1];
+                assert!(z <= antes && antes - z < 0.3, "{tipo:?}");
+                antes = z;
+            }
+            assert!(largo(resta(m.enemigos[0].cuerpo.suelo(), fuera)) < 0.3);
+            // Después anda por ahí, sin volver a meterse en él.
+            for _ in 0..1800 {
+                m.mover_enemigos(DT);
+                assert!(!m.tablero.choca(m.enemigos[0].cuerpo.centro()), "{tipo:?}");
+            }
+            assert!(m.puerta_libre(cual), "{tipo:?}");
+        }
+    }
+
+    #[test]
+    fn a_un_hangar_primero_se_le_gasta_el_escudo_y_sin_el_ya_no_repone() {
+        for cual in 0..2 {
+            let mut m = con_hangares();
+            let hangar = m.hangares[cual].hangar;
+            let [x, z] = hangar.sitio;
+            let punto = [x, 0.8 * hangar.alto(), z];
+            let tira = |m: &mut Mundo, fuerza: usize, rompe: usize| {
+                let mut d = Disparo::enemigo(punto, suma(punto, [0.0, 0.0, 1.0]), 0, 0);
+                (d.dano, d.fuerza, d.rompe) = (None, fuerza, rompe);
+                assert!(m.impacta(&d, 0.05));
+                let h = m.hangares[cual];
+                (h.escudo, h.vida)
+            };
+            // Con el escudo en pie, los disparos normales y las bombas no le hacen nada.
+            assert_eq!(tira(&mut m, 50, 0), (100, 100));
+            m.estallar(suma(punto, [0.0, 1.0, 0.0]), None);
+            assert_eq!(tira(&mut m, 0, 60), (40, 100));
+            assert_eq!(tira(&mut m, 0, 60), (0, 100));
+            // Sin él, los que van contra escudos tampoco.
+            assert_eq!(tira(&mut m, 0, 60), (0, 100));
+            assert_eq!(tira(&mut m, 60, 0), (0, 40));
+            assert!(m.tablero.choca(punto));
+            assert_eq!(tira(&mut m, 60, 0), (0, 0));
+            // Quedan los escombros, y por encima se pasa.
+            assert!(!m.tablero.choca(punto) && m.tablero.choca([x, 0.5, z]));
+            assert!(!m.cascotes.is_empty() && m.tablero.hangar_en([x, 0.5, z]) == Some(cual));
+            // Los suyos ya no vuelven; los del otro, sí.
+            dejar(&mut m, 0);
+            let salen = esperar_en_el_puesto(&mut m, 60.0);
+            assert!(salen.len() >= 5, "{salen:?}");
+            assert!(salen.iter().all(|(_, t)| !hangar.saca(*t)));
+        }
+    }
+
+    #[test]
+    fn los_hangares_se_pueden_ajustar() {
+        let mut m = con_hangares();
+        m.config.reponer_desde = 0.0;
+        dejar(&mut m, 0);
+        assert!(esperar_en_el_puesto(&mut m, 30.0).is_empty());
+        (m.config.reponer_desde, m.config.reponer_cada) = (100.0, 3.0);
+        let salen = esperar_en_el_puesto(&mut m, 30.0);
+        assert!((7..=10).contains(&salen.len()), "{salen:?}");
+    }
+
+    #[test]
+    fn un_mecha_que_anda_por_encima_de_un_hangar_cae_con_el() {
+        let mut m = con_hangares();
+        m.enemigos.clear();
+        let hangar = m.hangares[1].hangar;
+        let mut mecha = Enemigo::new(Tipo::Mecha, hangar.sitio, &m.config);
+        mecha.cuerpo.pies = hangar.alto();
+        m.enemigos.push(mecha);
+        m.hangares[1].escudo = 0;
+        m.herir_hangar(1, 100, hangar.bulto()[0]);
+        assert!(m.enemigos.is_empty());
     }
 }

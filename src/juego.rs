@@ -796,6 +796,7 @@ impl Juego {
         self.armas(pintor, zona);
         self.auxiliares(pintor, zona);
         self.barras_enemigos(pintor, zona);
+        self.barras_hangares(pintor, zona);
         let mundo = &self.mundo;
         let mut lineas = Vec::new();
         if self.niveles.len() > 1 {
@@ -814,7 +815,7 @@ impl Juego {
             });
         }
         if mundo.total_enemigos > 0 {
-            let (quedan, habia) = (mundo.enemigos.len(), mundo.total_enemigos);
+            let (quedan, habia) = (mundo.enemigos_en_pie(), mundo.total_enemigos);
             lineas.push(con("Enemies: {} of {}", &[&quedan, &habia]));
         }
         if mundo.total_dianas > 0 {
@@ -1132,12 +1133,31 @@ impl Juego {
             // Al que le queda algo se le ve algo.
             let vida = (1.0 - e.danado()).max(0.06);
             let barras = [(-7.0, escudo, opaco(mundo::ESCUDO)), (0.0, vida, VIDA)];
-            for (sube, parte, color) in barras.into_iter().filter(|b| b.1 > 0.0) {
-                let barra = Rect::from_center_size(sitio + vec2(0.0, sube), vec2(ancho, 5.0));
-                pintor.rect_filled(barra.expand(1.5), 1.0, Color32::from_black_alpha(200));
-                let llena = Rect::from_min_size(barra.min, vec2(ancho * parte, 5.0));
-                pintor.rect_filled(llena, 1.0, color);
+            dos_barras(pintor, sitio, ancho, barras);
+        }
+    }
+
+    /// Lo mismo, encima de cada hangar: de cerca, o si acaba de recibir un impacto.
+    fn barras_hangares(&self, pintor: &egui::Painter, zona: Rect) {
+        const LEJOS: f32 = 30.0;
+        let (mundo, config) = (&self.mundo, &self.config);
+        for h in mundo.hangares.iter().filter(|h| h.en_pie()) {
+            let lejos = h.hangar.lejos(mundo.centro());
+            let [centro, medios] = h.hangar.bulto();
+            let encima = suma(centro, [0.0, medios[1] + 1.2, 0.0]);
+            if lejos > LEJOS && h.tocado > 2.0 || !self.camara.delante(encima) {
+                continue;
             }
+            let sitio = self.camara.proyectar(zona, encima);
+            if !zona.contains(sitio) || !se_ven(&mundo.tablero, mundo.centro(), encima) {
+                continue;
+            }
+            let parte = |queda: usize, entero: usize| queda as f32 / entero.max(1) as f32;
+            let escudo = parte(h.escudo, config.escudo_hangares);
+            let vida = parte(h.vida, config.vida_hangares);
+            let color = opaco(config.color_hangares);
+            let barras = [(-9.0, escudo, opaco(mundo::ESCUDO)), (0.0, vida, color)];
+            dos_barras(pintor, sitio, 84.0, barras);
         }
     }
 
@@ -1202,6 +1222,27 @@ impl Juego {
             pintor.circle_stroke(punto, 6.5, Stroke::new(6.0, Color32::BLACK));
             pintor.circle_stroke(punto, 6.5, Stroke::new(3.0, color));
             altura(pintor, punto + vec2(13.0, 0.0), sube, color);
+        }
+        // Los hangares, un portón.
+        for h in self.mundo.hangares.iter().filter(|h| h.en_pie()) {
+            let (sitio, cerca, sube) = self.en_radar(h.hangar.bulto()[0], self.config.radar);
+            // Los que están lejos, por dentro de los aros del borde: así no se tapan.
+            let punto = centro + sitio * (radio - if cerca { 8.0 } else { 23.0 });
+            let color = opaco(self.config.color_hangares);
+            let puerta = [
+                vec2(-6.0, 5.0),
+                vec2(-6.0, -2.0),
+                vec2(-3.0, -5.0),
+                vec2(3.0, -5.0),
+                vec2(6.0, -2.0),
+                vec2(6.0, 5.0),
+            ];
+            let puerta = puerta.map(|v| punto + v).to_vec();
+            for (grueso, color) in [(5.5, Color32::BLACK), (2.5, color)] {
+                let linea = Stroke::new(grueso, color);
+                pintor.add(egui::Shape::closed_line(puerta.clone(), linea));
+            }
+            altura(pintor, punto + vec2(12.0, 0.0), sube, color);
         }
         // Las ayudas, un rombo.
         for a in &self.mundo.ayudas {
@@ -1561,7 +1602,7 @@ impl Juego {
                         &[&puntos, &luces],
                     )
                 }
-                Some(Final::Derrota) => con("Enemies left: {}", &[&self.mundo.enemigos.len()]),
+                Some(Final::Derrota) => con("Enemies left: {}", &[&self.mundo.enemigos_en_pie()]),
                 None => t(self.objetivo()).to_owned(),
             };
             let sitio = centro - vec2(0.0, 20.0);
@@ -1973,6 +2014,21 @@ fn en_radar(yo: [f32; 2], frente: f32, alcance: f32, sitio: [f32; 2]) -> (egui::
     let v = vec2(fx * dz - fz * dx, -(dx * fx + dz * fz)) / alcance;
     let largo = v.length();
     (v / largo.max(1.0), largo <= 1.0)
+}
+
+/// Una barra de escudo y otra de vida, si queda algo de ellas: lo que suben, la parte llena y el color.
+fn dos_barras(
+    pintor: &egui::Painter,
+    sitio: egui::Pos2,
+    ancho: f32,
+    barras: [(f32, f32, Color32); 2],
+) {
+    for (sube, parte, color) in barras.into_iter().filter(|b| b.1 > 0.0) {
+        let barra = Rect::from_center_size(sitio + vec2(0.0, sube), vec2(ancho, 5.0));
+        pintor.rect_filled(barra.expand(1.5), 1.0, Color32::from_black_alpha(200));
+        let llena = Rect::from_min_size(barra.min, vec2(ancho * parte, 5.0));
+        pintor.rect_filled(llena, 1.0, color);
+    }
 }
 
 /// Una punta hacia arriba o hacia abajo junto a algo que está a otra altura.

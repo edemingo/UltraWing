@@ -14,7 +14,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [La nave](#la-nave): las siete que hay, vuelo, choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
 - [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
-- [Las construcciones de la nave](#las-construcciones-de-la-nave) y [el laberinto](#el-laberinto), que viene apagado
+- [Las construcciones de la nave](#las-construcciones-de-la-nave), [los hangares](#los-hangares) y [el laberinto](#el-laberinto), que viene apagado
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas), [las barras de las armas](#las-barras-de-las-armas),
   [el disparo contra los escudos](#el-disparo-contra-los-escudos) y [las armas avanzadas](#las-armas-avanzadas)
@@ -459,8 +459,38 @@ unos bultos alrededor. Son de su misma chapa y del mismo color, y siempre están
 - Hay diez grupos en la cubierta (`construcciones`) y cuarenta entre los costados y la panza (`construcciones-casco`). En
   una nave pequeña salen los que quepan.
 - Son macizas: paran los disparos, los tuyos y los de los enemigos, y sirven para esconderse.
-- Dejan libres la salida y los alrededores de los puntos estratégicos.
+- Dejan libres la salida, los alrededores de los puntos estratégicos y los de [los hangares](#los-hangares).
 - El color es el de la nave: `color-casco`, en SETUP › GENERAL › Space.
+
+### Los hangares
+
+![A la izquierda, el hangar de las naves; a la derecha, un mecha que sale del suyo](capturas/hangares.jpg)
+
+En la cubierta de cada nave capital hay dos hangares, uno hacia proa y otro hacia popa. De ellos salen los enemigos que
+reponen a los que vas eliminando, por una puerta que es un campo de energía rojo y ocupa el 80 % de la pared. Mira a proa: al
+salir la tienes de frente.
+
+- **El de las naves** es bajo y alargado. De él salen cazas y helicópteros.
+- **El de los mechas** es algo más estrecho, un 40 % menos de largo y un 30 % más alto. De él salen los mechas y los mechas
+  ligeros.
+- **Cuándo salen:** al principio hay en la cubierta todos los enemigos que caben. Cuando quedan menos del 70 % (`reponer-desde`)
+  empiezan a salir, uno cada 8 segundos (`reponer-cada`), y no paran hasta que vuelven a estar todos. El primero sale 8 segundos
+  después de que falten. Mientras queden más, no viene nadie.
+- Cada vez sale uno del tipo del que más faltan, y va a defender el punto estratégico con menos defensores. Los mechas van
+  a una de las zonas que han quedado vacías.
+- Solo cuentan los de la cubierta. Las [torres](#torres) no se reponen, ni los que andan o vuelan por los costados y la panza.
+- **Se pueden destruir.** Tienen un escudo de 100 puntos (`escudo-hangares`), que solo gasta el
+  [rompescudos](#el-disparo-contra-los-escudos), y 100 de vida (`vida-hangares`): sin el escudo, 50 disparos del Blaster de la
+  Arrow. También les hacen daño las bombas. Encima llevan una barra azul y otra del color de la puerta.
+- Destruido uno, sus enemigos ya no vuelven, y tampoco cuentan para ese 70 %. Quedan los escombros, y los mechas que tenga
+  encima caen con él.
+- No hace falta destruirlos para superar el nivel.
+- Por la puerta no se entra: por dentro son macizos para ti y para los disparos.
+
+Con [el laberinto](#el-laberinto) no los hay. Se ajustan en [SETUP](#la-pantalla-setup) › ENEMIES › Hangars, y se quitan con
+**Hangars on the deck** o con `hangares = 0`:
+
+![La página de los hangares en SETUP](capturas/setup-hangares.jpg)
 
 ### El laberinto
 
@@ -1050,6 +1080,8 @@ Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen
 - **Sus cañones** tienen su propia vida, la misma para los dos, cuando ya no hay escudo: 10 puntos (`vida-canones`), 5 disparos del Blaster de la Arrow o uno del Cannon. Cuenta
   también la cabina en la que giran. Sin ellos, la cabina queda partida, la Torre se apaga y sigue en pie, pero ya no te ve ni dispara, y en el radar se
   queda gris oscuro.
+- **Sin los cañones cuenta como enemigo abatido.** No hace falta derribar lo demás: tirarlo es solo por gusto. Tampoco la de cohetes, sin
+  sus dos lanzaderas.
 - **Al romperse** revientan según lo que miden: los cañones, con una explosión 4 veces mayor que la de un mecha y 12
   trozos (`explosion-canones` y `trozos-canones`); la Torre entera, 9 veces mayor y con 30 trozos más grandes
   (`explosion-torres` y `trozos-torres`). No te hacen daño.
@@ -1195,7 +1227,7 @@ Abajo a la derecha se ven los enemigos alrededor de la nave, cada uno de su colo
 radar es lo que hay delante, hacia la mira. Alcanza 20 huecos (`radar`): los que están más lejos salen más
 pequeños en el borde, en la dirección en la que están. No enseña las construcciones. Lo que está más de 12 huecos por
 encima o por debajo de ti lleva al lado una punta hacia arriba o hacia abajo. Por fuera de la cubierta, abajo es el casco. Las Torres y las de cohetes son
-cuadrados, cada una de su color, y las ayudas, rombos. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
+cuadrados, cada una de su color, y las ayudas, rombos. Los [hangares](#los-hangares), mientras siguen en pie, son un portón rojo. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
 escudo.
 
 ## Mapas
@@ -1315,7 +1347,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color; solo sale con las armas avanzadas. **Shields**: el color de los disparos contra los escudos |
-| ENEMIES | Helicópteros, mechas, mechas ligeros, cazas, Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos) |
+| ENEMIES | Helicópteros, mechas, mechas ligeros, cazas, Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 
@@ -1446,6 +1478,13 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `laberinto` | Con 1, los muros y los edificios de los mapas | 0 |
 | `construcciones` | Los grupos de construcciones de la cubierta, de 0 a 24 | 10 |
 | `construcciones-casco` | Los de los costados y la panza, de 0 a 60 | 40 |
+| `hangares` | Si la cubierta lleva los dos hangares que reponen enemigos | 1 |
+| `reponer-cada` | Los segundos entre un enemigo repuesto y el siguiente, de 0,5 a 120 | 8 |
+| `reponer-desde` | El tanto por ciento de los enemigos de la cubierta por debajo del que empiezan, de 0 (nunca) a 100 | 70 |
+| `escudo-hangares`, `vida-hangares` | Los puntos de escudo de cada hangar, de 0 a 1000, y el daño que aguanta después, de 1 a 1000 | 100 |
+| `explosion-hangares` | Las veces que su explosión es mayor que la de un mecha, de 1 a 30 | 14 |
+| `trozos-hangares` | Los trozos que saltan de él, de 0 a 200 | 60 |
+| `color-hangares` | La luz de su puerta | FF1A12 |
 | `cazas-fuera` | De cada cien cazas, los que van por fuera de la cubierta | 50 |
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |

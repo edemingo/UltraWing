@@ -8,6 +8,7 @@ use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
 use crate::flota::{self, Flota, Postura, Rota, Rotor};
 use crate::gravedad::{ARRIBA, Base};
+use crate::hangares::{Brillo, Hangar};
 use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
@@ -548,8 +549,33 @@ fn malla_aristas(config: &Config, tablero: &Tablero) -> Malla {
 
 /// La nave que lleva el tablero.
 fn poner_casco(malla: &mut Malla, config: &Config, tablero: &Tablero) {
+    poner_caras(malla, config, &Casco::de(config, tablero));
+}
+
+/// Los hangares, enteros y destruidos: cada uno, con sus filos.
+fn mallas_de_los_hangares(config: &Config, tablero: &Tablero) -> Vec<[[Malla; 2]; 2]> {
+    let puerta = rgb(config.color_hangares);
+    let hangares = tablero.hangares.iter();
+    let de_uno = |hangar: &Hangar| {
+        [false, true].map(|roto| {
+            let mut casco = Casco::default();
+            match roto {
+                false => casco.hangar(hangar, puerta, true),
+                true => casco.ruina(hangar),
+            }
+            let (mut solido, mut filos) = (Malla::default(), Malla::default());
+            poner_caras(&mut solido, config, &casco);
+            for filo in casco.filos {
+                filos.cinta_en(3, filo, rgb(config.color_casco), 1.0, 0.04);
+            }
+            [solido, filos]
+        })
+    };
+    hangares.map(de_uno).collect()
+}
+
+fn poner_caras(malla: &mut Malla, config: &Config, casco: &Casco) {
     let color = rgb(config.color_casco);
-    let casco = Casco::de(config, tablero);
     for (cara, tono) in &casco.caras {
         let (color, propia) = tono.pintar(color, config.fuego());
         let extra = if propia { PROPIA } else { LISA };
@@ -2059,6 +2085,47 @@ fn estampas(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estampa> {
         .collect()
 }
 
+/// Las puertas de los hangares que siguen en pie: un campo de energía que late, y que brilla más cuando sale alguien.
+fn luz_de_los_hangares(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
+    const LEJOS: f32 = 170.0;
+    let (color, [_, _, adelante]) = (rgb(mundo.color_hangares()), camara.ejes());
+    for (i, h) in mundo
+        .hangares
+        .iter()
+        .enumerate()
+        .filter(|(_, h)| h.en_pie())
+    {
+        let lejos = h.hangar.lejos(camara.ojo);
+        if lejos > LEJOS {
+            continue;
+        }
+        let sale = (mundo.enemigos.iter()).any(|e| e.sale.is_some_and(|s| s.hangar == i));
+        let late = 1.0 + 0.08 * (mundo.reloj * 2.6 + 2.0 * i as f32).sin();
+        let fuerza = late * if sale { 1.7 } else { 1.0 };
+        for brillo in h.hangar.brillos() {
+            match brillo {
+                // De lejos las líneas solo hacen ruido.
+                Brillo::Linea(_, medio, _) if medio < 0.1 && lejos > 45.0 => {}
+                Brillo::Linea([a, b], medio, suya) => {
+                    malla.estela(camara, a, b, medio, color, suya * fuerza);
+                }
+                Brillo::Placa(p, uv, suya) => {
+                    for i in [0, 1, 2, 0, 2, 3] {
+                        let [x, y] = uv[i];
+                        malla.vertice(p[i], adelante, color, suya * fuerza, [x, y, 0.1]);
+                    }
+                }
+            }
+        }
+        // Un impacto en su escudo lo enciende un instante.
+        if h.escudo > 0 && h.tocado < 0.35 {
+            let [centro, medios] = h.hangar.bulto();
+            let fuerza = 0.35 * (1.0 - h.tocado / 0.35);
+            malla.halo(camara, centro, 1.3 * medios[2], rgb(mundo::ESCUDO), fuerza);
+        }
+    }
+}
+
 /// Un resplandor que mide más que esto es el de algo grande: un objetivo o una torre.
 const GRANDE: f32 = 3.0;
 
@@ -2067,6 +2134,7 @@ const GRANDE: f32 = 3.0;
 fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> Malla {
     let mut malla = Malla::default();
     luz_de_objetivos(&mut malla, mundo, camara, color_objetivos);
+    luz_de_los_hangares(&mut malla, mundo, camara);
     let blanco = [1.0; 3];
     // El corazón de un fuego es más claro.
     let claro = |color: V3| suma(por(color, 0.65), por(blanco, 0.35));
@@ -2672,6 +2740,8 @@ fn compilar(gl: &glow::Context) -> Result<glow::Program, String> {
 /// Lo que hay que dibujar en un fotograma.
 struct Imagen {
     matriz: [f32; 16],
+    /// Si cada hangar sigue en pie.
+    hangares: Vec<bool>,
     /// Para las naves lejanas, y sus fuegos y motores.
     matriz_del_fondo: [f32; 16],
     fuegos: Malla,
@@ -2746,12 +2816,21 @@ fn mallas_fijas(config: &Config, tablero: &Tablero, flota: &Flota) -> [Malla; 5]
     [solido, lineas, estrellas, naves, filos]
 }
 
+fn buffers_de_los_hangares(gl: &glow::Context) -> Result<[[[Buffer; 2]; 2]; 2], String> {
+    let dos = || Ok::<_, String>([Buffer::new(gl)?, Buffer::new(gl)?]);
+    let cuatro = || Ok::<_, String>([dos()?, dos()?]);
+    Ok([cuatro()?, cuatro()?])
+}
+
 struct Pintor {
     programa: glow::Program,
     tablero: Buffer,
     /// El tablero de otro nivel, que todavía no está en la tarjeta gráfica.
     nuevo: Option<[Malla; 5]>,
     aristas: Buffer,
+    /// Los hangares, enteros y destruidos, y sus filos. Los de otro nivel todavía no están en la tarjeta.
+    hangares: [[[Buffer; 2]; 2]; 2],
+    hangares_nuevos: Option<Vec<[[Malla; 2]; 2]>>,
     estrellas: Buffer,
     /// Los trozos de la nave que revienta, con sus filos, y los que todavía no están en la tarjeta.
     rota: [[Buffer; 2]; 3],
@@ -2784,6 +2863,15 @@ impl Pintor {
             self.estrellas.cargar(gl, &estrellas);
             self.tablero.cargar(gl, &tablero);
             self.aristas.cargar(gl, &aristas);
+        }
+        if let Some(nuevos) = self.hangares_nuevos.take() {
+            let nada = [(); 2].map(|_| [(); 2].map(|_| Malla::default()));
+            for (i, buffers) in self.hangares.iter_mut().enumerate() {
+                let mallas = nuevos.get(i).unwrap_or(&nada);
+                for (buffer, malla) in buffers.iter_mut().flatten().zip(mallas.iter().flatten()) {
+                    buffer.cargar(gl, malla);
+                }
+            }
         }
         if let Some(rota) = self.rota_nueva.take() {
             for (buffers, mallas) in self.rota.iter_mut().zip(&rota) {
@@ -2891,10 +2979,16 @@ impl Pintor {
                 // para lo que después queda tapado.
                 gl.color_mask(false, false, false, false);
                 modo(6);
+                let hangares = || {
+                    let suyos = self.hangares.iter().zip(&imagen.hangares);
+                    suyos.map(|(h, en_pie)| &h[!en_pie as usize])
+                };
                 self.tablero.dibujar(gl);
+                hangares().for_each(|h| h[0].dibujar(gl));
                 gl.color_mask(true, true, true, true);
                 modo(0);
                 self.tablero.dibujar(gl);
+                hangares().for_each(|h| h[0].dibujar(gl));
                 gl.disable(glow::CULL_FACE);
                 modo(4);
                 gl.enable(glow::BLEND);
@@ -2906,6 +3000,7 @@ impl Pintor {
                     glow::ONE,
                 );
                 self.aristas.dibujar(gl);
+                hangares().for_each(|h| h[1].dibujar(gl));
                 let [palas, filos_palas] = &imagen.palas[0];
                 self.movil.cargar(gl, filos_palas);
                 self.movil.dibujar(gl);
@@ -3043,6 +3138,8 @@ impl Escena {
             programa: compilar(gl)?,
             tablero: Buffer::new(gl)?,
             nuevo: Some(mallas_fijas(config, tablero, &flota)),
+            hangares: buffers_de_los_hangares(gl)?,
+            hangares_nuevos: Some(mallas_de_los_hangares(config, tablero)),
             aristas: Buffer::new(gl)?,
             estrellas: Buffer::new(gl)?,
             flota: [Buffer::new(gl)?, Buffer::new(gl)?],
@@ -3088,6 +3185,7 @@ impl Escena {
         let flota = Flota::new(niveles, nivel);
         let mut pintor = self.pintor.lock().unwrap_or_else(|e| e.into_inner());
         pintor.nuevo = Some(mallas_fijas(config, tablero, &flota));
+        pintor.hangares_nuevos = Some(mallas_de_los_hangares(config, tablero));
         self.luces_de_la_flota = flota.luces;
         self.rotores = flota.rotores;
         self.color_casco = rgb(config.color_casco);
@@ -3222,6 +3320,7 @@ impl Escena {
         fuegos.0.extend(lejanas.0);
         let imagen = Imagen {
             huella: mundo.huella_enemigos.ventana(),
+            hangares: mundo.hangares.iter().map(|h| h.en_pie()).collect(),
             matriz: camara.matriz(aspecto, LEJOS),
             matriz_del_fondo: fondo,
             fuegos,

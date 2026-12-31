@@ -7,6 +7,7 @@ use crate::chapa::Chapa;
 use crate::config::Config;
 use crate::construcciones::{self, ESCALONES, Puesto};
 use crate::gravedad::{ARRIBA, Gravedad};
+use crate::hangares::{self, Hangar, RUINA};
 use crate::mates::*;
 use crate::mundo::RADIO;
 use crate::objetivos::{self, Objetivo};
@@ -66,6 +67,8 @@ pub struct Tablero {
     apoyos: Vec<f32>,
     /// Las construcciones que tiene encima.
     pub construcciones: Vec<Puesto>,
+    /// Los hangares de los que salen los enemigos que reponen a los eliminados.
+    pub hangares: Vec<Hangar>,
     /// Si se puede volar alrededor de la nave que lo lleva.
     pub fuera: Option<Fuera>,
 }
@@ -129,6 +132,7 @@ impl Tablero {
             altura_tocon: Objetivo::tocon(config.rotura_puntos),
             apoyos: Vec::new(),
             construcciones: Vec::new(),
+            hangares: Vec::new(),
             fuera: None,
         };
         let con_puntos = config.objetivos && tablero.alargado();
@@ -221,30 +225,79 @@ impl Tablero {
 
     /// Levanta las construcciones de la nave donde no estorban a los puntos estratégicos ni a la salida.
     fn construir(&mut self, config: &Config) {
+        let medidas = [self.columnas, self.filas].map(|n| n as f32);
+        let nave = config.capital as usize;
+        // Primero los hangares, que son más grandes y necesitan sitio para que se salga.
+        if config.hangares {
+            self.hangares = hangares::de_la_cubierta(nave, medidas, &self.puntos, self.inicio());
+        }
+        for hangar in self.hangares.clone() {
+            self.despejar_salida(&hangar);
+            self.ocupar(hangar.rectangulo(), |p| hangar.altura(p));
+        }
         self.construcciones = construcciones::de_la_cubierta(
             config.construcciones,
-            config.capital as usize,
-            [self.columnas, self.filas].map(|n| n as f32),
+            nave,
+            medidas,
             &self.puntos,
             self.inicio(),
+            &self.hangares,
         );
-        let d = self.divisiones as f32;
         for puesto in std::mem::take(&mut self.construcciones) {
-            let [min, max] = puesto
-                .rectangulo()
-                .map(|p| p.map(|n| (n * d).max(0.0) as usize));
-            for f in min[1]..=max[1].min(self.largo() - 1) {
-                for c in min[0]..=max[0].min(self.ancho() - 1) {
-                    let alto = puesto.altura(self.centro_de(c, f));
-                    if alto > 0.0 {
-                        let i = f * self.ancho() + c;
-                        self.mas_alta = self.mas_alta.max(alto);
-                        self.cuadros[i] = Cuadro::Chapa((alto * ESCALONES).round() as u8);
-                    }
-                }
-            }
+            self.ocupar(puesto.rectangulo(), |p| puesto.altura(p));
             self.construcciones.push(puesto);
         }
+    }
+
+    /// Los cuadros que caen en un rectángulo.
+    fn en_rectangulo(&self, rectangulo: [[f32; 2]; 2]) -> impl Iterator<Item = usize> + use<> {
+        let d = self.divisiones as f32;
+        let [min, max] = rectangulo.map(|p| p.map(|n| (n * d).max(0.0) as usize));
+        let (ancho, largo) = (self.ancho(), self.largo());
+        (min[1]..=max[1].min(largo - 1))
+            .flat_map(move |f| (min[0]..=max[0].min(ancho - 1)).map(move |c| f * ancho + c))
+    }
+
+    /// Hace macizo un rectángulo, en cada punto hasta la altura que tenga.
+    fn ocupar(&mut self, rectangulo: [[f32; 2]; 2], altura: impl Fn([f32; 2]) -> f32) {
+        for i in self.en_rectangulo(rectangulo) {
+            let alto = altura(self.centro_de(i % self.ancho(), i / self.ancho()));
+            if alto > 0.0 {
+                self.mas_alta = self.mas_alta.max(alto);
+                self.cuadros[i] = Cuadro::Chapa((alto * ESCALONES).round().max(1.0) as u8);
+            }
+        }
+    }
+
+    /// Quita lo que haya por el suelo delante de una puerta.
+    fn despejar_salida(&mut self, hangar: &Hangar) {
+        for i in self.en_rectangulo(hangar.con_su_salida()) {
+            if self.cuadros[i] == Cuadro::Obstaculo {
+                self.cuadros[i] = Cuadro::Libre;
+            }
+        }
+    }
+
+    /// El hangar que hay en un punto, si es suyo lo macizo.
+    pub fn hangar_en(&self, [x, y, z]: V3) -> Option<usize> {
+        if y <= 0.0 {
+            return None;
+        }
+        let d = self.divisiones as f32;
+        let cuadro = [x, z].map(|n| ((n * d).floor() + 0.5) / d);
+        (self.hangares.iter()).position(|h| {
+            let [min, max] = h.rectangulo();
+            (0..2).all(|i| cuadro[i] >= min[i] && cuadro[i] <= max[i]) && h.altura(cuadro) > 0.0
+        })
+    }
+
+    /// Un hangar ha reventado: solo quedan sus escombros.
+    pub fn arrasar(&mut self, cual: usize) {
+        let hangar = self.hangares[cual];
+        self.ocupar(hangar.rectangulo(), |p| match hangar.altura(p) {
+            0.0 => 0.0,
+            alto => RUINA.min(alto),
+        });
     }
 
     /// Pone un punto estratégico en cada cuarto de la nave, a un lado y a otro, donde menos muros haya que

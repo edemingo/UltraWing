@@ -12,4 +12,6 @@ Pedido el 2026-12-31: la estela del suelo «ya no tiene sentido»; en el aire y 
 - Los límites de vuelo (techo, borde de la zona) no suenan ni echan chispas.
 - Los sonidos no los he podido oír: si dice que suenan fuerte o flojo, está en `acabada(0.3)` y `acabada(0.1)` de `src/sonido.rs`.
 
-**How to apply:** aprobó commit y push, no publicar: para publicar la 1.35.0 hay que preguntar. Ver [[ultrawing]] y [[ultrawing-manual-al-dia]].
+Commit `c64228a` subido a `main` el 2026-12-31.
+
+v1.35.0 publicada el 2026-12-31 con su permiso; tarea cerrada. Ver [[ultrawing]] y [[ultrawing-manual-al-dia]].

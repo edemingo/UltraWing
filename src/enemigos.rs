@@ -7,9 +7,10 @@ use crate::config::Config;
 use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
 use crate::fichas::{Auxiliares, repartido};
 use crate::freno::Freno;
+use crate::gravedad::ARRIBA;
 use crate::helicoptero::{self, Helicoptero, Plan, PorFuera};
 use crate::mates::*;
-use crate::mecha;
+use crate::mecha::{self, Mecha};
 use crate::mundo::{IMPACTO, VELOCIDAD_DISPARO};
 use crate::solido::{Forma, Solido};
 use crate::sonido::Sonido;
@@ -180,6 +181,8 @@ const ACOSO: f32 = 0.3;
 const INTENTOS: usize = 4;
 /// Lo lejos que puede estar un punto de la ruta para atajar hasta él en línea recta.
 const ATAJO: f32 = 10.0;
+/// Los huecos que hace de una vez un mecha que va hacia su zona desde lejos.
+const ETAPA: f32 = 16.0;
 /// Segundos entre dos cálculos del camino en una persecución.
 const RECALCULAR: f32 = 0.5;
 /// Lo mismo, si un mecha no encuentra por dónde salir.
@@ -330,6 +333,18 @@ pub struct Enemigo {
     pub freno: Freno,
     /// Si es un mecha, lo que trepa y lo que salta.
     acrobacias: Option<Acrobacias>,
+    /// Si está saliendo de un hangar.
+    pub sale: Option<Salida>,
+}
+
+/// Un enemigo que sale de un hangar: de cuál, de dónde a dónde va, los segundos que lleva y los que tarda.
+#[derive(Clone, Copy, Debug)]
+pub struct Salida {
+    pub hangar: usize,
+    desde: V3,
+    hasta: V3,
+    lleva: f32,
+    dura: f32,
 }
 
 mod maniobras;
@@ -484,6 +499,65 @@ impl Enemigo {
             canon: 0,
             freno: Freno::default(),
             acrobacias: (tipo.es_mecha()).then(|| Acrobacias::new(tipo, config, sitio)),
+            sale: None,
+        }
+    }
+
+    /// Uno que sale por la puerta de un hangar. Si anda, va después a patrullar alrededor de un sitio.
+    pub fn de_un_hangar(
+        tipo: Tipo,
+        hangar: usize,
+        [desde, hasta]: [V3; 2],
+        casa: Option<[f32; 2]>,
+        config: &Config,
+    ) -> Self {
+        let mut suyo = Self::new(tipo, [desde[0], desde[2]], config);
+        // Las puertas miran a proa.
+        if let Some(caza) = &mut suyo.caza {
+            *caza = Caza::new(0.0, config.velocidad_enemigos);
+        }
+        if let Some(h) = &mut suyo.helicoptero {
+            *h = Helicoptero::new(config.modelo_helicopteros, 0.0);
+        }
+        if tipo.es_mecha() {
+            let mecha = Mecha::new(tipo.talle(), 0.0);
+            suyo.cuerpo.solido.orientar(mecha.giro());
+            suyo.cuerpo.mecha = Some(mecha);
+            suyo.zona = casa.map(|casa| (casa, config.de_mecha(tipo).zona));
+        }
+        let dura = largo(resta(hasta, desde)) / suyo.rapidez.max(0.5);
+        suyo.sale = Some(Salida {
+            hangar,
+            desde,
+            hasta,
+            lleva: 0.0,
+            dura,
+        });
+        suyo.salir(0.0);
+        suyo
+    }
+
+    /// Un instante más por la puerta. Hasta que está fuera no hace otra cosa.
+    fn salir(&mut self, segundos: f32) {
+        let Some(sale) = &mut self.sale else {
+            return;
+        };
+        sale.lleva += segundos;
+        let parte = (sale.lleva / sale.dura).min(1.0);
+        let mut sitio = suma(sale.desde, por(resta(sale.hasta, sale.desde), parte));
+        if !self.tipo.es_mecha() {
+            // Recto hasta que ha pasado la puerta, y después sube.
+            let sube = ((parte - 0.55) / 0.45).max(0.0);
+            sitio[1] = sale.desde[1] + (sale.hasta[1] - sale.desde[1]) * sube * sube;
+        }
+        if parte == 1.0 {
+            self.sale = None;
+        }
+        self.se_mueve = true;
+        self.cuerpo.poner(sitio);
+        self.asentar(ARRIBA);
+        if let Some(mecha) = &mut self.cuerpo.mecha {
+            mecha.animar(segundos, [sitio[0], sitio[2]], sitio[1]);
         }
     }
 
@@ -720,6 +794,11 @@ impl Enemigo {
         self.tipo.huye() && self.atencion.en_alerta()
     }
 
+    /// Si es de los que andan o vuelan por la cubierta, y no por los costados ni una torre.
+    pub fn en_la_cubierta(&self) -> bool {
+        !self.tipo.vigila() && self.fuera.is_none() && self.cuerpo.marco.is_none()
+    }
+
     /// Si quiere disparar al jugador: el que huye, solo cuando lo hostigan.
     fn ataca(&self) -> bool {
         self.ve && (!self.huyendo() || self.hostigado)
@@ -825,6 +904,10 @@ impl Enemigo {
         self.tocado += segundos;
         self.agredido = (self.agredido - segundos).max(0.0);
         if self.desarmada() {
+            return false;
+        }
+        if self.sale.is_some() {
+            self.salir(segundos);
             return false;
         }
         self.mirar(segundos, tablero, jugador);
@@ -1228,7 +1311,18 @@ impl Enemigo {
         let dentro = |p| separacion(p, casa) <= hasta && libre(p) && sale(p);
         // Buscar es lento: si no hay por dónde ir, lo intenta otra vez al rato.
         if self.recalcular <= 0.0 {
-            self.ruta = tablero.paseo(sitio, azar, dentro);
+            let lejos = separacion(sitio, casa);
+            if lejos > radio + ETAPA {
+                // Quien viene de un hangar va por etapas: buscar el camino entero de una vez es muy lento.
+                let etapa = |p| {
+                    let aqui = separacion(p, sitio);
+                    aqui < ETAPA && aqui + separacion(p, casa) < lejos + 0.4 * ETAPA && dentro(p)
+                };
+                self.ruta = tablero.paseo(sitio, azar, etapa);
+            }
+            if self.ruta.is_empty() {
+                self.ruta = tablero.paseo(sitio, azar, dentro);
+            }
             self.recalcular = if self.ruta.is_empty() { ESPERAR } else { 0.0 };
         }
         self.siguiente(tablero, &estorban)

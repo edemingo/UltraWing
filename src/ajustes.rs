@@ -2210,6 +2210,82 @@ pub const SECCIONES: &[Seccion] = &[
                     color("color-lanzacohetes", "Colour"),
                 ],
             },
+            Pagina {
+                nombre: "Hangars",
+                foto: None,
+                ajustes: &[
+                    con(
+                        (
+                            "hangares",
+                            "Hangars on the deck",
+                            "",
+                            "Two on every deck: fighters and helicopters come out of one, mechas out of the other. They need the maze switched off.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "reponer-cada",
+                            "Time per enemy",
+                            "seconds",
+                            "Every this many seconds, one of the enemies you have shot down comes back.",
+                        ),
+                        [0.5, 120.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "reponer-desde",
+                            "Reinforce below",
+                            "% of the enemies",
+                            "They start when fewer than these are left on the deck, and go on until all of them are back. At 0 they never come.",
+                        ),
+                        [0.0, 100.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "escudo-hangares",
+                            "Shield",
+                            "points",
+                            "Only your shield breaker wears it down. Until it falls, nothing else hurts them.",
+                        ),
+                        [0.0, 1000.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "vida-hangares",
+                            "Life",
+                            "points",
+                            "Damage they take once the shield is down. A destroyed hangar brings nobody back.",
+                        ),
+                        [1.0, 1000.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "explosion-hangares",
+                            "Hangar blast",
+                            "times a mecha",
+                            "How much bigger the explosion of a hangar is than the one of a mecha.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "trozos-hangares",
+                            "Hangar debris",
+                            "pieces",
+                            "Pieces that fly off when a hangar explodes. The fewer there are, the bigger they get.",
+                        ),
+                        [0.0, 200.0],
+                        5.0,
+                    ),
+                    color("color-hangares", "Door colour"),
+                ],
+            },
         ],
     },
     Seccion {

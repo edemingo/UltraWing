@@ -19,6 +19,7 @@ mod flota;
 mod freno;
 mod gravedad;
 mod hangar;
+mod hangares;
 mod helicoptero;
 mod huella;
 mod idioma;

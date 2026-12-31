@@ -238,6 +238,16 @@ pub struct Config {
     pub laberinto: bool,
     pub construcciones: usize,
     pub construcciones_casco: usize,
+    /// Si la cubierta lleva los hangares de los que salen los enemigos que reponen a los eliminados: cada cuántos
+    /// segundos, por debajo de qué tanto por ciento empiezan, el color de su puerta, lo que aguantan y su explosión.
+    pub hangares: bool,
+    pub reponer_cada: f32,
+    pub reponer_desde: f32,
+    pub color_hangares: u32,
+    pub escudo_hangares: usize,
+    pub vida_hangares: usize,
+    pub explosion_hangares: f32,
+    pub trozos_hangares: usize,
     pub vuelo_libre: bool,
     pub margen_vuelo: f32,
     /// Si por fuera de la cubierta el casco es siempre abajo, y los grados por segundo que se gira como mucho al pasar
@@ -435,6 +445,14 @@ impl Default for Config {
             laberinto: false,
             construcciones: 10,
             construcciones_casco: 40,
+            hangares: true,
+            reponer_cada: 8.0,
+            reponer_desde: 70.0,
+            color_hangares: 0xFF1A12,
+            escudo_hangares: 100,
+            vida_hangares: 100,
+            explosion_hangares: 14.0,
+            trozos_hangares: 60,
             vuelo_libre: true,
             margen_vuelo: 40.0,
             gravedad_casco: true,
@@ -744,6 +762,16 @@ impl Config {
             "construcciones-casco" => {
                 self.construcciones_casco = numero(nombre, valor, 0..=EN_EL_CASCO)?;
             }
+            "hangares" => self.hangares = numero(nombre, valor, 0..=1)? == 1,
+            "reponer-cada" => self.reponer_cada = numero(nombre, valor, 0.5..=120.0)?,
+            "reponer-desde" => self.reponer_desde = numero(nombre, valor, 0.0..=100.0)?,
+            "color-hangares" => self.color_hangares = color(valor)?,
+            "escudo-hangares" => self.escudo_hangares = numero(nombre, valor, 0..=1000)?,
+            "vida-hangares" => self.vida_hangares = numero(nombre, valor, 1..=1000)?,
+            "explosion-hangares" => {
+                self.explosion_hangares = numero(nombre, valor, 1.0..=30.0)?;
+            }
+            "trozos-hangares" => self.trozos_hangares = numero(nombre, valor, 0..=200)?,
             "vuelo-libre" => self.vuelo_libre = numero(nombre, valor, 0..=1)? == 1,
             "margen-vuelo" => self.margen_vuelo = numero(nombre, valor, 10.0..=100.0)?,
             "gravedad-casco" => self.gravedad_casco = numero(nombre, valor, 0..=1)? == 1,
@@ -964,6 +992,14 @@ impl Config {
             "laberinto" => (self.laberinto as u8).to_string(),
             "construcciones" => self.construcciones.to_string(),
             "construcciones-casco" => self.construcciones_casco.to_string(),
+            "hangares" => (self.hangares as u8).to_string(),
+            "reponer-cada" => self.reponer_cada.to_string(),
+            "reponer-desde" => self.reponer_desde.to_string(),
+            "color-hangares" => nombre_de_color(self.color_hangares),
+            "escudo-hangares" => self.escudo_hangares.to_string(),
+            "vida-hangares" => self.vida_hangares.to_string(),
+            "explosion-hangares" => self.explosion_hangares.to_string(),
+            "trozos-hangares" => self.trozos_hangares.to_string(),
             "vuelo-libre" => (self.vuelo_libre as u8).to_string(),
             "margen-vuelo" => self.margen_vuelo.to_string(),
             "gravedad-casco" => (self.gravedad_casco as u8).to_string(),

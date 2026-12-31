@@ -12,7 +12,7 @@ metadata:
 **DÓNDE QUEDÓ (sesión guardada el 2026-12-30, después de la 1.29.0):** nada a medias. Commit `9ddf82e` = `origin/main` = etiqueta `v1.29.0`; sha256 del paquete `1f72e532…`, comprobado. `dist/UltraWing` ya es la 1.29.0, con lo del usuario intacto. Solo `ultrawing.conf` sale modificado, por sus trucos (`godMode`, `noReload` = 1): ni quitarlos ni meterlos en un commit; el juego los apaga solo al crear la configuración (`config::de_fabrica`), así que el paquete va bien aunque el ejecutable los lleve dentro.
 - **Descartado por él (2026-12-30): hexágonos de cualquier tipo** (rejilla, edificios o dibujo). No volver a proponerlo.
 - **Pendiente de él:** decir cómo ve la dificultad por fuera de la nave (`cazas-fuera`, `torres-fuera`).
-- Siguiente versión: 1.34.1 si es un retoque, 1.35.0 si es algo nuevo. Vuelve la regla de enseñar el diseño en imagen antes.
+- Siguiente versión: 1.36.1 si es un retoque, 1.37.0 si es algo nuevo. Vuelve la regla de enseñar el diseño en imagen antes.
 - La copia de estas notas en `claude-notes/` del repositorio va por detrás: se pone al día con el próximo commit.
 - Las herramientas de `herramientas/` apuntan a una carpeta temporal (`S=/tmp/claude-1000/...`): al retomar, cambiar `S` por la de la sesión nueva y rehacer la copia de capturas (`copia3.sh`).
 - Para leer un `ultrawing.dat`: `ultrawing-abrir-dat.py <copia> 8`.
