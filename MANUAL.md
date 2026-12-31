@@ -832,7 +832,7 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 | Helicóptero | Azul | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
 | Mecha | Naranja | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
 | Mecha ligero | Arena | Como el mecha | 5 | 4 | 3 | −10 % | 0,6, y frena |
-| Caza | Blanco y naranja; los otros dos modelos, rojos | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
+| Caza | Blanco y naranja, rojo o amarillo, según el modelo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
 | Torre | Gris azulado | Por toda la nave, de pie sobre el casco | 10 | 14 | 43, y sus cañones, 5 | No se mueve | 2 |
 | Torre de cohetes | Verde oliva | Por toda la nave, de pie sobre el casco | 5 | 10 | 21, y cada lanzadera, 3 | No se mueve | 1 cada cohete |
 
@@ -1040,10 +1040,10 @@ De izquierda a derecha:
   motores con el blindaje encima. Lleva un cañón largo a un solo lado.
 - **Red Scorpion:** rojo, con el morro largo y la cubierta negra. Lleva una pinza en la punta de cada ala, corta por arriba y larga
   por abajo, y un motor cuadrado bajo cada una.
-- **Aguijón:** una punta con tres aletas.
+- **Aguijón:** amarillo, con el morro largo como una aguja, dos motores inclinados que abren en V y las alas finas.
 
-Los tres se comportan igual y aguantan lo mismo. Con cada impacto pierden una de sus doce placas. En el Dagger y el Red Scorpion, que son
-macizos, cada placa es una parte: la cabina, un ala, una pinza, un motor, un cañón... La que se pierde se queda negra.
+Los tres se comportan igual y aguantan lo mismo. Con cada impacto pierden una de sus doce placas. Cada placa es una parte: la
+cabina, un ala, una pinza, un motor, un cañón... La que se pierde se queda negra.
 
 Se eligen en SETUP › ENEMIES › Fighters:
 
@@ -1053,7 +1053,8 @@ Se eligen en SETUP › ENEMIES › Fighters:
 |---|---|---|---|
 | **Model** | `modelo-cazas` | El modelo. Los ficheros de antes siguen valiendo: `Daga` es el Dagger, y `Tenaza`, el Red Scorpion | `Dagger` |
 | **Dagger armour** | `color-dagger` | El color del blindaje del Dagger y de la punta de su cañón | `FF750D` |
-| **Colour** | `color-cazas` | El del casco del Red Scorpion y el del Aguijón entero. En todos, el de sus disparos, su luz en el suelo y su punto en el radar | `FF3B30` |
+| **Aguijon hull** | `color-aguijon` | El color del casco del Aguijón | `FFB317` |
+| **Colour** | `color-cazas` | El del casco del Red Scorpion. En todos, el de sus disparos, su luz en el suelo y su punto en el radar | `FF3B30` |
 
 - **Cómo se mueve:** vuela como tu nave, alrededor de lo que defiende y sin pararse nunca, entre 1,5 y 11 huecos de alto
   cuando patrulla la cubierta. Esquiva las construcciones.

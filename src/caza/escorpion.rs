@@ -7,9 +7,6 @@ use crate::mecha::piezas::unir;
 use crate::solido::Forma;
 use std::sync::OnceLock;
 
-/// La placa con la que se pierde, si es un detalle, y sus trozos.
-type Grupo = (usize, bool, Vec<Trozo>);
-
 /// Los tonos, en el orden de `tonos`.
 const ROJO: usize = 0;
 const GRANATE: usize = 1;
@@ -28,20 +25,6 @@ const MOTORES: usize = 4;
 const PINZAS_ALTAS: usize = 6;
 const PINZAS_BAJAS: usize = 8;
 const COSTADOS: usize = 10;
-
-/// Un tramo entre cortes con los mismos puntos: cada uno, lo que está hacia delante y sus puntos de la derecha, de
-/// arriba abajo; los de la izquierda son iguales.
-fn tramos(tono: usize, cortes: &[(f32, &[[f32; 2]])]) -> Vec<Trozo> {
-    let entero = |(d, puntos): &(f32, &[[f32; 2]])| -> Vec<V3> {
-        let derecha = puntos.iter().map(|[x, y]| [*x, *y, -d]);
-        let izquierda = puntos.iter().rev().map(|[x, y]| [-x, *y, -d]);
-        derecha.chain(izquierda).collect()
-    };
-    cortes
-        .windows(2)
-        .map(|p| caras(tono, unir(entero(&p[0]), entero(&p[1]))))
-        .collect()
-}
 
 /// Una placa pegada a un costado: su contorno, por lo que está hacia delante y su altura, y a qué distancia del eje.
 fn placa(tono: usize, contorno: &[[f32; 2]], fondo: impl Fn(f32) -> f32, grueso: f32) -> Trozo {
@@ -79,18 +62,6 @@ fn hoja(tono: usize, cortes: &[(V3, f32, f32)]) -> Vec<Trozo> {
         .collect()
 }
 
-/// Una lámina pintada que mira hacia arriba, por sus esquinas: derecha, alto y delante.
-fn losa(tono: usize, esquinas: [V3; 4]) -> Trozo {
-    let v = esquinas.map(|[x, y, d]| [x, y, -d]);
-    let t = [[v[0], v[1], v[2]], [v[0], v[2], v[3]]].map(|mut t| {
-        if vectorial(resta(t[1], t[0]), resta(t[2], t[0]))[1] < 0.0 {
-            t.swap(1, 2);
-        }
-        (t, [true; 3], None)
-    });
-    (tono, t.to_vec())
-}
-
 /// Lo de la derecha.
 fn lado() -> Vec<Grupo> {
     // El corte de un ala, a una distancia del eje: filo de delante, filo de detrás y medio grueso.
@@ -111,7 +82,7 @@ fn lado() -> Vec<Grupo> {
         // Una banda pintada en lo alto del ala.
         losa(
             CLARO,
-            [
+            &[
                 [x0, y0, d0],
                 [x0 + ancho, y0, d0],
                 [x1 + ancho, y1, d1],
@@ -295,7 +266,7 @@ fn lado() -> Vec<Grupo> {
                 // El brillo a lo largo de lo alto del ala.
                 losa(
                     ROSA,
-                    [
+                    &[
                         [0.2, 0.0565, 0.005],
                         [0.42, 0.0445, -0.002],
                         [0.42, 0.0475, -0.1],
@@ -304,7 +275,7 @@ fn lado() -> Vec<Grupo> {
                 ),
                 losa(
                     ROSA,
-                    [
+                    &[
                         [0.42, 0.0445, -0.002],
                         [0.88, 0.0235, -0.022],
                         [0.88, 0.0245, -0.045],
@@ -677,7 +648,7 @@ fn armar() -> Vec<Pieza> {
                 // El brillo del lomo.
                 losa(
                     ROSA,
-                    [
+                    &[
                         [-0.066, 0.0915, -0.05],
                         [0.066, 0.0915, -0.05],
                         [0.07, 0.1015, -0.195],
@@ -686,7 +657,7 @@ fn armar() -> Vec<Pieza> {
                 ),
                 losa(
                     ROSA,
-                    [
+                    &[
                         [-0.07, 0.1015, -0.205],
                         [0.07, 0.1015, -0.205],
                         [0.04, 0.086, -0.4],

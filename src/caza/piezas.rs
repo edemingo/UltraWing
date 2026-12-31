@@ -1,4 +1,4 @@
-//! Las piezas con las que se arman los cazas macizos: el Dagger y el Red Scorpion.
+//! Las piezas con las que se arman los cazas, que son macizos: el Dagger, el Red Scorpion y el Aguijón.
 
 use crate::mates::*;
 use crate::mecha::piezas::unir;
@@ -15,6 +15,9 @@ pub type Triangulo = ([V3; 3], [bool; 3], Option<[V3; 3]>);
 
 /// Un trozo: su tono y sus triángulos.
 pub type Trozo = (usize, Vec<Triangulo>);
+
+/// La placa con la que se pierde, si es un detalle, y sus trozos.
+pub type Grupo = (usize, bool, Vec<Trozo>);
 
 pub struct Pieza {
     /// La placa con la que se pierde.
@@ -198,6 +201,33 @@ pub fn espejo(p: &Trozo) -> Trozo {
             })
             .collect(),
     )
+}
+
+/// Un tramo entre cortes con los mismos puntos: cada uno, lo que está hacia delante y sus puntos de la derecha, de
+/// arriba abajo; los de la izquierda son iguales.
+pub fn tramos(tono: usize, cortes: &[(f32, &[[f32; 2]])]) -> Vec<Trozo> {
+    let entero = |(d, puntos): &(f32, &[[f32; 2]])| -> Vec<V3> {
+        let derecha = puntos.iter().map(|[x, y]| [*x, *y, -d]);
+        let izquierda = puntos.iter().rev().map(|[x, y]| [-x, *y, -d]);
+        derecha.chain(izquierda).collect()
+    };
+    cortes
+        .windows(2)
+        .map(|p| caras(tono, unir(entero(&p[0]), entero(&p[1]))))
+        .collect()
+}
+
+/// Una lámina pintada que mira hacia arriba, por sus esquinas: derecha, alto y delante.
+pub fn losa(tono: usize, esquinas: &[V3]) -> Trozo {
+    let v: Vec<V3> = esquinas.iter().map(|[x, y, d]| [*x, *y, -d]).collect();
+    let t = (1..v.len() - 1).map(|i| {
+        let mut t = [v[0], v[i], v[i + 1]];
+        if vectorial(resta(t[1], t[0]), resta(t[2], t[0]))[1] < 0.0 {
+            t.swap(1, 2);
+        }
+        (t, [true; 3], None)
+    });
+    (tono, t.collect())
 }
 
 /// Los colores de los tonos, cada uno con su brillo; por encima de 1,1 es una luz.

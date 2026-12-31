@@ -5,7 +5,7 @@ use crate::atencion::{Atencion, Senal};
 use crate::casco::{self, Casco, Plano};
 use crate::caza::TAMANO as TAMANO_DEL_CAZA;
 use crate::caza::piezas::Pieza as PiezaDeCaza;
-use crate::caza::{self, dagger, escorpion};
+use crate::caza::{self, dagger};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
@@ -1886,7 +1886,7 @@ impl Estampa {
     }
 }
 
-/// Un caza macizo, listo para dibujar: dónde está y cómo mira, sus colores y las placas que conserva.
+/// Un caza, listo para dibujar: dónde está y cómo mira, sus colores y las placas que conserva.
 struct EstampaDeCaza {
     modelo: caza::Modelo,
     postura: [f32; 16],
@@ -1895,11 +1895,9 @@ struct EstampaDeCaza {
     cerca: bool,
 }
 
-/// Los cazas macizos que se ven. La burbuja del Dagger va aparte, con lo que es de cristal.
+/// Los cazas que se ven. Son macizos; la burbuja del Dagger va aparte, con lo que es de cristal.
 fn estampas_de_cazas(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeCaza> {
-    let Some(modelo) = mundo.cazas_macizos() else {
-        return Vec::new();
-    };
+    let modelo = mundo.modelo_cazas();
     (mundo.enemigos.iter())
         .filter_map(|e| Some((e, e.caza.as_ref()?)))
         .filter(|(e, _)| camara.puede_ver(aspecto, &mundo.tablero, e.cuerpo.centro(), ABULTA))
@@ -1925,7 +1923,7 @@ fn estampas_de_cazas(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estamp
         .collect()
 }
 
-/// Las piezas de un caza macizo, igual que las de un mecha: en el color van su hueso, que es siempre el mismo, su tono y
+/// Las piezas de un caza, igual que las de un mecha: en el color van su hueso, que es siempre el mismo, su tono y
 /// su placa.
 fn malla_del_caza(piezas: &[PiezaDeCaza]) -> (Malla, i32) {
     let mut malla = Malla::default();
@@ -2111,7 +2109,6 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
             poner_cuerpo(malla, &mundo.cuerpo, color, mundo.brillo());
         });
     }
-    let macizos = mundo.cazas_macizos();
     let ligeros = |e: &&Enemigo| !e.tipo.vigila() && e.cuerpo.mecha.is_none();
     for e in mundo.enemigos.iter().filter(ligeros) {
         let centro = e.cuerpo.centro();
@@ -2119,9 +2116,10 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
         if !camara.puede_ver(aspecto, &mundo.tablero, centro, ABULTA) {
             continue;
         }
-        if let (Some(caza), Some(modelo)) = (&e.caza, macizos) {
+        if let Some(caza) = &e.caza {
             // De ellos solo es de cristal la burbuja del Dagger, y de lejos no se distingue.
-            let entera = modelo == caza::Modelo::Dagger && e.cuerpo.solido.conserva(dagger::CABINA);
+            let entera = mundo.modelo_cazas() == caza::Modelo::Dagger
+                && e.cuerpo.solido.conserva(dagger::CABINA);
             if entera && largo(resta(centro, camara.ojo)) < DETALLE {
                 let giro = caza.giro();
                 poner(centro, &|malla| {
@@ -2281,21 +2279,15 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         .iter()
         .filter_map(|e| Some((e, e.caza.as_ref()?)))
     {
-        // La llama de su motor.
+        // Las llamas de sus motores.
         let (centro, giro) = (e.cuerpo.centro(), caza.giro());
         if se_ven(&mundo.tablero, camara.ojo, centro) {
-            let en = |z: f32| suma(centro, giro.girar([0.0, 0.0, z]));
             let fuego = rgb(mundo.motores_de(e));
-            if let Some(modelo) = mundo.cazas_macizos() {
-                for [x, y, z] in modelo.toberas() {
-                    let en = |z: f32| suma(centro, por(giro.girar([x, y, z]), TAMANO_DEL_CAZA));
-                    fuegos.halo(camara, en(z + 0.03), 0.12, fuego, -1.4);
-                    fuegos.estela(camara, en(z + 0.75), en(z), 0.075, fuego, -1.8);
-                }
-                continue;
+            for [x, y, z] in mundo.modelo_cazas().toberas() {
+                let en = |z: f32| suma(centro, por(giro.girar([x, y, z]), TAMANO_DEL_CAZA));
+                fuegos.halo(camara, en(z + 0.03), 0.12, fuego, -1.4);
+                fuegos.estela(camara, en(z + 0.75), en(z), 0.075, fuego, -1.8);
             }
-            fuegos.halo(camara, en(0.42), 0.2, fuego, -1.6);
-            fuegos.estela(camara, en(1.1), en(0.3), 0.09, fuego, -1.8);
         }
     }
     for (e, mecha) in (mundo.enemigos.iter()).filter_map(|e| Some((e, e.cuerpo.mecha.as_ref()?))) {
@@ -2330,10 +2322,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 if !e.desarmada() {
                     bocas.extend((e.cuerpo.bocas().into_iter().flatten()).map(|b| (b, e.brillo())));
                 }
-            } else if e.cuerpo.mecha.is_none()
-                && !(e.caza.is_some() && mundo.cazas_macizos().is_some())
-            {
-                // Los mechas y casi todos los cazas son macizos: no se les ve la luz de dentro.
+            } else if e.cuerpo.mecha.is_none() && e.caza.is_none() {
+                // Los mechas y los cazas son macizos: no se les ve la luz de dentro.
                 cuerpo(&mut malla, centro, rgb(e.color), 0.7 * e.brillo(), 2.6);
             }
         }
@@ -2467,7 +2457,7 @@ layout(location = 3) in vec3 a_extra;
 uniform mat4 u_matriz;
 uniform highp int u_modo;
 uniform vec3 u_ojo;
-// Un mecha, una torre o un caza macizo: la postura de sus huesos, los colores con su brillo y las placas que conserva.
+// Un mecha, una torre o un caza: la postura de sus huesos, los colores con su brillo y las placas que conserva.
 uniform mat4 u_huesos[19];
 uniform vec4 u_tonos[8];
 uniform float u_vivas[12];
@@ -2943,11 +2933,8 @@ struct Pintor {
     ligero: Buffer,
     detalles_de_ligero: i32,
     detalles: i32,
-    /// Las de los cazas macizos, igual.
-    dagger: Buffer,
-    detalles_de_dagger: i32,
-    escorpion: Buffer,
-    detalles_de_escorpion: i32,
+    /// Las de los cazas, igual, en el orden de sus modelos.
+    cazas: Vec<(Buffer, i32)>,
     /// Lo mismo, de una torre.
     torre: Buffer,
     detalles_de_torre: i32,
@@ -3136,11 +3123,8 @@ impl Pintor {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &d.postura);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &d.tonos);
                 gl.uniform_1_f32_slice(donde[2].as_ref(), &d.vivas);
-                let (malla, detalles) = match d.modelo {
-                    caza::Modelo::RedScorpion => (&self.escorpion, self.detalles_de_escorpion),
-                    _ => (&self.dagger, self.detalles_de_dagger),
-                };
-                malla.dibujar_solo(gl, if d.cerca { malla.vertices } else { detalles });
+                let (malla, detalles) = &self.cazas[d.modelo as usize];
+                malla.dibujar_solo(gl, if d.cerca { malla.vertices } else { *detalles });
             }
 
             modo(3);
@@ -3242,12 +3226,13 @@ impl Escena {
         let (piezas, detalles_de_ligero) = malla_del_mecha(mecha::ligero::piezas());
         let mut ligero = Buffer::new(gl)?;
         ligero.cargar(gl, &piezas);
-        let (piezas, detalles_de_dagger) = malla_del_caza(dagger::piezas());
-        let mut dagger = Buffer::new(gl)?;
-        dagger.cargar(gl, &piezas);
-        let (piezas, detalles_de_escorpion) = malla_del_caza(escorpion::piezas());
-        let mut escorpion = Buffer::new(gl)?;
-        escorpion.cargar(gl, &piezas);
+        let mut cazas = Vec::new();
+        for modelo in caza::MODELOS {
+            let (piezas, detalles) = malla_del_caza(modelo.piezas());
+            let mut malla = Buffer::new(gl)?;
+            malla.cargar(gl, &piezas);
+            cazas.push((malla, detalles));
+        }
         let (piezas, detalles_de_torre) = malla_de_la_torre(piezas_de_la_torre());
         let mut torre = Buffer::new(gl)?;
         torre.cargar(gl, &piezas);
@@ -3275,10 +3260,7 @@ impl Escena {
             detalles,
             ligero,
             detalles_de_ligero,
-            dagger,
-            detalles_de_dagger,
-            escorpion,
-            detalles_de_escorpion,
+            cazas,
             torre,
             detalles_de_torre,
             lanzacohetes,

@@ -5,11 +5,12 @@ use crate::enemigos::rondar;
 use crate::gravedad::Base;
 use crate::mates::*;
 use crate::mundo::Ordenes;
-use crate::nave::{CASCO, Nave, direccion, huso};
+use crate::nave::{CASCO, Nave, direccion};
 use crate::solido::Forma;
 use crate::tablero::Tablero;
 use std::f32::consts::{PI, TAU};
 
+pub mod aguijon;
 pub mod dagger;
 pub mod escorpion;
 pub mod piezas;
@@ -84,24 +85,30 @@ impl Modelo {
         }
     }
 
-    /// Si es macizo, con sus piezas; si no, es de cristal y se ve con su forma.
-    pub fn macizo(self) -> bool {
-        self != Self::Aguijon
-    }
-
-    /// Los colores de un macizo, con el de su casco o su blindaje.
-    pub fn tonos(self, color: V3, brillo: f32) -> [f32; 4 * piezas::TONOS] {
+    /// Todas sus piezas.
+    pub fn piezas(self) -> &'static [piezas::Pieza] {
         match self {
-            Self::RedScorpion => escorpion::tonos(color, brillo),
-            _ => dagger::tonos(color, brillo),
+            Self::Dagger => dagger::piezas(),
+            Self::RedScorpion => escorpion::piezas(),
+            Self::Aguijon => aguijon::piezas(),
         }
     }
 
-    /// De dónde salen las llamas de un macizo.
+    /// Sus colores, con el de su casco o su blindaje.
+    pub fn tonos(self, color: V3, brillo: f32) -> [f32; 4 * piezas::TONOS] {
+        match self {
+            Self::Dagger => dagger::tonos(color, brillo),
+            Self::RedScorpion => escorpion::tonos(color, brillo),
+            Self::Aguijon => aguijon::tonos(color, brillo),
+        }
+    }
+
+    /// De dónde salen sus llamas.
     pub fn toberas(self) -> [V3; 2] {
         match self {
+            Self::Dagger => dagger::toberas(),
             Self::RedScorpion => escorpion::toberas(),
-            _ => dagger::toberas(),
+            Self::Aguijon => aguijon::toberas(),
         }
     }
 }
@@ -309,43 +316,11 @@ impl Caza {
 
 /// Un caza de unos dos de largo, mirando hacia -z. Todos tienen doce placas.
 pub fn forma(modelo: Modelo) -> Forma {
-    let mut partes = Vec::new();
     match modelo {
-        Modelo::Dagger => return dagger::forma(),
-        Modelo::RedScorpion => return escorpion::forma(),
-        // Una punta con tres aletas.
-        Modelo::Aguijon => {
-            let mut punta = huso(
-                &[
-                    [0.2, 0.0, 0.0],
-                    [0.1, 0.17, 0.0],
-                    [-0.1, 0.17, 0.0],
-                    [-0.2, 0.0, 0.0],
-                    [-0.1, -0.17, 0.0],
-                    [0.1, -0.17, 0.0],
-                ],
-                [[0.0, 0.0, -1.0], [0.0, 0.0, 0.5]],
-                [false, false],
-            );
-            punta.1 = punta.1.chunks(2).map(|dos| dos.concat()).collect();
-            partes.push(punta);
-            for i in 0..3 {
-                let giro = Giro::new([0.0, 0.0, 1.0], i as f32 * TAU / 3.0);
-                let aleta = [
-                    [0.0, 0.12, -0.25],
-                    [0.0, 0.82, 0.5],
-                    [0.0, 0.7, 0.78],
-                    [0.0, 0.12, 0.4],
-                ];
-                partes.push(huso(
-                    &aleta.map(|v| giro.girar(v)),
-                    [[0.06, 0.32, 0.25], [-0.06, 0.32, 0.25]].map(|v| giro.girar(v)),
-                    [true, true],
-                ));
-            }
-        }
+        Modelo::Dagger => dagger::forma(),
+        Modelo::RedScorpion => escorpion::forma(),
+        Modelo::Aguijon => aguijon::forma(),
     }
-    Forma::nave(&partes)
 }
 
 #[cfg(test)]
@@ -361,15 +336,10 @@ mod tests {
     }
 
     #[test]
-    fn los_tres_modelos_tienen_doce_placas_y_miden_lo_mismo() {
+    fn los_tres_modelos_tienen_doce_placas() {
         for modelo in MODELOS {
             let forma = forma(modelo);
             assert_eq!(forma.placas(), 12, "{modelo:?}");
-            // Lo que se ve de los macizos lo mide la prueba de cada uno.
-            if !modelo.macizo() {
-                let lejos = forma.lejos();
-                assert!((0.95..1.15).contains(&lejos), "{modelo:?} {lejos}");
-            }
         }
     }
 

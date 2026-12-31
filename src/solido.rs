@@ -176,11 +176,6 @@ impl Forma {
     pub fn placas(&self) -> usize {
         self.caras.len()
     }
-
-    /// Hasta dónde llega desde su centro.
-    pub fn lejos(&self) -> f32 {
-        self.vertices.iter().map(|v| largo(*v)).fold(0.0, f32::max)
-    }
 }
 
 #[derive(Clone)]

@@ -992,16 +992,16 @@ impl Mundo {
         }
     }
 
-    /// El modelo de los cazas, si es de los macizos.
-    pub fn cazas_macizos(&self) -> Option<crate::caza::Modelo> {
-        Some(self.config.modelo_cazas).filter(|m| m.macizo())
+    pub fn modelo_cazas(&self) -> crate::caza::Modelo {
+        self.config.modelo_cazas
     }
 
-    /// El color con el que se pinta un caza macizo: el Dagger tiene el suyo para el blindaje.
+    /// El color con el que se pinta un caza: el Red Scorpion lleva el de todos, y los otros, el suyo.
     pub fn pintura(&self, e: &Enemigo) -> u32 {
         match self.config.modelo_cazas {
             crate::caza::Modelo::Dagger => self.config.color_dagger,
-            _ => e.color,
+            crate::caza::Modelo::RedScorpion => e.color,
+            crate::caza::Modelo::Aguijon => self.config.color_aguijon,
         }
     }
 

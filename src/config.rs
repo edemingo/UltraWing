@@ -246,6 +246,8 @@ pub struct Config {
     pub color_hangares: u32,
     /// El blindaje de los cazas Dagger.
     pub color_dagger: u32,
+    /// El casco de los cazas Aguijón.
+    pub color_aguijon: u32,
     pub escudo_hangares: usize,
     pub vida_hangares: usize,
     pub explosion_hangares: f32,
@@ -452,6 +454,7 @@ impl Default for Config {
             reponer_desde: 70.0,
             color_hangares: 0xFF1A12,
             color_dagger: 0xFF750D,
+            color_aguijon: 0xFFB317,
             escudo_hangares: 100,
             vida_hangares: 100,
             explosion_hangares: 14.0,
@@ -770,6 +773,7 @@ impl Config {
             "reponer-desde" => self.reponer_desde = numero(nombre, valor, 0.0..=100.0)?,
             "color-hangares" => self.color_hangares = color(valor)?,
             "color-dagger" => self.color_dagger = color(valor)?,
+            "color-aguijon" => self.color_aguijon = color(valor)?,
             "escudo-hangares" => self.escudo_hangares = numero(nombre, valor, 0..=1000)?,
             "vida-hangares" => self.vida_hangares = numero(nombre, valor, 1..=1000)?,
             "explosion-hangares" => {
@@ -1007,6 +1011,7 @@ impl Config {
             "reponer-desde" => self.reponer_desde.to_string(),
             "color-hangares" => nombre_de_color(self.color_hangares),
             "color-dagger" => nombre_de_color(self.color_dagger),
+            "color-aguijon" => nombre_de_color(self.color_aguijon),
             "escudo-hangares" => self.escudo_hangares.to_string(),
             "vida-hangares" => self.vida_hangares.to_string(),
             "explosion-hangares" => self.explosion_hangares.to_string(),

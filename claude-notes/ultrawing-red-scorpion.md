@@ -1,6 +1,6 @@
 ---
 name: ultrawing-red-scorpion
-description: UltraWing 1.38.0 — el caza Tenaza es ahora «Red Scorpion», copiado de nave_enemiga_005.jpg; diseño aprobado a la primera
+description: UltraWing v1.38.0 publicada (commit 481b955) — el caza Tenaza es ahora «Red Scorpion», copiado de nave_enemiga_005.jpg; diseño aprobado a la primera
 metadata:
   type: project
 ---

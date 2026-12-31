@@ -5,6 +5,7 @@ sed -i 's/^        self.enemigos.clear();$/        if std::env::var("TODOS").is_
 L=$(grep -n 'TODOS' src/mundo.rs | head -1 | cut -d: -f1); sed -i "${L}r $S/junto.rs" src/mundo.rs
 python3 -I $S/lanza_escena.py
 python3 -I $S/ligero_escena.py
+python3 -I $S/ventana.py
 python3 -I $S/posa.py
 python3 -I $S/hangares_escena.py
 sh $S/c.sh build --example captura 2>&1 | grep -E "^error" -A9

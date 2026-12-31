@@ -1904,6 +1904,7 @@ pub const SECCIONES: &[Seccion] = &[
                             Control::Modelo(cazas),
                         ),
                         color("color-dagger", "Dagger armour"),
+                        color("color-aguijon", "Aguijon hull"),
                     ]
                 ),
             },
