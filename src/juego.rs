@@ -3342,7 +3342,7 @@ mod tests {
             let c = &j.niveles[1].0;
             (c.capital, c.clases.each_ref().map(|c| c.cuantos))
         };
-        let (_, [helicopteros, tanques, cazas, torres, cohetes, ligeros]) = suyo(&j);
+        let (_, [aerodeslizadores, tanques, cazas, torres, cohetes, ligeros]) = suyo(&j);
         pulsar(&ctx, &mut j, &PORTADA, 3);
         let seccion = crate::ajustes::SECCIONES.len() - 1;
         j.configurador.ir_a(seccion, 0, None);
@@ -3359,7 +3359,7 @@ mod tests {
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         let quiero = (
             crate::capitales::Capital::Lanza,
-            [helicopteros, 3, cazas + 2, torres, cohetes, ligeros],
+            [aerodeslizadores, 3, cazas + 2, torres, cohetes, ligeros],
         );
         assert!(!j.configurando && suyo(&j) == quiero);
         assert_eq!(std::fs::read_to_string(&ruta).unwrap(), antes);

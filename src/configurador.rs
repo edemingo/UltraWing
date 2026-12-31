@@ -1045,7 +1045,7 @@ impl Configurador {
         l.escribe(ui, (298.0, 100.0), 15.0, SUAVE, t("Level"));
         let titulos = [
             "Capital ship",
-            "Helicopters",
+            "Hovercraft",
             "Mechas",
             "Light mechas",
             "Fighters",

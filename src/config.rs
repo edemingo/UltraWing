@@ -1,5 +1,6 @@
 //! Parámetros del juego: del programa, del fichero, del mapa y de la línea de comandos.
 
+use crate::aerodeslizador;
 use crate::armas::{ARMAS, Arma, Auxiliar};
 use crate::capitales::{CAPITALES, Capital};
 use crate::caza;
@@ -8,7 +9,6 @@ use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::rgb;
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
 use crate::fichas::{self, Auxiliares, CLAVES, DE_TODAS, Ficha};
-use crate::helicoptero;
 use crate::idioma::{IDIOMAS, Idioma};
 use crate::mates::{Azar, V3, por};
 use crate::nave::{MODELOS, Modelo};
@@ -248,6 +248,9 @@ pub struct Config {
     pub color_dagger: u32,
     /// El casco de los cazas Aguijón.
     pub color_aguijon: u32,
+    /// Los de los cascos de los aerodeslizadores.
+    pub color_cobra: u32,
+    pub color_libelula: u32,
     pub escudo_hangares: usize,
     pub vida_hangares: usize,
     pub explosion_hangares: f32,
@@ -263,7 +266,7 @@ pub struct Config {
     pub puntos_fuera: usize,
     pub torres_fuera: usize,
     pub cazas_fuera: f32,
-    pub helicopteros_fuera: f32,
+    pub aerodeslizadores_fuera: f32,
     pub mechas_fuera: f32,
     pub vida_puntos: usize,
     pub vida_luces: usize,
@@ -329,7 +332,7 @@ pub struct Config {
     pub nave: Modelo,
     pub fichas: [Ficha; 7],
     /// Los modelos de los enemigos.
-    pub modelo_helicopteros: helicoptero::Modelo,
+    pub modelo_aerodeslizadores: aerodeslizador::Modelo,
     pub modelo_cazas: caza::Modelo,
     /// Lo que miden de alto los túneles por dentro.
     pub altura_tuneles: f32,
@@ -385,12 +388,12 @@ pub struct Config {
     /// Los grados que abarcan el frente de la nave y el de los enemigos. Solo disparan cara a cara.
     pub frente_nave: f32,
     pub frente_enemigos: f32,
-    /// Los helicópteros que pueden hacerlo, aparte de los demás. Cada disparo suyo hace ir más
+    /// Los aerodeslizadores que pueden hacerlo, aparte de los demás. Cada disparo suyo hace ir más
     /// despacio: cuánto, en tanto por ciento, y los segundos que dura.
-    pub atacantes_helicopteros: usize,
+    pub atacantes_aerodeslizadores: usize,
     pub freno: f32,
     pub tiempo_freno: f32,
-    /// Lo más lento que huye un helicóptero que la nave, en tanto por ciento.
+    /// Lo más lento que huye un aerodeslizador que la nave, en tanto por ciento.
     pub lentitud_huida: f32,
     /// Lo más lentos que persiguen los cazas que la nave, en tanto por
     /// ciento, y la fuerza con la que un choque aparta a la nave.
@@ -455,6 +458,8 @@ impl Default for Config {
             color_hangares: 0xFF1A12,
             color_dagger: 0xFF750D,
             color_aguijon: 0xFFB317,
+            color_cobra: 0xFFE63D,
+            color_libelula: 0xF75C3D,
             escudo_hangares: 100,
             vida_hangares: 100,
             explosion_hangares: 14.0,
@@ -466,7 +471,7 @@ impl Default for Config {
             puntos_fuera: 2,
             torres_fuera: 12,
             cazas_fuera: 50.0,
-            helicopteros_fuera: 50.0,
+            aerodeslizadores_fuera: 50.0,
             mechas_fuera: 50.0,
             vida_puntos: 25,
             vida_luces: 20,
@@ -545,14 +550,14 @@ impl Default for Config {
             estela: 0.65,
             nave: Modelo::Arrow,
             fichas: MODELOS.map(Ficha::de_fabrica),
-            modelo_helicopteros: helicoptero::Modelo::Cobra,
+            modelo_aerodeslizadores: aerodeslizador::Modelo::Cobra,
             modelo_cazas: caza::Modelo::Dagger,
             altura_tuneles: 3.0,
             espera_curacion: 5.0,
             ritmo_curacion: 2.0,
             clases: TIPOS.map(|tipo| {
                 let (cuantos, lentitud, dano, color) = match tipo {
-                    Tipo::Helicoptero => (12, 55.0, 1, 0x3D8BFF),
+                    Tipo::Aerodeslizador => (12, 55.0, 1, 0x3D8BFF),
                     Tipo::Mecha => (12, 52.0, 1, 0xFF8A2B),
                     Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
                     Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
@@ -597,7 +602,7 @@ impl Default for Config {
             atacantes: 2,
             frente_nave: 100.0,
             frente_enemigos: 100.0,
-            atacantes_helicopteros: 2,
+            atacantes_aerodeslizadores: 2,
             freno: 30.0,
             tiempo_freno: 3.5,
             lentitud_huida: 25.0,
@@ -774,6 +779,8 @@ impl Config {
             "color-hangares" => self.color_hangares = color(valor)?,
             "color-dagger" => self.color_dagger = color(valor)?,
             "color-aguijon" => self.color_aguijon = color(valor)?,
+            "color-cobra" => self.color_cobra = color(valor)?,
+            "color-libelula" => self.color_libelula = color(valor)?,
             "escudo-hangares" => self.escudo_hangares = numero(nombre, valor, 0..=1000)?,
             "vida-hangares" => self.vida_hangares = numero(nombre, valor, 1..=1000)?,
             "explosion-hangares" => {
@@ -788,7 +795,7 @@ impl Config {
             "torres-fuera" => self.torres_fuera = numero(nombre, valor, 0..=20)?,
             "cazas-fuera" => self.cazas_fuera = numero(nombre, valor, 0.0..=100.0)?,
             "helicopteros-fuera" => {
-                self.helicopteros_fuera = numero(nombre, valor, 0.0..=100.0)?;
+                self.aerodeslizadores_fuera = numero(nombre, valor, 0.0..=100.0)?;
             }
             "tanques-fuera" => self.mechas_fuera = numero(nombre, valor, 0.0..=100.0)?,
             "ligeros-fuera" => self.ligeros.fuera = numero(nombre, valor, 0.0..=100.0)?,
@@ -885,8 +892,8 @@ impl Config {
                 }
             }
             "modelo-helicopteros" => {
-                let (modelos, nombre) = (&helicoptero::MODELOS, helicoptero::Modelo::nombre);
-                self.modelo_helicopteros = modelo("helicóptero", modelos, nombre, valor)?;
+                let (modelos, nombre) = (&aerodeslizador::MODELOS, aerodeslizador::Modelo::nombre);
+                self.modelo_aerodeslizadores = modelo("aerodeslizador", modelos, nombre, valor)?;
             }
             // Ahora solo hay un mecha, pero los ficheros de antes lo dicen: no es un error.
             "modelo-tanques" => {}
@@ -909,7 +916,7 @@ impl Config {
             "frente-nave" => self.frente_nave = numero(nombre, valor, 20.0..=360.0)?,
             "frente-enemigos" => self.frente_enemigos = numero(nombre, valor, 20.0..=360.0)?,
             "atacantes-helicopteros" => {
-                self.atacantes_helicopteros = numero(nombre, valor, 0..=300)?;
+                self.atacantes_aerodeslizadores = numero(nombre, valor, 0..=300)?;
             }
             "freno-helicopteros" => self.freno = numero(nombre, valor, 0.0..=100.0)?,
             "tiempo-freno" => self.tiempo_freno = numero(nombre, valor, 0.1..=60.0)?,
@@ -1012,6 +1019,8 @@ impl Config {
             "color-hangares" => nombre_de_color(self.color_hangares),
             "color-dagger" => nombre_de_color(self.color_dagger),
             "color-aguijon" => nombre_de_color(self.color_aguijon),
+            "color-cobra" => nombre_de_color(self.color_cobra),
+            "color-libelula" => nombre_de_color(self.color_libelula),
             "escudo-hangares" => self.escudo_hangares.to_string(),
             "vida-hangares" => self.vida_hangares.to_string(),
             "explosion-hangares" => self.explosion_hangares.to_string(),
@@ -1023,7 +1032,7 @@ impl Config {
             "puntos-fuera" => self.puntos_fuera.to_string(),
             "torres-fuera" => self.torres_fuera.to_string(),
             "cazas-fuera" => self.cazas_fuera.to_string(),
-            "helicopteros-fuera" => self.helicopteros_fuera.to_string(),
+            "helicopteros-fuera" => self.aerodeslizadores_fuera.to_string(),
             "tanques-fuera" => self.mechas_fuera.to_string(),
             "ligeros-fuera" => self.ligeros.fuera.to_string(),
             "vida-puntos" => self.vida_puntos.to_string(),
@@ -1101,7 +1110,7 @@ impl Config {
             "atacantes" => self.atacantes.to_string(),
             "frente-nave" => self.frente_nave.to_string(),
             "frente-enemigos" => self.frente_enemigos.to_string(),
-            "atacantes-helicopteros" => self.atacantes_helicopteros.to_string(),
+            "atacantes-helicopteros" => self.atacantes_aerodeslizadores.to_string(),
             "freno-helicopteros" => self.freno.to_string(),
             "tiempo-freno" => self.tiempo_freno.to_string(),
             "lentitud-huida" => self.lentitud_huida.to_string(),
@@ -1120,7 +1129,7 @@ impl Config {
             "maniobra-ligeros" => self.ligeros.maniobra.to_string(),
             "separacion-enemigos" => self.separacion_enemigos.to_string(),
             "nave" => self.nave.nombre().to_owned(),
-            "modelo-helicopteros" => self.modelo_helicopteros.nombre().to_owned(),
+            "modelo-helicopteros" => self.modelo_aerodeslizadores.nombre().to_owned(),
             "modelo-cazas" => self.modelo_cazas.nombre().to_owned(),
             "godMode" => (self.sin_dano as u8).to_string(),
             "noReload" => (self.sin_gasto as u8).to_string(),
@@ -2216,17 +2225,19 @@ mod tests {
     }
 
     #[test]
-    fn los_helicopteros_se_eligen_por_su_nombre() {
-        use helicoptero::Modelo::*;
-        assert_eq!(leer("", "", &[]).unwrap().modelo_helicopteros, Cobra);
+    fn los_aerodeslizadores_se_eligen_por_su_nombre() {
+        use aerodeslizador::Modelo::*;
+        assert_eq!(leer("", "", &[]).unwrap().modelo_aerodeslizadores, Cobra);
         for (texto, modelo) in [
             ("cobra", Cobra),
             ("Libelula", Libelula),
             ("Libélula", Libelula),
         ] {
             let c = leer(&format!("modelo-helicopteros = {texto}"), "", &[]).unwrap();
-            assert_eq!(c.modelo_helicopteros, modelo);
+            assert_eq!(c.modelo_aerodeslizadores, modelo);
         }
+        let c = leer("color-cobra = 010203\ncolor-libelula = 040506", "", &[]).unwrap();
+        assert_eq!((c.color_cobra, c.color_libelula), (0x010203, 0x040506));
         let error = leer("modelo-helicopteros = Avispa", "", &[]).unwrap_err();
         assert!(error.contains("Cobra, Libelula"), "{error}");
     }

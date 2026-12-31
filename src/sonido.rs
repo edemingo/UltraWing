@@ -25,7 +25,7 @@ pub enum Sonido {
     TiroBomba,
     TiroRompescudos,
     TiroRalentizador,
-    TiroHelicoptero,
+    TiroAerodeslizador,
     TiroMecha,
     TiroCaza,
     TiroTorre,
@@ -61,7 +61,7 @@ pub enum Sonido {
     /// La nave de un nivel que revienta, y la propia que acelera hacia la siguiente.
     EstallaNave,
     Acelera,
-    /// Un helicóptero que pasa flotando, y el disparo suyo que hace ir más despacio.
+    /// Un aerodeslizador que pasa flotando, y el disparo suyo que hace ir más despacio.
     Levita,
     Frena,
     PasaCaza,
@@ -85,7 +85,7 @@ pub const SONIDOS: [Sonido; 41] = [
     TiroBomba,
     TiroRompescudos,
     TiroRalentizador,
-    TiroHelicoptero,
+    TiroAerodeslizador,
     TiroMecha,
     TiroCaza,
     TiroTorre,
@@ -130,7 +130,7 @@ impl Sonido {
     /// Los de las armas de los enemigos.
     #[cfg(test)]
     pub fn de_enemigo(self) -> bool {
-        (TiroHelicoptero as usize..=RalentizadorEnemigo as usize).contains(&(self as usize))
+        (TiroAerodeslizador as usize..=RalentizadorEnemigo as usize).contains(&(self as usize))
     }
 }
 
@@ -582,7 +582,7 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
             .sin_graves(170.0)
             .tiro(0.36),
         // Los de los enemigos: más sucios y con más eco, y más graves cuanto mayor es.
-        TiroHelicoptero => laser_sucio(0.42, 560, 0.7, [520.0, 5200.0], 0.04)
+        TiroAerodeslizador => laser_sucio(0.42, 560, 0.7, [520.0, 5200.0], 0.04)
             .apretada(4.0)
             .sin_agudos(1300.0)
             .eco(0.4, 0.4, 0.55)
@@ -1118,11 +1118,11 @@ mod tests {
     }
 
     #[test]
-    fn el_motor_es_mas_grave_que_los_helicopteros_no_tapa_nada_y_no_se_corta() {
-        let (motor, helicoptero) = (fabricar(Motor), fabricar(Levita));
-        assert!(agudeza(&motor) * 2.0 < agudeza(&helicoptero));
+    fn el_motor_es_mas_grave_que_los_aerodeslizadores_no_tapa_nada_y_no_se_corta() {
+        let (motor, aerodeslizador) = (fabricar(Motor), fabricar(Levita));
+        assert!(agudeza(&motor) * 2.0 < agudeza(&aerodeslizador));
         // Suena siempre: no tapa lo que importa.
-        for otro in [TiroNormal, TiroHelicoptero, EstallaEnemigo, HierePropio] {
+        for otro in [TiroNormal, TiroAerodeslizador, EstallaEnemigo, HierePropio] {
             assert!(fuerza(&motor) < fuerza(&fabricar(otro)) * 0.5, "{otro:?}");
         }
         // Late, pero no llega a callarse entre uno y otro.
@@ -1136,7 +1136,7 @@ mod tests {
     }
 
     #[test]
-    fn los_ortoedros_zumban_mas_grave_que_los_helicopteros_y_sin_cortes() {
+    fn los_ortoedros_zumban_mas_grave_que_los_aerodeslizadores_y_sin_cortes() {
         let [orto, hexa] = [LevitaOrtoedro, Levita].map(fabricar);
         let tiro = fuerza(&fabricar(TiroNormal));
         println!("{} {}", fuerza(&orto) / tiro, agudeza(&orto));
@@ -1152,7 +1152,7 @@ mod tests {
     }
 
     #[test]
-    fn los_helicopteros_se_oyen_menos_que_los_disparos_y_sin_cortes() {
+    fn los_aerodeslizadores_se_oyen_menos_que_los_disparos_y_sin_cortes() {
         let (levita, tiro) = (fabricar(Levita), fabricar(TiroNormal));
         // Dos a la vez, que son los que suenan como mucho.
         let (dos, uno) = (fuerza(&levita) * 2f32.sqrt(), fuerza(&tiro));

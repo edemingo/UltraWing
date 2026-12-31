@@ -37,7 +37,7 @@ El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con e
 
 ## Enemigos
 
-| Nivel | Helicópteros | Mechas | Mechas ligeros | Cazas | Torres | Torres de cohetes | Total |
+| Nivel | Aerodeslizadores | Mechas | Mechas ligeros | Cazas | Torres | Torres de cohetes | Total |
 |---|---|---|---|---|---|---|---|
 | 1 | 14 | 24 | 6 | 6 | 10 | 6 | 66 |
 | 2 | 14 | 26 | 6 | 6 | 10 | 6 | 68 |
@@ -51,7 +51,7 @@ El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con e
 | 10 | 20 | 32 | 6 | 30 | 10 | 6 | 104 |
 | 11 | 24 | 32 | 6 | 32 | 10 | 6 | 110 |
 
-La mitad de los helicópteros, los mechas, los mechas ligeros y los cazas va por fuera de la cubierta, por los costados y la panza.
+La mitad de los aerodeslizadores, los mechas, los mechas ligeros y los cazas va por fuera de la cubierta, por los costados y la panza.
 
 Los mechas ligeros son 6 en todos los niveles: tampoco los dicen los mapas, sino la configuración (`ligeros`). Un mapa puede poner los
 suyos en SETUP › LEVELS.
@@ -66,7 +66,7 @@ Todos llevan además un escudo de 10 puntos, y las torres de cohetes de 5, que h
 
 | Enemigo | Color | Disparos para eliminarlo, sin escudo | Placas que quita | Qué hace |
 |---|---|---|---|---|
-| Helicóptero | Azul | 3 | 1 | Sin hélices: vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas. Si le disparas, huye y se esconde |
+| Aerodeslizador | Amarillo o rojo, según el modelo | 3 | 1 | Vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas. Si le disparas, huye y se esconde |
 | Mecha | Naranja | 4 | 1 | Un robot que patrulla sin parar una zona, trepa por las construcciones y salta de una a otra, o anda por los costados y la panza. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas: la boca del cañón lo avisa con su color. Trepando no dispara. No alcanza a quien tiene justo encima |
 | Caza | Rojo | 7 | 2 | Vuela alrededor de lo que defiende. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
 | Torre | Gris azulado | 43 | 2 | Una torre enorme, quieta: hay cinco en cada borde de la cubierta, y otras por los costados y la panza. Cada 1,2 segundos dispara a quien tiene delante. Con 5 disparos se le rompe el cañón y deja de hacerlo |

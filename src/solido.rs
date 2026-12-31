@@ -309,14 +309,15 @@ impl Solido {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{caza, helicoptero, mecha};
+    use crate::{aerodeslizador, caza, mecha};
 
     #[test]
     fn pierde_las_caras_de_una_en_una_empezando_por_la_que_recibe() {
         let cazas = (caza::MODELOS.iter()).map(|m| (caza::forma(*m), 12));
         let mechas = [(mecha::forma(false), 6), (mecha::forma(true), 4)];
-        let helicopteros = (helicoptero::MODELOS.iter()).map(|m| (helicoptero::forma(*m), 4));
-        let todas = cazas.chain(mechas).chain(helicopteros);
+        let aerodeslizadores =
+            (aerodeslizador::MODELOS.iter()).map(|m| (aerodeslizador::forma(*m), 4));
+        let todas = cazas.chain(mechas).chain(aerodeslizadores);
         for (forma, caras) in todas {
             let mut s = Solido::new(forma, 0.4);
             let lado = unitario([1.0, 0.2, 0.1]);

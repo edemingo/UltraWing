@@ -1,5 +1,6 @@
 //! Los enemigos: qué tipos hay, qué ven y qué deciden hacer.
 
+use crate::aerodeslizador::{self, Aerodeslizador, Plan, PorFuera};
 use crate::armas::{Arma, Auxiliar};
 use crate::atencion::{Atencion, DUDA};
 use crate::caza::{self, Caza};
@@ -8,7 +9,6 @@ use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
 use crate::fichas::{Auxiliares, repartido};
 use crate::freno::Freno;
 use crate::gravedad::ARRIBA;
-use crate::helicoptero::{self, Helicoptero, Plan, PorFuera};
 use crate::mates::*;
 use crate::mecha::{self, Mecha};
 use crate::mundo::{IMPACTO, VELOCIDAD_DISPARO};
@@ -20,7 +20,7 @@ use crate::torre::{Medidas, Torre};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tipo {
-    Helicoptero,
+    Aerodeslizador,
     Mecha,
     Caza,
     Ortoedro,
@@ -30,7 +30,7 @@ pub enum Tipo {
 }
 
 pub const TIPOS: [Tipo; 6] = [
-    Tipo::Helicoptero,
+    Tipo::Aerodeslizador,
     Tipo::Mecha,
     Tipo::Caza,
     Tipo::Ortoedro,
@@ -42,7 +42,7 @@ impl Tipo {
     /// Nombre en la configuración.
     pub fn nombre(self) -> &'static str {
         match self {
-            Self::Helicoptero => "helicopteros",
+            Self::Aerodeslizador => "helicopteros",
             Self::Mecha => "tanques",
             Self::Caza => "cazas",
             Self::Ortoedro => "ortoedros",
@@ -54,9 +54,9 @@ impl Tipo {
     fn solido(self, config: &Config) -> Solido {
         let de_pie = |m: &Medidas, pisos| Forma::ortoedro([m.radio, m.alto / 2.0, m.radio], pisos);
         let (forma, radio) = match self {
-            Self::Helicoptero => (
-                helicoptero::forma(config.modelo_helicopteros),
-                helicoptero::TAMANO,
+            Self::Aerodeslizador => (
+                aerodeslizador::forma(config.modelo_aerodeslizadores),
+                aerodeslizador::TAMANO,
             ),
             Self::Mecha | Self::Ligero => (mecha::forma(self == Self::Ligero), 1.0),
             Self::Caza => (caza::forma(config.modelo_cazas), caza::TAMANO),
@@ -69,7 +69,7 @@ impl Tipo {
     /// Lo que mide de punta a punta, en huecos.
     pub fn largo(self) -> f32 {
         match self {
-            Self::Helicoptero => 2.0 * helicoptero::TAMANO,
+            Self::Aerodeslizador => 2.0 * aerodeslizador::TAMANO,
             Self::Mecha | Self::Ligero => mecha::ANCHO,
             Self::Caza => 2.0 * caza::TAMANO,
             Self::Ortoedro | Self::Lanzacohetes => 2.0,
@@ -94,7 +94,7 @@ impl Tipo {
     /// Lo agudo que suena: los mayores, más graves.
     pub fn tono(self) -> f32 {
         match self {
-            Self::Helicoptero => 1.3,
+            Self::Aerodeslizador => 1.3,
             Self::Mecha => 1.0,
             Self::Ligero => 1.4,
             Self::Caza => 0.78,
@@ -106,7 +106,7 @@ impl Tipo {
     /// Lo que se oye cuando dispara con su arma principal.
     pub fn tiro(self) -> Sonido {
         match self {
-            Self::Helicoptero => Sonido::TiroHelicoptero,
+            Self::Aerodeslizador => Sonido::TiroAerodeslizador,
             Self::Mecha | Self::Ligero => Sonido::TiroMecha,
             Self::Caza => Sonido::TiroCaza,
             Self::Ortoedro => Sonido::TiroTorre,
@@ -117,7 +117,7 @@ impl Tipo {
     /// Lo que se oye cuando pasa cerca. A un mecha se le oyen los pasos.
     pub fn zumbido(self) -> Option<Sonido> {
         match self {
-            Self::Helicoptero => Some(Sonido::Levita),
+            Self::Aerodeslizador => Some(Sonido::Levita),
             Self::Mecha | Self::Ligero | Self::Lanzacohetes => None,
             Self::Ortoedro => Some(Sonido::LevitaOrtoedro),
             Self::Caza => Some(Sonido::PasaCaza),
@@ -139,12 +139,12 @@ impl Tipo {
 
     /// Los que con sus disparos hacen ir más despacio.
     pub fn frena(self) -> bool {
-        self == Self::Helicoptero
+        self == Self::Aerodeslizador
     }
 
     /// Los que huyen a esconderse cuando les disparan, aunque vean al jugador.
     pub fn huye(self) -> bool {
-        self == Self::Helicoptero
+        self == Self::Aerodeslizador
     }
 
     /// Las torres, que vigilan desde fuera del tablero.
@@ -263,9 +263,9 @@ pub enum Tiro {
 pub struct Enemigo {
     pub tipo: Tipo,
     pub cuerpo: Cuerpo,
-    /// Si es un caza o un helicóptero, quien lo lleva.
+    /// Si es un caza o un aerodeslizador, quien lo lleva.
     pub caza: Option<Caza>,
-    pub helicoptero: Option<Helicoptero>,
+    pub aerodeslizador: Option<Aerodeslizador>,
     pub color: u32,
     /// Las que lleva, el daño de cada proyectil de las principales y lo que quita a un escudo la otra.
     principal: Option<Arma>,
@@ -382,7 +382,7 @@ fn pasa_por([x, z]: [f32; 2], hasta: [f32; 2], estorban: &[([f32; 2], f32)]) -> 
 /// Reparte los turnos de disparo entre los que ven al jugador y están cara a cara con él. Quien tiene uno lo conserva
 /// mientras siga así; los que quedan libres son para los más cercanos. Los que acaban de recibir un
 /// disparo van antes, aunque tengan que quitárselo a otro.
-/// Los helicópteros tienen los suyos aparte, que son los segundos de `atacantes`. Las torres no los
+/// Los aerodeslizadores tienen los suyos aparte, que son los segundos de `atacantes`. Las torres no los
 /// necesitan.
 pub fn repartir_turnos(enemigos: &mut [Enemigo], atacantes: [usize; 2], jugador: Option<Jugador>) {
     for e in enemigos.iter_mut().filter(|e| e.tipo.vigila()) {
@@ -437,13 +437,14 @@ impl Enemigo {
                 }
                 // En el suelo no cabe: al empezar a volar busca una altura.
                 Tipo::Caza => Cuerpo::nave(tipo.solido(config), [sitio[0], 0.0, sitio[1]]),
-                Tipo::Helicoptero | Tipo::Ortoedro | Tipo::Lanzacohetes => {
-                    Cuerpo::nave(tipo.solido(config), [sitio[0], helicoptero::BAJO, sitio[1]])
-                }
+                Tipo::Aerodeslizador | Tipo::Ortoedro | Tipo::Lanzacohetes => Cuerpo::nave(
+                    tipo.solido(config),
+                    [sitio[0], aerodeslizador::BAJO, sitio[1]],
+                ),
             },
-            helicoptero: (tipo == Tipo::Helicoptero).then(|| {
+            aerodeslizador: (tipo == Tipo::Aerodeslizador).then(|| {
                 let fase = sitio[0] * 1.7 + sitio[1] * 2.3;
-                Helicoptero::new(config.modelo_helicopteros, fase)
+                Aerodeslizador::new(config.modelo_aerodeslizadores, fase)
             }),
             caza: (tipo == Tipo::Caza)
                 .then(|| Caza::new(sitio[0] * 1.7 + sitio[1] * 2.3, config.velocidad_enemigos)),
@@ -513,8 +514,8 @@ impl Enemigo {
         if let Some(caza) = &mut suyo.caza {
             *caza = Caza::new(0.0, config.velocidad_enemigos);
         }
-        if let Some(h) = &mut suyo.helicoptero {
-            *h = Helicoptero::new(config.modelo_helicopteros, 0.0);
+        if let Some(h) = &mut suyo.aerodeslizador {
+            *h = Aerodeslizador::new(config.modelo_aerodeslizadores, 0.0);
         }
         if tipo.es_mecha() {
             let mecha = Mecha::new(tipo.talle(), 0.0);
@@ -746,8 +747,8 @@ impl Enemigo {
     pub fn toca(&self, punto: V3, margen: f32) -> bool {
         let radio = if self.caza.is_some() {
             caza::BLANCO
-        } else if self.helicoptero.is_some() {
-            helicoptero::BLANCO
+        } else if self.aerodeslizador.is_some() {
+            aerodeslizador::BLANCO
         } else {
             IMPACTO
         };
@@ -756,7 +757,7 @@ impl Enemigo {
 
     /// De dónde salen sus disparos.
     pub fn boca(&self) -> V3 {
-        match &self.helicoptero {
+        match &self.aerodeslizador {
             Some(h) => suma(self.cuerpo.centro(), h.boca()),
             None => self.cuerpo.boca(),
         }
@@ -765,7 +766,7 @@ impl Enemigo {
     /// Dónde se ve que va más despacio: el centro de lo que se mueve en él, y su radio.
     pub fn bulto(&self) -> (V3, f32) {
         let radio = match self.tipo {
-            Tipo::Helicoptero => helicoptero::BLANCO,
+            Tipo::Aerodeslizador => aerodeslizador::BLANCO,
             Tipo::Caza => caza::BLANCO,
             Tipo::Mecha | Tipo::Ligero => 0.95,
             Tipo::Ortoedro => 1.3,
@@ -829,7 +830,7 @@ impl Enemigo {
         let llano = |[x, _, z]: V3| [x, 0.0, z];
         let (mecha, torre) = (&self.cuerpo.mecha, &self.cuerpo.torre);
         me_mira
-            && match (&self.caza, &self.helicoptero, mecha, torre) {
+            && match (&self.caza, &self.aerodeslizador, mecha, torre) {
                 (Some(caza), ..) => dentro_del_cono(caza.frente(), hacia, mio),
                 (_, Some(h), ..) => {
                     let hacia = h.base.hacia(llano(h.base.traer(hacia)));
@@ -877,7 +878,7 @@ impl Enemigo {
             caza.base().poner(arriba);
             self.cuerpo.volando(caza.giro(), caza.base().arriba());
         }
-        if let Some(h) = &mut self.helicoptero {
+        if let Some(h) = &mut self.aerodeslizador {
             h.base.poner(arriba);
             self.cuerpo.volando(h.giro(), h.base.arriba());
         }
@@ -934,7 +935,7 @@ impl Enemigo {
             }
             return dispara;
         }
-        if self.helicoptero.is_some() {
+        if self.aerodeslizador.is_some() {
             self.volar_despacio(segundos, tablero, jugador, otros, azar);
         } else if self.cuerpo.marco.is_some() {
             self.andar_por_el_casco(segundos, tablero, jugador, otros, azar);
@@ -955,7 +956,7 @@ impl Enemigo {
     /// Un mecha gira el torso hacia donde estará el jugador, o al frente si no lo ve. Devuelve si ya
     /// le apunta; los demás no lo necesitan.
     fn apuntar(&mut self, segundos: f32, jugador: Option<Jugador>) -> bool {
-        if let Some(h) = &self.helicoptero {
+        if let Some(h) = &self.aerodeslizador {
             let desde = self.cuerpo.centro();
             return jugador.is_some_and(|j| h.apunta(desde, j.donde_estara(desde)));
         }
@@ -993,7 +994,7 @@ impl Enemigo {
         (lleva as f32 / (solido.total() * dureza) as f32).min(1.0)
     }
 
-    /// Un helicóptero va por los mismos caminos que quien va por el suelo, pero por el aire. Mira a quien
+    /// Un aerodeslizador va por los mismos caminos que quien va por el suelo, pero por el aire. Mira a quien
     /// ataca, y si no, hacia donde va.
     fn volar_despacio(
         &mut self,
@@ -1013,7 +1014,7 @@ impl Enemigo {
                 esconderse: peligro.filter(|_| blanco.is_none()),
                 rapidez: self.rapidez(),
             };
-            if let Some(h) = &mut self.helicoptero {
+            if let Some(h) = &mut self.aerodeslizador {
                 let queda = h.volar_por_fuera(segundos, desde, &plan, tablero, otros, azar);
                 self.cuerpo.poner(queda);
                 self.cuerpo.volando(h.giro(), h.base.arriba());
@@ -1030,7 +1031,7 @@ impl Enemigo {
             esconderse: self.atencion.en_alerta(),
         };
         let antes = self.cuerpo.sitio;
-        let Some(h) = &mut self.helicoptero else {
+        let Some(h) = &mut self.aerodeslizador else {
             return;
         };
         let queda = h.volar(segundos, desde, &plan, tablero, otros, azar);
@@ -1328,8 +1329,8 @@ impl Enemigo {
     /// Va a donde no lo vean desde el peligro, y se queda ahí.
     fn cubrirse(&mut self, tablero: &Tablero, peligro: V3) -> Option<[f32; 2]> {
         // Los que vuelan bajan a esconderse.
-        let alto = if self.helicoptero.is_some() {
-            helicoptero::BAJO
+        let alto = if self.aerodeslizador.is_some() {
+            aerodeslizador::BAJO
         } else {
             self.cuerpo.altura()
         };

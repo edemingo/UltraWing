@@ -1,5 +1,6 @@
 //! Cámara y dibujo en 3D con OpenGL.
 
+use crate::aerodeslizador;
 use crate::armas::{Arma, COLOR_BOMBAS, Premio};
 use crate::atencion::{Atencion, Senal};
 use crate::casco::{self, Casco, Plano};
@@ -12,7 +13,6 @@ use crate::enemigos::{Enemigo, se_ven};
 use crate::flota::{self, Flota, Postura, Rota, Rotor};
 use crate::gravedad::{ARRIBA, Base};
 use crate::hangares::{Brillo, Hangar};
-use crate::helicoptero::Tono;
 use crate::huella::Ventana;
 use crate::mates::*;
 use crate::mecha::{
@@ -1886,46 +1886,64 @@ impl Estampa {
     }
 }
 
-/// Un caza, listo para dibujar: dónde está y cómo mira, sus colores y las placas que conserva.
-struct EstampaDeCaza {
-    modelo: caza::Modelo,
+/// Un caza o un aerodeslizador, listo para dibujar: cuál es, contando los de los cazas y luego los otros, dónde está
+/// y cómo mira, sus colores y las placas que conserva.
+struct EstampaDeNave {
+    cual: usize,
     postura: [f32; 16],
     tonos: [f32; 4 * caza::piezas::TONOS],
     vivas: [f32; caza::piezas::PLACAS],
     cerca: bool,
 }
 
-/// Los cazas que se ven. Son macizos; la burbuja del Dagger va aparte, con lo que es de cristal.
-fn estampas_de_cazas(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeCaza> {
-    let modelo = mundo.modelo_cazas();
+/// Los cazas y los aerodeslizadores que se ven. Son macizos; la burbuja del Dagger va aparte, con lo que es de cristal.
+fn estampas_de_naves(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeNave> {
     (mundo.enemigos.iter())
-        .filter_map(|e| Some((e, e.caza.as_ref()?)))
-        .filter(|(e, _)| camara.puede_ver(aspecto, &mundo.tablero, e.cuerpo.centro(), ABULTA))
-        .map(|(e, caza)| {
-            let (centro, giro) = (e.cuerpo.centro(), caza.giro());
+        .filter(|e| e.caza.is_some() || e.aerodeslizador.is_some())
+        .filter(|e| camara.puede_ver(aspecto, &mundo.tablero, e.cuerpo.centro(), ABULTA))
+        .filter_map(|e| {
+            let (color, brillo) = (rgb(mundo.pintura(e)), e.brillo());
+            let (cual, giro, tamano, tonos) = match (&e.caza, &e.aerodeslizador) {
+                (Some(c), _) => {
+                    let m = mundo.modelo_cazas();
+                    (
+                        m as usize,
+                        c.giro(),
+                        TAMANO_DEL_CAZA,
+                        m.tonos(color, brillo),
+                    )
+                }
+                (_, Some(a)) => {
+                    let (cual, tonos) = (a.modelo as usize, a.modelo.tonos(color, brillo));
+                    let cual = caza::MODELOS.len() + cual;
+                    (cual, a.giro(), aerodeslizador::TAMANO, tonos)
+                }
+                _ => return None,
+            };
+            let centro = e.cuerpo.centro();
             let mut postura = [0.0; 16];
             for (i, eje) in [[1.0, 0.0, 0.0], ARRIBA, [0.0, 0.0, 1.0]]
                 .into_iter()
                 .enumerate()
             {
-                postura[4 * i..4 * i + 3].copy_from_slice(&por(giro.girar(eje), TAMANO_DEL_CAZA));
+                postura[4 * i..4 * i + 3].copy_from_slice(&por(giro.girar(eje), tamano));
             }
             postura[12..15].copy_from_slice(&centro);
             postura[15] = 1.0;
-            EstampaDeCaza {
-                modelo,
+            Some(EstampaDeNave {
+                cual,
                 postura,
-                tonos: modelo.tonos(rgb(mundo.pintura(e)), e.brillo()),
+                tonos,
                 vivas: std::array::from_fn(|i| e.cuerpo.solido.conserva(i) as u8 as f32),
                 cerca: largo(resta(centro, camara.ojo)) < 2.0 * DETALLE,
-            }
+            })
         })
         .collect()
 }
 
-/// Las piezas de un caza, igual que las de un mecha: en el color van su hueso, que es siempre el mismo, su tono y
+/// Las piezas de un caza o de un aerodeslizador, igual que las de un mecha: en el color van su hueso, que es siempre el mismo, su tono y
 /// su placa.
-fn malla_del_caza(piezas: &[PiezaDeCaza]) -> (Malla, i32) {
+fn malla_de_la_nave(piezas: &[PiezaDeCaza]) -> (Malla, i32) {
     let mut malla = Malla::default();
     let mut detalles = 0;
     for fina in [false, true] {
@@ -2131,21 +2149,7 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
                     }
                 });
             }
-            continue;
         }
-        poner(centro, &|malla| {
-            poner_cuerpo(malla, &e.cuerpo, rgb(e.color), e.brillo());
-            if let Some(h) = &e.helicoptero {
-                for (t, tono) in h.adornos() {
-                    let t = t.map(|v| suma(centro, h.llevar(v)));
-                    let color = match tono {
-                        Tono::Cristal => suma(por(rgb(e.color), 0.45), [0.5; 3]),
-                        Tono::Metal => por(rgb(e.color), 0.45),
-                    };
-                    malla.triangulo(t, color, 0.9, BORDE);
-                }
-            }
-        });
     }
     cosas.sort_by(|a, b| b.0.total_cmp(&a.0));
     Malla(cosas.into_iter().flat_map(|(_, malla)| malla.0).collect())
@@ -2215,7 +2219,7 @@ fn luz_de_los_hangares(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
 /// Un resplandor que mide más que esto es el de algo grande: un objetivo o una torre.
 const GRANDE: f32 = 3.0;
 
-/// Lo que solo es luz: el interior y el halo de los cuerpos, los disparos, los destellos y
+/// Lo que solo es luz: las llamas de los motores, los disparos, los destellos y
 /// los trozos que saltan.
 fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> Malla {
     let mut malla = Malla::default();
@@ -2224,11 +2228,6 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     let blanco = [1.0; 3];
     // El corazón de un fuego es más claro.
     let claro = |color: V3| suma(por(color, 0.65), por(blanco, 0.35));
-    let cuerpo = |malla: &mut Malla, centro: V3, color: V3, brillo: f32, halo: f32| {
-        malla.halo(camara, centro, RADIO * halo, color, 0.45 * brillo);
-        let dentro = suma(por(color, 0.75), por(blanco, 0.25));
-        malla.halo(camara, centro, RADIO * 1.05, dentro, 0.75 * brillo);
-    };
     if mundo.vivo() {
         // Las llamas de los motores, más largas cuanto más corre.
         let (giro, empuje) = (mundo.nave.giro(), mundo.empuje());
@@ -2264,16 +2263,6 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     // Los fuegos de los enemigos, con la fuerza en negativo: si se sumaran al resplandor de su cuerpo, el azul de un
     // caza rojo se vería violeta. Van encima de los cuerpos.
     let mut fuegos = Malla::default();
-    for (e, h) in (mundo.enemigos.iter()).filter_map(|e| Some((e, e.helicoptero.as_ref()?))) {
-        // Lo que lo sostiene en el aire, en vez de unas hélices.
-        let centro = e.cuerpo.centro();
-        if se_ven(&mundo.tablero, camara.ojo, centro) {
-            let color = rgb(mundo.motores_de(e));
-            for (luz, radio) in h.luces() {
-                fuegos.halo(camara, suma(centro, luz), radio, color, -1.5);
-            }
-        }
-    }
     for (e, caza) in mundo
         .enemigos
         .iter()
@@ -2287,6 +2276,18 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 let en = |z: f32| suma(centro, por(giro.girar([x, y, z]), TAMANO_DEL_CAZA));
                 fuegos.halo(camara, en(z + 0.03), 0.12, fuego, -1.4);
                 fuegos.estela(camara, en(z + 0.75), en(z), 0.075, fuego, -1.8);
+            }
+        }
+    }
+    for (e, a) in (mundo.enemigos.iter()).filter_map(|e| Some((e, e.aerodeslizador.as_ref()?))) {
+        // Las suyas son más cortas, para que se les vea la cola.
+        let centro = e.cuerpo.centro();
+        if se_ven(&mundo.tablero, camara.ojo, centro) {
+            let fuego = rgb(mundo.motores_de(e));
+            for [x, y, z] in a.modelo.toberas() {
+                let en = |z: f32| suma(centro, a.llevar([x, y, z]));
+                fuegos.halo(camara, en(z + 0.03), 0.09, fuego, -1.4);
+                fuegos.estela(camara, en(z + 0.4), en(z), 0.06, fuego, -1.8);
             }
         }
     }
@@ -2310,22 +2311,10 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     }
     for e in &mundo.enemigos {
         // El resplandor se vería a través de los muros, y los delataría.
-        let vigila = e.tipo.vigila();
-        let centro = if vigila {
-            e.cuerpo.boca()
-        } else {
-            e.cuerpo.centro()
-        };
-        if se_ven(&mundo.tablero, camara.ojo, centro) {
-            if vigila {
-                // Se enciende según se acerca su disparo.
-                if !e.desarmada() {
-                    bocas.extend((e.cuerpo.bocas().into_iter().flatten()).map(|b| (b, e.brillo())));
-                }
-            } else if e.cuerpo.mecha.is_none() && e.caza.is_none() {
-                // Los mechas y los cazas son macizos: no se les ve la luz de dentro.
-                cuerpo(&mut malla, centro, rgb(e.color), 0.7 * e.brillo(), 2.6);
-            }
+        let armada = e.tipo.vigila() && !e.desarmada();
+        if armada && se_ven(&mundo.tablero, camara.ojo, e.cuerpo.boca()) {
+            // La boca de una torre se enciende según se acerca su disparo.
+            bocas.extend((e.cuerpo.bocas().into_iter().flatten()).map(|b| (b, e.brillo())));
         }
         if se_ven(&mundo.tablero, camara.ojo, e.cuerpo.cabeza()) {
             let arriba = por(e.cuerpo.arriba(), e.alto_de_la_senal());
@@ -2842,7 +2831,7 @@ struct Imagen {
     descarga: Malla,
     torres: Vec<EstampaDeTorre>,
     mechas: Vec<Estampa>,
-    cazas: Vec<EstampaDeCaza>,
+    naves: Vec<EstampaDeNave>,
     cristal: Malla,
     luz: Malla,
     luces: [f32; LUCES * 4],
@@ -2933,8 +2922,8 @@ struct Pintor {
     ligero: Buffer,
     detalles_de_ligero: i32,
     detalles: i32,
-    /// Las de los cazas, igual, en el orden de sus modelos.
-    cazas: Vec<(Buffer, i32)>,
+    /// Las de los cazas, igual, en el orden de sus modelos, y detrás las de los aerodeslizadores.
+    naves: Vec<(Buffer, i32)>,
     /// Lo mismo, de una torre.
     torre: Buffer,
     detalles_de_torre: i32,
@@ -3119,11 +3108,11 @@ impl Pintor {
                 let cuantos = if m.cerca { malla.vertices } else { detalles };
                 malla.dibujar_solo(gl, cuantos);
             }
-            for d in &imagen.cazas {
+            for d in &imagen.naves {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &d.postura);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &d.tonos);
                 gl.uniform_1_f32_slice(donde[2].as_ref(), &d.vivas);
-                let (malla, detalles) = &self.cazas[d.modelo as usize];
+                let (malla, detalles) = &self.naves[d.cual];
                 malla.dibujar_solo(gl, if d.cerca { malla.vertices } else { *detalles });
             }
 
@@ -3226,12 +3215,13 @@ impl Escena {
         let (piezas, detalles_de_ligero) = malla_del_mecha(mecha::ligero::piezas());
         let mut ligero = Buffer::new(gl)?;
         ligero.cargar(gl, &piezas);
-        let mut cazas = Vec::new();
-        for modelo in caza::MODELOS {
-            let (piezas, detalles) = malla_del_caza(modelo.piezas());
+        let mut naves = Vec::new();
+        let aerodeslizadores = aerodeslizador::MODELOS.map(|m| m.piezas());
+        for piezas in (caza::MODELOS.map(|m| m.piezas()).into_iter()).chain(aerodeslizadores) {
+            let (piezas, detalles) = malla_de_la_nave(piezas);
             let mut malla = Buffer::new(gl)?;
             malla.cargar(gl, &piezas);
-            cazas.push((malla, detalles));
+            naves.push((malla, detalles));
         }
         let (piezas, detalles_de_torre) = malla_de_la_torre(piezas_de_la_torre());
         let mut torre = Buffer::new(gl)?;
@@ -3260,7 +3250,7 @@ impl Escena {
             detalles,
             ligero,
             detalles_de_ligero,
-            cazas,
+            naves,
             torre,
             detalles_de_torre,
             lanzacohetes,
@@ -3437,7 +3427,7 @@ impl Escena {
             descarga: malla_descarga(mundo, camara, self.color),
             torres: estampas_de_torres(mundo, camara, zona.aspect_ratio()),
             mechas: estampas(mundo, camara, zona.aspect_ratio()),
-            cazas: estampas_de_cazas(mundo, camara, zona.aspect_ratio()),
+            naves: estampas_de_naves(mundo, camara, zona.aspect_ratio()),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
             luz,
             luces,

@@ -1,0 +1,1 @@
+PARADA=1 QUIETOS=1 POSA=1 SINMARCA=1 SINNAVE=1 YO=0,1.6,-2.5 ESCENA="heli:Cobra 2.35 1.95 4.9 ${EH:-40};mecha 0.95 0 3.9 20 -20 FF4628;ligero -0.95 0 3.9 -20 20 FF4628;caza:Dagger -2.3 2.25 3.4 -25" CAM=30.0,1.5,0.9,30.0,1.35,6.7,50 f enem "$P;2.4 foto a;2.9 fin" --plantilla $M

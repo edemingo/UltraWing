@@ -1,5 +1,6 @@
 //! UltraWing: una nave que nunca se para, por un laberinto de muros y edificios con túneles.
 
+mod aerodeslizador;
 mod ajustes;
 mod armas;
 mod atencion;
@@ -20,7 +21,6 @@ mod freno;
 mod gravedad;
 mod hangar;
 mod hangares;
-mod helicoptero;
 mod huella;
 mod idioma;
 mod juego;

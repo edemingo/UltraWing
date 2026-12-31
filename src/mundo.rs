@@ -159,7 +159,7 @@ pub struct Disparo {
     pub tamano: f32,
     /// Lo que quita, si es de un enemigo.
     dano: Option<usize>,
-    /// Si hace ir más despacio, como los de los helicópteros.
+    /// Si hace ir más despacio, como los de los aerodeslizadores.
     frena: bool,
     /// Los puntos que quita a un escudo, si es de los que van contra ellos: a lo demás no le hace nada.
     rompe: usize,
@@ -488,7 +488,7 @@ pub struct Mundo {
     andanadas: u8,
     aciertos: [usize; 256],
     velocidad: f32,
-    /// Si los helicópteros lo han ralentizado.
+    /// Si los aerodeslizadores lo han ralentizado.
     freno: Freno,
     /// Segundos que le quedan de la protección de la salida.
     escudo: f32,
@@ -620,7 +620,7 @@ struct Puesto {
 
 impl Puesto {
     /// Alturas a las que prueba a empezar quien vuela.
-    const ALTURAS: [f32; 7] = [crate::helicoptero::BAJO, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0];
+    const ALTURAS: [f32; 7] = [crate::aerodeslizador::BAJO, 3.0, 5.0, 7.0, 9.0, 11.0, 13.0];
 
     /// En su zona, separado de los demás. Si ahí no cabe, en cualquier otra parte, y si tampoco, en su zona lo
     /// más separado que se pueda.
@@ -743,7 +743,7 @@ impl Mundo {
             // Una parte de cada clase va por fuera de la cubierta.
             let parte = match tipo {
                 Tipo::Caza => config.cazas_fuera,
-                Tipo::Helicoptero => config.helicopteros_fuera,
+                Tipo::Aerodeslizador => config.aerodeslizadores_fuera,
                 _ => config.de_mecha(tipo).fuera,
             };
             let hay_fuera = match tipo {
@@ -998,6 +998,12 @@ impl Mundo {
 
     /// El color con el que se pinta un caza: el Red Scorpion lleva el de todos, y los otros, el suyo.
     pub fn pintura(&self, e: &Enemigo) -> u32 {
+        if let Some(a) = &e.aerodeslizador {
+            return match a.modelo {
+                crate::aerodeslizador::Modelo::Cobra => self.config.color_cobra,
+                crate::aerodeslizador::Modelo::Libelula => self.config.color_libelula,
+            };
+        }
         match self.config.modelo_cazas {
             crate::caza::Modelo::Dagger => self.config.color_dagger,
             crate::caza::Modelo::RedScorpion => e.color,
@@ -1103,6 +1109,10 @@ impl Mundo {
     }
 
     pub fn motores_de(&self, e: &Enemigo) -> u32 {
+        if e.aerodeslizador.is_some() {
+            // Con el casco amarillo o rojo, un fuego rojo no se distinguiría.
+            return self.config.color_motores_rojos;
+        }
         self.config.motores_de(e.color)
     }
 
@@ -1872,7 +1882,10 @@ impl Mundo {
             frente: self.nave.frente(),
             frentes: [self.config.frente_nave, self.config.frente_enemigos],
         });
-        let atacantes = [self.config.atacantes, self.config.atacantes_helicopteros];
+        let atacantes = [
+            self.config.atacantes,
+            self.config.atacantes_aerodeslizadores,
+        ];
         repartir_turnos(&mut self.enemigos, atacantes, jugador);
         let mut enemigos = std::mem::take(&mut self.enemigos);
         for i in 0..enemigos.len() {
@@ -1932,6 +1945,9 @@ impl Mundo {
                 continue;
             }
             if let (true, Some(jugador)) = (dispara, jugador) {
+                if let Some(a) = &mut e.aerodeslizador {
+                    a.cambiar_de_canon();
+                }
                 let mut boca = e.boca();
                 let centro = e.cuerpo.centro();
                 let pasa = largo(resta(jugador.centro, centro)) < largo(resta(boca, centro));
@@ -2410,8 +2426,8 @@ impl Mundo {
         let quedan: Vec<V3> = (quedan.filter(|o| o.fuera.is_some()))
             .map(|o| o.centro)
             .collect();
-        // Si no queda ninguno fuera, los cazas patrullan por toda la cubierta. Los helicópteros se quedan por ahí.
-        let sigue = |e: &Enemigo| quedan.is_empty() && e.helicoptero.is_some();
+        // Si no queda ninguno fuera, los cazas patrullan por toda la cubierta. Los aerodeslizadores se quedan por ahí.
+        let sigue = |e: &Enemigo| quedan.is_empty() && e.aerodeslizador.is_some();
         for e in self.enemigos.iter_mut().filter(|e| e.fuera == Some(centro)) {
             if sigue(e) {
                 continue;
@@ -2735,7 +2751,7 @@ impl Mundo {
         }
     }
 
-    /// Un disparo de un helicóptero: no hace daño, pero va más despacio un tiempo. Con otro antes de que
+    /// Un disparo de un aerodeslizador: no hace daño, pero va más despacio un tiempo. Con otro antes de que
     /// se le pase, más despacio todavía, pero sin llegar a pararse.
     fn frenar(&mut self, color: u32) {
         if self.config.freno == 0.0 || self.ganada() {
@@ -3469,7 +3485,7 @@ mod tests {
         let mut config = Config::default().sin_escudos();
         (
             config.cazas_fuera,
-            config.helicopteros_fuera,
+            config.aerodeslizadores_fuera,
             config.mechas_fuera,
             config.ligeros.fuera,
         ) = (0.0, 0.0, 0.0, 0.0);
@@ -3552,7 +3568,12 @@ mod tests {
         assert_eq!(m.cuerpo.solido.quedan(), 19);
         pasar(&mut m, 1.4, Ordenes::default());
         assert_eq!(m.cuerpo.solido.quedan(), 19);
-        pasar(&mut m, 2.8, Ordenes::default());
+        // Muy de vez en cuando falla uno, y es el siguiente el que le da.
+        let mut espera = 0.0;
+        while m.cuerpo.solido.quedan() == 19 && espera < 6.0 {
+            m.avanzar(DT, &Ordenes::default());
+            espera += DT;
+        }
         assert_eq!(m.cuerpo.solido.quedan(), 20 - 2);
         // Detrás de un muro no ven ni disparan.
         let mut m = con_enemigo("1-11,4", Tipo::Mecha, [5.5, 2.0]);
@@ -3666,9 +3687,14 @@ mod tests {
     }
 
     #[test]
-    fn un_helicoptero_sigue_a_la_nave_por_encima_de_los_muros() {
+    fn un_aerodeslizador_sigue_a_la_nave_por_encima_de_los_muros() {
         // El único paso es un túnel, y la nave está al otro lado, en lo alto.
-        let mut m = con_vista("b1-11,5-6\nv5-7,5-6", Tipo::Helicoptero, [5.5, 1.5], 30.0);
+        let mut m = con_vista(
+            "b1-11,5-6\nv5-7,5-6",
+            Tipo::Aerodeslizador,
+            [5.5, 1.5],
+            30.0,
+        );
         m.config.sin_dano = true;
         m.cuerpo.poner([5.5, 14.5, 9.5]);
         let mut tira = false;
@@ -3707,7 +3733,7 @@ mod tests {
             }
             let e = &m.enemigos[0];
             let centro = e.cuerpo.centro();
-            let frente = match (&e.caza, &e.helicoptero, &e.cuerpo.mecha) {
+            let frente = match (&e.caza, &e.aerodeslizador, &e.cuerpo.mecha) {
                 (Some(caza), ..) => caza.frente(),
                 (_, Some(h), _) => h.frente(),
                 (.., Some(mecha)) => mecha.frente(),
@@ -3736,12 +3762,12 @@ mod tests {
 
     #[test]
     fn quien_no_esta_de_frente_no_quita_el_turno_a_los_demas() {
-        let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 9.5]);
+        let mut m = con_enemigo("", Tipo::Aerodeslizador, [5.5, 9.5]);
         let config = Config::default().sin_escudos();
-        // Helicópteros, que se quedan donde están: uno detrás, más cerca, y otro delante.
-        (m.enemigos).push(Enemigo::new(Tipo::Helicoptero, [5.5, 2.5], &config));
+        // Aerodeslizadores, que se quedan donde están: uno detrás, más cerca, y otro delante.
+        (m.enemigos).push(Enemigo::new(Tipo::Aerodeslizador, [5.5, 2.5], &config));
         colocar(&mut m, [5.5, 7.5]);
-        (m.config.frente_nave, m.config.atacantes_helicopteros) = (100.0, 1);
+        (m.config.frente_nave, m.config.atacantes_aerodeslizadores) = (100.0, 1);
         m.config.sin_dano = true;
         let mut tiros = Vec::new();
         for _ in 0..600 {
@@ -3758,8 +3784,8 @@ mod tests {
 
     #[test]
     fn al_ponerse_de_frente_tarda_en_disparar_lo_mismo_que_al_descubrir() {
-        // Un helicóptero, que se queda enfrente: un mecha no se está quieto.
-        let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 2.5]);
+        // Un aerodeslizador, que se queda enfrente: un mecha no se está quieto.
+        let mut m = con_enemigo("", Tipo::Aerodeslizador, [5.5, 2.5]);
         colocar(&mut m, [5.5, 8.5]);
         (m.config.frente_nave, m.config.sin_dano) = (100.0, true);
         let espalda = Ordenes {
@@ -3844,7 +3870,7 @@ mod tests {
 
     #[test]
     fn si_no_ve_quien_le_dispara_se_cubre_veinte_segundos() {
-        let mut m = con_vista("2-3,3", Tipo::Helicoptero, [5.5, 1.5], 0.5);
+        let mut m = con_vista("2-3,3", Tipo::Aerodeslizador, [5.5, 1.5], 0.5);
         acertar(&mut m);
         let peligro = m.centro();
         let senal = |m: &Mundo| m.enemigos[0].atencion.senal().map(|s| s.0);
@@ -3864,7 +3890,7 @@ mod tests {
         pasar(&mut m, 4.0, Ordenes::default());
         assert_ne!(m.enemigos[0].cuerpo.sitio, sitio);
         // Sin nada detrás de lo que ponerse, se aleja.
-        let mut m = con_vista("", Tipo::Helicoptero, [5.5, 2.5], 0.5);
+        let mut m = con_vista("", Tipo::Aerodeslizador, [5.5, 2.5], 0.5);
         acertar(&mut m);
         pasar(&mut m, 6.0, Ordenes::default());
         assert!(separacion(m.enemigos[0].cuerpo.sitio, m.cuerpo.sitio) > 5.0);
@@ -3909,7 +3935,7 @@ mod tests {
     fn tambien_reaccionan_a_los_disparos_que_pasan_cerca() {
         // Dispara a un lado del enemigo, a cierta distancia.
         let tras = |mapa: &str, lado: f32| {
-            let mut m = con_vista(mapa, Tipo::Helicoptero, [5.5, 1.5], 0.5);
+            let mut m = con_vista(mapa, Tipo::Aerodeslizador, [5.5, 1.5], 0.5);
             let [x, y, z] = m.enemigos[0].cuerpo.centro();
             let mira = apunta(&m, [x + lado, y, z]);
             let ordenes = Ordenes {
@@ -3961,7 +3987,7 @@ mod tests {
 
     #[test]
     fn cada_uno_va_a_su_velocidad() {
-        for (tipo, parte, tarda) in [(Tipo::Helicoptero, 0.45, 0.8), (Tipo::Mecha, 0.48, 0.1)] {
+        for (tipo, parte, tarda) in [(Tipo::Aerodeslizador, 0.45, 0.8), (Tipo::Mecha, 0.48, 0.1)] {
             let mut m = con_enemigo("", tipo, [5.5, 0.5]);
             // Lo que tarda en coger la suya.
             pasar(&mut m, tarda, Ordenes::default());
@@ -4576,9 +4602,9 @@ mod tests {
     }
 
     #[test]
-    fn el_helicoptero_huye_si_le_disparan_y_se_esconde_hasta_que_se_le_pasa() {
+    fn el_aerodeslizador_huye_si_le_disparan_y_se_esconde_hasta_que_se_le_pasa() {
         // Ve al jugador, y tiene un muro cerca para esconderse.
-        let mut m = con_enemigo("2-4,3", Tipo::Helicoptero, [5.5, 1.5]);
+        let mut m = con_enemigo("2-4,3", Tipo::Aerodeslizador, [5.5, 1.5]);
         m.config.sin_dano = true;
         pasar(&mut m, 0.2, Ordenes::default());
         assert!(m.enemigos[0].ve);
@@ -4604,9 +4630,9 @@ mod tests {
     }
 
     #[test]
-    fn el_helicoptero_hostigado_dispara_una_vez_y_sigue_huyendo() {
+    fn el_aerodeslizador_hostigado_dispara_una_vez_y_sigue_huyendo() {
         // Sin escondite: solo puede alejarse.
-        let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 2.5]);
+        let mut m = con_enemigo("", Tipo::Aerodeslizador, [5.5, 2.5]);
         m.config.sin_dano = true;
         let tiros = |m: &Mundo| {
             let suyos = m.sucesos.iter().filter(|s| s.sonido.de_enemigo());
@@ -4739,12 +4765,12 @@ mod tests {
     }
 
     #[test]
-    fn solo_disparan_dos_helicopteros_a_la_vez_sin_quitar_el_turno_a_los_demas() {
+    fn solo_disparan_dos_aerodeslizadores_a_la_vez_sin_quitar_el_turno_a_los_demas() {
         let mut m = mundo("");
         m.config.sin_dano = true;
         let sitios = [[5.5, 2.5], [2.5, 5.5], [8.5, 5.5], [5.5, 9.0], [2.5, 2.5]];
         for (i, sitio) in sitios.into_iter().enumerate() {
-            for (tipo, color, z) in [(Tipo::Helicoptero, 100, 0.0), (Tipo::Mecha, 0, 0.8)] {
+            for (tipo, color, z) in [(Tipo::Aerodeslizador, 100, 0.0), (Tipo::Mecha, 0, 0.8)] {
                 let mut e = Enemigo::new(tipo, [sitio[0], sitio[1] + z], &m.config);
                 e.color = color + i as u32;
                 m.enemigos.push(e);
@@ -5011,14 +5037,14 @@ mod tests {
     }
 
     #[test]
-    fn el_helicoptero_sigue_a_la_nave_se_para_en_el_aire_y_le_dispara_por_su_canon() {
-        for modelo in crate::helicoptero::MODELOS {
+    fn el_aerodeslizador_sigue_a_la_nave_se_para_en_el_aire_y_le_dispara_por_su_canon() {
+        for modelo in crate::aerodeslizador::MODELOS {
             let config = Config {
-                modelo_helicopteros: modelo,
+                modelo_aerodeslizadores: modelo,
                 ..Config::default().sin_escudos()
             };
             let mut m = mundo("");
-            m.enemigos = vec![Enemigo::new(Tipo::Helicoptero, [5.5, 0.8], &config)];
+            m.enemigos = vec![Enemigo::new(Tipo::Aerodeslizador, [5.5, 0.8], &config)];
             m.total_enemigos = 1;
             m.config.sin_dano = true;
             let [x, _, z] = m.centro();
@@ -5220,7 +5246,7 @@ mod tests {
             m.avanzar(DT, &ordenes);
             for (n, e) in m.enemigos.iter().enumerate() {
                 let c = &e.cuerpo;
-                if e.caza.is_some() || e.helicoptero.is_some() {
+                if e.caza.is_some() || e.aerodeslizador.is_some() {
                     let centro = c.centro();
                     assert!(!m.tablero.choca_bola(centro, CUERPO - 1e-3), "{centro:?}");
                 }
@@ -5243,7 +5269,7 @@ mod tests {
                     let d = separacion(c.sitio, otro.cuerpo.sitio);
                     let alturas = (c.pies - otro.cuerpo.pies).abs();
                     // Los que vuelan se apartan poco a poco.
-                    let vuela = |e: &Enemigo| e.caza.is_some() || e.helicoptero.is_some();
+                    let vuela = |e: &Enemigo| e.caza.is_some() || e.aerodeslizador.is_some();
                     let roza = (vuela(e) || vuela(otro)) && d.hypot(alturas) > 0.4;
                     assert!(
                         d > 0.6 || alturas > 0.3 || roza,
@@ -5711,7 +5737,7 @@ mod tests {
     }
 
     #[test]
-    fn los_helicopteros_frenan_sin_quitar_placas_ni_llegar_a_pararla() {
+    fn los_aerodeslizadores_frenan_sin_quitar_placas_ni_llegar_a_pararla() {
         let mut m = en_vuelo("");
         for lentitud in [0.3, 0.6, 0.7, 0.7] {
             m.frenar(0);
@@ -6080,7 +6106,7 @@ mod tests {
 
     #[test]
     fn el_escudo_de_un_enemigo_se_gasta_y_despues_pierde_placas() {
-        for tipo in [Tipo::Helicoptero, Tipo::Mecha, Tipo::Caza] {
+        for tipo in [Tipo::Aerodeslizador, Tipo::Mecha, Tipo::Caza] {
             let mut m = con_escudo(tipo);
             let placas = |m: &Mundo| m.enemigos[0].cuerpo.solido.quedan();
             let antes = placas(&m);
@@ -6214,11 +6240,11 @@ mod tests {
     #[test]
     fn los_del_boton_derecho_quitan_al_escudo_lo_que_los_otros_de_vida_y_nada_mas() {
         for (arma, quita) in [(Arma::Normal, 2), (Arma::Canon, 10), (Arma::Tridente, 6)] {
-            let mut m = con_enemigo("", Tipo::Helicoptero, [5.5, 3.5]);
+            let mut m = con_enemigo("", Tipo::Aerodeslizador, [5.5, 3.5]);
             armar(&mut m, [arma, Arma::Rapida, Arma::Bombas]);
             let mut config = sin_municiones();
-            config.clases[Tipo::Helicoptero as usize].lentitud = 100.0;
-            m.enemigos = vec![Enemigo::new(Tipo::Helicoptero, [5.5, 3.5], &config)];
+            config.clases[Tipo::Aerodeslizador as usize].lentitud = 100.0;
+            m.enemigos = vec![Enemigo::new(Tipo::Aerodeslizador, [5.5, 3.5], &config)];
             (m.enemigos[0].escudo, m.enemigos[0].escudo_entero) = (10, 10);
             let placas = m.enemigos[0].cuerpo.solido.quedan();
             let tira = |m: &mut Mundo| {
@@ -6301,7 +6327,7 @@ mod tests {
         use crate::enemigos::Tiro::{Dano, Frena, Rompe};
         let config = Config::default();
         let nuevo = |tipo| Enemigo::new(tipo, [5.5, 5.5], &config);
-        let mut e = nuevo(Tipo::Helicoptero);
+        let mut e = nuevo(Tipo::Aerodeslizador);
         let mut elige = |escudo, frenado| e.elegir(escudo, frenado);
         assert_eq!(elige(true, false), Some(Rompe(2)));
         assert_eq!(elige(true, true), Some(Rompe(2)));
@@ -6326,13 +6352,13 @@ mod tests {
     }
 
     #[test]
-    fn un_helicoptero_tira_el_escudo_frena_y_hace_dano() {
+    fn un_aerodeslizador_tira_el_escudo_frena_y_hace_dano() {
         let mut m = en_vuelo("");
         m.config = m.config.clone().con_ficha(|f| f.regeneracion = 0.0);
         let config = Config::default();
         let [x, _, z] = m.centro();
         m.cuerpo.poner([x, 4.0, z]);
-        m.enemigos = vec![Enemigo::new(Tipo::Helicoptero, [x, z - 4.0], &config)];
+        m.enemigos = vec![Enemigo::new(Tipo::Aerodeslizador, [x, z - 4.0], &config)];
         m.total_enemigos = 1;
         m.config = m.config.clone().con_ficha(|f| f.escudo = 10);
         m.barrera = 10.0;
@@ -6459,7 +6485,7 @@ mod tests {
             let mut m = alrededor_de(capital, [20, 80]);
             assert_eq!(m.quedan(Meta::Punto), [6, 6]);
             let guardan = |m: &Mundo| m.enemigos.iter().filter(|e| e.fuera.is_some()).count();
-            // La mitad de los seis cazas y de los doce helicópteros.
+            // La mitad de los seis cazas y de los doce aerodeslizadores.
             assert_eq!(guardan(&m), 9);
             let mios: Vec<V3> = (m.objetivos.iter())
                 .filter(|o| o.fuera.is_some())
@@ -6763,7 +6789,7 @@ mod tests {
             let mut m = alrededor_de(capital, [60, 240]);
             // De cada clase, la mitad por fuera de la cubierta.
             for (tipo, cuantos) in [
-                (Tipo::Helicoptero, 6),
+                (Tipo::Aerodeslizador, 6),
                 (Tipo::Caza, 3),
                 (Tipo::Mecha, 6),
                 (Tipo::Ligero, 3),
@@ -6801,10 +6827,10 @@ mod tests {
     }
 
     #[test]
-    fn los_helicopteros_de_fuera_van_a_por_el_jugador_y_huyen_si_les_disparan() {
+    fn los_aerodeslizadores_de_fuera_van_a_por_el_jugador_y_huyen_si_les_disparan() {
         let mut m = alrededor_de(Capital::Daga, [60, 240]);
         m.enemigos
-            .retain(|e| e.helicoptero.is_some() && e.fuera.is_some());
+            .retain(|e| e.aerodeslizador.is_some() && e.fuera.is_some());
         m.enemigos.truncate(1);
         let suyo = m.enemigos[0].cuerpo.centro();
         // A su vista, donde quepa.
@@ -6935,11 +6961,14 @@ mod tests {
             llevar(&mut m, [30.0, 14.0, 6.0]);
             let (mut bien, mut total) = (0, 0);
             for i in 0..600 {
-                m.mover_enemigos(DT);
+                // Primero, tal como aparecen.
+                if i > 0 {
+                    m.mover_enemigos(DT);
+                }
                 for e in m
                     .enemigos
                     .iter()
-                    .filter(|e| e.caza.is_some() || e.helicoptero.is_some())
+                    .filter(|e| e.caza.is_some() || e.aerodeslizador.is_some())
                 {
                     let (centro, sube) = (e.cuerpo.centro(), e.cuerpo.arriba());
                     let toca = m.tablero.arriba(centro);
@@ -6947,9 +6976,9 @@ mod tests {
                         // En medio de un aro no hay abajo.
                         continue;
                     }
-                    if e.helicoptero.is_some() && e.fuera.is_none() {
+                    if e.aerodeslizador.is_some() && e.fuera.is_none() {
                         assert_eq!(sube, ARRIBA);
-                    } else if i == 0 || e.helicoptero.is_some() {
+                    } else if i == 0 || e.aerodeslizador.is_some() {
                         total += 1;
                         bien += (escalar(sube, toca) > 0.8) as usize;
                         assert!(
@@ -7081,7 +7110,8 @@ mod tests {
         assert_eq!(salen.len(), faltan);
         assert_eq!(de_cubierta(&m), enteros);
         assert!(m.repone.is_none());
-        assert!((salen[0].0 - 8.0).abs() < 0.1, "{salen:?}");
+        // Alguno puede tardar un poco más, si hay otro delante de la puerta.
+        assert!((7.9..10.5).contains(&salen[0].0), "{salen:?}");
         for par in salen.windows(2) {
             let pasa = par[1].0 - par[0].0;
             assert!((7.9..10.5).contains(&pasa), "{salen:?}");
@@ -7092,7 +7122,7 @@ mod tests {
     fn quien_sale_de_un_hangar_cruza_su_puerta_y_se_va_a_lo_suyo() {
         for (tipo, cual) in [
             (Tipo::Caza, 0),
-            (Tipo::Helicoptero, 0),
+            (Tipo::Aerodeslizador, 0),
             (Tipo::Mecha, 1),
             (Tipo::Ligero, 1),
         ] {

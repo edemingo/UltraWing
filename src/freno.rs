@@ -1,4 +1,4 @@
-//! Lo que ralentiza a alguien un disparo de los que no hacen daño: los de los helicópteros a la nave, y los
+//! Lo que ralentiza a alguien un disparo de los que no hacen daño: los de los aerodeslizadores a la nave, y los
 //! del ralentizador de la nave a los enemigos.
 
 /// Lo más que frenan, de 0 a 1: siempre se avanza algo.

@@ -1,20 +1,26 @@
-//! Los helicópteros, que no llevan hélices: vuelan hasta lo más alto, se paran en el aire y giran
+//! Los aerodeslizadores: vuelan hasta lo más alto, se paran en el aire y giran
 //! sobre sí mismos para apuntar.
 
-use crate::caza::{alrededor, despejar};
+use crate::caza::{alrededor, despejar, piezas};
 use crate::cuerpo::{Obstaculos, sin_acercarse};
 use crate::enemigos::se_ven;
 use crate::gravedad::Base;
 use crate::mates::*;
-use crate::mecha::piezas::unir;
 use crate::nave::direccion;
-use crate::solido::{Forma, abanico};
+use crate::solido::Forma;
 use crate::tablero::{CUERPO, Tablero};
 use std::f32::consts::{PI, TAU};
+
+pub mod cobra;
+mod lamina;
+pub mod libelula;
 
 /// Lo grande que se ve y el radio en el que le dan los disparos.
 pub const TAMANO: f32 = 0.75;
 pub const BLANCO: f32 = 0.5;
+/// Las que puede perder: delante, la cola y los dos lados.
+#[cfg(test)]
+const PLACAS: usize = 4;
 /// Lo que ocupa al volar: lo mismo que quien va por el suelo, porque van por los mismos caminos.
 const CASCO: f32 = CUERPO;
 /// La altura a la que aparece, se esconde y pasa por los túneles: a ella llega a todas partes por las
@@ -66,18 +72,52 @@ impl Modelo {
             Self::Libelula => "Libelula",
         }
     }
+
+    /// Todas sus piezas.
+    pub fn piezas(self) -> &'static [piezas::Pieza] {
+        match self {
+            Self::Cobra => cobra::piezas(),
+            Self::Libelula => libelula::piezas(),
+        }
+    }
+
+    /// Sus colores, con el de su casco.
+    pub fn tonos(self, color: V3, brillo: f32) -> [f32; 4 * piezas::TONOS] {
+        match self {
+            Self::Cobra => cobra::tonos(color, brillo),
+            Self::Libelula => libelula::tonos(color, brillo),
+        }
+    }
+
+    /// De dónde salen sus llamas.
+    pub fn toberas(self) -> [V3; 2] {
+        match self {
+            Self::Cobra => cobra::toberas(),
+            Self::Libelula => libelula::toberas(),
+        }
+    }
+
+    /// La boca del cañón de la derecha.
+    fn boca(self) -> V3 {
+        match self {
+            Self::Cobra => cobra::boca(),
+            Self::Libelula => libelula::boca(),
+        }
+    }
 }
 
-/// De qué son los trozos que no son placas.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tono {
-    Cristal,
-    Metal,
+/// Lo que cuenta para los impactos: dónde está cada placa y hacia dónde mira.
+pub fn forma(modelo: Modelo) -> Forma {
+    match modelo {
+        Modelo::Cobra => cobra::forma(),
+        Modelo::Libelula => libelula::forma(),
+    }
 }
 
-pub struct Helicoptero {
-    modelo: Modelo,
-    adornos: Vec<([V3; 3], Tono)>,
+pub struct Aerodeslizador {
+    pub modelo: Modelo,
+    /// Si le toca disparar al cañón de la izquierda.
+    izquierda: bool,
     /// Hacia dónde tiene lo alto.
     pub base: Base,
     /// Hacia dónde mira, lo que baja el morro y lo que se ladea.
@@ -125,11 +165,11 @@ fn recortar(angulo: f32) -> f32 {
     (angulo + PI).rem_euclid(TAU) - PI
 }
 
-impl Helicoptero {
+impl Aerodeslizador {
     pub fn new(modelo: Modelo, fase: f32) -> Self {
         Self {
             modelo,
-            adornos: adornos(modelo),
+            izquierda: false,
             base: Base::RECTA,
             rumbo: recortar(fase),
             alza: 0.0,
@@ -164,30 +204,15 @@ impl Helicoptero {
         self.giro().girar(por(punto, TAMANO))
     }
 
-    /// Lo que no son placas, sin mover.
-    pub fn adornos(&self) -> impl Iterator<Item = ([V3; 3], Tono)> {
-        self.adornos.iter().copied()
-    }
-
-    /// La boca de su cañón, desde su centro.
+    /// La boca del cañón al que le toca, desde su centro.
     pub fn boca(&self) -> V3 {
-        self.llevar(match self.modelo {
-            Modelo::Cobra => [0.0, -0.27, -1.12],
-            Modelo::Libelula => [0.0, -0.2, -0.86],
-        })
+        let [x, y, z] = self.modelo.boca();
+        self.llevar([if self.izquierda { -x } else { x }, y, z])
     }
 
-    /// Las luces que lo sostienen, desde su centro, y su radio.
-    pub fn luces(&self) -> Vec<(V3, f32)> {
-        let luces: &[(V3, f32)] = match self.modelo {
-            Modelo::Cobra => &[
-                ([0.2, 0.2, 0.56], 0.13),
-                ([-0.2, 0.2, 0.56], 0.13),
-                ([0.0, -0.26, 0.05], 0.24),
-            ],
-            Modelo::Libelula => &[([0.72, 0.0, 0.02], 0.3), ([-0.72, 0.0, 0.02], 0.3)],
-        };
-        luces.iter().map(|(l, r)| (self.llevar(*l), *r)).collect()
+    /// Dispara con uno y luego con el otro.
+    pub fn cambiar_de_canon(&mut self) {
+        self.izquierda = !self.izquierda;
     }
 
     /// Si está bajando para pasar por debajo de un techo.
@@ -397,211 +422,9 @@ impl Helicoptero {
     }
 }
 
-/// Si puede estar en un sitio. Aunque se pueda volar por fuera de la cubierta, los helicópteros no salen de ella.
+/// Si puede estar en un sitio. Aunque se pueda volar por fuera de la cubierta, los aerodeslizadores no salen de ella.
 fn cabe(tablero: &Tablero, sitio: V3) -> bool {
     tablero.en_la_cubierta(sitio, CASCO) && !tablero.choca_bola(sitio, CASCO)
-}
-
-/// Un cuerpo de seis lados, por secciones: su z, su altura y lo que mide a los lados y a lo alto.
-fn fuselaje(secciones: &[[f32; 4]]) -> Vec<Vec<V3>> {
-    let anillo = |[z, y, ancho, alto]: [f32; 4]| -> Vec<V3> {
-        (0..6)
-            .map(|i| {
-                let (s, c) = ((i as f32 + 0.5) / 6.0 * TAU).sin_cos();
-                [c * ancho, y + s * alto, z]
-            })
-            .collect()
-    };
-    let ultima = secciones.len() - 2;
-    (secciones.windows(2).enumerate())
-        .flat_map(|(i, par)| {
-            let mut caras = unir(anillo(par[0]), anillo(par[1]));
-            // Las tapas de dentro no se ven.
-            let detras = caras.pop().filter(|_| i == ultima);
-            let delante = caras.pop().filter(|_| i == 0);
-            caras.extend(delante.into_iter().chain(detras));
-            caras
-        })
-        .collect()
-}
-
-/// Un tubo de seis lados a lo largo de z.
-fn tubo([x, y]: [f32; 2], [desde, hasta]: [f32; 2], radios: [f32; 2]) -> Vec<Vec<V3>> {
-    let anillo = |z: f32, radio: f32| -> Vec<V3> {
-        (0..6)
-            .map(|i| {
-                let (s, c) = (i as f32 / 6.0 * TAU).sin_cos();
-                [x + c * radio, y + s * radio, z]
-            })
-            .collect()
-    };
-    unir(anillo(desde, radios[0]), anillo(hasta, radios[1]))
-}
-
-/// Una pieza con el mismo perfil, de altura y fondo, de un lado a otro.
-fn aleta(perfil: &[[f32; 2]], [x0, x1]: [f32; 2]) -> Vec<Vec<V3>> {
-    let en = |x: f32| perfil.iter().map(|[y, z]| [x, *y, *z]).collect();
-    unir(en(x0), en(x1))
-}
-
-/// Un ala fina a la derecha: su contorno desde arriba, su altura y lo que baja hacia la punta.
-fn ala(perfil: &[[f32; 2]], y: f32, baja: f32) -> Vec<Vec<V3>> {
-    let en = |d: f32| {
-        (perfil.iter())
-            .map(|[x, z]| [*x, y - x * baja + d, *z])
-            .collect()
-    };
-    unir(en(-0.025), en(0.025))
-}
-
-/// Un aro tumbado, a la derecha.
-fn aro([x, y, z]: V3, [dentro, fuera]: [f32; 2], alto: f32) -> Vec<Vec<V3>> {
-    const LADOS: usize = 10;
-    (0..LADOS)
-        .flat_map(|i| {
-            let en = |i: usize, radio: f32, alto: f32| {
-                let (s, c) = (i as f32 / LADOS as f32 * TAU).sin_cos();
-                [x + c * radio, y + alto, z + s * radio]
-            };
-            let corte = |i: usize| {
-                vec![
-                    en(i, dentro, -alto),
-                    en(i, fuera, -alto),
-                    en(i, fuera, alto),
-                    en(i, dentro, alto),
-                ]
-            };
-            let mut caras = unir(corte(i), corte(i + 1));
-            caras.truncate(4);
-            caras
-        })
-        .collect()
-}
-
-/// La misma pieza al otro lado, mirando también hacia fuera.
-fn espejo(caras: &[Vec<V3>]) -> Vec<Vec<V3>> {
-    let cara = |c: &Vec<V3>| c.iter().rev().map(|[x, y, z]| [-x, *y, *z]).collect();
-    caras.iter().map(cara).collect()
-}
-
-fn a_los_lados(caras: Vec<Vec<V3>>) -> Vec<Vec<V3>> {
-    [espejo(&caras), caras].concat()
-}
-
-/// Sus cuatro placas: delante, la cola y los dos lados. Miden unos dos de largo y miran hacia -z.
-pub fn forma(modelo: Modelo) -> Forma {
-    let (delante, cola, lado) = match modelo {
-        Modelo::Cobra => (
-            fuselaje(&[
-                [-1.0, -0.08, 0.07, 0.07],
-                [-0.72, -0.04, 0.17, 0.17],
-                [-0.1, 0.02, 0.21, 0.24],
-            ]),
-            [
-                fuselaje(&[
-                    [-0.1, 0.02, 0.21, 0.24],
-                    [0.4, 0.06, 0.17, 0.19],
-                    [1.12, 0.14, 0.06, 0.07],
-                ]),
-                aleta(
-                    &[[0.16, 0.92], [0.6, 1.24], [0.6, 1.38], [0.1, 1.2]],
-                    [-0.025, 0.025],
-                ),
-                a_los_lados(ala(
-                    &[[0.03, 0.96], [0.36, 1.06], [0.36, 1.2], [0.03, 1.16]],
-                    0.15,
-                    0.0,
-                )),
-            ]
-            .concat(),
-            [
-                tubo([0.2, 0.2], [-0.02, 0.52], [0.1, 0.08]),
-                ala(
-                    &[[0.15, -0.16], [0.64, -0.02], [0.64, 0.2], [0.15, 0.24]],
-                    0.02,
-                    0.12,
-                ),
-            ]
-            .concat(),
-        ),
-        Modelo::Libelula => (
-            fuselaje(&[[-0.55, 0.0, 0.25, 0.2], [0.0, 0.03, 0.29, 0.24]]),
-            [
-                fuselaje(&[
-                    [0.0, 0.03, 0.29, 0.24],
-                    [0.45, 0.06, 0.2, 0.17],
-                    [1.0, 0.12, 0.09, 0.06],
-                ]),
-                a_los_lados(
-                    [
-                        aleta(
-                            &[[0.1, 0.78], [0.46, 1.08], [0.46, 1.2], [0.08, 1.06]],
-                            [0.26, 0.3],
-                        ),
-                        ala(
-                            &[[0.05, 0.8], [0.3, 0.86], [0.3, 1.04], [0.05, 0.98]],
-                            0.11,
-                            0.0,
-                        ),
-                    ]
-                    .concat(),
-                ),
-            ]
-            .concat(),
-            [
-                ala(
-                    &[[0.22, -0.1], [0.46, -0.08], [0.46, 0.14], [0.22, 0.2]],
-                    0.06,
-                    0.0,
-                ),
-                aro([0.72, 0.06, 0.02], [0.27, 0.34], 0.07),
-            ]
-            .concat(),
-        ),
-    };
-    Forma::de_placas(vec![
-        (delante, unitario([0.0, 0.2, -1.0])),
-        (cola, unitario([0.0, 0.3, 1.0])),
-        (espejo(&lado), [-1.0, 0.0, 0.0]),
-        (lado, [1.0, 0.0, 0.0]),
-    ])
-}
-
-/// Los triángulos de lo que no se pierde: cristales, cañones y cohetes.
-fn adornos(modelo: Modelo) -> Vec<([V3; 3], Tono)> {
-    let (cristal, metal) = match modelo {
-        Modelo::Cobra => (
-            // Las dos cabinas, en escalón.
-            [
-                aleta(
-                    &[[0.1, -0.76], [0.3, -0.52], [0.3, -0.36], [0.1, -0.34]],
-                    [-0.1, 0.1],
-                ),
-                aleta(
-                    &[[0.2, -0.34], [0.44, -0.18], [0.44, 0.02], [0.2, 0.08]],
-                    [-0.11, 0.11],
-                ),
-            ]
-            .concat(),
-            [
-                tubo([0.0, -0.245], [-0.66, -1.12], [0.045, 0.035]),
-                a_los_lados(tubo([0.42, -0.12], [-0.28, 0.26], [0.07, 0.07])),
-                a_los_lados(tubo([0.62, -0.14], [-0.22, 0.22], [0.05, 0.05])),
-            ]
-            .concat(),
-        ),
-        Modelo::Libelula => (
-            fuselaje(&[[-0.88, -0.06, 0.1, 0.07], [-0.55, 0.0, 0.25, 0.2]]),
-            a_los_lados(tubo([0.13, -0.19], [-0.4, -0.86], [0.04, 0.03])),
-        ),
-    };
-    [(cristal, Tono::Cristal), (metal, Tono::Metal)]
-        .into_iter()
-        .flat_map(|(caras, tono)| {
-            let triangulos: Vec<_> = caras.iter().flat_map(|c| abanico(c)).collect();
-            triangulos.into_iter().map(move |t| (t, tono))
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -616,7 +439,7 @@ mod tests {
         Tablero::new(&Config::default().sin_enemigos(), Some(mapa)).unwrap()
     }
 
-    fn vuela(h: &mut Helicoptero, sitio: V3, plan: &Plan, t: &Tablero, segundos: f32) -> V3 {
+    fn vuela(h: &mut Aerodeslizador, sitio: V3, plan: &Plan, t: &Tablero, segundos: f32) -> V3 {
         let mut azar = Azar::new();
         (0..(segundos / DT) as usize).fold(sitio, |sitio, _| {
             let nuevo = h.volar(DT, sitio, plan, t, &[], &mut azar);
@@ -629,7 +452,7 @@ mod tests {
     fn se_queda_quieto_en_el_aire_y_gira_hasta_apuntar() {
         let t = tablero("");
         let blanco = [9.5, 4.0, 5.5];
-        let mut h = Helicoptero::new(Modelo::Cobra, 4.0);
+        let mut h = Aerodeslizador::new(Modelo::Cobra, 4.0);
         let plan = Plan {
             destino: None,
             de_paso: false,
@@ -647,7 +470,7 @@ mod tests {
     #[test]
     fn sube_hasta_el_techo_del_juego() {
         let t = tablero("");
-        let mut h = Helicoptero::new(Modelo::Cobra, 0.0);
+        let mut h = Aerodeslizador::new(Modelo::Cobra, 0.0);
         let mut plan = Plan {
             destino: None,
             de_paso: false,
@@ -670,7 +493,7 @@ mod tests {
     #[test]
     fn se_agacha_para_pasar_por_un_tunel() {
         let t = tablero("b3-9,4-7\nv5-7,2-3");
-        let mut h = Helicoptero::new(Modelo::Libelula, 0.0);
+        let mut h = Aerodeslizador::new(Modelo::Libelula, 0.0);
         let plan = |z: f32| Plan {
             destino: Some([5.5, z]),
             de_paso: false,
@@ -697,10 +520,20 @@ mod tests {
     fn los_modelos_tienen_cuatro_placas_que_miran_hacia_fuera() {
         use crate::solido::Solido;
         for modelo in MODELOS {
-            assert_eq!(Solido::new(forma(modelo), 1.0).total(), 4);
-            for tono in [Tono::Cristal, Tono::Metal] {
-                assert!(adornos(modelo).iter().any(|a| a.1 == tono), "{modelo:?}");
-            }
+            assert_eq!(Solido::new(forma(modelo), 1.0).total(), PLACAS);
+        }
+    }
+
+    #[test]
+    fn dispara_por_turnos_con_sus_dos_canones() {
+        for modelo in MODELOS {
+            let mut a = Aerodeslizador::new(modelo, 0.0);
+            let [x, y, z] = a.boca();
+            assert!(x > 0.1 && z < -0.4, "{modelo:?} {x} {z}");
+            a.cambiar_de_canon();
+            assert!(largo(resta(a.boca(), [-x, y, z])) < 1e-4);
+            a.cambiar_de_canon();
+            assert!(largo(resta(a.boca(), [x, y, z])) < 1e-4);
         }
     }
 }

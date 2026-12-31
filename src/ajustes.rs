@@ -6,7 +6,7 @@ use crate::config::Config;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::fichas::CLAVES;
 use crate::nave::MODELOS;
-use crate::{caza, helicoptero};
+use crate::{aerodeslizador, caza};
 
 /// Un parámetro del fichero, como se enseña.
 pub struct Ajuste {
@@ -299,7 +299,7 @@ macro_rules! capital {
             ajustes: &[
                 NAVE_CAPITAL,
                 barra(
-                    (concat!("helicopteros-", $clave), "Helicopters", "", DEFENSA),
+                    (concat!("helicopteros-", $clave), "Hovercraft", "", DEFENSA),
                     [-1.0, 50.0],
                     1.0,
                 ),
@@ -1256,9 +1256,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "helicopteros-fuera",
-                            "Helicopters outside",
-                            "% of the helicopters",
-                            "How many of the helicopters of the level fly around the hull instead of over the deck.",
+                            "Hovercraft outside",
+                            "% of the hovercraft",
+                            "How many of the hovercraft of the level fly around the hull instead of over the deck.",
                         ),
                         [0.0, 100.0],
                         10.0,
@@ -1327,7 +1327,7 @@ pub const SECCIONES: &[Seccion] = &[
                         "godMode",
                         "God mode",
                         "",
-                        "Nothing takes plates or lives away. Helicopters still slow you down.",
+                        "Nothing takes plates or lives away. Hovercraft still slow you down.",
                     ),
                     Control::Interruptor,
                 ),
@@ -1604,7 +1604,7 @@ pub const SECCIONES: &[Seccion] = &[
         nombre: "ENEMIES",
         paginas: &[
             Pagina {
-                nombre: "Helicopters",
+                nombre: "Hovercraft",
                 foto: Some("modelo-helicopteros"),
                 ajustes: combate!(
                     "helicopteros",
@@ -1628,8 +1628,8 @@ pub const SECCIONES: &[Seccion] = &[
                             (
                                 "atacantes-helicopteros",
                                 "Shooting at once",
-                                "helicopters",
-                                "How many helicopters can shoot at you at the same time. The others wait for their turn.",
+                                "hovercraft",
+                                "How many hovercraft can shoot at you at the same time. The others wait for their turn.",
                             ),
                             [0.0, 300.0],
                             1.0,
@@ -1670,8 +1670,10 @@ pub const SECCIONES: &[Seccion] = &[
                         color("color-helicopteros", "Colour"),
                         con(
                             ("modelo-helicopteros", "Model", "", "Both behave the same."),
-                            Control::Modelo(helicopteros),
+                            Control::Modelo(aerodeslizadores),
                         ),
+                        color("color-cobra", "Cobra hull"),
+                        color("color-libelula", "Libelula hull"),
                     ]
                 ),
             },
@@ -2221,7 +2223,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "hangares",
                             "Hangars on the deck",
                             "",
-                            "Two on every deck: fighters and helicopters come out of one, mechas out of the other. They need the maze switched off.",
+                            "Two on every deck: fighters and hovercraft come out of one, mechas out of the other. They need the maze switched off.",
                         ),
                         Control::Interruptor,
                     ),
@@ -2311,8 +2313,8 @@ pub const SECCIONES: &[Seccion] = &[
     },
 ];
 
-fn helicopteros() -> Vec<&'static str> {
-    helicoptero::MODELOS.map(|m| m.nombre()).to_vec()
+fn aerodeslizadores() -> Vec<&'static str> {
+    aerodeslizador::MODELOS.map(|m| m.nombre()).to_vec()
 }
 
 fn cazas() -> Vec<&'static str> {

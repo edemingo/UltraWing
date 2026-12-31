@@ -121,7 +121,7 @@ diff -u a/mundo.rs b/mundo.rs
              cuerpo: entera(config, &tablero),
              nave: en_la_salida(config.velocidad, &tablero),
              puente: casco::puente(tablero.columnas as f32, tablero.filas as f32).to_vec(),
-@@ -603,7 +603,57 @@
+@@ -603,7 +603,61 @@
              reloj: 0.0,
              azar,
              tablero,
@@ -152,12 +152,16 @@ diff -u a/mundo.rs b/mundo.rs
 +            let otro = |p: &str, c: &mut Config| if !modelo.is_empty() { c.aplicar(p, modelo).unwrap() };
 +            let sitio = || [x + n(v[1]), z + n(v[3])];
 +            let mut en = match que {
-+                "heli" => { otro("modelo-helicopteros", &mut c); let mut e = Enemigo::new(Tipo::Helicoptero, sitio(), &c);
-+                    let h = crate::helicoptero::Helicoptero::new(c.modelo_helicopteros, n(v[4]).to_radians()); e.cuerpo.poner([x + n(v[1]), n(v[2]), z + n(v[3])]); e.cuerpo.solido.orientar(h.giro()); e.helicoptero = Some(h); e }
-+                "tanque" => { otro("modelo-tanques", &mut c); let mut e = Enemigo::new(Tipo::Tanque, sitio(), &c);
-+                    let mut q = crate::tanque::Tanque::new(c.modelo_tanques, n(v[4]).to_radians()); e.cuerpo.solido.orientar(q.giro());
-+                    if v.len() > 5 && v[5] != "-" { let a = n(v[5]).to_radians(); q.apuntar(Some([a.sin() * 9.0, 1.6, -a.cos() * 9.0]), 9.0); }
-+                    e.cuerpo.tanque = Some(q); e }
++                "heli" => { otro("modelo-helicopteros", &mut c); let mut e = Enemigo::new(Tipo::Aerodeslizador, sitio(), &c);
++                    let h = crate::aerodeslizador::Aerodeslizador::new(c.modelo_aerodeslizadores, n(v[4]).to_radians()); e.cuerpo.poner([x + n(v[1]), n(v[2]), z + n(v[3])]); e.cuerpo.solido.orientar(h.giro()); e.aerodeslizador = Some(h); e }
++                // mecha dx pies dz rumbo [apunta|- [color de la carga|-]] : quieto, a medio paso
++                "mecha" => { let mut e = Enemigo::new(Tipo::Mecha, sitio(), &c); let p = n(v[2]); let a = n(v[4]).to_radians();
++                    let mut q = crate::mecha::Mecha::new(a); let [x, z] = sitio(); if p > 0.0 { e.cuerpo.poner([x, p + e.cuerpo.altura(), z]); }
++                    if v.len() > 6 && v[6] != "-" { q.carga = Some(u32::from_str_radix(v[6], 16).unwrap()); }
++                    let anda = if v.last() == Some(&"anda") { 2.4 } else { 0.0 };
++                    for i in 0..40 { let d = (i as f32 - 39.0) / 60.0 * anda; q.animar(1.0 / 60.0, [x + d * a.sin(), z - d * a.cos()], p);
++                        if v.len() > 5 && v[5] != "-" { let b = n(v[5]).to_radians(); q.apuntar(Some([x + b.sin() * 9.0, p + 2.2, z - b.cos() * 9.0]), 0.1); } }
++                    e.cuerpo.solido.orientar(q.giro()); e.cuerpo.mecha = Some(q); e }
 +                "caza" => { otro("modelo-cazas", &mut c); let mut e = Enemigo::new(Tipo::Caza, sitio(), &c);
 +                    let k = crate::caza::Caza::new(n(v[4]).to_radians(), c.velocidad); e.cuerpo.poner([x + n(v[1]), n(v[2]), z + n(v[3])]); e.cuerpo.solido.orientar(k.giro()); e.caza = Some(k); e }
 +                "orto" => { let mut e = Enemigo::torre([v[1].parse().unwrap(), 10], &c, &self.tablero);

@@ -24,7 +24,7 @@ El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con e
 
 ## Enemigos
 
-| Nivel | Helicópteros | Mechas | Mechas ligeros | Cazas | Torres | Torres de cohetes | Total |
+| Nivel | Aerodeslizadores | Mechas | Mechas ligeros | Cazas | Torres | Torres de cohetes | Total |
 |---|---|---|---|---|---|---|---|
 | 1 | 16 | 26 | 6 | 14 | 10 | 6 | 78 |
 | 2 | 16 | 26 | 6 | 18 | 10 | 6 | 82 |

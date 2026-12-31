@@ -1,4 +1,4 @@
-//! Los dos hangares de la cubierta de una nave capital: de uno salen los cazas y los helicópteros que reponen a los
+//! Los dos hangares de la cubierta de una nave capital: de uno salen los cazas y los aerodeslizadores que reponen a los
 //! eliminados, y del otro los mechas. Son macizos: por la puerta, que es un campo de energía, solo salen ellos.
 
 use crate::casco::{Casco, Tono};
@@ -199,7 +199,7 @@ impl Hangar {
     /// Si de él sale un tipo de enemigo.
     pub fn saca(&self, tipo: Tipo) -> bool {
         match self.clase {
-            Clase::Naves => matches!(tipo, Tipo::Caza | Tipo::Helicoptero),
+            Clase::Naves => matches!(tipo, Tipo::Caza | Tipo::Aerodeslizador),
             Clase::Mechas => tipo.es_mecha(),
         }
     }

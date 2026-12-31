@@ -6,7 +6,7 @@ los lados. El objetivo es destruir
 la nave: sus seis puntos estratégicos y, después, el puente de mando. Hay siete naves para elegir, cada una con sus
 armas, su vida y su velocidad. Está empezando: el motor viene de ICO Adventures 1.8.10.
 
-![Un combate: un helicóptero, un caza y un mecha atacan a la nave](capturas/combate.jpg)
+![Un combate: un aerodeslizador, un caza y un mecha atacan a la nave](capturas/combate.jpg)
 
 Para jugar sin compilarlo, descarga el `.tar.gz` de la
 [última versión](https://github.com/edemingo/UltraWing/releases/latest), descomprímelo y abre

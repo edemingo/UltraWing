@@ -4,7 +4,7 @@ Pilotas una nave que nunca se para, por encima de una nave enorme, alrededor de 
 construcciones y las Torres que la vigilan. El objetivo de cada nivel es destruirla: primero sus seis puntos
 estratégicos, cuatro en la cubierta y dos en el casco, y después las luces de su puente de mando. Se pierde al quedarse sin vidas.
 
-![Un combate: un helicóptero, un caza y un mecha atacan a la nave](capturas/combate.jpg)
+![Un combate: un aerodeslizador, un caza y un mecha atacan a la nave](capturas/combate.jpg)
 
     cargo run
 
@@ -18,7 +18,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas), [las barras de las armas](#las-barras-de-las-armas),
   [el disparo contra los escudos](#el-disparo-contra-los-escudos) y [las armas avanzadas](#las-armas-avanzadas)
-- [Enemigos](#enemigos): [helicópteros](#helicópteros), [mechas](#mechas), [mechas ligeros](#mechas-ligeros), [cazas](#cazas),
+- [Enemigos](#enemigos): [aerodeslizadores](#aerodeslizadores), [mechas](#mechas), [mechas ligeros](#mechas-ligeros), [cazas](#cazas),
   [Torres](#torres), [torres de cohetes](#torres-de-cohetes), [cómo reaccionan](#qué-ven-y-cómo-reaccionan) y [la distancia que dejan](#la-distancia-entre-las-naves)
 - [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y
   [configuración](#configuración), con la pantalla SETUP
@@ -77,7 +77,7 @@ Cada una lleva tres armas, que se van pasando con la Q. Con el botón izquierdo 
   gruesos y más largos, y los de Rapid fire, más cortos. En los enemigos, la principal va de su color.
 - Lo que miden se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Colours, o con `largo-disparos` y
   `ancho-disparos`. Es solo la vista: no cambia a qué le dan.
-- El fuego de los motores de todas es blanco. El de los enemigos es rojo, y azul en los que son rojos, como los cazas:
+- El fuego de los motores de todas es blanco. El de los enemigos es rojo, y azul en los que son rojos, como los cazas, y en los aerodeslizadores:
   así se ve quién es quién también de lejos. Los tres colores se cambian en SETUP, en GENERAL › Space, o con
   `color-motores`, `color-motores-enemigos` y `color-motores-rojos`.
 - Los brazos de la Harpoon no atraviesan las paredes.
@@ -242,7 +242,7 @@ cubierta entera, con la luz de los cuatro puntos estratégicos. En un tablero pr
 
 ### El escudo
 
-![El Blaster, con el botón derecho, gasta el escudo de un helicóptero: encima, sus barras de escudo y de vida](capturas/escudos.jpg)
+![El Blaster, con el botón derecho, gasta el escudo de un aerodeslizador: encima, sus barras de escudo y de vida](capturas/escudos.jpg)
 
 La nave lleva un escudo de energía. Mientras está en pie, nada le quita vida: ni los disparos ni los choques. Y solo lo gasta
 el rompescudos de un enemigo:
@@ -296,7 +296,7 @@ por detrás de los motores y por debajo. No hay un lado vacío: en todos hay con
 trozo de casco más cercano: por el costado se vuela como si fuera el suelo, y por la panza también. Si sigues recto,
 das la vuelta a la nave.
 
-- **También para los demás:** los cazas y los helicópteros de fuera vuelan con el casco abajo, y las Torres y los
+- **También para los demás:** los cazas y los aerodeslizadores de fuera vuelan con el casco abajo, y las Torres y los
   mechas están de pie sobre él.
 - **La gravedad tira hacia el casco:** las bombas, las chispas y los trozos caen hacia él, estés donde estés.
 - **Al doblar un borde deprisa y desde lo alto,** unos segundos solo se ve cielo, hasta que el casco vuelve a quedar
@@ -333,7 +333,7 @@ Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
 | **Points on the hull** | `puntos-fuera` | Los puntos estratégicos del casco, de 0 a 4. Con 0 se gana como si no los hubiera | 2 |
 | **Towers on the hull** | `torres-fuera` | Las Torres de los costados y la panza, de 0 a 20. En una cubierta sin Torres tampoco salen. Las de cohetes, en su propia página | 12 |
 | **Fighters outside** | `cazas-fuera` | De cada cien cazas del nivel, los que van por fuera de la cubierta | 50 |
-| **Helicopters outside** | `helicopteros-fuera` | Lo mismo, con los helicópteros | 50 |
+| **Hovercraft outside** | `helicopteros-fuera` | Lo mismo, con los aerodeslizadores | 50 |
 | **Mechas on the hull** | `tanques-fuera` | De cada cien mechas del nivel, los que andan por los costados y la panza | 50 |
 | **Light mechas on the hull** | `ligeros-fuera` | Lo mismo, con los mechas ligeros | 50 |
 | **Maze on the deck** | `laberinto` | Con 1, la cubierta lleva [el laberinto](#el-laberinto) de cada mapa en vez de construcciones | 0 |
@@ -356,7 +356,7 @@ Salen por ese orden, y después de la quinta se vuelve a empezar. El tablero no 
 
 En SETUP › CAPITAL SHIPS, cada una tiene su página, con lo que la defiende:
 
-- **Helicopters**, **Mechas**, **Light mechas**, **Fighters**, **Towers** y **Rocket towers**: cuántos hay en ella, en todos los niveles en los que sale.
+- **Hovercraft**, **Mechas**, **Light mechas**, **Fighters**, **Towers** y **Rocket towers**: cuántos hay en ella, en todos los niveles en los que sale.
 - **Strategic point toughness** y **Bridge toughness**: el daño que aguantan cada punto estratégico y cada luz del
   puente.
 
@@ -470,7 +470,7 @@ En la cubierta de cada nave capital hay dos hangares, uno hacia proa y otro haci
 reponen a los que vas eliminando, por una puerta que es un campo de energía rojo y ocupa el 80 % de la pared. Mira a proa: al
 salir la tienes de frente.
 
-- **El de las naves** es bajo y alargado. De él salen cazas y helicópteros.
+- **El de las naves** es bajo y alargado. De él salen cazas y aerodeslizadores.
 - **El de los mechas** es algo más estrecho, un 40 % menos de largo y un 30 % más alto. De él salen los mechas y los mechas
   ligeros.
 - **Cuándo salen:** al principio hay en la cubierta todos los enemigos que caben. Cuando quedan menos del 70 % (`reponer-desde`)
@@ -597,7 +597,7 @@ diga `plantilla`. Lo que se pida con `--plantilla` al arrancar va siempre antes.
 ![La página LEVELS de SETUP, con todos los niveles de la serie](capturas/niveles.jpg)
 
 En SETUP › LEVELS están todos los niveles de la serie elegida, uno en cada fila, con su nave capital y cuántos
-helicópteros, mechas, mechas ligeros y cazas la defienden.
+aerodeslizadores, mechas, mechas ligeros y cazas la defienden.
 
 - La nave se cambia con < y >, y los números, con − y + o con la rueda del ratón encima.
 - **General** es lo que digan las otras páginas: el mapa no dice nada de eso. Con la nave se ve cuál sale. Un número
@@ -737,7 +737,7 @@ de [cada nave](#los-parámetros-de-una-nave).
 - La explosión llega a 1,5 veces lo que mide de ancho un mecha con los brazos (`alcance-bombas`): 1,86 huecos en todas las
   direcciones con el modelo Cuña. La de la Claw le quita 5 placas a cada enemigo que alcance, y todas rompen
   las dianas. Las construcciones protegen de ella, y a tu nave no le hace nada.
-- Con las de 5 de daño, y ya sin escudo, una bomba elimina a un helicóptero o a un mecha ligero; dos, a un mecha; y tres, a un caza. En una Torre cuenta como 5 impactos,
+- Con las de 5 de daño, y ya sin escudo, una bomba elimina a un aerodeslizador o a un mecha ligero; dos, a un mecha; y tres, a un caza. En una Torre cuenta como 5 impactos,
   y a sus cañones, a un punto estratégico o a una luz del puente les quita 5 puntos.
 
 ### El disparo contra los escudos
@@ -810,7 +810,7 @@ Es una de las auxiliares, rosa (`color-rompescudos`). De serie es la primera.
 ![Dos enemigos ralentizados, rodeados de rayos](capturas/ralentizador.jpg)
 
 Es la otra auxiliar, violeta. De serie es la segunda.
-Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-armas). Hace a los enemigos lo que los helicópteros a tu nave, lleven escudo o no.
+Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-armas). Hace a los enemigos lo que los aerodeslizadores a tu nave, lleven escudo o no.
 
 - En su [barra](#las-barras-de-las-armas) caben cinco disparos (`ralentizadores`), y vuelve uno cada 3,3 segundos. Con el
   botón apretado salen tres por segundo (`cadencia-ralentizador`).
@@ -822,14 +822,14 @@ Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-
 
 ## Enemigos
 
-![Un helicóptero, un mecha, un mecha ligero y un caza](capturas/enemigos.jpg)
+![Un aerodeslizador, un mecha, un mecha ligero y un caza](capturas/enemigos.jpg)
 
-De izquierda a derecha: helicóptero, mecha, mecha ligero y caza. Los otros dos son la Torre y
+De izquierda a derecha: aerodeslizador, mecha, mecha ligero y caza. Los otros dos son la Torre y
 la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes](#torres-de-cohetes).
 
 | Enemigo | Color | Por dónde va | Escudo | Placas | Disparos para eliminarlo | Velocidad | Daño |
 |---|---|---|---|---|---|---|---|
-| Helicóptero | Azul | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
+| Aerodeslizador | Amarillo, la Cobra; rojo, la Libélula | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
 | Mecha | Naranja | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
 | Mecha ligero | Arena | Como el mecha | 5 | 4 | 3 | −10 % | 0,6, y frena |
 | Caza | Blanco y naranja, rojo o amarillo, según el modelo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
@@ -845,7 +845,7 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 - Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
   mapa: los de la configuración solo valen para los mapas que no los digan. Las Torres, las de cohetes y los mechas ligeros, en cambio, se cambian
   en la configuración, para todos a la vez. Los ligeros, además, se pueden poner nivel a nivel en SETUP › LEVELS.
-- **Defienden la nave:** cuatro de cada cinco helicópteros, mechas, mechas ligeros y cazas vigilan un punto estratégico o la
+- **Defienden la nave:** cuatro de cada cinco aerodeslizadores, mechas, mechas ligeros y cazas vigilan un punto estratégico o la
   cubierta de delante del puente, a menos de 13 huecos. Los demás andan por toda la cubierta. Y la mitad de cada clase va [por fuera](#volar-alrededor-de-la-nave). Si atacas lo que
   defienden van hacia ti, y al destruirlo pasan a defender lo más cercano que quede.
 - Para que haya más o menos en todos los niveles, sin tocar sus mapas: `multiplicador-helicopteros`,
@@ -870,14 +870,14 @@ Si le quitas el rompescudos a un enemigo, dispara la principal también contra t
 
 | Enemigo | Principal | Auxiliares |
 |---|---|---|
-| Helicóptero | Blaster (1) | Rompescudos y ralentizador |
+| Aerodeslizador | Blaster (1) | Rompescudos y ralentizador |
 | Mecha | Blaster (1) | Rompescudos y ralentizador |
 | Mecha ligero | Blaster (0,6) | Rompescudos y ralentizador |
 | Caza | Blaster (2) | Rompescudos |
 | Torre | Blaster (2) | Rompescudos |
 | Torre de cohetes | Cohetes (1) | Ninguna: los cohetes también gastan el escudo |
 
-![La pestaña del escudo y las armas de los helicópteros](capturas/setup-armas.jpg)
+![La pestaña del escudo y las armas de los aerodeslizadores](capturas/setup-armas.jpg)
 
 Se cambian en SETUP › ENEMIES, en la pestaña **Shield and weapons** de cada uno, con clics o arrastrando, como
 [las de tu nave](#los-huecos-de-las-armas). No pueden llevar bombas. Con más armas no disparan más a menudo, salvo que se
@@ -888,7 +888,7 @@ les ponga Rapid fire, que va tres veces más deprisa; con el Cannon, la mitad. E
 |---|---|---|---|
 | `escudo-tanques` | Los puntos que aguanta su escudo. Con 0 no lleva | 0 a 200 | 10, y 5 en los mechas ligeros |
 | `arma-tanques` | La principal: `Blaster`, `Rapida`, `Tridente`, `Canon` o `Ninguna` | Una | `Blaster` |
-| `auxiliares-tanques` | `Rompescudos`, `Ralentizador` o `Ninguna` | Dos, sin repetir | `Rompescudos, Ralentizador` en helicópteros, mechas y mechas ligeros; `Rompescudos, Ninguna` en los demás |
+| `auxiliares-tanques` | `Rompescudos`, `Ralentizador` o `Ninguna` | Dos, sin repetir | `Rompescudos, Ralentizador` en aerodeslizadores, mechas y mechas ligeros; `Rompescudos, Ninguna` en los demás |
 | `dano-rompescudos-tanques` | Los puntos de escudo que quita cada impacto | 1 a 50 | 2 |
 | `dano-tanques` | El daño de cada disparo del Blaster | 0 a 20 | 1, y 2 en cazas y Torres |
 | `dano-rapida-tanques`, `dano-tridente-tanques` | El de cada proyectil de Rapid fire y del triGun | 0 a 20 | 1 |
@@ -901,7 +901,7 @@ Lo que frena su ralentizador es igual para todos: `freno-helicopteros` y `tiempo
 
 ### Elegir los modelos
 
-Helicópteros y cazas tienen varios modelos, que se comportan igual. Se eligen en la configuración, o
+Aerodeslizadores y cazas tienen varios modelos, que se comportan igual. Se eligen en la configuración, o
 en un mapa para que ese nivel lleve los suyos:
 
 | Parámetro | Modelos | De serie |
@@ -911,12 +911,27 @@ en un mapa para que ese nivel lleve los suyos:
 
 También valen al arrancar: `cargo run -- --modelo-cazas "Red Scorpion" --modelo-helicopteros Libelula`.
 
-### Helicópteros
+### Aerodeslizadores
 
-![De izquierda a derecha: Cobra y Libélula](capturas/helicopteros.jpg)
+![De izquierda a derecha: Cobra y Libélula](capturas/aerodeslizadores.jpg)
 
-De izquierda a derecha: Cobra, de ataque, con alas cortas y cohetes; y Libélula, con dos turbinas en aro. No
-llevan hélices: los sostiene el fuego de sus motores, que es rojo.
+De izquierda a derecha:
+
+- **Cobra:** amarillo y gris, con la cabina larga en el morro, un motor grande sobre el lomo, otro a cada lado y la cola
+  fina, con dos aletas hacia abajo.
+- **Libélula:** rojo y blanco, con forma de ballena, un motor metido en cada costado y un alerón encima de la cola.
+
+Se comportan igual. Los dos disparan por turnos con los dos cañones que llevan pegados al casco, y el fuego de sus motores es azul.
+
+En SETUP, en ENEMIES › **Hovercraft**, se elige el modelo y se cambian sus colores. En los ficheros se siguen llamando
+`helicopteros`, como en las versiones de antes, para que tus mapas y tus configuraciones sigan valiendo:
+
+| Fila | Parámetro | Qué es | De serie |
+|---|---|---|---|
+| **Model** | `modelo-helicopteros` | El modelo | `Cobra` |
+| **Cobra hull** | `color-cobra` | El color del casco de la Cobra | `FFE63D` |
+| **Libelula hull** | `color-libelula` | El color del casco de la Libélula | `F75C3D` |
+| **Colour** | `color-helicopteros` | En los dos, el de sus disparos, su luz en el suelo y su punto en el radar | `3D8BFF` |
 
 - **Cómo se mueve:** patrulla todo el mapa a cualquier altura, desde 1,8 huecos hasta el techo del juego, el mismo
   que tiene tu nave.
@@ -932,9 +947,9 @@ llevan hélices: los sostiene el fuego de sus motores, que es rojo.
   otro escondite. Mientras huye no ataca, salvo que le sigas disparando: entonces responde una vez y sigue
   huyendo.
 
-![La nave, frenada por un helicóptero, rodeada de rayos](capturas/freno.jpg)
+![La nave, frenada por un aerodeslizador, rodeada de rayos](capturas/freno.jpg)
 
-![Un helicóptero huye, con la señal amarilla](capturas/huida.jpg)
+![Un aerodeslizador huye, con la señal amarilla](capturas/huida.jpg)
 
 **Cómo vencerlo:** hace poco daño, pero te deja a merced de los demás. Elimínalo primero, y si puedes de una
 ráfaga: cinco disparos al escudo y tres a la nave. Al que escapa hay que ir a buscarlo, pero su escudo no se le recupera.
@@ -1184,7 +1199,7 @@ Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 - **Apuntan a donde estarás** si sigues recto y a la misma velocidad. Las de cohetes cuentan además con tu giro. Para esquivarlos hay que cambiar de rumbo,
   acelerar o frenar.
 - De los que tienes cara a cara, solo dos entre mechas, mechas ligeros y cazas pueden dispararte a la vez (`atacantes`). Los
-  demás esperan su turno casi apagados. Los helicópteros van aparte: otros dos (`atacantes-helicopteros`). Las Torres no esperan.
+  demás esperan su turno casi apagados. Los aerodeslizadores van aparte: otros dos (`atacantes-helicopteros`). Las Torres no esperan.
 - Quien acaba de recibir un disparo tiene preferencia para responder, y otro le cede el turno.
 - Un disparo que le pasa cerca, a menos de 1,3 huecos y sin nada en medio, cuenta como si le diera.
 - En alerta, durante 20 segundos (`alerta-enemigos`), ven dos veces y media más lejos.
@@ -1192,12 +1207,12 @@ Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 ### La distancia entre las naves
 
 Los enemigos dejan entre ellos, y también contigo, un hueco de al menos tres cuerpos de nave, contados con el largo de la
-mayor de las dos. De centro a centro son unos 6 huecos entre dos cazas o dos helicópteros, y 4,5 entre dos mechas.
+mayor de las dos. De centro a centro son unos 6 huecos entre dos cazas o dos aerodeslizadores, y 4,5 entre dos mechas.
 
 - Empiezan ya separados, y al moverse se rodean unos a otros, también por arriba y por abajo.
 - **Si te acercas tú,** se apartan. Aun así puedes alcanzarlos y chocar: si vas más deprisa, o si algo no los deja retroceder.
 - Las Torres no se mueven, así que con ellas no cuenta.
-- Se cambia en SETUP › ENEMIES, en la fila **Distance** de los helicópteros, los mechas, los mechas ligeros o los cazas: es la misma para todos. En el
+- Se cambia en SETUP › ENEMIES, en la fila **Distance** de los aerodeslizadores, los mechas, los mechas ligeros o los cazas: es la misma para todos. En el
   fichero es `separacion-enemigos`, de 0 a 6 cuerpos. Con 0 solo procuran no tocarse.
 
 ### Las señales
@@ -1211,7 +1226,7 @@ Llevan encima una señal que dice lo que saben de ti:
 | Exclamación blanca | Te acaba de descubrir: suena una alarma corta, más grave cuanto mayor es |
 | Exclamación roja | Te ve y te ataca |
 | Dos interrogaciones azules, ¿? | Te ha perdido de vista. Durante 5 segundos va adonde te vio por última vez; el mecha sigue en su zona |
-| Exclamación amarilla | Está en alerta porque le has disparado y no te ve. El helicóptero la lleva también si te ve, mientras huye |
+| Exclamación amarilla | Está en alerta porque le has disparado y no te ve. El aerodeslizador la lleva también si te ve, mientras huye |
 | Ninguna | No sabe nada de ti |
 
 Tarda 0,6 segundos en dispararte desde que te descubre. Si te encuentra mientras te busca, vuelve a la roja sin
@@ -1299,7 +1314,7 @@ Sin mapa, con `plantilla = ninguna`, el laberinto sale al azar:
 ## Sonido
 
 Suenan los disparos, los impactos, las explosiones y la alarma de los enemigos al descubrirte. El motor de la
-nave se oye más agudo cuanto más corre, y el disparo de un helicóptero, al acertarte, como algo que se queda sin
+nave se oye más agudo cuanto más corre, y el disparo de un aerodeslizador, al acertarte, como algo que se queda sin
 fuerza. Al tocar el casco o una pared se oye un golpe apagado, y un raspado mientras se resbala.
 
 Los enemigos también se oyen a menos de 9 huecos, por el lado en el que están. Con varios cerca suenan los dos
@@ -1307,7 +1322,7 @@ más próximos de cada tipo:
 
 | Enemigo | Cómo suena |
 |---|---|
-| Helicóptero | Un zumbido suave |
+| Aerodeslizador | Un zumbido suave |
 | Mecha | Sus pasos, el golpe de las manos al trepar, los propulsores al saltar y el porrazo al caer |
 | Mecha ligero | Lo mismo, más agudo y con los pasos más seguidos |
 | Caza | Un silbido de reactor |
@@ -1333,7 +1348,7 @@ Con el botón derecho, contra los escudos, el Blaster, el triGun y el Cannon sue
 como siempre pero más agudos.
 
 Los de los enemigos son más sucios y con más eco, también cuando usan el rompescudos o el ralentizador: así se distingue quién
-dispara. El del helicóptero es el más ligero; el caza dispara dos seguidos con un rugido debajo; el del mecha es más grave, y el del ligero, el mismo más agudo; y el de la
+dispara. El del aerodeslizador es el más ligero; el caza dispara dos seguidos con un rugido debajo; el del mecha es más grave, y el del ligero, el mismo más agudo; y el de la
 Torre, el más largo y pesado.
 
 Un impacto en un escudo suena más agudo que en una pared, y cuando cae se oye romperse.
@@ -1347,7 +1362,7 @@ Se activan en CHEATS, dentro de [SETUP](#la-pantalla-setup). Los que estén acti
 
 | Truco | Qué hace |
 |---|---|
-| `godMode` | Nada te quita escudo, placas ni vidas. Los helicópteros sí te frenan y los choques te apartan |
+| `godMode` | Nada te quita escudo, placas ni vidas. Los aerodeslizadores sí te frenan y los choques te apartan |
 | `noReload` | Disparar no gasta la barra de ningún arma, tampoco la de las auxiliares |
 
 También valen al arrancar: `cargo run -- --godMode 1 --noReload 1`.
@@ -1366,7 +1381,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas): velocidad, vida, blindaje, escudo y su regeneración, las armas de sus huecos y los números de cada una |
 | ALL SHIPS | Lo común a todas. **Attack**: la nave que sale ya elegida, la barra del Blaster, su recarga, y el color de la nave. **Defence**: vidas, protección de la salida, choques y curación. **Weapons**: la recarga de todas menos el Blaster, la cadencia de cada una, y si cada cañón hace el daño entero. **Bombs**: cadencia y alcance. **Slowdown**: disparos, cadencia, lo que frenan, cuánto dura y color; solo sale con las armas avanzadas. **Shields**: el color de los disparos contra los escudos |
-| ENEMIES | Helicópteros, mechas, mechas ligeros, cazas, Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
+| ENEMIES | Aerodeslizadores, mechas, mechas ligeros, cazas, Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Shield and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 
@@ -1425,7 +1440,7 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
   la cadencia o las bombas pasa a la nave que tenías elegida. Las demás empiezan con lo suyo, de serie.
 - **Si es de la 1.17.0 o anterior**, las naves reciben su escudo y el rompescudos como primera auxiliar, y el ralentizador
   pasa a la segunda, salvo en las que se lo hubieras quitado. Los enemigos reciben su escudo y sus armas de serie, y los
-  helicópteros, 1 de daño si tenían 0. Lo demás que hubieras cambiado sigue igual.
+  aerodeslizadores, 1 de daño si tenían 0. Lo demás que hubieras cambiado sigue igual.
 - **Si es de la 1.32.0 o anterior**, las Torres pasan a ver un 50 % más lejos de lo que tuvieras puesto, y a disparar a un
   40 % más. Quien tenía 20 huecos se queda con 30 y 28, y quien tenía 25, con 38 y 35. Las torres de cohetes,
   que son nuevas, salen con un 20 % menos que ellas: 24 y 22, o 30 y 28.
@@ -1475,8 +1490,8 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `color-vida` y `color-escudo` | Los colores de las barras de la vida y del escudo de tu nave | `2F7BFF` y `8CF4FF` |
 | `color-aristas` | El color de las aristas de los muros y de los edificios | rojo |
 | `color-motores` | El color del fuego de los motores de tu nave | blanco |
-| `color-motores-enemigos` | El de los helicópteros y los cazas | `FF2A12` |
-| `color-motores-rojos` | El de los enemigos que son de color rojo. Si le cambias el color a uno, pasa solo de este al otro | `2F7BFF` |
+| `color-motores-enemigos` | El de los mechas al saltar, y el de los cazas si no son rojos | `FF2A12` |
+| `color-motores-rojos` | El de los aerodeslizadores y el de los enemigos que son de color rojo. Si le cambias el color a uno, pasa solo de este al otro | `2F7BFF` |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
 | `giro-turbinas` | Las vueltas por minuto de las turbinas de la Daga y del Tridente, de 0 a 120 | 20 |
 | `color-turbinas` | El color de lo que arde dentro de ellas | `FF2A12` |
