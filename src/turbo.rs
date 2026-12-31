@@ -14,7 +14,7 @@ impl Turbo {
     /// Lleno.
     pub fn new(config: &Config) -> Self {
         Self {
-            queda: config.turbo,
+            queda: config.ficha().turbo,
             vaciado: false,
         }
     }
@@ -28,15 +28,15 @@ impl Turbo {
             self.vaciado = self.queda == 0.0;
         } else {
             // Cada segundo gastado tarda en volver lo que diga la recarga.
-            let vuelve = segundos / config.recarga_turbo.max(1e-3);
-            self.queda = (self.queda + vuelve).min(config.turbo);
+            let vuelve = segundos / config.ficha().recarga_turbo.max(1e-3);
+            self.queda = (self.queda + vuelve).min(config.ficha().turbo);
         }
         empuja
     }
 
     /// Lo llena que está su barra, de 0 a 1.
     pub fn parte(&self, config: &Config) -> f32 {
-        match config.turbo {
+        match config.ficha().turbo {
             entero if entero > 0.0 => (self.queda / entero).clamp(0.0, 1.0),
             _ => 0.0,
         }
@@ -84,7 +84,7 @@ mod tests {
         t.avanzar(DT, false, &c);
         assert!(t.avanzar(DT, true, &c));
         // Con 0 segundos no hay turbo.
-        let c = Config { turbo: 0.0, ..c };
+        let c = c.con_ficha(|f| f.turbo = 0.0);
         let mut t = Turbo::new(&c);
         assert_eq!((pasar(&mut t, 1.0, true, &c), t.parte(&c)), (0.0, 0.0));
     }

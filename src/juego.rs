@@ -782,7 +782,7 @@ impl Juego {
             // La de siempre es blanca; las otras, del color de su arma.
             match arma {
                 Arma::Normal => Color32::WHITE,
-                _ => opaco(arma.color(&self.config)),
+                _ => opaco(arma.color(self.config.ficha())),
             }
         } else {
             Color32::from_rgb(230, 80, 70)
@@ -802,7 +802,7 @@ impl Juego {
             }
             // Las auxiliares no van a donde caen las bombas, sino al frente.
             if let Some(cual) = self.config.auxiliares()[self.mundo.auxiliar()] {
-                mira_auxiliar(pintor, mira, opaco(cual.color(&self.config)));
+                mira_auxiliar(pintor, mira, opaco(cual.color(self.config.ficha())));
             }
         }
 
@@ -958,7 +958,7 @@ impl Juego {
         let centro = zona.left_bottom() + vec2(radio + 16.0, -radio - 16.0);
         let gris = Color32::from_gray;
         // Entre los dos semicírculos, la barra del turbo.
-        let franja = if config.turbo > 0.0 {
+        let franja = if config.ficha().turbo > 0.0 {
             FRANJA * radio
         } else {
             0.0
@@ -990,7 +990,7 @@ impl Juego {
         if franja > 0.0 {
             let sitio = Rect::from_min_max(arriba - vec2(radio, 0.0), centro + vec2(radio, 0.0));
             let parte = mundo.turbo.parte(config);
-            barra_del_turbo(pintor, sitio, parte, opaco(config.color_turbo));
+            barra_del_turbo(pintor, sitio, parte, opaco(config.ficha().color_turbo));
             pintor.hline(ancho.clone(), arriba.y, raya);
         }
         pintor.hline(ancho, centro.y, raya);
@@ -1037,7 +1037,7 @@ impl Juego {
 
         let apagado = gris(75);
         let arma = mundo.arsenal.actual;
-        let color = opaco(arma.color(config));
+        let color = opaco(arma.color(config.ficha()));
         let tinta = match mundo.arsenal.agotada(arma) {
             true => apagado,
             false => color,
@@ -1054,7 +1054,7 @@ impl Juego {
 
         if let Some(cual) = auxiliar {
             let cargador = mundo.cargador(cual);
-            let color = opaco(cual.color(config));
+            let color = opaco(cual.color(config.ficha()));
             let tinta = if cargador.agotado() { apagado } else { color };
             barra(1.0, 1.0, 12.0, cargador.parte(config), color);
             icono_auxiliar(pintor, sitio(1.0), cual, tinta, 1.15 * veces);
@@ -1077,7 +1077,7 @@ impl Juego {
         for (hueco, arma) in suyas.iter().copied().enumerate() {
             let sitio = hueco_arma(zona, hueco, &self.config);
             let (puede, actual) = (!arsenal.agotada(arma), arsenal.actual == arma);
-            let color = opaco(arma.color(&self.config));
+            let color = opaco(arma.color(self.config.ficha()));
             pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
             let borde = match actual {
                 true => Stroke::new(3.0, color),
@@ -1096,7 +1096,7 @@ impl Juego {
             }
             if actual && !self.config.armas_avanzadas {
                 // Con el derecho, contra los escudos.
-                let rosa = opaco(self.config.color_rompescudos);
+                let rosa = opaco(self.config.ficha().color_rompescudos);
                 icono_raton(pintor, sitio.right_top() + vec2(-12.0, 14.0), rosa);
             }
             barra_del_hueco(pintor, sitio, arsenal.parte(arma, &self.config), color);
@@ -1130,7 +1130,7 @@ impl Juego {
     fn auxiliar(&self, pintor: &egui::Painter, sitio: Rect, hueco: usize, cual: Auxiliar) {
         let cargador = self.mundo.cargador(cual);
         let apagado = Color32::from_gray(75);
-        let color = opaco(cual.color(&self.config));
+        let color = opaco(cual.color(self.config.ficha()));
         let tinta = if cargador.agotado() { apagado } else { color };
         pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
         let elegida = self.mundo.auxiliar() == hueco;
@@ -1302,7 +1302,7 @@ impl Juego {
         let borde = Stroke::new(1.0, Color32::BLACK);
         pintor.add(egui::Shape::convex_polygon(
             flecha,
-            opaco(self.config.color),
+            opaco(self.config.ficha().color_disparos),
             borde,
         ));
     }
@@ -2334,8 +2334,7 @@ mod tests {
 
     fn juego() -> Juego {
         let config = Config {
-            escudo: 0.0,
-            ..Config::default().sin_escudos()
+            ..Config::default().sin_escudos().sin_proteccion()
         }
         .sin_enemigos();
         let tablero = Tablero::new(&config, Some("")).unwrap();
@@ -2752,7 +2751,8 @@ mod tests {
         let (ctx, mut j) = (egui::Context::default(), juego());
         let color = |c: u32| opaco(c);
         for (config, _) in &mut j.niveles {
-            (config.color, config.color_menus) = (0x123456, 0x654321);
+            config.ficha_mut().color_disparos = 0x123456;
+            config.color_menus = 0x654321;
         }
         j.config = j.niveles[0].0.clone();
         let formas = |j: &mut Juego| {
@@ -3078,17 +3078,23 @@ mod tests {
         let conf = "plantilla = levels/default\ncolor = azul\n";
         let (mut j, carpeta) = con_setup("menus", conf);
         let ctx = egui::Context::default();
-        let azul = j.config.color;
+        let azul = j.config.ficha().color_disparos;
         pulsar(&ctx, &mut j, &PORTADA, 3);
         en_setup(&ctx, &mut j, 116.0, 281.0);
         en_setup(&ctx, &mut j, 624.0, 84.0);
         let rojo = j.configurador.color_menus();
         assert_ne!(rojo, Config::default().color_menus);
-        assert_eq!((j.config.color_menus, j.config.color), (rojo, azul));
+        assert_eq!(
+            (j.config.color_menus, j.config.ficha().color_disparos),
+            (rojo, azul)
+        );
         en_setup(&ctx, &mut j, 512.0, 670.0);
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         assert!(!j.configurando);
-        assert_eq!((j.config.color_menus, j.config.color), (rojo, azul));
+        assert_eq!(
+            (j.config.color_menus, j.config.ficha().color_disparos),
+            (rojo, azul)
+        );
         let escrito = crate::sellado::leer(&carpeta.join("ultrawing.dat")).unwrap();
         assert!(escrito.contains("color-menus = rojo\n") && escrito.contains("color = azul\n"));
         std::fs::remove_dir_all(carpeta).unwrap();
@@ -3110,8 +3116,8 @@ mod tests {
         // Un truco, y el multiplicador de los mechas al 200 %.
         en_setup(&ctx, &mut j, 149.0, 438.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
-        en_setup(&ctx, &mut j, 149.0, 291.0);
-        en_setup(&ctx, &mut j, 160.0, 364.0);
+        en_setup(&ctx, &mut j, 149.0, 245.0);
+        en_setup(&ctx, &mut j, 160.0, 318.0);
         for _ in 0..10 {
             en_setup(&ctx, &mut j, 819.0, 117.0);
         }
@@ -3149,7 +3155,11 @@ mod tests {
         assert!(!j.configurando);
         // Se juega con él: un laberinto al azar.
         assert_eq!(
-            (j.config.vidas, j.config.mapa.as_str(), j.niveles.len()),
+            (
+                j.config.ficha().vidas,
+                j.config.mapa.as_str(),
+                j.niveles.len()
+            ),
             (9, "", 1)
         );
         assert_eq!(
@@ -3210,7 +3220,10 @@ mod tests {
         assert_eq!(sellado(), conf);
         // SAVE lo sella en el de siempre, y también su copia.
         en_setup(&ctx, &mut j, 489.0, 670.0);
-        assert!(sellado().contains("vidas = 9\n"));
+        assert!(
+            (crate::nave::MODELOS.iter())
+                .all(|m| sellado().contains(&format!("vidas{} = 9\n", m.clave())))
+        );
         let copia = crate::sellado::leer(&carpeta.join("ultrawing.dat.bak")).unwrap();
         assert_eq!(copia, sellado());
         assert_eq!(texto("b-bueno.conf"), "vidas = 9\n");
@@ -3684,6 +3697,44 @@ mod tests {
         assert_eq!(ve(&j), ["verde", "azul", "13", "verde"]);
         en_setup(&ctx, &mut j, 793.0, 453.0);
         assert_eq!(ve(&j), ["FF3B30", "FF3B30", "13", "verde"]);
+        std::fs::remove_dir_all(carpeta).unwrap();
+    }
+
+    #[test]
+    fn el_boton_del_color_por_defecto_devuelve_a_una_nave_su_perfil_y_nada_mas() {
+        let (mut j, carpeta) = con_setup("color-nave", "color-arrow = verde\n");
+        let ctx = egui::Context::default();
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        let secciones = crate::ajustes::SECCIONES;
+        let naves = (secciones.iter())
+            .position(|s| s.nombre == "SHIPS")
+            .unwrap();
+        j.configurador.ir_a(naves, 1, None);
+        j.configurador.ver_pestana(2);
+        let ve = |j: &Juego| {
+            [
+                "color-claw",
+                "color-aristas-claw",
+                "ancho-aristas-claw",
+                "velocidad-claw",
+                "color-arrow",
+            ]
+            .map(|n| j.configurador.valor(n))
+        };
+        let antes = ve(&j);
+        // El color de la nave, el de sus aristas y su ancho, y también lo que corre.
+        en_setup(&ctx, &mut j, 646.0, 281.0);
+        en_setup(&ctx, &mut j, 672.0, 314.0);
+        en_setup(&ctx, &mut j, 819.0, 347.0);
+        en_setup(&ctx, &mut j, 819.0, 116.0);
+        let luego = ve(&j);
+        assert_eq!(luego[..2], ["verde", "azul"]);
+        assert!(luego[2] != antes[2] && luego[3] != antes[3]);
+        en_setup(&ctx, &mut j, 793.0, 518.0);
+        let ahora = ve(&j);
+        assert_eq!(ahora[..3], antes[..3]);
+        assert_eq!(ahora[3..], luego[3..]);
+        assert_eq!(ahora[4], "verde");
         std::fs::remove_dir_all(carpeta).unwrap();
     }
 }

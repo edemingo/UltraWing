@@ -169,7 +169,7 @@ impl Hangar {
             let y = 340.0 + i as f32 * 27.0;
             // Con el daño entero, el de todos sus cañones.
             let cuanto = |n: Modelo| {
-                let veces = match nombre == "Firepower" && config.dano_entero {
+                let veces = match nombre == "Firepower" && config.fichas[n as usize].dano_entero {
                     true => n.canones().len() as f32,
                     false => 1.0,
                 };
@@ -205,24 +205,21 @@ impl Hangar {
                 continue;
             };
             if con_iconos {
-                let tinta = opaco(arma.color(config));
+                let tinta = opaco(arma.color(ficha));
                 icono(pintor, l.punto(X + 32.0, y), Premio::Arma(arma), tinta);
             }
             let dano = match arma {
                 Arma::Tridente => format!("3 × {}", ficha.dano_de(arma)),
                 Arma::Bombas => ficha.dano_bombas.to_string(),
-                _ if config.dano_entero => {
+                _ if ficha.dano_entero => {
                     format!("{} × {}", nave.canones().len(), ficha.dano_de(arma))
                 }
                 _ => ficha.dano_de(arma).to_string(),
             };
-            let cadencia = match arma {
-                Arma::Normal => ficha.cadencia,
-                _ => arma.cadencia(config),
-            };
+            let cadencia = arma.cadencia(ficha);
             let barra = match arma {
                 Arma::Bombas => con("{} bombs", &[&ficha.bombas]),
-                _ => con("{} shots", &[&arma.caben_en(ficha, config)]),
+                _ => con("{} shots", &[&arma.caben_en(ficha)]),
             };
             let nombre = t(arma.nombre()).to_owned();
             for (x, valor) in COLUMNAS.iter().zip([nombre, dano, corto(cadencia), barra]) {
@@ -238,7 +235,7 @@ impl Hangar {
             let y = 506.0 + (3 + i) as f32 * 31.0;
             l.escribe(ui, (X, y), 14.0, SUAVE, crate::juego::TECLA_AUXILIARES);
             if con_iconos {
-                let tinta = opaco(auxiliar.color(config));
+                let tinta = opaco(auxiliar.color(ficha));
                 icono_auxiliar(pintor, l.punto(X + 32.0, y), auxiliar, tinta, 0.9);
             }
             let suyo = match auxiliar {
@@ -251,8 +248,8 @@ impl Hangar {
                 Auxiliar::Ralentizador => [
                     t(auxiliar.nombre()).to_owned(),
                     t("Slows down").to_owned(),
-                    corto(config.cadencia_ralentizador),
-                    con("{} shots", &[&config.ralentizadores]),
+                    corto(ficha.cadencia_ralentizador),
+                    con("{} shots", &[&ficha.ralentizadores]),
                 ],
             };
             for (x, valor) in COLUMNAS.iter().zip(suyo) {

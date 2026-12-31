@@ -12,6 +12,7 @@ mod config;
 mod configurador;
 mod construcciones;
 mod cuerpo;
+mod disenos;
 mod enemigos;
 mod escena;
 mod estela;

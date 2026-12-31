@@ -1,6 +1,6 @@
 ---
 name: ultrawing-aerodeslizadores
-description: UltraWing v1.40.0 — los helicópteros pasan a llamarse aerodeslizadores (Hovercraft), con Cobra amarilla y Libélula roja nuevas; diseño aprobado
+description: UltraWing v1.40.0 publicada (commit f2e89dd), tarea cerrada — los helicópteros pasan a llamarse aerodeslizadores (Hovercraft), con Cobra amarilla y Libélula roja nuevas; diseño aprobado
 metadata:
   type: project
 ---

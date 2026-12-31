@@ -1,7 +1,8 @@
 //! La ficha de cada nave del jugador: lo que corre, lo que aguanta, las armas que lleva y lo que hace cada una.
 
 use crate::armas::{ARMAS, AUXILIARES, Arma, Auxiliar};
-use crate::config::{llano, numero};
+use crate::config::{color, llano, nombre_de_color, numero};
+use crate::disenos::DISENOS;
 use crate::nave::Modelo;
 
 /// Lo que hace un arma de las que no son el Blaster ni las bombas.
@@ -46,6 +47,51 @@ pub struct Ficha {
     /// Las que caben, y el daño que hace cada una.
     pub bombas: usize,
     pub dano_bombas: usize,
+    /// Los que caben en la barra del Blaster, y cuánto más despacio se recarga, en tanto por ciento.
+    pub disparos: usize,
+    pub recarga_lenta: f32,
+    /// Lo mismo, de las demás armas, las auxiliares también.
+    pub recarga_lenta_armas: f32,
+    /// Los disparos por segundo de las demás.
+    pub cadencia_rapida: f32,
+    pub cadencia_tridente: f32,
+    pub cadencia_canon: f32,
+    /// Si de cada cañón sale el daño entero, o se lo reparten.
+    pub dano_entero: bool,
+    /// Las que tira por segundo, y hasta dónde llegan, en veces lo que mide un mecha.
+    pub cadencia_bombas: f32,
+    pub alcance_bombas: f32,
+    /// El ralentizador: los que caben, los que dispara por segundo, lo que frenan y los segundos que duran.
+    pub ralentizadores: usize,
+    pub cadencia_ralentizador: f32,
+    pub freno_enemigos: f32,
+    pub tiempo_freno_enemigos: f32,
+    /// Las de cada nivel, y los segundos que nadie la ve al aparecer.
+    pub vidas: usize,
+    pub proteccion: f32,
+    /// Lo que le cuesta un choque, las chispas que saltan, en tanto por ciento, y lo que la aparta.
+    pub dano_choque: usize,
+    pub chispas_choque: f32,
+    pub empuje: f32,
+    /// Los segundos sin daño para empezar a recuperarse, y los que tarda cada punto.
+    pub espera_curacion: f32,
+    pub ritmo_curacion: f32,
+    /// Los segundos que dura su estela.
+    pub estela: f32,
+    /// Los segundos que dura el turbo, lo que corre con él, y lo que tarda en volver cada segundo.
+    pub turbo: f32,
+    pub velocidad_turbo: f32,
+    pub recarga_turbo: f32,
+    /// El de la barra del turbo, y los de los disparos.
+    pub color_turbo: u32,
+    pub color_ralentizador: u32,
+    pub color_rompescudos: u32,
+    pub color_disparos: u32,
+    /// El general, el de las aristas y, de ellas, su ancho y su luz: en milésimas de la nave y en tanto por ciento.
+    pub color: u32,
+    pub color_aristas: u32,
+    pub ancho_aristas: f32,
+    pub brillo_aristas: f32,
 }
 
 /// Las armas principales que caben en una nave.
@@ -69,6 +115,39 @@ pub const DE_TODAS: [&str; 7] = [
     "potencia-canon",
     "bombas",
     "dano-bombas",
+];
+
+/// Los que en las versiones de antes eran de todas las naves a la vez, como se llaman ahora en cada una y lo que valían
+/// de fábrica. Siguen valiendo para todas.
+pub const DE_LA_FLOTA: [(&str, &str, &str); 28] = [
+    ("disparos", "disparos", "5"),
+    ("recarga-lenta", "recarga-lenta", "20"),
+    ("recarga-lenta-armas", "recarga-lenta-armas", "90"),
+    ("cadencia-rapida", "cadencia-rapida", "10"),
+    ("cadencia-tridente", "cadencia-tridente", "3"),
+    ("cadencia-canon", "cadencia-canon", "1"),
+    ("dano-entero", "dano-entero", "0"),
+    ("cadencia-bombas", "cadencia-bombas", "1"),
+    ("alcance-bombas", "alcance-bombas", "1.5"),
+    ("ralentizadores", "ralentizadores", "5"),
+    ("cadencia-ralentizador", "cadencia-ralentizador", "3"),
+    ("freno-enemigos", "freno-enemigos", "30"),
+    ("tiempo-freno-enemigos", "tiempo-freno-enemigos", "3.5"),
+    ("vidas", "vidas", "3"),
+    ("escudo", "proteccion", "3"),
+    ("dano-choque", "dano-choque", "1"),
+    ("chispas-choque", "chispas-choque", "100"),
+    ("empuje", "empuje", "1"),
+    ("espera-curacion", "espera-curacion", "5"),
+    ("ritmo-curacion", "ritmo-curacion", "2"),
+    ("estela", "estela", "0.65"),
+    ("turbo", "turbo", "4"),
+    ("velocidad-turbo", "velocidad-turbo", "200"),
+    ("recarga-turbo", "recarga-turbo", "1.4"),
+    ("color-turbo", "color-turbo", "189E4E"),
+    ("color-ralentizador", "color-ralentizador", "BC9CFF"),
+    ("color-rompescudos", "color-rompescudos", "FF5FA8"),
+    ("color", "color-disparos", "verde"),
 ];
 
 impl Ficha {
@@ -142,6 +221,7 @@ impl Ficha {
                 ),
             };
         let [rapida, tridente, canon] = armas;
+        let diseno = DISENOS[modelo as usize];
         Self {
             velocidad,
             vida,
@@ -160,6 +240,38 @@ impl Ficha {
             armas: [arma(rapida), arma(tridente), arma(canon)],
             bombas,
             dano_bombas,
+            disparos: 5,
+            recarga_lenta: 20.0,
+            recarga_lenta_armas: 90.0,
+            cadencia_rapida: 10.0,
+            cadencia_tridente: 3.0,
+            cadencia_canon: 1.0,
+            dano_entero: false,
+            cadencia_bombas: 1.0,
+            alcance_bombas: 1.5,
+            ralentizadores: 5,
+            cadencia_ralentizador: 3.0,
+            freno_enemigos: 30.0,
+            tiempo_freno_enemigos: 3.5,
+            vidas: 3,
+            proteccion: 3.0,
+            dano_choque: 1,
+            chispas_choque: 100.0,
+            empuje: 1.0,
+            espera_curacion: 5.0,
+            ritmo_curacion: 2.0,
+            estela: 0.65,
+            turbo: 4.0,
+            velocidad_turbo: 200.0,
+            recarga_turbo: 1.4,
+            color_turbo: 0x189E4E,
+            color_ralentizador: 0xBC9CFF,
+            color_rompescudos: 0xFF5FA8,
+            color_disparos: 0x35E07A,
+            color: diseno.color,
+            color_aristas: diseno.color_aristas,
+            ancho_aristas: diseno.ancho_aristas,
+            brillo_aristas: diseno.brillo_aristas,
         }
     }
 
@@ -202,6 +314,38 @@ impl Ficha {
             "maximo-rompescudos" => self.rompescudos.maximo.to_string(),
             "bombas" => self.bombas.to_string(),
             "dano-bombas" => self.dano_bombas.to_string(),
+            "disparos" => self.disparos.to_string(),
+            "recarga-lenta" => self.recarga_lenta.to_string(),
+            "recarga-lenta-armas" => self.recarga_lenta_armas.to_string(),
+            "cadencia-rapida" => self.cadencia_rapida.to_string(),
+            "cadencia-tridente" => self.cadencia_tridente.to_string(),
+            "cadencia-canon" => self.cadencia_canon.to_string(),
+            "dano-entero" => (self.dano_entero as u8).to_string(),
+            "cadencia-bombas" => self.cadencia_bombas.to_string(),
+            "alcance-bombas" => self.alcance_bombas.to_string(),
+            "ralentizadores" => self.ralentizadores.to_string(),
+            "cadencia-ralentizador" => self.cadencia_ralentizador.to_string(),
+            "freno-enemigos" => self.freno_enemigos.to_string(),
+            "tiempo-freno-enemigos" => self.tiempo_freno_enemigos.to_string(),
+            "vidas" => self.vidas.to_string(),
+            "proteccion" => self.proteccion.to_string(),
+            "dano-choque" => self.dano_choque.to_string(),
+            "chispas-choque" => self.chispas_choque.to_string(),
+            "empuje" => self.empuje.to_string(),
+            "espera-curacion" => self.espera_curacion.to_string(),
+            "ritmo-curacion" => self.ritmo_curacion.to_string(),
+            "estela" => self.estela.to_string(),
+            "turbo" => self.turbo.to_string(),
+            "velocidad-turbo" => self.velocidad_turbo.to_string(),
+            "recarga-turbo" => self.recarga_turbo.to_string(),
+            "color-turbo" => nombre_de_color(self.color_turbo),
+            "color-ralentizador" => nombre_de_color(self.color_ralentizador),
+            "color-rompescudos" => nombre_de_color(self.color_rompescudos),
+            "color-disparos" => nombre_de_color(self.color_disparos),
+            "color" => nombre_de_color(self.color),
+            "color-aristas" => nombre_de_color(self.color_aristas),
+            "ancho-aristas" => self.ancho_aristas.to_string(),
+            "brillo-aristas" => self.brillo_aristas.to_string(),
             _ => {
                 let (prefijo, clave) = que.split_once('-')?;
                 let arma = &self.armas[CLAVES.iter().position(|c| *c == clave)?];
@@ -238,6 +382,42 @@ impl Ficha {
             }
             "bombas" => self.bombas = numero(nombre, valor, 1..=99)?,
             "dano-bombas" => self.dano_bombas = numero(nombre, valor, 1..=100)?,
+            "disparos" => self.disparos = numero(nombre, valor, 1..=20)?,
+            "recarga-lenta" => self.recarga_lenta = numero(nombre, valor, 0.0..=95.0)?,
+            "recarga-lenta-armas" => self.recarga_lenta_armas = numero(nombre, valor, 0.0..=99.0)?,
+            "cadencia-rapida" => self.cadencia_rapida = numero(nombre, valor, 0.5..=20.0)?,
+            "cadencia-tridente" => self.cadencia_tridente = numero(nombre, valor, 0.5..=20.0)?,
+            "cadencia-canon" => self.cadencia_canon = numero(nombre, valor, 0.2..=20.0)?,
+            "dano-entero" => self.dano_entero = numero(nombre, valor, 0..=1)? == 1,
+            "cadencia-bombas" => self.cadencia_bombas = numero(nombre, valor, 0.2..=20.0)?,
+            "alcance-bombas" => self.alcance_bombas = numero(nombre, valor, 0.5..=10.0)?,
+            "ralentizadores" => self.ralentizadores = numero(nombre, valor, 1..=99)?,
+            "cadencia-ralentizador" => {
+                self.cadencia_ralentizador = numero(nombre, valor, 0.2..=20.0)?
+            }
+            "freno-enemigos" => self.freno_enemigos = numero(nombre, valor, 0.0..=100.0)?,
+            "tiempo-freno-enemigos" => {
+                self.tiempo_freno_enemigos = numero(nombre, valor, 0.1..=60.0)?
+            }
+            "vidas" => self.vidas = numero(nombre, valor, 1..=99)?,
+            "proteccion" => self.proteccion = numero(nombre, valor, 0.0..=30.0)?,
+            "dano-choque" => self.dano_choque = numero(nombre, valor, 0..=20)?,
+            "chispas-choque" => self.chispas_choque = numero(nombre, valor, 0.0..=300.0)?,
+            "empuje" => self.empuje = numero(nombre, valor, 0.0..=5.0)?,
+            "espera-curacion" => self.espera_curacion = numero(nombre, valor, 0.0..=600.0)?,
+            "ritmo-curacion" => self.ritmo_curacion = numero(nombre, valor, 0.1..=600.0)?,
+            "estela" => self.estela = numero(nombre, valor, 0.0..=3.0)?,
+            "turbo" => self.turbo = numero(nombre, valor, 0.0..=30.0)?,
+            "velocidad-turbo" => self.velocidad_turbo = numero(nombre, valor, 100.0..=300.0)?,
+            "recarga-turbo" => self.recarga_turbo = numero(nombre, valor, 0.0..=20.0)?,
+            "color-turbo" => self.color_turbo = color(valor)?,
+            "color-ralentizador" => self.color_ralentizador = color(valor)?,
+            "color-rompescudos" => self.color_rompescudos = color(valor)?,
+            "color-disparos" => self.color_disparos = color(valor)?,
+            "color" => self.color = color(valor)?,
+            "color-aristas" => self.color_aristas = color(valor)?,
+            "ancho-aristas" => self.ancho_aristas = numero(nombre, valor, 0.0..=12.0)?,
+            "brillo-aristas" => self.brillo_aristas = numero(nombre, valor, 0.0..=200.0)?,
             _ => {
                 let Some((prefijo, clave)) = que.split_once('-') else {
                     return Ok(false);
@@ -278,7 +458,12 @@ impl Ficha {
                 self.dano = nuevo;
             }
             _ if DE_TODAS.contains(&nombre) => return self.aplicar(nombre, nombre, valor),
-            _ => return Ok(false),
+            _ => {
+                return match DE_LA_FLOTA.iter().find(|(antes, ..)| *antes == nombre) {
+                    Some((_, ahora, _)) => self.aplicar(ahora, nombre, valor),
+                    None => Ok(false),
+                };
+            }
         }
         Ok(true)
     }

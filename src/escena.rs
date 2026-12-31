@@ -9,7 +9,9 @@ use crate::caza::piezas::Pieza as PiezaDeCaza;
 use crate::caza::{self, dagger};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
+use crate::disenos;
 use crate::enemigos::{Enemigo, se_ven};
+use crate::fichas::Ficha;
 use crate::flota::{self, Flota, Postura, Rota, Rotor};
 use crate::gravedad::{ARRIBA, Base};
 use crate::hangares::{Brillo, Hangar};
@@ -20,7 +22,7 @@ use crate::mecha::{
     piezas::{Pieza as PiezaDeMecha, Tono as DelMecha, piezas as piezas_del_mecha},
 };
 use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
-use crate::nave::{ENDEREZA, Modelo, TAMANO, ladeo_de};
+use crate::nave::{ENDEREZA, MODELOS, TAMANO, ladeo_de};
 use crate::objetivos::{self, Meta};
 use crate::tablero::Tablero;
 use crate::torre::piezas::{
@@ -332,14 +334,12 @@ const SUELO: V3 = [1.0, 0.0, 0.0];
 const PROPIA: V3 = [0.0, 1.0, 0.0];
 /// Del color que se le da, sin que cambie con ninguna luz.
 const EXACTA: V3 = [0.0, 0.0, 1.0];
-/// En el cristal, lo lejos que está cada esquina de los tres lados: los bordes se marcan.
+/// Lo que se pone como distancia a un lado que no es una arista: más de lo que mide ninguna nave.
+const SIN_ARISTA: f32 = 9.0;
+/// Lo lejos que está cada esquina de los tres lados: los bordes se marcan.
 const ESQUINAS: [V3; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-/// Lo mismo, si solo es un borde el lado que no toca a la primera esquina.
-const BORDE: [V3; 3] = [[1.0; 3], [0.0, 1.0, 1.0], [0.0, 1.0, 1.0]];
 /// El cañón de las torres, siempre rojo para que se vea a quién apunta.
 const COLOR_CANON: V3 = [0.95, 0.35, 0.25];
-/// Se suma al brillo de una cara que se ha perdido: se pinta oscura.
-const PERDIDA: f32 = 2.0;
 /// Lo que mide como mucho un enemigo desde su centro, sin contar las torres.
 const ABULTA: f32 = 1.75;
 /// Lo mismo, de una torre.
@@ -1815,17 +1815,6 @@ fn alrededor(rumbo: V3) -> [V3; 2] {
     [u, vectorial(rumbo, u)]
 }
 
-fn poner_cuerpo(malla: &mut Malla, cuerpo: &Cuerpo, color: V3, brillo: f32) {
-    for t in cuerpo.triangulos() {
-        let mut bordes = if t.abanico { BORDE } else { ESQUINAS };
-        for i in (0..3).filter(|i| t.lisos[*i]) {
-            bordes.iter_mut().for_each(|b| b[i] = 1.0);
-        }
-        let brillo = if t.viva { brillo } else { brillo + PERDIDA };
-        malla.triangulo(t.esquinas, color, brillo, bordes);
-    }
-}
-
 /// Un mecha, listo para dibujar: la postura de sus huesos, los colores de sus piezas y las placas que conserva.
 /// Las piezas están siempre en la tarjeta gráfica: son muchas para llevarlas en cada fotograma.
 struct Estampa {
@@ -1892,8 +1881,55 @@ struct EstampaDeNave {
     cual: usize,
     postura: [f32; 16],
     tonos: [f32; 4 * caza::piezas::TONOS],
-    vivas: [f32; caza::piezas::PLACAS],
+    vivas: [f32; disenos::PLACAS],
     cerca: bool,
+    filo: Filo,
+}
+
+/// Cómo se pintan las aristas de una nave: su color, su ancho, en lo que miden sus piezas, y su luz.
+#[derive(Clone, Copy)]
+struct Filo {
+    color: V3,
+    ancho: f32,
+    luz: f32,
+}
+
+/// Las aristas finas y claras que llevan los enemigos.
+const DE_LOS_ENEMIGOS: Filo = Filo {
+    color: [0.0; 3],
+    ancho: -1.0,
+    luz: 0.0,
+};
+
+/// La postura de algo que está en un sitio, girado y con un tamaño.
+fn postura(giro: Giro, tamano: f32, centro: V3) -> [f32; 16] {
+    let mut postura = [0.0; 16];
+    for (i, eje) in [[1.0, 0.0, 0.0], ARRIBA, [0.0, 0.0, 1.0]]
+        .into_iter()
+        .enumerate()
+    {
+        postura[4 * i..4 * i + 3].copy_from_slice(&por(giro.girar(eje), tamano));
+    }
+    postura[12..15].copy_from_slice(&centro);
+    postura[15] = 1.0;
+    postura
+}
+
+/// La del jugador, si no espera a volver.
+fn estampa_del_jugador(mundo: &Mundo, ficha: &Ficha) -> Option<EstampaDeNave> {
+    let modelo = mundo.modelo();
+    mundo.vivo().then(|| EstampaDeNave {
+        cual: caza::MODELOS.len() + aerodeslizador::MODELOS.len() + modelo as usize,
+        postura: postura(mundo.nave.giro(), TAMANO, mundo.centro()),
+        tonos: modelo.tonos(rgb(ficha.color), mundo.brillo()),
+        vivas: std::array::from_fn(|i| mundo.cuerpo.solido.conserva(i) as u8 as f32),
+        cerca: true,
+        filo: Filo {
+            color: rgb(ficha.color_aristas),
+            ancho: ficha.ancho_aristas / 1000.0,
+            luz: ficha.brillo_aristas / 100.0,
+        },
+    })
 }
 
 /// Los cazas y los aerodeslizadores que se ven. Son macizos; la burbuja del Dagger va aparte, con lo que es de cristal.
@@ -1921,29 +1957,23 @@ fn estampas_de_naves(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estamp
                 _ => return None,
             };
             let centro = e.cuerpo.centro();
-            let mut postura = [0.0; 16];
-            for (i, eje) in [[1.0, 0.0, 0.0], ARRIBA, [0.0, 0.0, 1.0]]
-                .into_iter()
-                .enumerate()
-            {
-                postura[4 * i..4 * i + 3].copy_from_slice(&por(giro.girar(eje), tamano));
-            }
-            postura[12..15].copy_from_slice(&centro);
-            postura[15] = 1.0;
             Some(EstampaDeNave {
                 cual,
-                postura,
+                postura: postura(giro, tamano, centro),
                 tonos,
-                vivas: std::array::from_fn(|i| e.cuerpo.solido.conserva(i) as u8 as f32),
+                vivas: std::array::from_fn(|i| {
+                    (i < caza::piezas::PLACAS && e.cuerpo.solido.conserva(i)) as u8 as f32
+                }),
                 cerca: largo(resta(centro, camara.ojo)) < 2.0 * DETALLE,
+                filo: DE_LOS_ENEMIGOS,
             })
         })
         .collect()
 }
 
 /// Las piezas de un caza o de un aerodeslizador, igual que las de un mecha: en el color van su hueso, que es siempre el mismo, su tono y
-/// su placa.
-fn malla_de_la_nave(piezas: &[PiezaDeCaza]) -> (Malla, i32) {
+/// su placa. Con medidas, los bordes son lo que hay de verdad hasta cada arista, para darles un ancho.
+fn malla_de_la_nave(piezas: &[PiezaDeCaza], medidas: bool) -> (Malla, i32) {
     let mut malla = Malla::default();
     let mut detalles = 0;
     for fina in [false, true] {
@@ -1952,8 +1982,17 @@ fn malla_de_la_nave(piezas: &[PiezaDeCaza]) -> (Malla, i32) {
             let datos = [0, pieza.tono, pieza.placa].map(|n| n as f32);
             for (esquinas, lisos, normales) in &pieza.triangulos {
                 let mut bordes = ESQUINAS;
+                if medidas {
+                    let [a, b, c] = *esquinas;
+                    let doble = largo(vectorial(resta(b, a), resta(c, a)));
+                    for (i, borde) in bordes.iter_mut().enumerate() {
+                        let enfrente = resta(esquinas[(i + 2) % 3], esquinas[(i + 1) % 3]);
+                        borde[i] = doble / largo(enfrente).max(1e-6);
+                    }
+                }
+                let lejos = if medidas { SIN_ARISTA } else { 1.0 };
                 for i in (0..3).filter(|i| lisos[*i]) {
-                    bordes.iter_mut().for_each(|b| b[i] = 1.0);
+                    bordes.iter_mut().for_each(|b| b[i] = lejos);
                 }
                 let Some(normales) = normales else {
                     malla.triangulo(*esquinas, datos, 0.0, bordes);
@@ -2114,19 +2153,14 @@ fn estampas_de_torres(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estam
         .collect()
 }
 
-/// Todo lo que es de cristal: la nave y los enemigos. Lo más lejano va primero.
-fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Malla {
+/// Todo lo que es de cristal. Lo más lejano va primero.
+fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Malla {
     let mut cosas: Vec<(f32, Malla)> = Vec::new();
     let mut poner = |sitio: V3, dibuja: &dyn Fn(&mut Malla)| {
         let mut malla = Malla::default();
         dibuja(&mut malla);
         cosas.push((largo(resta(sitio, camara.ojo)), malla));
     };
-    if mundo.vivo() {
-        poner(mundo.centro(), &|malla| {
-            poner_cuerpo(malla, &mundo.cuerpo, color, mundo.brillo());
-        });
-    }
     let ligeros = |e: &&Enemigo| !e.tipo.vigila() && e.cuerpo.mecha.is_none();
     for e in mundo.enemigos.iter().filter(ligeros) {
         let centro = e.cuerpo.centro();
@@ -2236,16 +2270,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 let sitio = [*x, *y, z + atras];
                 suma(mundo.centro(), giro.girar(por(sitio, TAMANO)))
             };
-            // La Arrow tiene las suyas de siempre, más largas.
-            let ([halo, brillo], [desde, hasta, corre], ancho) = match mundo.modelo() {
-                Modelo::Arrow => ([0.16, 0.9], [-0.05, 0.25, 0.9], 0.06),
-                _ => ([radio * 1.5, 0.8], [-0.05, 0.1, 0.6], radio * 0.62),
-            };
-            let atras = if mundo.modelo() == Modelo::Arrow {
-                0.12
-            } else {
-                0.02
-            };
+            let ([halo, brillo], ancho) = ([radio * 1.5, 0.8], radio * 0.62);
+            let ([desde, hasta, corre], atras) = ([-0.05, 0.1, 0.6], 0.02);
             let fuego = rgb(mundo.motores());
             malla.halo(camara, en(atras), halo, claro(fuego), brillo);
             let cola = en(hasta + corre * empuje);
@@ -2449,7 +2475,7 @@ uniform vec3 u_ojo;
 // Un mecha, una torre o un caza: la postura de sus huesos, los colores con su brillo y las placas que conserva.
 uniform mat4 u_huesos[19];
 uniform vec4 u_tonos[8];
-uniform float u_vivas[12];
+uniform float u_vivas[20];
 // Lo que hay del centro de una arista a su borde, como poco, por hueco de distancia.
 const float ARISTA_LEJOS = 0.0009;
 out vec3 v_sitio;
@@ -2517,6 +2543,9 @@ in vec3 v_extra;
 in vec3 v_suyo;
 in vec3 v_mira;
 uniform highp int u_modo;
+// Las aristas de la nave: su color y su ancho, y su luz. Sin ancho, las de los enemigos.
+uniform vec4 u_filo;
+uniform float u_luz_filo;
 // De una torre: lo agrietada que esta, y por donde se ha partido.
 uniform vec2 u_estado;
 uniform vec3 u_ojo;
@@ -2686,6 +2715,17 @@ void main() {
         vec3 color = v_color.rgb * luz;
         float lado = min(v_extra.x, min(v_extra.y, v_extra.z));
         float punto = fwidth(lado);
+        if (u_filo.a >= 0.0) {
+            // La del jugador. Lo que ya es una luz no lleva.
+            float vista = u_filo.a <= 0.0 || brillo > 1.1 ? 0.0 : 1.0 - smoothstep(u_filo.a, u_filo.a + punto, lado);
+            // Si no llega a un punto de ancho, mas tenue en vez de mas gorda.
+            vista *= clamp(1.3 - 0.2 * punto / max(u_filo.a, 1e-5), 0.25, 1.0);
+            vec3 suya = u_filo.rgb * (0.55 + 0.45 * alto + max(u_luz_filo - 1.0, 0.0));
+            if (perdida) color = v_color.rgb * 0.07;
+            color = mix(color, suya, (perdida ? 0.35 : 0.85) * min(u_luz_filo, 1.0) * vista);
+            f_color = vec4(color, 1.0);
+            return;
+        }
         // De lejos las aristas lo taparian todo.
         float arista = (1.0 - smoothstep(0.0, 0.012 + punto, lado)) * clamp(1.3 - 5.0 * punto, 0.0, 1.0);
         vec3 claro = mix(v_color.rgb, vec3(1.0), 0.45);
@@ -3096,7 +3136,13 @@ impl Pintor {
             modo(8);
             gl.enable(glow::CULL_FACE);
             gl.cull_face(glow::BACK);
-            let donde = ["u_huesos", "u_tonos", "u_vivas"].map(u);
+            let donde = ["u_huesos", "u_tonos", "u_vivas", "u_filo", "u_luz_filo"].map(u);
+            let filo = |f: Filo| {
+                let [r, g, b] = f.color;
+                gl.uniform_4_f32(donde[3].as_ref(), r, g, b, f.ancho);
+                gl.uniform_1_f32(donde[4].as_ref(), f.luz);
+            };
+            filo(DE_LOS_ENEMIGOS);
             for m in &imagen.mechas {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &m.huesos);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &m.tonos);
@@ -3112,6 +3158,7 @@ impl Pintor {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &d.postura);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &d.tonos);
                 gl.uniform_1_f32_slice(donde[2].as_ref(), &d.vivas);
+                filo(d.filo);
                 let (malla, detalles) = &self.naves[d.cual];
                 malla.dibujar_solo(gl, if d.cerca { malla.vertices } else { *detalles });
             }
@@ -3185,7 +3232,8 @@ impl Pintor {
 
 pub struct Escena {
     pintor: Arc<Mutex<Pintor>>,
-    color: V3,
+    /// La de la nave del jugador, con sus colores.
+    ficha: Ficha,
     color_dianas: V3,
     color_objetivos: V3,
     luces_de_la_flota: Vec<flota::Luz>,
@@ -3217,8 +3265,10 @@ impl Escena {
         ligero.cargar(gl, &piezas);
         let mut naves = Vec::new();
         let aerodeslizadores = aerodeslizador::MODELOS.map(|m| m.piezas());
-        for piezas in (caza::MODELOS.map(|m| m.piezas()).into_iter()).chain(aerodeslizadores) {
-            let (piezas, detalles) = malla_de_la_nave(piezas);
+        let enemigas = (caza::MODELOS.map(|m| m.piezas()).into_iter()).chain(aerodeslizadores);
+        let suyas = MODELOS.map(|m| (m.piezas(), true));
+        for (piezas, medidas) in enemigas.map(|p| (p, false)).chain(suyas) {
+            let (piezas, detalles) = malla_de_la_nave(piezas, medidas);
             let mut malla = Buffer::new(gl)?;
             malla.cargar(gl, &piezas);
             naves.push((malla, detalles));
@@ -3262,7 +3312,7 @@ impl Escena {
         };
         Ok(Self {
             pintor: Arc::new(Mutex::new(pintor)),
-            color: rgb(config.color),
+            ficha: *config.ficha(),
             color_dianas: rgb(config.color_dianas),
             color_objetivos: rgb(config.color_objetivos),
             luces_de_la_flota: flota.luces,
@@ -3290,7 +3340,7 @@ impl Escena {
         self.rota = None;
         pintor.cielo = rgb(config.color_cielo);
         pintor.cuadritos = config.cuadritos as f32;
-        self.color = rgb(config.color);
+        self.ficha = *config.ficha();
         self.color_dianas = rgb(config.color_dianas);
         self.color_objetivos = rgb(config.color_objetivos);
     }
@@ -3318,7 +3368,7 @@ impl Escena {
         } else {
             0.0
         };
-        let mut todas = vec![(mundo.centro(), propia, self.color)];
+        let mut todas = vec![(mundo.centro(), propia, rgb(self.ficha.color))];
         todas.extend((mundo.disparos.iter()).map(|d| (d.sitio, 0.7, rgb(d.color))));
         todas.extend((mundo.destellos.iter()).map(|d| {
             let fuerza = d.radio.min(1.4) * (1.0 - d.parte());
@@ -3350,7 +3400,7 @@ impl Escena {
         let aspecto = zona.aspect_ratio();
         let fondo = camara.matriz(aspecto, flota::FONDO);
         let mut fuegos = malla_fuegos(&self.luces_de_la_flota, camara, mundo.reloj);
-        let mut luz = malla_luz(mundo, camara, self.color, self.color_objetivos);
+        let mut luz = malla_luz(mundo, camara, rgb(self.ficha.color), self.color_objetivos);
         let mut trozos = None;
         // La de debajo gira igual que las otras mientras está entera.
         let mut palas = [(); 2].map(|_| [(); 2].map(|_| Malla::default()));
@@ -3424,11 +3474,13 @@ impl Escena {
             palas,
             ojo: camara.ojo,
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
-            descarga: malla_descarga(mundo, camara, self.color),
+            descarga: malla_descarga(mundo, camara, rgb(self.ficha.color)),
             torres: estampas_de_torres(mundo, camara, zona.aspect_ratio()),
             mechas: estampas(mundo, camara, zona.aspect_ratio()),
-            naves: estampas_de_naves(mundo, camara, zona.aspect_ratio()),
-            cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
+            naves: (estampas_de_naves(mundo, camara, zona.aspect_ratio()).into_iter())
+                .chain(estampa_del_jugador(mundo, &self.ficha))
+                .collect(),
+            cristal: malla_cristal(mundo, camara, zona.aspect_ratio()),
             luz,
             luces,
             colores,
@@ -3677,8 +3729,7 @@ mod tests {
         let config = Config {
             columnas: 15,
             filas: 15,
-            escudo: 0.0,
-            ..Config::default().sin_escudos()
+            ..Config::default().sin_escudos().sin_proteccion()
         }
         // Quieta: la mira no se mueve mientras el disparo llega.
         .con_ficha(|f| f.velocidad = 0.0)

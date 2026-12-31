@@ -894,7 +894,12 @@ impl Configurador {
         let filas = self.filas(pagina);
         let serie = Config::default();
         let colores: Vec<_> = (filas.iter())
-            .filter(|(_, a)| matches!(a.control, Control::Color))
+            .filter(|(_, a)| {
+                // De una nave, también cómo se ven sus aristas.
+                let de_aristas = ["ancho-aristas-", "brillo-aristas-"];
+                matches!(a.control, Control::Color)
+                    || de_aristas.iter().any(|p| a.nombre.starts_with(p))
+            })
             .map(|(_, a)| (a.nombre, ajustes::valor(&serie, a.nombre)))
             .collect();
         let ultima = filas.iter().map(|(y, _)| *y).fold(0.0, f32::max);

@@ -43,13 +43,50 @@ pub fn arma_de(nombre: &str) -> Option<Pieza> {
     let de_enemigo =
         || (TIPOS.iter()).find_map(|t| nombre.strip_suffix(t.nombre())?.strip_suffix('-'));
     Some(match de_nave.or_else(de_caza).or_else(de_enemigo)? {
-        "dano" | "cadencia" => Pieza::Principal(Arma::Normal),
-        "bombas" | "dano-bombas" => Pieza::Principal(Arma::Bombas),
+        "dano" | "cadencia" | "disparos" | "recarga-lenta" => Pieza::Principal(Arma::Normal),
+        "bombas" | "dano-bombas" | "cadencia-bombas" | "alcance-bombas" => {
+            Pieza::Principal(Arma::Bombas)
+        }
+        "ralentizadores" | "cadencia-ralentizador" | "freno-enemigos" | "tiempo-freno-enemigos" => {
+            Pieza::Auxiliar(Auxiliar::Ralentizador)
+        }
         que => match que.split_once('-')?.1 {
             "rompescudos" => Pieza::Auxiliar(Auxiliar::Rompescudos),
             clave => Pieza::Principal(ARMAS[1 + CLAVES.iter().position(|c| *c == clave)?]),
         },
     })
+}
+
+/// La pestaña de la página de una nave en la que va un parámetro: sus armas, su defensa, o su vuelo y sus colores.
+pub fn pestana_de_nave(nombre: &str) -> usize {
+    let empieza = |que: &&str| nombre.starts_with(que);
+    let defensa = [
+        "vida",
+        "blindaje-",
+        "escudo-",
+        "regeneracion-",
+        "proteccion-",
+        "dano-choque-",
+        "chispas-choque-",
+        "empuje-",
+        "espera-curacion-",
+        "ritmo-curacion-",
+    ];
+    let armas = [
+        "armas-",
+        "auxiliares-",
+        "recarga-lenta-armas-",
+        "dano-entero-",
+    ];
+    if nombre.starts_with("color-") {
+        2
+    } else if defensa.iter().any(empieza) {
+        1
+    } else if armas.iter().any(empieza) || arma_de(nombre).is_some() {
+        0
+    } else {
+        2
+    }
 }
 
 /// Si en la página de un enemigo va con su escudo y sus armas, y no con lo que hace.
@@ -790,6 +827,264 @@ macro_rules! nave {
                     [1.0, 100.0],
                     1.0,
                 ),
+                rapidez(
+                        (
+                            concat!("recarga-lenta-armas-", $clave),
+                            "Recharge, the others",
+                            "% of the fire rate",
+                            "How fast the bars of all the weapons but the Blaster fill up again.",
+                        ),
+                        99.0,
+                    ),
+                con(
+                        (
+                            concat!("dano-entero-", $clave),
+                            "Full damage per cannon",
+                            "",
+                            "Every cannon of the ship fires at once. Off, they share the damage of the shot. On, each projectile does all of it: a ship with four cannons hits four times as hard.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                barra(
+                        (
+                            concat!("disparos-", $clave),
+                            "Capacity",
+                            "shots",
+                            "Shots in a full bar.",
+                        ),
+                        [1.0, 20.0],
+                        1.0,
+                    ),
+                rapidez(
+                        (
+                            concat!("recarga-lenta-", $clave),
+                            "Recharge",
+                            "% of the fire rate",
+                            "How fast its bar fills up again.",
+                        ),
+                        95.0,
+                    ),
+                barra(
+                        (
+                            concat!("cadencia-rapida-", $clave),
+                            "Fire rate",
+                            "per second",
+                            "How fast it shoots.",
+                        ),
+                        [0.5, 20.0],
+                        0.5,
+                    ),
+                barra(
+                        (
+                            concat!("cadencia-tridente-", $clave),
+                            "Fire rate",
+                            "per second",
+                            "How fast it shoots.",
+                        ),
+                        [0.5, 20.0],
+                        0.5,
+                    ),
+                barra(
+                        (
+                            concat!("cadencia-canon-", $clave),
+                            "Fire rate",
+                            "per second",
+                            "How fast it shoots.",
+                        ),
+                        [0.2, 20.0],
+                        0.2,
+                    ),
+                barra(
+                        (
+                            concat!("cadencia-bombas-", $clave),
+                            "Drop rate",
+                            "per second",
+                            "How fast you can drop them.",
+                        ),
+                        [0.2, 20.0],
+                        0.2,
+                    ),
+                barra(
+                        (
+                            concat!("alcance-bombas-", $clave),
+                            "Blast reach",
+                            "mecha widths",
+                            "How far the blast goes from where the bomb lands.",
+                        ),
+                        [0.5, 10.0],
+                        0.5,
+                    ),
+                barra(
+                        (
+                            concat!("ralentizadores-", $clave),
+                            "Capacity",
+                            "shots",
+                            "Shots that do no damage, but slow enemies down.",
+                        ),
+                        [1.0, 99.0],
+                        1.0,
+                    ),
+                barra(
+                        (
+                            concat!("cadencia-ralentizador-", $clave),
+                            "Fire rate",
+                            "per second",
+                            "How fast you can fire them.",
+                        ),
+                        [0.2, 20.0],
+                        0.2,
+                    ),
+                barra(
+                        (
+                            concat!("freno-enemigos-", $clave),
+                            "Slowdown per shot",
+                            "%",
+                            "How much slower the enemy moves, turns and shoots. Several add up, to 70 % at most.",
+                        ),
+                        [0.0, 100.0],
+                        1.0,
+                    ),
+                barra(
+                        (
+                            concat!("tiempo-freno-enemigos-", $clave),
+                            "Slowdown time",
+                            "seconds",
+                            "How long each slowdown lasts.",
+                        ),
+                        [0.1, 60.0],
+                        0.5,
+                    ),
+                barra(
+                        (concat!("vidas-", $clave), "Lives", "", "Lives in each level."),
+                        [1.0, 99.0],
+                        1.0,
+                    ),
+                barra(
+                        (
+                            concat!("proteccion-", $clave),
+                            "Start protection",
+                            "seconds",
+                            "When you appear, nobody sees you or hurts you for this long.",
+                        ),
+                        [0.0, 30.0],
+                        0.5,
+                    ),
+                barra(
+                        (
+                            concat!("dano-choque-", $clave),
+                            "Crash damage",
+                            "points",
+                            "What hitting a wall or an enemy costs you, before the armour.",
+                        ),
+                        [0.0, 20.0],
+                        1.0,
+                    ),
+                barra(
+                        (
+                            concat!("chispas-choque-", $clave),
+                            "Sparks",
+                            "%",
+                            "How many sparks fly off your ship where it touches the hull, the floor or a wall. At 0 there are none.",
+                        ),
+                        [0.0, 300.0],
+                        10.0,
+                    ),
+                barra(
+                        (
+                            concat!("empuje-", $clave),
+                            "Crash push",
+                            "",
+                            "How hard hitting an enemy pushes you away.",
+                        ),
+                        [0.0, 5.0],
+                        0.1,
+                    ),
+                barra(
+                        (
+                            concat!("espera-curacion-", $clave),
+                            "Time to start healing",
+                            "seconds",
+                            "Without being hurt, before life comes back.",
+                        ),
+                        [0.0, 600.0],
+                        1.0,
+                    ),
+                barra(
+                        (
+                            concat!("ritmo-curacion-", $clave),
+                            "Time per point",
+                            "seconds",
+                            "How long each point of life takes to come back.",
+                        ),
+                        [0.1, 600.0],
+                        0.1,
+                    ),
+                barra(
+                        (
+                            concat!("turbo-", $clave),
+                            "Boost time",
+                            "seconds",
+                            "How long a full boost lasts while you hold the space bar. At 0 there is no boost.",
+                        ),
+                        [0.0, 30.0],
+                        0.5,
+                    ),
+                barra(
+                        (
+                            concat!("velocidad-turbo-", $clave),
+                            "Boost speed",
+                            "% of the top speed",
+                            "At 200 the ship flies twice as fast as when it speeds up.",
+                        ),
+                        [100.0, 300.0],
+                        10.0,
+                    ),
+                barra(
+                        (
+                            concat!("recarga-turbo-", $clave),
+                            "Boost recharge",
+                            "seconds per second",
+                            "How long each second of boost you use takes to come back.",
+                        ),
+                        [0.0, 20.0],
+                        0.1,
+                    ),
+                barra(
+                        (
+                            concat!("estela-", $clave),
+                            "Trail",
+                            "seconds",
+                            "How long the trail your wings leave in the air lasts. At 0 there is none.",
+                        ),
+                        [0.0, 3.0],
+                        0.05,
+                    ),
+                color(concat!("color-", $clave), "Ship colour"),
+                color(concat!("color-aristas-", $clave), "Edge colour"),
+                barra(
+                    (
+                        concat!("ancho-aristas-", $clave),
+                        "Edge width",
+                        "",
+                        "How thick the lines along its edges are. At 0 there are none.",
+                    ),
+                    [0.0, 12.0],
+                    0.25,
+                ),
+                barra(
+                    (
+                        concat!("brillo-aristas-", $clave),
+                        "Edge brightness",
+                        "%",
+                        "How bright the lines along its edges are. Above 100 they glow.",
+                    ),
+                    [0.0, 200.0],
+                    5.0,
+                ),
+                color(concat!("color-disparos-", $clave), "Shots colour"),
+                color(concat!("color-turbo-", $clave), "Boost bar colour"),
+                color(concat!("color-rompescudos-", $clave), "Shield breaker colour"),
+                color(concat!("color-ralentizador-", $clave), "Slowdown colour"),
             ],
         }
     };
@@ -914,12 +1209,23 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.05, 0.4],
                         0.05,
                     ),
+                    barra(
+                        (
+                            "dianas",
+                            "Practice targets",
+                            "",
+                            "Targets spread around the board. They only count to win when there are no enemies.",
+                        ),
+                        [0.0, 100.0],
+                        1.0,
+                    ),
                 ],
             },
             Pagina {
                 nombre: "Game",
                 foto: None,
                 ajustes: &[
+                    NAVE,
                     con(
                         (
                             "armas-avanzadas",
@@ -1048,16 +1354,6 @@ pub const SECCIONES: &[Seccion] = &[
                             "Life that health gives back to your ship.",
                         ),
                         [1.0, 20.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "dianas",
-                            "Practice targets",
-                            "",
-                            "Targets spread around the board. They only count to win when there are no enemies.",
-                        ),
-                        [0.0, 100.0],
                         1.0,
                     ),
                 ],
@@ -1469,288 +1765,6 @@ pub const SECCIONES: &[Seccion] = &[
             nave!("Falcon", "falcon"),
             nave!("Kross", "kross"),
             nave!("FlatWing", "flatwing"),
-        ],
-    },
-    Seccion {
-        nombre: "ALL SHIPS",
-        paginas: &[
-            Pagina {
-                nombre: "Attack",
-                foto: Some("nave"),
-                ajustes: &[
-                    NAVE,
-                    barra(
-                        (
-                            "disparos",
-                            "Blaster: capacity",
-                            "shots",
-                            "Shots in a full bar.",
-                        ),
-                        [1.0, 20.0],
-                        1.0,
-                    ),
-                    rapidez(
-                        (
-                            "recarga-lenta",
-                            "Blaster: recharge",
-                            "% of the fire rate",
-                            "How fast its bar fills up again.",
-                        ),
-                        95.0,
-                    ),
-                    barra(
-                        (
-                            "estela",
-                            "Trail",
-                            "seconds",
-                            "How long the trail your wings leave in the air lasts. At 0 there is none.",
-                        ),
-                        [0.0, 3.0],
-                        0.05,
-                    ),
-                    color("color", "Colour"),
-                ],
-            },
-            Pagina {
-                nombre: "Defence",
-                foto: Some("nave"),
-                ajustes: &[
-                    barra(
-                        ("vidas", "Lives", "", "Lives in each level."),
-                        [1.0, 99.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "escudo",
-                            "Start protection",
-                            "seconds",
-                            "When you appear, nobody sees you or hurts you for this long.",
-                        ),
-                        [0.0, 30.0],
-                        0.5,
-                    ),
-                    barra(
-                        (
-                            "dano-choque",
-                            "Crash damage",
-                            "points",
-                            "What hitting a wall or an enemy costs you, before the armour.",
-                        ),
-                        [0.0, 20.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "chispas-choque",
-                            "Sparks",
-                            "%",
-                            "How many sparks fly off your ship where it touches the hull, the floor or a wall. At 0 there are none.",
-                        ),
-                        [0.0, 300.0],
-                        10.0,
-                    ),
-                    barra(
-                        (
-                            "empuje",
-                            "Crash push",
-                            "",
-                            "How hard hitting an enemy pushes you away.",
-                        ),
-                        [0.0, 5.0],
-                        0.1,
-                    ),
-                    barra(
-                        (
-                            "espera-curacion",
-                            "Time to start healing",
-                            "seconds",
-                            "Without being hurt, before life comes back.",
-                        ),
-                        [0.0, 600.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "ritmo-curacion",
-                            "Time per point",
-                            "seconds",
-                            "How long each point of life takes to come back.",
-                        ),
-                        [0.1, 600.0],
-                        0.1,
-                    ),
-                ],
-            },
-            Pagina {
-                nombre: "Weapons",
-                foto: Some("nave"),
-                ajustes: &[
-                    rapidez(
-                        (
-                            "recarga-lenta-armas",
-                            "Recharge speed",
-                            "% of the fire rate",
-                            "How fast the bars of all the weapons but the Blaster fill up again.",
-                        ),
-                        99.0,
-                    ),
-                    barra(
-                        (
-                            "cadencia-rapida",
-                            "Rapid: fire rate",
-                            "per second",
-                            "How fast it shoots.",
-                        ),
-                        [0.5, 20.0],
-                        0.5,
-                    ),
-                    barra(
-                        (
-                            "cadencia-tridente",
-                            "triGun: fire rate",
-                            "per second",
-                            "How fast it shoots.",
-                        ),
-                        [0.5, 20.0],
-                        0.5,
-                    ),
-                    barra(
-                        (
-                            "cadencia-canon",
-                            "Cannon: fire rate",
-                            "per second",
-                            "How fast it shoots.",
-                        ),
-                        [0.2, 20.0],
-                        0.2,
-                    ),
-                    con(
-                        (
-                            "dano-entero",
-                            "Full damage per cannon",
-                            "",
-                            "Every cannon of the ship fires at once. Off, they share the damage of the shot. On, each projectile does all of it: a ship with four cannons hits four times as hard.",
-                        ),
-                        Control::Interruptor,
-                    ),
-                ],
-            },
-            Pagina {
-                nombre: "Bombs",
-                foto: Some("tanques"),
-                ajustes: &[
-                    barra(
-                        (
-                            "cadencia-bombas",
-                            "Drop rate",
-                            "per second",
-                            "How fast you can drop them.",
-                        ),
-                        [0.2, 20.0],
-                        0.2,
-                    ),
-                    barra(
-                        (
-                            "alcance-bombas",
-                            "Blast reach",
-                            "mecha widths",
-                            "How far the blast goes from where the bomb lands.",
-                        ),
-                        [0.5, 10.0],
-                        0.5,
-                    ),
-                ],
-            },
-            Pagina {
-                nombre: "Slowdown",
-                foto: Some("nave"),
-                ajustes: &[
-                    barra(
-                        (
-                            "ralentizadores",
-                            "Capacity",
-                            "shots",
-                            "Shots that do no damage, but slow enemies down.",
-                        ),
-                        [1.0, 99.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "cadencia-ralentizador",
-                            "Fire rate",
-                            "per second",
-                            "How fast you can fire them.",
-                        ),
-                        [0.2, 20.0],
-                        0.2,
-                    ),
-                    barra(
-                        (
-                            "freno-enemigos",
-                            "Slowdown per shot",
-                            "%",
-                            "How much slower the enemy moves, turns and shoots. Several add up, to 70 % at most.",
-                        ),
-                        [0.0, 100.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "tiempo-freno-enemigos",
-                            "Slowdown time",
-                            "seconds",
-                            "How long each slowdown lasts.",
-                        ),
-                        [0.1, 60.0],
-                        0.5,
-                    ),
-                    color("color-ralentizador", "Colour"),
-                ],
-            },
-            Pagina {
-                nombre: "Shields",
-                foto: Some("nave"),
-                ajustes: &[color("color-rompescudos", "Shield breaker colour")],
-            },
-            Pagina {
-                nombre: "Boost",
-                foto: Some("nave"),
-                ajustes: &[
-                    barra(
-                        (
-                            "turbo",
-                            "Boost time",
-                            "seconds",
-                            "How long a full boost lasts while you hold the space bar. At 0 there is no boost.",
-                        ),
-                        [0.0, 30.0],
-                        0.5,
-                    ),
-                    barra(
-                        (
-                            "velocidad-turbo",
-                            "Boost speed",
-                            "% of the top speed",
-                            "At 200 every ship flies twice as fast as when it speeds up.",
-                        ),
-                        [100.0, 300.0],
-                        10.0,
-                    ),
-                    barra(
-                        (
-                            "recarga-turbo",
-                            "Boost recharge",
-                            "seconds per second",
-                            "How long each second of boost you use takes to come back.",
-                        ),
-                        [0.0, 20.0],
-                        0.1,
-                    ),
-                    color("color-turbo", "Bar colour"),
-                ],
-            },
         ],
     },
     Seccion {
@@ -2513,8 +2527,10 @@ mod tests {
     fn las_filas_de_cada_pagina_no_llegan_a_los_botones() {
         // Las que caben. Las páginas con huecos para armas tienen su propia prueba.
         for pagina in SECCIONES.iter().flat_map(|s| s.paginas) {
-            let con_huecos = (pagina.ajustes.iter())
-                .any(|a| a.nombre.starts_with("arma") || a.nombre == "cohetes-salva");
+            let con_huecos = (pagina.ajustes.iter()).any(|a| {
+                (a.nombre.starts_with("arma") && a.nombre != "armas-avanzadas")
+                    || a.nombre == "cohetes-salva"
+            });
             let filas = pagina.ajustes.len();
             assert!(con_huecos || filas <= 16, "{}: {filas}", pagina.nombre);
         }
@@ -2572,7 +2588,7 @@ mod tests {
         let mut ahora = antes.clone();
         for (nombre, v) in [
             ("tanques", "13"),
-            ("color", "morado"),
+            ("color-claw", "morado"),
             ("vision-dagger", "9"),
         ] {
             ahora.aplicar(nombre, v).unwrap();

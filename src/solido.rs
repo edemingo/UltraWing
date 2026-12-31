@@ -5,17 +5,9 @@ use crate::mates::*;
 /// Una cara, o una punta en los estrellados: lo que se pierde con cada impacto.
 #[derive(Clone)]
 struct Cara {
-    triangulos: Vec<[V3; 3]>,
-    /// Si los triángulos salen del centro de la cara, y solo su lado de fuera es una arista.
-    abanico: bool,
     normal: V3,
     centro: V3,
-    /// Los lados que no se marcan, de cada triángulo. El lado i es el de enfrente de la esquina i.
-    lisos: Vec<[bool; 3]>,
 }
-
-/// Un trozo convexo de una nave: sus puntos y, por grupos, sus triángulos.
-pub type Parte = (Vec<V3>, Vec<Vec<[usize; 3]>>);
 
 /// Un cuerpo de radio 1 centrado en el origen.
 #[derive(Clone)]
@@ -40,31 +32,6 @@ pub fn media(puntos: &[V3]) -> V3 {
     por(total, 1.0 / puntos.len() as f32)
 }
 
-/// Los triángulos de un polígono, desde su centro.
-pub fn abanico(poligono: &[V3]) -> Vec<[V3; 3]> {
-    let (centro, n) = (media(poligono), poligono.len());
-    (0..n)
-        .map(|i| [centro, poligono[i], poligono[(i + 1) % n]])
-        .collect()
-}
-
-/// Los lados que comparten dos triángulos del mismo plano: no son una arista.
-fn lisos(triangulos: &[[V3; 3]]) -> Vec<[bool; 3]> {
-    let normal = |t: &[V3; 3]| unitario(vectorial(resta(t[1], t[0]), resta(t[2], t[0])));
-    let tiene = |t: &[V3; 3], p: V3| t.iter().any(|v| largo(resta(*v, p)) < 1e-4);
-    (triangulos.iter().enumerate())
-        .map(|(cual, t)| {
-            [0, 1, 2].map(|i| {
-                let (a, b) = (t[(i + 1) % 3], t[(i + 2) % 3]);
-                triangulos.iter().enumerate().any(|(otro, u)| {
-                    let junto = otro != cual && tiene(u, a) && tiene(u, b);
-                    junto && escalar(normal(t), normal(u)) > 0.999
-                })
-            })
-        })
-        .collect()
-}
-
 impl Forma {
     /// Una torre de pie, que ya mide lo suyo: se usa con radio 1. Cada lado tiene unas cuantas caras, una encima
     /// de otra.
@@ -72,15 +39,7 @@ impl Forma {
         let punto = |signos: V3| [0, 1, 2].map(|i| medio[i] * signos[i]);
         let cara = |borde: [V3; 4], normal: V3| {
             let centro = media(&borde);
-            Cara {
-                triangulos: (0..4)
-                    .map(|i| [centro, borde[i], borde[(i + 1) % 4]])
-                    .collect(),
-                abanico: true,
-                normal,
-                centro,
-                lisos: Vec::new(),
-            }
+            Cara { normal, centro }
         };
         // Alrededor, vistas desde arriba.
         let esquinas = [[1.0, 1.0], [1.0, -1.0], [-1.0, -1.0], [-1.0, 1.0]];
@@ -115,54 +74,11 @@ impl Forma {
                 let todos = poligonos.concat();
                 vertices.extend_from_slice(&todos);
                 Cara {
-                    triangulos: poligonos.iter().flat_map(|p| abanico(p)).collect(),
-                    abanico: true,
                     normal,
                     centro: media(&todos),
-                    lisos: Vec::new(),
                 }
             })
             .collect();
-        Self {
-            caras,
-            vertices,
-            apoyos: vertices_6(),
-        }
-    }
-
-    /// Una nave que mira hacia -z, hecha de partes convexas. Cada una son sus puntos y sus caras, y las de
-    /// un mismo grupo se pierden a la vez.
-    pub fn nave(partes: &[Parte]) -> Self {
-        let mut caras = Vec::new();
-        let mut vertices = Vec::new();
-        for (puntos, grupos) in partes {
-            let dentro = media(puntos);
-            for grupo in grupos {
-                let triangulos: Vec<_> = (grupo.iter())
-                    .map(|t| {
-                        let [a, b, c] = t.map(|i| puntos[i]);
-                        let normal = vectorial(resta(b, a), resta(c, a));
-                        // Hacia fuera, esté como esté escrito.
-                        if escalar(normal, resta(a, dentro)) > 0.0 {
-                            [a, b, c]
-                        } else {
-                            [a, c, b]
-                        }
-                    })
-                    .collect();
-                let normal = triangulos.iter().fold([0.0; 3], |n, [a, b, c]| {
-                    suma(n, vectorial(resta(*b, *a), resta(*c, *a)))
-                });
-                caras.push(Cara {
-                    centro: media(&triangulos.concat()),
-                    lisos: lisos(&triangulos),
-                    triangulos,
-                    abanico: false,
-                    normal: unitario(normal),
-                });
-            }
-            vertices.extend_from_slice(puntos);
-        }
         Self {
             caras,
             vertices,
@@ -186,15 +102,6 @@ pub struct Solido {
     /// Las caras que conserva, y las que ha perdido, por orden.
     vivas: Vec<bool>,
     perdidas: Vec<usize>,
-}
-
-/// Un triángulo tal como está ahora, alrededor del centro del cuerpo.
-pub struct Triangulo {
-    pub esquinas: [V3; 3],
-    pub abanico: bool,
-    pub lisos: [bool; 3],
-    /// Si conserva su cara.
-    pub viva: bool,
 }
 
 impl Solido {
@@ -223,20 +130,6 @@ impl Solido {
     /// Caras que le quedan.
     pub fn quedan(&self) -> usize {
         self.total() - self.perdidas.len()
-    }
-
-    pub fn triangulos(&self) -> impl Iterator<Item = Triangulo> {
-        (self.forma.caras.iter().zip(&self.vivas)).flat_map(move |(cara, viva)| {
-            cara.triangulos
-                .iter()
-                .enumerate()
-                .map(move |(k, t)| Triangulo {
-                    lisos: cara.lisos.get(k).copied().unwrap_or_default(),
-                    esquinas: t.map(|v| por(self.giro.girar(v), self.radio)),
-                    abanico: cara.abanico,
-                    viva: *viva,
-                })
-        })
     }
 
     /// Pierde la cara que más mira hacia una dirección. Devuelve su centro, respecto al del
@@ -333,7 +226,7 @@ mod tests {
                 assert!(s.recuperar().is_some());
                 assert_eq!(s.quedan(), quedan);
             }
-            assert!(s.recuperar().is_none() && s.triangulos().all(|t| t.viva));
+            assert!(s.recuperar().is_none() && (0..caras).all(|i| s.conserva(i)));
         }
     }
 }

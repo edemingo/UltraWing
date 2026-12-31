@@ -3,7 +3,7 @@
 use crate::gravedad::ARRIBA;
 use crate::mates::*;
 use crate::mecha::{self, Mecha, Talle};
-use crate::solido::{Solido, Triangulo};
+use crate::solido::Solido;
 use crate::torre::cohetes::Lanzadera;
 use crate::torre::{CABEZA, CANON, Torre};
 
@@ -298,15 +298,6 @@ impl Cuerpo {
         };
         let fuera = |v: V3| self.marco.map_or(v, |m| m.hacia(v));
         perdida.map(|(sitio, mira)| (fuera(sitio), fuera(mira)))
-    }
-
-    /// Los triángulos de sus caras, cada uno en su sitio. Los de un mecha son los de sus piezas.
-    pub fn triangulos(&self) -> impl Iterator<Item = Triangulo> {
-        let centro = self.centro_suyo();
-        self.solido.triangulos().map(move |mut t| {
-            t.esquinas = t.esquinas.map(|v| self.llevar(suma(v, centro)));
-            t
-        })
     }
 
     /// Altura del centro sobre los pies.

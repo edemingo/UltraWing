@@ -3,6 +3,7 @@ S=/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/tmp/claude-1000/s/079682529310/scrat
 V=$(sed -n "s/^version = //p" /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/Cargo.toml | head -1); sed -i "3s/.*/version = $V/" $S/esc/Cargo.toml
 mkdir -p $S/esc/src/configurador; cp /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/configurador/*.rs $S/esc/src/configurador/
 U=/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing; mkdir -p $S/esc/src/mecha $S/esc/src/enemigos; cp $U/src/mecha/*.rs $S/esc/src/mecha/; cp $U/src/enemigos/*.rs $S/esc/src/enemigos/; rm -f $S/esc/src/tanque.rs; mkdir -p $S/esc/src/torre; cp $U/src/torre/*.rs $S/esc/src/torre/
+mkdir -p $S/esc/src/disenos $S/esc/src/de_antes; cp $U/src/disenos/*.rs $S/esc/src/disenos/; cp $U/src/de_antes/* $S/esc/src/de_antes/
 mkdir -p $S/esc/src/caza; cp $U/src/caza/*.rs $S/esc/src/caza/; cp $U/src/modelos/*.png $S/esc/src/modelos/
 rm -f $S/esc/src/helicoptero.rs; mkdir -p $S/esc/src/aerodeslizador; cp $U/src/aerodeslizador/*.rs $S/esc/src/aerodeslizador/
 rm -f $S/esc/src/modelos/{ala,xwing}.png; cp /mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/letra.ttf $S/esc/src/

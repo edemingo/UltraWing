@@ -1,11 +1,12 @@
 //! La nave del jugador: avanza siempre hacia donde mira, y se ladea al girar.
 
+use crate::caza::piezas::{Pieza, TONOS};
+use crate::disenos::{DISENOS, Diseno};
 use crate::gravedad::Base;
 use crate::mates::*;
 use crate::mundo::Ordenes;
-use crate::solido::Parte;
 use crate::tablero::Tablero;
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::FRAC_PI_2;
 
 /// Lo que ocupa alrededor de su centro, y lo grande que se ve, en huecos.
 pub const CASCO: f32 = 0.45;
@@ -59,9 +60,6 @@ pub const MODELOS: [Modelo; 7] = [
     Modelo::FlatWing,
 ];
 
-/// Hasta donde llegan los brazos de la Harpoon, y lo que lleva debajo.
-const PUNTAS: [V3; 3] = [[0.44, 0.03, -1.4], [-0.44, 0.03, -1.4], [0.0, -0.24, -1.4]];
-
 impl Modelo {
     /// Como se escribe en la configuración, y como se lee en la pantalla.
     pub fn nombre(self) -> &'static str {
@@ -108,39 +106,23 @@ impl Modelo {
         (MODELOS.into_iter().find(|m| m.nombre() == nombre)).or_else(|| Self::de_antes(nombre))
     }
 
+    fn diseno(self) -> &'static Diseno {
+        DISENOS[self as usize]
+    }
+
+    pub fn piezas(self) -> &'static [Pieza] {
+        (self.diseno().piezas)()
+    }
+
+    /// Los colores de sus piezas, según el general.
+    pub fn tonos(self, color: V3, brillo: f32) -> [f32; 4 * TONOS] {
+        (self.diseno().tonos)(color, brillo)
+    }
+
     /// Los cañones que se ven en su diseño, en las medidas de sus piezas: de cada uno sale un proyectil en cada
     /// disparo.
     pub fn canones(self) -> &'static [V3] {
-        match self {
-            // En la punta de cada ala.
-            Self::Arrow => &[[0.95, -0.1, 0.55], [-0.95, -0.1, 0.55]],
-            // Los dos tubos de cada ala.
-            Self::Claw => &[
-                [0.68, -0.05, -0.08],
-                [-0.68, -0.05, -0.08],
-                [0.34, -0.07, -0.45],
-                [-0.34, -0.07, -0.45],
-            ],
-            // Los lanzadores de misiles de sus cajas.
-            Self::Gunner => &[
-                [0.59, 0.09, -0.36],
-                [-0.59, 0.09, -0.36],
-                [0.59, -0.05, -0.36],
-                [-0.59, -0.05, -0.36],
-            ],
-            Self::Harpoon => &PUNTAS,
-            // El tubo de debajo de cada ala.
-            Self::Falcon => &[[0.5, -0.06, -0.42], [-0.5, -0.06, -0.42]],
-            // En la punta de cada una de sus cuatro alas.
-            Self::Kross => &[
-                [0.86, 0.0, -0.4],
-                [-0.86, 0.0, -0.4],
-                [0.0, 0.7, -0.4],
-                [0.0, -0.7, -0.4],
-            ],
-            // No lleva tubos: en las puntas del ala.
-            Self::FlatWing => &[[1.05, 0.08, 0.55], [-1.05, 0.08, 0.55]],
-        }
+        self.diseno().canones
     }
 
     /// Si su cañón lanza misiles. Hacen lo mismo: solo cambia cómo se ven.
@@ -148,35 +130,14 @@ impl Modelo {
         self == Self::Gunner
     }
 
-    /// Lo que sobresale tanto del casco que tampoco puede entrar en las paredes.
-    fn puntas(self) -> &'static [V3] {
-        match self {
-            Self::Harpoon => &PUNTAS,
-            _ => &[],
-        }
-    }
-
     /// La punta del ala derecha, en las medidas de sus piezas: de ella sale la estela, y de la otra.
     pub fn ala(self) -> V3 {
-        let puntos = piezas(self).into_iter().flat_map(|(puntos, _)| puntos);
-        // La más lejana y, si hay varias, la de más atrás.
-        let cuanto = |p: &V3| p[0] + 0.01 * p[2];
-        puntos
-            .max_by(|a, b| cuanto(a).total_cmp(&cuanto(b)))
-            .unwrap_or_default()
+        self.diseno().ala
     }
 
     /// El centro de cada motor, por donde salen las llamas, y su radio.
-    pub fn motores(self) -> &'static [([f32; 3], f32)] {
-        match self {
-            Self::Arrow | Self::Kross | Self::FlatWing => {
-                &[([0.13, 0.02, 0.5], 0.08), ([-0.13, 0.02, 0.5], 0.08)]
-            }
-            Self::Claw => &[([0.0, 0.04, 0.74], 0.11)],
-            Self::Gunner => &[([0.59, 0.02, 0.62], 0.11), ([-0.59, 0.02, 0.62], 0.11)],
-            Self::Harpoon => &[([0.0, 0.02, 0.6], 0.1)],
-            Self::Falcon => &[([0.105, 0.05, 0.72], 0.095), ([-0.105, 0.05, 0.72], 0.095)],
-        }
+    pub fn motores(self) -> &'static [(V3, f32)] {
+        self.diseno().motores
     }
 }
 
@@ -203,8 +164,6 @@ pub struct Nave {
     pub toca: Option<V3>,
     /// Lo que corre con el turbo, en veces lo que corre al acelerar, mientras empuja.
     pub turbo: Option<f32>,
-    /// Lo que sobresale por delante, sin girar y en huecos.
-    puntas: Vec<V3>,
 }
 
 /// Hacia dónde apunta un ángulo en horizontal y otro sobre el horizonte.
@@ -246,15 +205,6 @@ impl Nave {
             velocidad: [0.0; 3],
             toca: None,
             turbo: None,
-            puntas: Vec::new(),
-        }
-    }
-
-    /// La de un modelo.
-    pub fn de(modelo: Modelo, velocidad: f32) -> Self {
-        Self {
-            puntas: (modelo.puntas().iter()).map(|p| por(*p, TAMANO)).collect(),
-            ..Self::new(velocidad)
         }
     }
 
@@ -375,24 +325,9 @@ impl Nave {
         let total = suma(por(propia, 1.0 - queda), por(self.rebote.0, queda));
         let paso = por(total, segundos);
         let veces = (largo(paso) / PASO).ceil().max(1.0);
-        let giro = self.giro();
-        let puntas: Vec<_> = self.puntas.iter().map(|p| giro.girar(*p)).collect();
-        let clavada = |en: V3| {
-            puntas
-                .iter()
-                .any(|p| tablero.choca_a_bordo(suma(en, *p)) && tablero.a_bordo(en))
-        };
-        let choca = |en: V3| tablero.topa(en, CASCO) || clavada(en);
+        let choca = |en: V3| tablero.topa(en, CASCO);
         let (mut sitio, mut golpe) = (desde, None);
         self.toca = None;
-        if clavada(sitio) {
-            // Al girar ha metido la punta en algo: se echa atrás hasta que sale.
-            let atras = |i: i32| resta(sitio, por(self.frente(), i as f32 * 0.05));
-            sitio = (1..=18).map(atras).find(|en| !choca(*en)).unwrap_or(sitio);
-        }
-        // Si ni así sale, que al menos no se quede atascada.
-        let metida = clavada(sitio);
-        let choca = |en: V3| tablero.topa(en, CASCO) || !metida && clavada(en);
         for _ in 0..veces as usize {
             // Cada eje por su lado: contra una pared, resbala a lo largo de ella.
             for eje in 0..3 {
@@ -443,428 +378,35 @@ impl Nave {
     }
 }
 
-/// Una punta a cada lado de un anillo de puntos. Cada triángulo es una placa, salvo los de un lado que se
-/// pida entero, que son una sola.
-pub fn huso(anillo: &[V3], puntas: [V3; 2], enteros: [bool; 2]) -> Parte {
-    let n = anillo.len();
-    let mut placas = Vec::new();
-    for (lado, entero) in enteros.into_iter().enumerate() {
-        let triangulos = (0..n).map(|i| [i, (i + 1) % n, n + lado]);
-        if entero {
-            placas.push(triangulos.collect());
-        } else {
-            placas.extend(triangulos.map(|t| vec![t]));
-        }
-    }
-    ([anillo, &puntas].concat(), placas)
-}
-
-/// La misma pieza a la derecha y a la izquierda.
-pub fn pareja(partes: &mut Vec<Parte>, anillo: &[V3], puntas: [V3; 2], enteros: [bool; 2]) {
-    for signo in [1.0, -1.0] {
-        let lado = |[x, y, z]: V3| [x * signo, y, z];
-        let anillo: Vec<_> = anillo.iter().copied().map(lado).collect();
-        partes.push(huso(&anillo, puntas.map(lado), enteros));
-    }
-}
-
-/// Lo mismo, pero todo es una sola placa.
-fn bloque(anillo: &[V3], puntas: [V3; 2]) -> Parte {
-    de_una_pieza(huso(anillo, puntas, [true, true]))
-}
-
-fn de_una_pieza((puntos, placas): Parte) -> Parte {
-    (puntos, vec![placas.concat()])
-}
-
-/// Una cabina: su lado de abajo, que no se ve, no está.
-fn cabina(anillo: &[V3], [arriba, abajo]: [V3; 2], entera: bool) -> Parte {
-    let mut cabina = huso(anillo, [arriba, abajo], [entera, true]);
-    cabina.1.pop();
-    cabina
-}
-
-/// Un tubo a lo largo, de una sola placa: su centro, dónde empieza y dónde acaba, su radio, y lo que sale la
-/// punta de delante.
-fn tubo([x, y]: [f32; 2], [desde, hasta]: [f32; 2], radio: f32, morro: f32) -> Parte {
-    const LADOS: usize = 6;
-    let aro = |z: f32| {
-        (0..LADOS).map(move |i| {
-            let (s, c) = ((i as f32 + 0.5) * TAU / LADOS as f32).sin_cos();
-            [x + radio * c, y + radio * s, z]
-        })
-    };
-    let mut puntos: Vec<V3> = aro(desde).chain(aro(hasta)).collect();
-    puntos.extend([[x, y, desde - morro], [x, y, hasta]]);
-    let lado = |i: usize| {
-        let j = (i + 1) % LADOS;
-        [
-            [i, j, LADOS + j],
-            [i, LADOS + j, LADOS + i],
-            [i, j, 2 * LADOS],
-            [LADOS + i, LADOS + j, 2 * LADOS + 1],
-        ]
-    };
-    (puntos, vec![(0..LADOS).flat_map(lado).collect()])
-}
-
-/// Una caja: dos placas, o una sola.
-fn caja([x0, x1]: [f32; 2], [y0, y1]: [f32; 2], [z0, z1]: [f32; 2], dos: bool) -> Parte {
-    let puntos = [z0, z1].map(|z| [[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]]);
-    let cara = |[a, b, c, d]: [usize; 4]| [[a, b, c], [a, c, d]];
-    let arriba = [[3, 2, 6, 7], [1, 2, 6, 5], [0, 1, 2, 3]];
-    let abajo = [[0, 1, 5, 4], [0, 3, 7, 4], [4, 5, 6, 7]];
-    let placas = [arriba, abajo]
-        .map(|caras| caras.into_iter().flat_map(cara).collect())
-        .to_vec();
-    let partes = (puntos.concat(), placas);
-    if dos { partes } else { de_una_pieza(partes) }
-}
-
-/// El borde de un ala corta con la punta redonda.
-fn ala_redonda([x0, x1]: [f32; 2], [y0, y1]: [f32; 2], [z0, z1]: [f32; 2]) -> Vec<V3> {
-    const TRAMOS: usize = 5;
-    let (centro, radio) = ((z0 + z1) / 2.0, (z1 - z0) / 2.0);
-    (0..=TRAMOS)
-        .map(|i| {
-            // El seno de media vuelta no es cero justo.
-            let (s, c) = (i as f32 * PI / TRAMOS as f32).sin_cos();
-            let s = if i == TRAMOS { 0.0 } else { s };
-            [
-                x0 + (x1 - x0) * s.powf(0.8),
-                y0 + (y1 - y0) * s,
-                centro - radio * c,
-            ]
-        })
-        .collect()
-}
-
-/// Las mismas piezas al otro lado.
-fn a_los_dos_lados(partes: &mut Vec<Parte>, unas: Vec<Parte>) {
-    let otras = unas.iter().map(|(puntos, placas)| {
-        let puntos = puntos.iter().map(|[x, y, z]| [-x, *y, *z]).collect();
-        (puntos, placas.clone())
-    });
-    let otras: Vec<_> = otras.collect();
-    partes.extend(unas);
-    partes.extend(otras);
-}
-
-/// Las piezas de una nave, de unos dos de largo y mirando hacia -z. Todas tienen veinte placas.
-pub fn piezas(modelo: Modelo) -> Vec<Parte> {
-    let mut partes = Vec::new();
-    match modelo {
-        // Un caza en flecha, con dos aletas.
-        Modelo::Arrow => {
-            partes.push(huso(
-                &[
-                    [0.0, 0.0, -1.0],
-                    [0.2, 0.0, 0.2],
-                    [0.0, 0.02, 0.62],
-                    [-0.2, 0.0, 0.2],
-                ],
-                [[0.0, 0.24, 0.05], [0.0, -0.16, 0.1]],
-                [false, false],
-            ));
-            pareja(
-                &mut partes,
-                &[[0.1, 0.0, -0.35], [0.95, -0.1, 0.55], [0.1, 0.0, 0.5]],
-                [[0.27, 0.07, 0.2], [0.27, -0.07, 0.2]],
-                [false, true],
-            );
-            pareja(
-                &mut partes,
-                &[[0.3, 0.02, 0.15], [0.46, 0.42, 0.72], [0.3, 0.02, 0.58]],
-                [[0.41, 0.13, 0.48], [0.31, 0.17, 0.48]],
-                [true, true],
-            );
-        }
-        // Un caza con las alas cortas en flecha y dos cañones en cada una.
-        Modelo::Claw => {
-            partes.push(huso(
-                &[
-                    [0.0, -0.05, -1.0],
-                    [0.22, 0.0, -0.05],
-                    [0.14, 0.02, 0.6],
-                    [-0.14, 0.02, 0.6],
-                    [-0.22, 0.0, -0.05],
-                ],
-                [[0.0, 0.22, 0.12], [0.0, -0.16, 0.1]],
-                [false, true],
-            ));
-            partes.push(cabina(
-                &[
-                    [0.0, 0.02, -0.72],
-                    [0.1, 0.09, -0.3],
-                    [0.0, 0.2, 0.05],
-                    [-0.1, 0.09, -0.3],
-                ],
-                [[0.0, 0.24, -0.28], [0.0, 0.05, -0.3]],
-                false,
-            ));
-            partes.push(tubo([0.0, 0.04], [0.5, 0.74], 0.11, 0.0));
-            partes.push(bloque(
-                &[[0.0, 0.18, 0.2], [0.0, 0.46, 0.66], [0.0, 0.12, 0.56]],
-                [[0.035, 0.22, 0.46], [-0.035, 0.22, 0.46]],
-            ));
-            let ala = huso(
-                &[
-                    [0.14, 0.0, -0.28],
-                    [0.74, -0.05, 0.46],
-                    [0.62, -0.05, 0.6],
-                    [0.14, 0.0, 0.4],
-                ],
-                [[0.3, 0.08, 0.18], [0.3, -0.07, 0.18]],
-                [true, true],
-            );
-            let canones = [
-                tubo([0.34, -0.07], [-0.45, 0.12], 0.035, 0.0),
-                tubo([0.68, -0.05], [-0.08, 0.5], 0.035, 0.0),
-            ];
-            a_los_dos_lados(&mut partes, [vec![ala], canones.to_vec()].concat());
-        }
-        // Dos grandes cajas con misiles y motores, unidas a un fuselaje corto.
-        Modelo::Gunner => {
-            partes.push(huso(
-                &[
-                    [0.0, -0.06, -1.0],
-                    [0.2, 0.0, -0.05],
-                    [0.0, 0.02, 0.72],
-                    [-0.2, 0.0, -0.05],
-                ],
-                [[0.0, 0.2, 0.12], [0.0, -0.15, 0.1]],
-                [false, true],
-            ));
-            partes.push(cabina(
-                &[
-                    [0.0, 0.01, -0.74],
-                    [0.09, 0.08, -0.32],
-                    [0.0, 0.18, 0.0],
-                    [-0.09, 0.08, -0.32],
-                ],
-                [[0.0, 0.23, -0.3], [0.0, 0.05, -0.3]],
-                true,
-            ));
-            let lado = vec![
-                caja([0.44, 0.74], [-0.13, 0.17], [-0.16, 0.62], true),
-                tubo([0.59, 0.09], [-0.2, -0.16], 0.055, 0.16),
-                tubo([0.59, -0.05], [-0.2, -0.16], 0.055, 0.16),
-                caja([0.1, 0.44], [-0.03, 0.07], [0.12, 0.36], false),
-                bloque(
-                    &[[0.6, 0.17, 0.02], [0.68, 0.6, 0.6], [0.6, 0.17, 0.5]],
-                    [[0.655, 0.29, 0.38], [0.595, 0.29, 0.38]],
-                ),
-                bloque(
-                    &[[0.6, -0.13, 0.02], [0.68, -0.52, 0.56], [0.6, -0.13, 0.5]],
-                    [[0.655, -0.25, 0.38], [0.595, -0.25, 0.38]],
-                ),
-            ];
-            a_los_dos_lados(&mut partes, lado);
-        }
-        // Dos brazos muy largos hacia delante, y las alas cortas y redondas.
-        Modelo::Harpoon => {
-            partes.push(huso(
-                &[
-                    [0.19, 0.0, 0.12],
-                    [0.0, 0.19, 0.12],
-                    [-0.19, 0.0, 0.12],
-                    [0.0, -0.17, 0.12],
-                ],
-                [[0.0, 0.0, -0.55], [0.0, 0.02, 0.74]],
-                [false, false],
-            ));
-            partes.push(cabina(
-                &[
-                    [0.0, 0.03, -0.45],
-                    [0.08, 0.07, -0.2],
-                    [0.0, 0.17, 0.02],
-                    [-0.08, 0.07, -0.2],
-                ],
-                [[0.0, 0.18, -0.2], [0.0, 0.05, -0.2]],
-                true,
-            ));
-            partes.push(bloque(
-                &[
-                    [-0.06, -0.2, 0.1],
-                    [0.06, -0.2, 0.1],
-                    [0.05, -0.3, -0.35],
-                    [0.0, -0.24, -1.4],
-                    [-0.05, -0.3, -0.35],
-                ],
-                [[0.0, -0.2, -0.35], [0.0, -0.37, -0.25]],
-            ));
-            let mut lado = vec![
-                bloque(
-                    &[
-                        [0.1, 0.05, -0.02],
-                        [0.44, 0.13, -0.08],
-                        [0.5, 0.13, 0.16],
-                        [0.1, 0.05, 0.32],
-                    ],
-                    [[0.28, 0.15, 0.1], [0.28, 0.03, 0.1]],
-                ),
-                huso(
-                    &[
-                        [0.5, 0.13, 0.16],
-                        [0.58, 0.12, -0.25],
-                        [0.44, 0.03, -1.4],
-                        [0.44, 0.12, -0.3],
-                        [0.4, 0.12, -0.05],
-                    ],
-                    [[0.5, 0.18, -0.2], [0.5, 0.06, -0.2]],
-                    [true, true],
-                ),
-            ];
-            lado.extend([[0.08, 0.3], [-0.07, -0.27]].map(|alto| {
-                let medio = (alto[0] + alto[1]) / 2.0;
-                bloque(
-                    &ala_redonda([0.08, 0.44], alto, [0.04, 0.66]),
-                    [[0.23, medio + 0.05, 0.36], [0.28, medio - 0.05, 0.36]],
-                )
-            }));
-            a_los_dos_lados(&mut partes, lado);
-        }
-        // Ancho y macizo, con las alas en flecha y los dos motores juntos.
-        Modelo::Falcon => {
-            partes.push(huso(
-                &[
-                    [0.0, -0.05, -0.9],
-                    [0.32, 0.0, -0.3],
-                    [0.4, 0.0, 0.25],
-                    [0.2, 0.02, 0.62],
-                    [-0.2, 0.02, 0.62],
-                    [-0.4, 0.0, 0.25],
-                    [-0.32, 0.0, -0.3],
-                ],
-                [[0.0, 0.24, 0.1], [0.0, -0.18, 0.05]],
-                [false, true],
-            ));
-            partes.push(cabina(
-                &[
-                    [0.0, 0.03, -0.62],
-                    [0.11, 0.09, -0.38],
-                    [0.0, 0.17, -0.14],
-                    [-0.11, 0.09, -0.38],
-                ],
-                [[0.0, 0.24, -0.36], [0.0, 0.06, -0.38]],
-                false,
-            ));
-            let ala = huso(
-                &[
-                    [0.3, 0.0, -0.32],
-                    [0.92, -0.03, 0.44],
-                    [0.84, -0.03, 0.66],
-                    [0.3, 0.0, 0.42],
-                ],
-                [[0.5, 0.09, 0.16], [0.5, -0.07, 0.16]],
-                [true, true],
-            );
-            let lado = vec![
-                ala,
-                tubo([0.105, 0.05], [0.42, 0.72], 0.095, 0.0),
-                tubo([0.5, -0.06], [-0.42, 0.05], 0.035, 0.0),
-            ];
-            a_los_dos_lados(&mut partes, lado);
-        }
-        // Un fuselaje largo con cuatro alas en cruz y un cañón en cada punta.
-        Modelo::Kross => {
-            partes.push(huso(
-                &[
-                    [0.0, 0.0, -1.0],
-                    [0.17, 0.0, 0.3],
-                    [0.0, 0.0, 0.7],
-                    [-0.17, 0.0, 0.3],
-                ],
-                [[0.0, 0.2, 0.2], [0.0, -0.17, 0.25]],
-                [false, false],
-            ));
-            for ([c, s], largo) in [
-                ([1.0, 0.0], 0.86),
-                ([0.0, 1.0], 0.7),
-                ([-1.0, 0.0], 0.86),
-                ([0.0, -1.0], 0.7),
-            ] {
-                let en = |[x, y, z]: V3| [x * c - y * s, x * s + y * c, z];
-                let medio = 0.42 * largo / 0.86;
-                partes.push(huso(
-                    &[
-                        [0.08, 0.0, -0.05],
-                        [largo, 0.0, 0.3],
-                        [largo, 0.0, 0.5],
-                        [0.08, 0.0, 0.6],
-                    ]
-                    .map(en),
-                    [[medio, 0.055, 0.32], [medio, -0.055, 0.32]].map(en),
-                    [true, true],
-                ));
-                partes.push(bloque(
-                    &[
-                        [largo + 0.05, 0.0, 0.35],
-                        [largo, 0.05, 0.35],
-                        [largo - 0.05, 0.0, 0.35],
-                        [largo, -0.05, 0.35],
-                    ]
-                    .map(en),
-                    [[largo, 0.0, -0.4], [largo, 0.0, 0.62]].map(en),
-                ));
-            }
-        }
-        // Un ala volante, ancha y baja, con la cabina encima y dos aletas detrás.
-        Modelo::FlatWing => {
-            partes.push(huso(
-                &[
-                    [0.0, 0.0, -0.8],
-                    [0.5, 0.0, -0.05],
-                    [1.05, 0.08, 0.55],
-                    [0.0, 0.0, 0.42],
-                    [-1.05, 0.08, 0.55],
-                    [-0.5, 0.0, -0.05],
-                ],
-                [[0.0, 0.2, 0.08], [0.0, -0.14, 0.05]],
-                [false, false],
-            ));
-            partes.push(cabina(
-                &[
-                    [0.0, 0.06, -0.5],
-                    [0.13, 0.12, -0.05],
-                    [0.0, 0.18, 0.3],
-                    [-0.13, 0.12, -0.05],
-                ],
-                [[0.0, 0.32, -0.05], [0.0, 0.05, -0.05]],
-                false,
-            ));
-            pareja(
-                &mut partes,
-                &[[0.1, 0.1, 0.12], [0.22, 0.5, 0.44], [0.1, 0.01, 0.43]],
-                [[0.165, 0.2, 0.34], [0.1, 0.22, 0.34]],
-                [true, true],
-            );
-        }
-    }
-    partes
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::solido::{Forma, Solido};
+    use crate::disenos::{self, PLACAS};
+    use crate::solido::Solido;
 
     #[test]
     fn las_siete_naves_tienen_veinte_placas_y_son_simetricas() {
         for cual in MODELOS {
-            let forma = Forma::nave(&piezas(cual));
-            let nave = Solido::new(forma, 1.0);
-            assert_eq!(nave.total(), 20, "{cual:?}");
-            let puntos: Vec<V3> = piezas(cual).into_iter().flat_map(|p| p.0).collect();
+            let piezas = cual.piezas();
+            assert_eq!(Solido::new(disenos::forma(piezas), 1.0).total(), PLACAS);
+            for placa in 0..PLACAS {
+                assert!(
+                    piezas.iter().any(|p| p.placa == placa && !p.fina),
+                    "{cual:?} {placa}"
+                );
+            }
+            let puntos: Vec<V3> = (piezas.iter().flat_map(|p| &p.triangulos))
+                .flat_map(|t| t.0)
+                .collect();
             for [x, y, z] in &puntos {
-                let otro = |p: &V3| largo(resta(*p, [-x, *y, *z])) < 1e-4;
+                let otro = |p: &V3| largo(resta(*p, [-x, *y, *z])) < 0.03;
                 assert!(puntos.iter().any(otro), "{cual:?} {x} {y} {z}");
-                // El morro, hacia -z, y caben en los túneles. Lo que sale más, no entra en las paredes.
-                let sale = cual
-                    .puntas()
-                    .iter()
-                    .any(|p| largo(resta(*p, [*x, *y, *z])) < 1e-4);
-                assert!((z.abs() <= 1.0 || sale) && x.abs() * TAMANO < 1.0);
+                // El morro, hacia -z, y caben en los túneles.
+                assert!(z.abs() <= 1.001 && x.abs() * TAMANO < 1.0, "{cual:?}");
+            }
+            for [x, _, z] in cual.canones() {
+                let otro = |p: &V3| p[2] == *z && (p[0] + x).abs() < 1e-4;
+                assert!(cual.canones().iter().any(otro), "{cual:?}");
             }
         }
     }

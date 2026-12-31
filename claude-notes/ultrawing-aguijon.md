@@ -1,6 +1,6 @@
 ---
 name: ultrawing-aguijon
-description: UltraWing 1.39.0 — el caza Aguijón nuevo, amarillo, copiado de name_enemiga_new_sting.jpg; diseño aprobado a la primera
+description: UltraWing v1.39.0 publicada (commit 6b2c9a1) — el caza Aguijón nuevo, amarillo, copiado de name_enemiga_new_sting.jpg; diseño aprobado a la primera
 metadata:
   type: project
 ---

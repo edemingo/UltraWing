@@ -52,10 +52,10 @@ impl Auxiliar {
         }
     }
 
-    pub fn color(self, config: &Config) -> u32 {
+    pub fn color(self, ficha: &Ficha) -> u32 {
         match self {
-            Self::Rompescudos => config.color_rompescudos,
-            Self::Ralentizador => config.color_ralentizador,
+            Self::Rompescudos => ficha.color_rompescudos,
+            Self::Ralentizador => ficha.color_ralentizador,
         }
     }
 
@@ -66,13 +66,16 @@ impl Auxiliar {
                 let suyo = &config.ficha().rompescudos;
                 (suyo.maximo, suyo.cadencia)
             }
-            Self::Ralentizador => (config.ralentizadores, config.cadencia_ralentizador),
+            Self::Ralentizador => (
+                config.ficha().ralentizadores,
+                config.ficha().cadencia_ralentizador,
+            ),
         }
     }
 
     /// Los que recupera por segundo.
     pub fn recarga(self, config: &Config) -> f32 {
-        ritmo(self.numeros(config).1, config.recarga_lenta_armas)
+        ritmo(self.numeros(config).1, config.ficha().recarga_lenta_armas)
     }
 }
 
@@ -109,9 +112,9 @@ impl Arma {
     }
 
     /// Ninguno se parece al de un enemigo: así se sabe de quién es cada disparo.
-    pub fn color(self, config: &Config) -> u32 {
+    pub fn color(self, ficha: &Ficha) -> u32 {
         match self {
-            Self::Normal => config.color,
+            Self::Normal => ficha.color_disparos,
             Self::Rapida => 0x2EE6D6,
             Self::Tridente => 0x8CF01E,
             Self::Canon => 0xDCE4F5,
@@ -120,25 +123,25 @@ impl Arma {
     }
 
     /// Disparos por segundo.
-    pub fn cadencia(self, config: &Config) -> f32 {
+    pub fn cadencia(self, ficha: &Ficha) -> f32 {
         match self {
-            Self::Normal => config.ficha().cadencia,
-            Self::Rapida => config.cadencia_rapida,
-            Self::Tridente => config.cadencia_tridente,
-            Self::Canon => config.cadencia_canon,
-            Self::Bombas => config.cadencia_bombas,
+            Self::Normal => ficha.cadencia,
+            Self::Rapida => ficha.cadencia_rapida,
+            Self::Tridente => ficha.cadencia_tridente,
+            Self::Canon => ficha.cadencia_canon,
+            Self::Bombas => ficha.cadencia_bombas,
         }
     }
 
     /// Los disparos que caben en su barra.
     pub fn capacidad(self, config: &Config) -> f32 {
-        self.caben_en(config.ficha(), config) as f32
+        self.caben_en(config.ficha()) as f32
     }
 
     /// Los que caben con otra nave, que no es la que se lleva.
-    pub fn caben_en(self, ficha: &Ficha, config: &Config) -> usize {
+    pub fn caben_en(self, ficha: &Ficha) -> usize {
         match self {
-            Self::Normal => config.disparos,
+            Self::Normal => ficha.disparos,
             Self::Bombas => ficha.bombas,
             _ => ficha.de(self).map_or(1, |suya| suya.maximo),
         }
@@ -147,10 +150,10 @@ impl Arma {
     /// Los que recupera por segundo. El Blaster, que es con lo que se cuenta siempre, va aparte.
     pub fn recarga(self, config: &Config) -> f32 {
         let lenta = match self {
-            Self::Normal => config.recarga_lenta,
-            _ => config.recarga_lenta_armas,
+            Self::Normal => config.ficha().recarga_lenta,
+            _ => config.ficha().recarga_lenta_armas,
         };
-        ritmo(self.cadencia(config), lenta)
+        ritmo(self.cadencia(config.ficha()), lenta)
     }
 }
 
@@ -278,7 +281,7 @@ impl Premio {
     pub fn color(self, config: &Config) -> u32 {
         match self {
             Self::Salud => 0xFF4FA0,
-            Self::Arma(arma) => arma.color(config),
+            Self::Arma(arma) => arma.color(config.ficha()),
         }
     }
 }
@@ -348,7 +351,7 @@ mod tests {
     fn lo_que_cabe_es_lo_de_cada_nave() {
         let config = con(Modelo::Arrow);
         let gunner = &config.fichas[Modelo::Gunner as usize];
-        let caben = ARMAS.map(|a| a.caben_en(gunner, &config));
+        let caben = ARMAS.map(|a| a.caben_en(gunner));
         assert_eq!(caben, [5, 200, 120, 40, 10]);
     }
 
@@ -356,13 +359,13 @@ mod tests {
     fn cada_barra_tarda_en_llenarse_lo_que_dice_su_tanto_por_ciento() {
         let mut config = con(Modelo::Claw);
         for (lenta, veces) in [(90.0, 10.0), (50.0, 2.0), (0.0, 1.0)] {
-            config.recarga_lenta_armas = lenta;
+            config.ficha_mut().recarga_lenta_armas = lenta;
             let mut a = Arsenal::new(&config);
             for arma in ARMAS {
                 a.poner(arma, 0.0);
             }
             for arma in [Arma::Rapida, Arma::Tridente, Arma::Canon, Arma::Bombas] {
-                let vacia_en = arma.capacidad(&config) / arma.cadencia(&config);
+                let vacia_en = arma.capacidad(&config) / arma.cadencia(config.ficha());
                 let mut otra = a.clone();
                 otra.recargar(vacia_en * veces * 0.5, 0.0, &config);
                 assert!((otra.parte(arma, &config) - 0.5).abs() < 1e-3, "{arma:?}");

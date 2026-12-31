@@ -8,7 +8,7 @@ use crate::construcciones::{EN_EL_CASCO, EN_LA_CUBIERTA};
 use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::rgb;
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
-use crate::fichas::{self, Auxiliares, CLAVES, DE_TODAS, Ficha};
+use crate::fichas::{self, Auxiliares, CLAVES, DE_LA_FLOTA, DE_TODAS, Ficha};
 use crate::idioma::{IDIOMAS, Idioma};
 use crate::mates::{Azar, V3, por};
 use crate::nave::{MODELOS, Modelo};
@@ -351,12 +351,6 @@ pub struct Config {
     pub dianas: usize,
     /// Los huecos por segundo de los que sale lo que corre cada enemigo.
     pub velocidad_enemigos: f32,
-    /// Disparos que caben en la barra de energía.
-    pub disparos: usize,
-    /// Cuánto más lenta que la cadencia es la recarga, en tanto por ciento.
-    pub recarga_lenta: f32,
-    /// Lo mismo, con todas las demás armas.
-    pub recarga_lenta_armas: f32,
     pub sensibilidad: f32,
     /// Del sonido, de 0 a 100.
     pub volumen: f32,
@@ -364,7 +358,6 @@ pub struct Config {
     pub apertura: f32,
     pub ancho: f32,
     pub alto: f32,
-    pub color: u32,
     /// El de los bordes, los títulos y los botones de los menús.
     pub color_menus: u32,
     pub color_suelo: u32,
@@ -456,25 +449,8 @@ pub struct Config {
     pub color_bloques: u32,
     pub color_obstaculos: u32,
     pub color_dianas: u32,
-    /// Veces que se puede volver a empezar, contando la primera.
-    pub vidas: usize,
     /// Huecos que alcanza el radar; 0, sin él.
     pub radar: f32,
-    /// Segundos que dura el escudo al aparecer: ni la ven ni la dañan.
-    pub escudo: f32,
-    /// Caras que se pierden al darse contra una pared.
-    pub dano_choque: usize,
-    /// Las chispas que saltan al tocar algo, en tanto por ciento.
-    pub chispas_choque: f32,
-    /// Segundos que tarda en apagarse la estela de la nave.
-    pub estela: f32,
-    /// Los segundos que dura el turbo lleno, lo que corre con él, en tanto por ciento de lo que corre al acelerar, y
-    /// los segundos que tarda en volver cada uno que se gasta.
-    pub turbo: f32,
-    pub velocidad_turbo: f32,
-    pub recarga_turbo: f32,
-    /// El color de su barra.
-    pub color_turbo: u32,
     /// La que lleva el jugador, y la ficha de cada una, en el orden de `MODELOS`.
     pub nave: Modelo,
     pub fichas: [Ficha; 7],
@@ -484,10 +460,6 @@ pub struct Config {
     pub cazas: [DeCaza; 3],
     /// Lo que miden de alto los túneles por dentro.
     pub altura_tuneles: f32,
-    /// Segundos quieto y sin recibir daño para empezar a recuperar caras, y los que tarda
-    /// cada una.
-    pub espera_curacion: f32,
-    pub ritmo_curacion: f32,
     /// Ayudas que salen en cada nivel, las que puede haber a la vez y los segundos que pasan
     /// más o menos entre una y otra.
     pub ayudas: usize,
@@ -495,31 +467,14 @@ pub struct Config {
     pub espera_ayudas: f32,
     /// Caras que devuelve la salud.
     pub caras_salud: usize,
-    /// Los disparos por segundo de cada arma.
-    pub cadencia_rapida: f32,
-    pub cadencia_tridente: f32,
-    pub cadencia_canon: f32,
-    /// Si cada proyectil de un disparo hace el daño entero. Si no, se lo reparten.
-    pub dano_entero: bool,
     /// Si las naves llevan auxiliares, con el botón derecho y aparte. Si no, ese botón dispara contra los escudos con
     /// el arma que se lleve.
     pub armas_avanzadas: bool,
-    /// Las bombas que se tiran por segundo.
-    pub cadencia_bombas: f32,
-    /// El ralentizador: los disparos que caben, los que hace por segundo, lo que frena cada uno a un enemigo, en tanto por ciento, lo que dura y su color.
-    pub ralentizadores: usize,
-    pub cadencia_ralentizador: f32,
-    pub freno_enemigos: f32,
-    pub tiempo_freno_enemigos: f32,
-    pub color_ralentizador: u32,
-    pub color_rompescudos: u32,
     /// Los de la vida y el escudo de la nave en el marcador.
     pub color_vida: u32,
     pub color_escudo: u32,
     /// Lo que miden el círculo del estado y el del radar, en tanto por ciento.
     pub tamano_circulos: f32,
-    /// Hasta dónde llega una bomba, en veces lo que mide un mecha.
-    pub alcance_bombas: f32,
     /// Huecos a los que dispara una Torre, y segundos que aún puede hacerlo cuando el jugador la deja atrás.
     pub alcance_ortoedros: f32,
     pub atras_ortoedros: f32,
@@ -543,8 +498,6 @@ pub struct Config {
     pub tiempo_freno: f32,
     /// Lo más lento que huye un aerodeslizador que la nave, en tanto por ciento.
     pub lentitud_huida: f32,
-    /// Lo más lentos que persiguen los cazas que la nave, en tanto por
-    pub empuje: f32,
     /// Radio de la zona que vigila un mecha.
     pub zona_tanques: f32,
     /// Huecos por segundo a los que trepa un mecha; hasta dónde llegan sus saltos y cuánto suben; y los
@@ -579,15 +532,11 @@ impl Default for Config {
             altura_obstaculos: 0.25,
             dianas: 0,
             velocidad_enemigos: 5.0,
-            disparos: 5,
-            recarga_lenta: 20.0,
-            recarga_lenta_armas: 90.0,
             sensibilidad: 1.0,
             volumen: 70.0,
             apertura: 75.0,
             ancho: 1280.0,
             alto: 720.0,
-            color: 0x35E07A,
             color_menus: 0x35E07A,
             color_suelo: 0x9A9DA6,
             color_cielo: 0x000000,
@@ -650,28 +599,15 @@ impl Default for Config {
             color_bloques: 0xD9A3AE,
             color_obstaculos: 0xC79A5B,
             color_dianas: 0xF38B47,
-            vidas: 3,
             radar: 20.0,
             ayudas: 4,
             ayudas_a_la_vez: 2,
             espera_ayudas: 15.0,
             caras_salud: 5,
-            cadencia_rapida: 10.0,
-            cadencia_tridente: 3.0,
-            cadencia_canon: 1.0,
-            dano_entero: false,
             armas_avanzadas: false,
-            cadencia_bombas: 1.0,
-            ralentizadores: 5,
-            cadencia_ralentizador: 3.0,
-            freno_enemigos: 30.0,
-            tiempo_freno_enemigos: 3.5,
-            color_ralentizador: 0xBC9CFF,
-            color_rompescudos: 0xFF5FA8,
             color_vida: 0x2F7BFF,
             color_escudo: 0x8CF4FF,
             tamano_circulos: 100.0,
-            alcance_bombas: 1.5,
             alcance_ortoedros: 28.0,
             atras_ortoedros: 0.5,
             cohetes: Cohetes {
@@ -688,21 +624,11 @@ impl Default for Config {
                 explosion_cabezas: 3.0,
                 trozos_cabezas: 10,
             },
-            escudo: 3.0,
-            dano_choque: 1,
-            chispas_choque: 100.0,
-            estela: 0.65,
-            turbo: 4.0,
-            velocidad_turbo: 200.0,
-            recarga_turbo: 1.4,
-            color_turbo: 0x189E4E,
             nave: Modelo::Arrow,
             fichas: MODELOS.map(Ficha::de_fabrica),
             modelo_aerodeslizadores: aerodeslizador::Modelo::Cobra,
             cazas: cazas_de_fabrica(),
             altura_tuneles: 3.0,
-            espera_curacion: 5.0,
-            ritmo_curacion: 2.0,
             clases: TIPOS.map(|tipo| {
                 let (cuantos, lentitud, dano, color) = match tipo {
                     Tipo::Aerodeslizador => (12, 55.0, 1, 0x3D8BFF),
@@ -754,7 +680,6 @@ impl Default for Config {
             freno: 30.0,
             tiempo_freno: 3.5,
             lentitud_huida: 25.0,
-            empuje: 1.0,
             zona_tanques: 6.0,
             trepa_tanques: 2.4,
             salto_tanques: 7.0,
@@ -792,6 +717,11 @@ impl Config {
         &self.fichas[self.nave as usize]
     }
 
+    #[cfg(test)]
+    pub fn ficha_mut(&mut self) -> &mut Ficha {
+        &mut self.fichas[self.nave as usize]
+    }
+
     /// Con la ficha de su nave cambiada.
     #[cfg(test)]
     pub fn con_ficha(mut self, cambia: impl Fn(&mut Ficha)) -> Self {
@@ -804,6 +734,13 @@ impl Config {
     pub fn sin_escudos(mut self) -> Self {
         self.fichas.iter_mut().for_each(|f| f.escudo = 0);
         self.clases.iter_mut().for_each(|c| c.escudo = 0);
+        self
+    }
+
+    /// Que las naves aparezcan sin la suya.
+    #[cfg(test)]
+    pub fn sin_proteccion(mut self) -> Self {
+        self.fichas.iter_mut().for_each(|f| f.proteccion = 0.0);
         self
     }
 
@@ -890,11 +827,6 @@ impl Config {
             "velocidad-enemigos" => {
                 self.velocidad_enemigos = numero(nombre, valor, 1.0..=15.0)?;
             }
-            "disparos" => self.disparos = numero(nombre, valor, 1..=20)?,
-            "recarga-lenta" => self.recarga_lenta = numero(nombre, valor, 0.0..=95.0)?,
-            "recarga-lenta-armas" => {
-                self.recarga_lenta_armas = numero(nombre, valor, 0.0..=99.0)?;
-            }
             "apertura" => self.apertura = numero(nombre, valor, APERTURA_MIN..=APERTURA_MAX)?,
             "sensibilidad" => self.sensibilidad = numero(nombre, valor, 0.1..=10.0)?,
             "volumen" => self.volumen = numero(nombre, valor, 0.0..=100.0)?,
@@ -902,7 +834,6 @@ impl Config {
             "alto" => self.alto = numero(nombre, valor, 360.0..=4320.0)?,
             "pantalla-completa" => self.pantalla_completa = numero(nombre, valor, 0..=1)? == 1,
             "idioma" => self.idioma = modelo("idioma", &IDIOMAS, Idioma::nombre, valor)?,
-            "color" => self.color = color(valor)?,
             "color-menus" => self.color_menus = color(valor)?,
             "color-suelo" => self.color_suelo = color(valor)?,
             // El suelo ya no tiene líneas, pero los ficheros de antes lo dicen: no es un error.
@@ -990,26 +921,10 @@ impl Config {
             "ayudas-a-la-vez" => self.ayudas_a_la_vez = numero(nombre, valor, 1..=20)?,
             "espera-ayudas" => self.espera_ayudas = numero(nombre, valor, 1.0..=600.0)?,
             "caras-salud" => self.caras_salud = numero(nombre, valor, 1..=20)?,
-            "cadencia-rapida" => self.cadencia_rapida = numero(nombre, valor, 0.5..=20.0)?,
-            "cadencia-tridente" => self.cadencia_tridente = numero(nombre, valor, 0.5..=20.0)?,
-            "cadencia-canon" => self.cadencia_canon = numero(nombre, valor, 0.2..=20.0)?,
-            "dano-entero" => self.dano_entero = numero(nombre, valor, 0..=1)? == 1,
             "armas-avanzadas" => self.armas_avanzadas = numero(nombre, valor, 0..=1)? == 1,
-            "cadencia-bombas" => self.cadencia_bombas = numero(nombre, valor, 0.2..=20.0)?,
-            "ralentizadores" => self.ralentizadores = numero(nombre, valor, 1..=99)?,
-            "cadencia-ralentizador" => {
-                self.cadencia_ralentizador = numero(nombre, valor, 0.2..=20.0)?;
-            }
-            "freno-enemigos" => self.freno_enemigos = numero(nombre, valor, 0.0..=100.0)?,
-            "tiempo-freno-enemigos" => {
-                self.tiempo_freno_enemigos = numero(nombre, valor, 0.1..=60.0)?;
-            }
-            "color-ralentizador" => self.color_ralentizador = color(valor)?,
-            "color-rompescudos" => self.color_rompescudos = color(valor)?,
             "color-vida" => self.color_vida = color(valor)?,
             "color-escudo" => self.color_escudo = color(valor)?,
             "tamano-circulos" => self.tamano_circulos = numero(nombre, valor, 50.0..=150.0)?,
-            "alcance-bombas" => self.alcance_bombas = numero(nombre, valor, 0.5..=10.0)?,
             "alcance-ortoedros" => self.alcance_ortoedros = numero(nombre, valor, 1.0..=100.0)?,
             "atras-ortoedros" => self.atras_ortoedros = numero(nombre, valor, 0.0..=5.0)?,
             "alcance-lanzacohetes" => self.cohetes.alcance = numero(nombre, valor, 1.0..=100.0)?,
@@ -1026,14 +941,6 @@ impl Config {
                 self.cohetes.explosion_cabezas = numero(nombre, valor, 1.0..=30.0)?
             }
             "trozos-cabezas" => self.cohetes.trozos_cabezas = numero(nombre, valor, 0..=200)?,
-            "escudo" => self.escudo = numero(nombre, valor, 0.0..=30.0)?,
-            "dano-choque" => self.dano_choque = numero(nombre, valor, 0..=20)?,
-            "chispas-choque" => self.chispas_choque = numero(nombre, valor, 0.0..=300.0)?,
-            "estela" => self.estela = numero(nombre, valor, 0.0..=3.0)?,
-            "turbo" => self.turbo = numero(nombre, valor, 0.0..=30.0)?,
-            "velocidad-turbo" => self.velocidad_turbo = numero(nombre, valor, 100.0..=300.0)?,
-            "recarga-turbo" => self.recarga_turbo = numero(nombre, valor, 0.0..=20.0)?,
-            "color-turbo" => self.color_turbo = color(valor)?,
             "nave" => {
                 self.nave = match Modelo::de_antes(valor) {
                     Some(nave) => nave,
@@ -1060,10 +967,7 @@ impl Config {
                 }
             }
             "altura-tuneles" => self.altura_tuneles = numero(nombre, valor, 1.5..=6.0)?,
-            "espera-curacion" => self.espera_curacion = numero(nombre, valor, 0.0..=600.0)?,
-            "ritmo-curacion" => self.ritmo_curacion = numero(nombre, valor, 0.1..=600.0)?,
             "radar" => self.radar = numero(nombre, valor, 0.0..=100.0)?,
-            "vidas" => self.vidas = numero(nombre, valor, 1..=99)?,
             "atacantes" => self.atacantes = numero(nombre, valor, 0..=300)?,
             "frente-nave" => self.frente_nave = numero(nombre, valor, 20.0..=360.0)?,
             "frente-enemigos" => self.frente_enemigos = numero(nombre, valor, 20.0..=360.0)?,
@@ -1073,7 +977,6 @@ impl Config {
             "freno-helicopteros" => self.freno = numero(nombre, valor, 0.0..=100.0)?,
             "tiempo-freno" => self.tiempo_freno = numero(nombre, valor, 0.1..=60.0)?,
             "lentitud-huida" => self.lentitud_huida = numero(nombre, valor, 0.0..=90.0)?,
-            "empuje" => self.empuje = numero(nombre, valor, 0.0..=5.0)?,
             // Los trucos, con mayúsculas o sin ellas.
             n if n.eq_ignore_ascii_case("godMode") => {
                 self.sin_dano = numero(nombre, valor, 0..=1)? == 1;
@@ -1145,9 +1048,6 @@ impl Config {
             "altura-obstaculos" => self.altura_obstaculos.to_string(),
             "dianas" => self.dianas.to_string(),
             "velocidad-enemigos" => self.velocidad_enemigos.to_string(),
-            "disparos" => self.disparos.to_string(),
-            "recarga-lenta" => self.recarga_lenta.to_string(),
-            "recarga-lenta-armas" => self.recarga_lenta_armas.to_string(),
             "apertura" => self.apertura.to_string(),
             "sensibilidad" => self.sensibilidad.to_string(),
             "volumen" => self.volumen.to_string(),
@@ -1155,7 +1055,6 @@ impl Config {
             "alto" => self.alto.to_string(),
             "pantalla-completa" => (self.pantalla_completa as u8).to_string(),
             "idioma" => self.idioma.nombre().to_owned(),
-            "color" => nombre_de_color(self.color),
             "color-menus" => nombre_de_color(self.color_menus),
             "color-suelo" => nombre_de_color(self.color_suelo),
             "color-cielo" => nombre_de_color(self.color_cielo),
@@ -1220,22 +1119,10 @@ impl Config {
             "ayudas-a-la-vez" => self.ayudas_a_la_vez.to_string(),
             "espera-ayudas" => self.espera_ayudas.to_string(),
             "caras-salud" => self.caras_salud.to_string(),
-            "cadencia-rapida" => self.cadencia_rapida.to_string(),
-            "cadencia-tridente" => self.cadencia_tridente.to_string(),
-            "cadencia-canon" => self.cadencia_canon.to_string(),
-            "dano-entero" => (self.dano_entero as u8).to_string(),
             "armas-avanzadas" => (self.armas_avanzadas as u8).to_string(),
-            "cadencia-bombas" => self.cadencia_bombas.to_string(),
-            "ralentizadores" => self.ralentizadores.to_string(),
-            "cadencia-ralentizador" => self.cadencia_ralentizador.to_string(),
-            "freno-enemigos" => self.freno_enemigos.to_string(),
-            "tiempo-freno-enemigos" => self.tiempo_freno_enemigos.to_string(),
-            "color-ralentizador" => nombre_de_color(self.color_ralentizador),
-            "color-rompescudos" => nombre_de_color(self.color_rompescudos),
             "color-vida" => nombre_de_color(self.color_vida),
             "color-escudo" => nombre_de_color(self.color_escudo),
             "tamano-circulos" => self.tamano_circulos.to_string(),
-            "alcance-bombas" => self.alcance_bombas.to_string(),
             "alcance-ortoedros" => self.alcance_ortoedros.to_string(),
             "atras-ortoedros" => self.atras_ortoedros.to_string(),
             "alcance-lanzacohetes" => self.cohetes.alcance.to_string(),
@@ -1250,19 +1137,8 @@ impl Config {
             "trozos-lanzacohetes" => self.cohetes.trozos.to_string(),
             "explosion-cabezas" => self.cohetes.explosion_cabezas.to_string(),
             "trozos-cabezas" => self.cohetes.trozos_cabezas.to_string(),
-            "escudo" => self.escudo.to_string(),
-            "dano-choque" => self.dano_choque.to_string(),
-            "chispas-choque" => self.chispas_choque.to_string(),
-            "estela" => self.estela.to_string(),
-            "turbo" => self.turbo.to_string(),
-            "velocidad-turbo" => self.velocidad_turbo.to_string(),
-            "recarga-turbo" => self.recarga_turbo.to_string(),
-            "color-turbo" => nombre_de_color(self.color_turbo),
             "altura-tuneles" => self.altura_tuneles.to_string(),
-            "espera-curacion" => self.espera_curacion.to_string(),
-            "ritmo-curacion" => self.ritmo_curacion.to_string(),
             "radar" => self.radar.to_string(),
-            "vidas" => self.vidas.to_string(),
             "atacantes" => self.atacantes.to_string(),
             "frente-nave" => self.frente_nave.to_string(),
             "frente-enemigos" => self.frente_enemigos.to_string(),
@@ -1270,7 +1146,6 @@ impl Config {
             "freno-helicopteros" => self.freno.to_string(),
             "tiempo-freno" => self.tiempo_freno.to_string(),
             "lentitud-huida" => self.lentitud_huida.to_string(),
-            "empuje" => self.empuje.to_string(),
             "alerta-enemigos" => self.alerta_enemigos.to_string(),
             "zona-tanques" => self.zona_tanques.to_string(),
             "trepa-tanques" => self.trepa_tanques.to_string(),
@@ -1697,6 +1572,7 @@ pub fn al_dia(texto: &str) -> Option<String> {
         mechas_al_dia,
         ligeros_al_dia,
         cazas_al_dia,
+        flota_al_dia,
     ];
     pasos.into_iter().fold(None, |nuevo, paso| {
         paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
@@ -1801,6 +1677,62 @@ fn cazas_al_dia(texto: &str) -> Option<String> {
     };
     let cambios = crate::ajustes::cambios(&Config::default(), &config);
     let nuevo = nuevo.trim_end().to_owned() + "\n";
+    Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
+        escribir_en_mapa(&texto, nombre, Some(valor))
+    }))
+}
+
+/// Lo de cuando las siete naves compartían su color, sus vidas, su turbo... Lo que se hubiera cambiado pasa a todas.
+fn flota_al_dia(texto: &str) -> Option<String> {
+    let parametro = |linea: &str| {
+        let (nombre, _) = linea.split_once('=')?;
+        (!linea.trim_start().starts_with('#')).then(|| nombre.trim().to_owned())
+    };
+    let viejo = |n: &str| DE_LA_FLOTA.iter().any(|(antes, ..)| *antes == n);
+    // Unas líneas sueltas dicen justo lo que quieren.
+    let desde = texto.find(DE_LAS_NAVES)?;
+    if !(texto.lines().filter_map(parametro)).any(|n| viejo(&n)) {
+        return None;
+    }
+    let mut config = Config::default();
+    // Lo que no valga sale como de fábrica.
+    for (nombre, _, de_fabrica) in DE_LA_FLOTA {
+        if let Some(valor) = en_mapa(texto, nombre).filter(|v| llano(v) != llano(de_fabrica)) {
+            let _ = config.aplicar(nombre, valor);
+        }
+    }
+    let suyo = |n: &str| n == "nave" || MODELOS.iter().any(|m| n.ends_with(m.clave()));
+    // Lo que ya dijera de cada una manda, salvo lo que acaba de poner otro de estos pasos, que es lo de fábrica.
+    let serie = Config::default();
+    for nombre in (texto.lines().filter_map(parametro)).filter(|n| suyo(n)) {
+        let valor = en_mapa(texto, &nombre).unwrap_or_default();
+        if serie
+            .valor(&nombre)
+            .is_none_or(|v| llano(&v) != llano(valor))
+        {
+            let _ = config.aplicar(&nombre, valor);
+        }
+    }
+    // Fuera los párrafos que solo hablaban de ellos, y las líneas sueltas. Lo que no era de las naves y se había
+    // escrito al final, se queda.
+    let quita = |linea: &str| parametro(linea).is_some_and(|n| viejo(&n) || suyo(&n));
+    let parrafos: Vec<_> = (texto[..desde].trim_end().split("\n\n"))
+        .filter(|p| {
+            let mut suyos = p.lines().filter(|l| parametro(l).is_some()).peekable();
+            p.starts_with("# =====") || suyos.peek().is_none() || !suyos.all(quita)
+        })
+        .map(|p| {
+            let quedan: Vec<_> = p.lines().filter(|l| !quita(l)).collect();
+            quedan.join("\n")
+        })
+        .collect();
+    let sueltas: String = (texto[desde..].lines())
+        .filter(|l| parametro(l).is_some() && !quita(l))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let ellas = &DE_FABRICA[DE_FABRICA.find(DE_LAS_NAVES)?..];
+    let nuevo = format!("{}\n\n{ellas}{sueltas}", parrafos.join("\n\n").trim_end());
+    let cambios = crate::ajustes::cambios(&Config::default(), &config);
     Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
         escribir_en_mapa(&texto, nombre, Some(valor))
     }))
@@ -2261,7 +2193,7 @@ fn modelo<T: Copy>(
 }
 
 /// Como se escribe un color: por su nombre, si lo tiene.
-fn nombre_de_color(color: u32) -> String {
+pub fn nombre_de_color(color: u32) -> String {
     match COLORES.iter().find(|(_, c)| *c == color) {
         Some((nombre, _)) => nombre.to_string(),
         None => format!("{color:06X}"),
@@ -2293,7 +2225,10 @@ pub fn los_que_fijan(mapas: &[String]) -> std::collections::HashSet<String> {
             "potencia-canon" => &["dano-canon"],
             n => match DE_TODAS.iter().position(|d| *d == n) {
                 Some(i) => &DE_TODAS[i..=i],
-                None => &[],
+                None => match DE_LA_FLOTA.iter().find(|(antes, ..)| *antes == n) {
+                    Some((_, ahora, _)) => std::slice::from_ref(ahora),
+                    None => &[],
+                },
             },
         };
         (MODELOS.iter()).flat_map(move |m| suyos.iter().map(move |s| format!("{s}{}", m.clave())))
@@ -2322,7 +2257,7 @@ fn es_rojo(color: u32) -> bool {
     r == mayor && r > 0.3 && menor < 0.5 * r && (g - b).abs() < 0.3 * (mayor - menor)
 }
 
-fn color(texto: &str) -> Result<u32, String> {
+pub fn color(texto: &str) -> Result<u32, String> {
     if let Some((_, color)) = COLORES.iter().find(|(n, _)| *n == texto.to_lowercase()) {
         return Ok(*color);
     }
@@ -2339,6 +2274,9 @@ fn color(texto: &str) -> Result<u32, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// La de la última versión en la que las naves compartían casi todo.
+    const DE_LA_1_42: &str = include_str!("de_antes/1.42.0.conf");
     use std::collections::HashSet;
 
     fn leer(fichero: &str, mapa: &str, args: &[&str]) -> Result<Config, String> {
@@ -2738,13 +2676,16 @@ mod tests {
                 c.ficha().velocidad,
                 c.ficha().dano,
                 c.ficha().cadencia,
-                c.recarga_lenta_armas
+                c.ficha().recarga_lenta_armas
             ),
             (3.0, 4, 9.0, 40.0)
         );
         // Y solo en su carpeta.
         let c = &niveles[1].0;
-        assert_eq!((c.ficha().velocidad, c.recarga_lenta_armas), (2.0, 90.0));
+        assert_eq!(
+            (c.ficha().velocidad, c.ficha().recarga_lenta_armas),
+            (2.0, 90.0)
+        );
         let errores = ["volumen = 3", "jefes = 1", "velocidad = 99"].map(|s| con(s).unwrap_err());
         std::fs::remove_dir_all(&carpeta).unwrap();
         assert!(errores[0].contains("serie.conf, línea 1") && errores[0].contains("solo se puede"));
@@ -2852,7 +2793,10 @@ mod tests {
         assert_eq!(al_dia(&nuevo), None);
         let mut c = Config::default();
         c.aplicar_fichero(&nuevo).unwrap();
-        assert_eq!((c.vidas, c.disparos, c.sin_dano), (7, 6, true));
+        assert_eq!(
+            (c.ficha().vidas, c.ficha().disparos, c.sin_dano),
+            (7, 6, true)
+        );
         assert_eq!((c.nave, c.velocidad_enemigos), (Modelo::Kross, 8.0));
         let serie = Ficha::de_fabrica(Modelo::Kross);
         let suya = c.ficha();
@@ -2861,10 +2805,15 @@ mod tests {
             (suya.armas[0].dano, suya.armas[2].dano, suya.bombas),
             (3, 30, 9)
         );
-        // Lo que no se había tocado es lo de su ficha de ahora, y las demás naves siguen igual.
+        // Lo que no se había tocado es lo de su ficha de ahora, y las demás naves siguen igual, menos en lo que era de todas.
         assert_eq!((suya.vida, suya.blindaje), (serie.vida, serie.blindaje));
-        assert_eq!(c.fichas[0], Ficha::de_fabrica(Modelo::Arrow));
-        assert!(nuevo.contains("# Mío") && nuevo.contains("# Dos"));
+        let arrow = Ficha {
+            vidas: 7,
+            disparos: 6,
+            ..Ficha::de_fabrica(Modelo::Arrow)
+        };
+        assert_eq!(c.fichas[0], arrow);
+        assert!(nuevo.contains("# Mío") && !nuevo.contains("# Dos"));
         assert!(!nuevo.contains("# Corre") && !nuevo.contains("# Sin tocar"));
         // Si ya hablaba de cada nave, eso no se pierde.
         let nuevo = al_dia("nave = Claw\nvida-claw = 99\nvelocidad = 6\n").unwrap();
@@ -2936,7 +2885,7 @@ mod tests {
     #[test]
     fn una_configuracion_sin_huecos_se_pone_al_dia() {
         // Como la de la 1.16.0: las que no llevaban un arma tenían 0 disparos.
-        let vieja: Vec<_> = (de_fabrica().lines())
+        let vieja: Vec<_> = (DE_LA_1_42.lines())
             .filter(|l| !l.starts_with("armas-") && !l.starts_with("auxiliares-"))
             .map(|l| match l {
                 "maximo-canon-claw = 20" => "maximo-canon-claw = 0".to_owned(),
@@ -2953,7 +2902,7 @@ mod tests {
         let mut c = Config::default();
         c.aplicar_fichero(&nueva).unwrap();
         let ficha = |m: Modelo| c.fichas[m as usize];
-        assert_eq!((c.nave, c.vidas), (Modelo::Falcon, 8));
+        assert_eq!((c.nave, c.ficha().vidas), (Modelo::Falcon, 8));
         // Lo cambiado sigue, y lo que no llevaba tiene munición por si se le pone.
         let claw = ficha(Modelo::Claw);
         assert_eq!((claw.vida, claw.armas[2].maximo), (77, 20));
@@ -2975,7 +2924,7 @@ mod tests {
 
     #[test]
     fn los_mechas_ligeros_ven_un_30_mas_que_los_pesados_que_hubiera() {
-        let vieja = (de_fabrica().lines())
+        let vieja = (DE_LA_1_42.lines())
             .filter(|l| !l.contains("ligeros"))
             .collect::<Vec<_>>()
             .join("\n")
@@ -2995,7 +2944,7 @@ mod tests {
 
     /// Como la de la 1.17.0: un solo hueco para la auxiliar, y los enemigos sin escudo ni armas para elegir.
     fn de_la_1_17() -> String {
-        let nueva = de_fabrica();
+        let nueva = DE_LA_1_42;
         let (antes, resto) = nueva.split_once(DE_LOS_ESCUDOS).unwrap();
         let naves = &resto[resto.find(DE_LAS_NAVES).unwrap()..];
         let sin = ["escudo-", "regeneracion-"];
@@ -3027,7 +2976,7 @@ mod tests {
         c.aplicar_fichero(&nueva).unwrap();
         // Lo suyo sigue, y lo demás es como de fábrica.
         let ficha = |m: Modelo| c.fichas[m as usize];
-        assert_eq!((c.vidas, ficha(Modelo::Claw).vida), (8, 77));
+        assert_eq!((c.ficha().vidas, ficha(Modelo::Claw).vida), (8, 77));
         assert_eq!((c.clases[1].danos[0], c.clases[0].danos[0]), (4, 1));
         let serie = Config::default();
         for (suya, de_serie) in c.clases.iter().zip(&serie.clases) {
@@ -3048,7 +2997,7 @@ mod tests {
             "auxiliares-claw",
             "escudo-tanques",
             "arma-dagger",
-            "color-rompescudos",
+            "color-rompescudos-claw",
             DE_LOS_ESCUDOS,
             DE_LAS_NAVES,
         ] {
@@ -3072,7 +3021,7 @@ mod tests {
             ("25", 38.0, 35.0, [30.0, 28.0]),
             ("90", 100.0, 100.0, [80.0, 80.0]),
         ] {
-            let vieja: String = (de_fabrica().lines())
+            let vieja: String = (DE_LA_1_42.lines())
                 .filter(|l| !l.starts_with("alcance-ortoedros") && !l.starts_with("atras-"))
                 .filter(|l| !l.contains("cohetes") && !l.contains("-cabezas"))
                 .map(|l| match l.starts_with("vision-ortoedros") {
@@ -3096,7 +3045,7 @@ mod tests {
     #[test]
     fn una_configuracion_con_municion_se_pone_al_dia() {
         // Como la de la 1.18.0.
-        let vieja: String = (de_fabrica().lines())
+        let vieja: String = (DE_LA_1_42.lines())
             .filter(|l| !l.starts_with("recarga-lenta-armas") && !l.starts_with("color-menus"))
             .map(|l| match l {
                 "cadencia-rapida = 10" => "municion-rapida = 100\ncadencia-rapida = 12\n".into(),
@@ -3123,9 +3072,12 @@ mod tests {
         c.aplicar_fichero(&nueva).unwrap();
         // Lo suyo sigue. Los menús dejan de ir con la nave.
         assert_eq!(c.fichas[Modelo::Claw as usize].armas[0].maximo, 250);
-        assert_eq!((c.cadencia_rapida, c.recarga_lenta_armas), (12.0, 90.0));
         assert_eq!(
-            (c.color, c.color_menus),
+            (c.ficha().cadencia_rapida, c.ficha().recarga_lenta_armas),
+            (12.0, 90.0)
+        );
+        assert_eq!(
+            (c.ficha().color_disparos, c.color_menus),
             (color("rojo").unwrap(), color("verde").unwrap())
         );
         // De unas líneas sueltas solo se quita lo que sobra.
@@ -3135,7 +3087,7 @@ mod tests {
 
     #[test]
     fn los_nombres_en_espanol_de_las_naves_siguen_valiendo() {
-        let mia = (de_fabrica().replace("\nnave = Arrow\n", "\nnave = Falcon\n"))
+        let mia = (DE_LA_1_42.replace("\nnave = Arrow\n", "\nnave = Falcon\n"))
             .replace("\nvida-claw = 24\n", "\nvida-claw = 77\n");
         // La misma, como la de la 1.23.0.
         let vieja = EN_ESPANOL
@@ -3146,6 +3098,7 @@ mod tests {
             });
         assert!(vieja.contains("\nnave = Halcón\n") && vieja.contains("\nvida-garra = 77\n"));
         assert!(!vieja.contains("-claw") && !vieja.contains("Arrow"));
+        let mia = al_dia(&mia).unwrap();
         assert_eq!(al_dia(&vieja).unwrap(), mia);
         assert_eq!(al_dia(&mia), None);
         // En un mapa, en una serie o al arrancar, también.
@@ -3179,7 +3132,7 @@ mod tests {
     #[test]
     fn el_desgaste_de_los_escudos_se_quita_y_lo_demas_sigue() {
         // Como la de la 1.23.0, con algo cambiado.
-        let mia = de_fabrica().replace("\nvidas = 3\n", "\nvidas = 7\n");
+        let mia = DE_LA_1_42.replace("\nvidas = 3\n", "\nvidas = 7\n");
         assert!(mia.contains("\nvidas = 7\n"));
         let antes = "color-rompescudos = ";
         let explica = EXPLICABAN.join(", de 0 a 50.\n");
@@ -3188,6 +3141,7 @@ mod tests {
             &format!("\n{explica}\ndesgaste-escudo = 1\n{antes}"),
         );
         assert_ne!(vieja, mia);
+        let mia = al_dia(&mia).unwrap();
         assert_eq!(al_dia(&vieja).unwrap(), mia);
         assert_eq!(al_dia(&mia), None);
         // En un mapa o al arrancar no es un error, y no hace nada.
@@ -3210,5 +3164,52 @@ mod tests {
         assert!(c.cazas.iter().all(|c| c.clase.principal.is_none()));
         assert_eq!(c.fichas[Modelo::Claw as usize].escudo, 0);
         assert_eq!(c.valor("arma-tanques").as_deref(), Some("Canon"));
+    }
+
+    #[test]
+    fn lo_que_era_de_todas_las_naves_pasa_a_cada_una() {
+        // Sin tocar nada, queda como la de fábrica.
+        let nueva = al_dia(DE_LA_1_42).unwrap();
+        assert_eq!((al_dia(&nueva), linea_mala(&nueva)), (None, None));
+        let leida = |texto: &str| {
+            let mut c = Config::default();
+            c.aplicar_fichero(texto).unwrap();
+            c
+        };
+        assert_eq!(
+            format!("{:?}", leida(&nueva)),
+            format!("{:?}", leida(&de_fabrica()))
+        );
+        // Lo cambiado, en todas, y lo de cada una, en la suya.
+        let mia = DE_LA_1_42
+            .replace("\nescudo = 3\n", "\nescudo = 8\n")
+            .replace("\ncolor = verde\n", "\ncolor = rojo\n")
+            .replace("\nturbo = 4\n", "\nturbo = 9\n")
+            .replace("\nvida-claw = 24\n", "\nvida-claw = 77\n")
+            .replace("\nnave = Arrow\n", "\nnave = Kross\n")
+            + "cazas = 9\n";
+        let nueva = al_dia(&mia).unwrap();
+        assert_eq!((al_dia(&nueva), linea_mala(&nueva)), (None, None));
+        let c = leida(&nueva);
+        for (ficha, modelo) in c.fichas.iter().zip(MODELOS) {
+            let serie = Ficha::de_fabrica(modelo);
+            assert_eq!((ficha.proteccion, ficha.turbo), (8.0, 9.0));
+            assert_eq!(ficha.color_disparos, color("rojo").unwrap());
+            assert_eq!((ficha.color, ficha.escudo), (serie.color, serie.escudo));
+        }
+        assert_eq!(c.fichas[Modelo::Claw as usize].vida, 77);
+        assert_eq!(c.nave, Modelo::Kross);
+        assert_eq!(c.clases[Tipo::Caza as usize].cuantos, 9);
+        for (antes, ..) in DE_LA_FLOTA {
+            assert_eq!(en_mapa(&nueva, antes), None, "{antes}");
+        }
+        // En unas líneas sueltas, como las de un mapa, siguen valiendo para todas.
+        assert_eq!(al_dia("vidas = 7\n"), None);
+        let c = leida("vidas = 7\nescudo = 1\nvidas-claw = 2\n");
+        let vidas = c.fichas.map(|f| f.vidas);
+        assert_eq!(
+            (vidas, c.fichas[3].proteccion),
+            ([7, 2, 7, 7, 7, 7, 7], 1.0)
+        );
     }
 }
