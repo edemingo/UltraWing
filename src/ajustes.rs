@@ -325,6 +325,19 @@ const NAVE_CAPITAL: Ajuste = con(
     ]),
 );
 
+/// Los modelos de una corbeta.
+const CORBETAS: Control = Control::Lista(&[
+    ("Azar", "Random"),
+    ("Anvil", "Anvil"),
+    ("Cyclops", "Cyclops"),
+    ("Moray", "Moray"),
+    ("Sentinel", "Sentinel"),
+    ("Mastiff", "Mastiff"),
+    ("Javelin", "Javelin"),
+    ("Barracuda", "Barracuda"),
+    ("Nautilus", "Nautilus"),
+]);
+
 const DEFENSA: &str = "How many of them defend this ship, in every level where it appears. At \"Level\", as many as the level says.";
 const VIDA_PUNTOS: &str = "The damage each strategic point of this ship can take. At \"Level\", the same as in GENERAL › Game.";
 const VIDA_LUCES: &str =
@@ -2440,6 +2453,287 @@ pub const SECCIONES: &[Seccion] = &[
                         5.0,
                     ),
                     color("color-hangares", "Door colour"),
+                ],
+            },
+            Pagina {
+                nombre: "Corvettes",
+                foto: Some("corbetas"),
+                ajustes: &[
+                    con(
+                        (
+                            "corbetas",
+                            "Escort corvettes",
+                            "",
+                            "Two escort ships, one on each side of every capital ship. They need free flight around the ship.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "activar-corbetas",
+                            "They attack after",
+                            "% of the deck points",
+                            "They stay still until you destroy this share of the strategic points on the deck. Of the four there are, 60 % means three.",
+                        ),
+                        [0.0, 100.0],
+                        5.0,
+                    ),
+                    con(
+                        (
+                            "despiertan-corbetas",
+                            "Wake up if attacked",
+                            "",
+                            "A corvette you attack before then goes after you at once.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    con(
+                        (
+                            "modelo-corbeta-izquierda",
+                            "Left corvette",
+                            "",
+                            "Which of the eight models escorts the left side. Random: a different one every time.",
+                        ),
+                        CORBETAS,
+                    ),
+                    con(
+                        (
+                            "modelo-corbeta-derecha",
+                            "Right corvette",
+                            "",
+                            "Which of the eight models escorts the right side.",
+                        ),
+                        CORBETAS,
+                    ),
+                    barra(
+                        (
+                            "altura-corbetas",
+                            "Hunting height",
+                            "% of the ceiling",
+                            "How high they fly over the capital ship when they hunt you, compared to the highest you can fly.",
+                        ),
+                        [20.0, 100.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "distancia-corbetas",
+                            "Distance to you",
+                            "cells",
+                            "How far ahead of you they place themselves.",
+                        ),
+                        [5.0, 80.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "tamano-corbetas",
+                            "Size",
+                            "times your ship",
+                            "How many times bigger than your ships they are.",
+                        ),
+                        [2.0, 10.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "velocidad-corbetas",
+                            "Flight speed",
+                            "cells/s",
+                            "How fast they fly.",
+                        ),
+                        [1.0, 20.0],
+                        0.5,
+                    ),
+                    con(
+                        (
+                            "cara-a-cara-corbetas",
+                            "Only face to face",
+                            "",
+                            "They only shoot when you have them in front of you, like the other enemies.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "vida-corbetas",
+                            "Life",
+                            "points",
+                            "Damage they take once the shield is down.",
+                        ),
+                        [1.0, 1000.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "blindaje-corbetas",
+                            "Armour",
+                            "% of the damage",
+                            "The share of every hit that their armour stops.",
+                        ),
+                        [0.0, 90.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "escudo-corbetas",
+                            "Shield",
+                            "points",
+                            "Only your shield breaker wears it down. Until it falls, nothing else hurts them.",
+                        ),
+                        [0.0, 1000.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "explosion-corbetas",
+                            "Corvette blast",
+                            "times a mecha",
+                            "How much bigger the explosion of a corvette is than the one of a mecha.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "trozos-corbetas",
+                            "Corvette debris",
+                            "pieces",
+                            "Pieces that fly off when a corvette explodes. The fewer there are, the bigger they get.",
+                        ),
+                        [0.0, 200.0],
+                        5.0,
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Corvette arms",
+                foto: Some("corbetas"),
+                ajustes: &[
+                    barra(
+                        (
+                            "alcance-corbetas",
+                            "Attack range",
+                            "cells",
+                            "How far away from you they start shooting.",
+                        ),
+                        [20.0, 200.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "dano-corbetas",
+                            "Cannon damage",
+                            "points",
+                            "What the four front cannons do together, if you have no shield left.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "dano-rompescudos-corbetas",
+                            "Cannons against shields",
+                            "points",
+                            "What the four of them take from your shield while it lasts.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cadencia-corbetas",
+                            "Cannon rate",
+                            "shots/s",
+                            "Volleys of the four cannons in a second.",
+                        ),
+                        [0.1, 10.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            "velocidad-disparos-corbetas",
+                            "Shot speed",
+                            "cells/s",
+                            "How fast the shots of their cannons fly.",
+                        ),
+                        [5.0, 60.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "correccion-corbetas",
+                            "Aim ahead",
+                            "%",
+                            "How much of what you are about to do they count on. For the rockets too.",
+                        ),
+                        [0.0, 100.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            "cohetes-corbetas",
+                            "Rockets per launcher",
+                            "rockets",
+                            "Rockets each of its two launchers fires in a row. At 0 they carry none.",
+                        ),
+                        [0.0, 6.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "dano-cohetes-corbetas",
+                            "Rocket damage",
+                            "points",
+                            "What each rocket does, if you have no shield left.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "escudo-cohetes-corbetas",
+                            "Rockets against shields",
+                            "points",
+                            "What each rocket takes from your shield.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "ritmo-cohetes-corbetas",
+                            "Time between rockets",
+                            "seconds",
+                            "The time between two rockets of the same launcher.",
+                        ),
+                        [0.05, 2.0],
+                        0.05,
+                    ),
+                    barra(
+                        (
+                            "recarga-cohetes-corbetas",
+                            "Launcher reload",
+                            "seconds",
+                            "The time an empty launcher needs to fill up.",
+                        ),
+                        [0.5, 60.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "velocidad-cohetes-corbetas",
+                            "Rocket speed",
+                            "cells/s",
+                            "How fast their rockets fly.",
+                        ),
+                        [2.0, 40.0],
+                        1.0,
+                    ),
+                    color("color-corbetas", "Hull colour"),
+                    color("color-adorno-corbetas", "Stripe colour"),
+                    color("color-disparos-corbetas", "Shot colour"),
+                    color("color-motores-corbetas", "Engine colour"),
                 ],
             },
         ],

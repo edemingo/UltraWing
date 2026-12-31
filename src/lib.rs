@@ -11,6 +11,7 @@ mod chapa;
 mod config;
 mod configurador;
 mod construcciones;
+mod corbetas;
 mod cuerpo;
 mod disenos;
 mod enemigos;

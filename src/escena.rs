@@ -8,6 +8,7 @@ use crate::caza::TAMANO as TAMANO_DEL_CAZA;
 use crate::caza::piezas::Pieza as PiezaDeCaza;
 use crate::caza::{self, dagger};
 use crate::config::Config;
+use crate::corbetas;
 use crate::cuerpo::Cuerpo;
 use crate::disenos;
 use crate::enemigos::{Enemigo, se_ven};
@@ -347,6 +348,8 @@ const ABULTA: f32 = 1.75;
 const ABULTA_TORRE: f32 = 4.4;
 /// Huecos hasta los que se dibujan los detalles de un mecha.
 const DETALLE: f32 = 9.0;
+/// Lo mismo, para una corbeta.
+const DETALLE_DE_CORBETA: f32 = 70.0;
 /// La burbuja de un caza Dagger.
 const CRISTAL_AHUMADO: V3 = [0.78, 0.66, 0.57];
 
@@ -1916,6 +1919,27 @@ fn postura(giro: Giro, tamano: f32, centro: V3) -> [f32; 16] {
     postura
 }
 
+/// Las corbetas que se ven, enteras o casi: son grandes, y sus detalles se distinguen de más lejos.
+fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> Vec<EstampaDeNave> {
+    let las_de_antes = caza::MODELOS.len() + aerodeslizador::MODELOS.len() + MODELOS.len();
+    (mundo.corbetas.iter())
+        .map(|c| EstampaDeNave {
+            cual: las_de_antes + c.modelo as usize,
+            postura: postura(c.giro(), c.escala(), c.centro),
+            tonos: c
+                .modelo
+                .tonos(rgb(config.color), rgb(config.color_adorno), 1.0),
+            vivas: std::array::from_fn(|i| c.conserva(i, config.vida) as u8 as f32),
+            cerca: largo(resta(c.centro, ojo)) < DETALLE_DE_CORBETA,
+            filo: Filo {
+                color: [0.14, 0.15, 0.17],
+                ancho: 0.0016,
+                luz: 0.6,
+            },
+        })
+        .collect()
+}
+
 /// La del jugador, si no espera a volver.
 fn estampa_del_jugador(mundo: &Mundo, ficha: &Ficha) -> Option<EstampaDeNave> {
     let modelo = mundo.modelo();
@@ -2338,6 +2362,23 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 fuegos.halo(camara, en(z + 0.03), 0.09, fuego, -1.4);
                 fuegos.estela(camara, en(z + 0.4), en(z), 0.06, fuego, -1.8);
             }
+        }
+    }
+    for c in &mundo.corbetas {
+        let ajustes = mundo.ajustes_de_corbetas();
+        let (fuego, empuje) = (rgb(ajustes.color_motores), c.empuje(ajustes));
+        for ([x, y, z], radio) in c.modelo.toberas() {
+            let en = |atras: f32| c.en([*x, *y, z + atras]);
+            let radio = radio * c.escala();
+            fuegos.halo(camara, en(0.02), 1.5 * radio, fuego, -0.9);
+            fuegos.estela(
+                camara,
+                en(0.12 + 0.55 * empuje),
+                en(-0.02),
+                0.7 * radio,
+                fuego,
+                -1.5,
+            );
         }
     }
     for (e, mecha) in (mundo.enemigos.iter()).filter_map(|e| Some((e, e.cuerpo.mecha.as_ref()?))) {
@@ -3266,6 +3307,7 @@ pub struct Escena {
     pintor: Arc<Mutex<Pintor>>,
     /// La de la nave del jugador, con sus colores.
     ficha: Ficha,
+    corbetas: corbetas::Ajustes,
     ventanas: Ventanas,
     color_dianas: V3,
     color_objetivos: V3,
@@ -3299,7 +3341,8 @@ impl Escena {
         let mut naves = Vec::new();
         let aerodeslizadores = aerodeslizador::MODELOS.map(|m| m.piezas());
         let enemigas = (caza::MODELOS.map(|m| m.piezas()).into_iter()).chain(aerodeslizadores);
-        let suyas = MODELOS.map(|m| (m.piezas(), true));
+        let suyas = MODELOS.map(|m| (m.piezas(), true)).into_iter();
+        let suyas = suyas.chain(corbetas::modelos::MODELOS.map(|m| (m.piezas(), true)));
         for (piezas, medidas) in enemigas.map(|p| (p, false)).chain(suyas) {
             let (piezas, detalles) = malla_de_la_nave(piezas, medidas);
             let mut malla = Buffer::new(gl)?;
@@ -3348,6 +3391,7 @@ impl Escena {
         Ok(Self {
             pintor: Arc::new(Mutex::new(pintor)),
             ficha: *config.ficha(),
+            corbetas: config.corbetas,
             ventanas: config.ventanas,
             color_dianas: rgb(config.color_dianas),
             color_objetivos: rgb(config.color_objetivos),
@@ -3518,6 +3562,7 @@ impl Escena {
             torres: estampas_de_torres(mundo, camara, zona.aspect_ratio(), &self.ventanas),
             mechas: estampas(mundo, camara, zona.aspect_ratio()),
             naves: (estampas_de_naves(mundo, camara, zona.aspect_ratio()).into_iter())
+                .chain(estampas_de_corbetas(mundo, &self.corbetas, camara.ojo))
                 .chain(estampa_del_jugador(mundo, &self.ficha))
                 .collect(),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio()),

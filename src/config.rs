@@ -5,6 +5,8 @@ use crate::armas::{ARMAS, Arma, Auxiliar};
 use crate::capitales::{CAPITALES, Capital};
 use crate::caza;
 use crate::construcciones::{EN_EL_CASCO, EN_LA_CUBIERTA};
+use crate::corbetas;
+use crate::corbetas::modelos::{MODELOS as MODELOS_DE_CORBETA, Modelo as Corbeta};
 use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::rgb;
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
@@ -394,6 +396,7 @@ pub struct Config {
     pub vida_hangares: usize,
     pub explosion_hangares: f32,
     pub trozos_hangares: usize,
+    pub corbetas: corbetas::Ajustes,
     pub vuelo_libre: bool,
     pub margen_vuelo: f32,
     /// Si por fuera de la cubierta el casco es siempre abajo, y los grados por segundo que se gira como mucho al pasar
@@ -564,6 +567,7 @@ impl Default for Config {
             vida_hangares: 100,
             explosion_hangares: 14.0,
             trozos_hangares: 60,
+            corbetas: corbetas::Ajustes::default(),
             vuelo_libre: true,
             margen_vuelo: 40.0,
             gravedad_casco: true,
@@ -871,6 +875,69 @@ impl Config {
                 self.explosion_hangares = numero(nombre, valor, 1.0..=30.0)?;
             }
             "trozos-hangares" => self.trozos_hangares = numero(nombre, valor, 0..=200)?,
+            "corbetas" => self.corbetas.hay = numero(nombre, valor, 0..=1)? == 1,
+            "activar-corbetas" => self.corbetas.activar = numero(nombre, valor, 0.0..=100.0)?,
+            "despiertan-corbetas" => self.corbetas.despiertan = numero(nombre, valor, 0..=1)? == 1,
+            "altura-corbetas" => self.corbetas.altura = numero(nombre, valor, 20.0..=100.0)?,
+            "tamano-corbetas" => self.corbetas.tamano = numero(nombre, valor, 2.0..=10.0)?,
+            "velocidad-corbetas" => self.corbetas.velocidad = numero(nombre, valor, 1.0..=20.0)?,
+            "distancia-corbetas" => self.corbetas.distancia = numero(nombre, valor, 5.0..=80.0)?,
+            "alcance-corbetas" => self.corbetas.alcance = numero(nombre, valor, 20.0..=200.0)?,
+            "cara-a-cara-corbetas" => {
+                self.corbetas.cara_a_cara = numero(nombre, valor, 0..=1)? == 1
+            }
+            "vida-corbetas" => self.corbetas.vida = numero(nombre, valor, 1..=1000)?,
+            "blindaje-corbetas" => self.corbetas.blindaje = numero(nombre, valor, 0.0..=90.0)?,
+            "escudo-corbetas" => self.corbetas.escudo = numero(nombre, valor, 0..=1000)?,
+            "explosion-corbetas" => self.corbetas.explosion = numero(nombre, valor, 1.0..=30.0)?,
+            "trozos-corbetas" => self.corbetas.trozos = numero(nombre, valor, 0..=200)?,
+            "dano-corbetas" => self.corbetas.dano = numero(nombre, valor, 0..=50)?,
+            "dano-rompescudos-corbetas" => self.corbetas.rompe = numero(nombre, valor, 0..=50)?,
+            "cadencia-corbetas" => self.corbetas.cadencia = numero(nombre, valor, 0.1..=10.0)?,
+            "velocidad-disparos-corbetas" => {
+                self.corbetas.rapidez = numero(nombre, valor, 5.0..=60.0)?
+            }
+            "correccion-corbetas" => self.corbetas.correccion = numero(nombre, valor, 0.0..=100.0)?,
+            "cohetes-corbetas" => {
+                self.corbetas.cohetes = numero(nombre, valor, 0..=corbetas::TUBOS)?
+            }
+            "dano-cohetes-corbetas" => self.corbetas.dano_cohetes = numero(nombre, valor, 0..=50)?,
+            "escudo-cohetes-corbetas" => {
+                self.corbetas.rompe_cohetes = numero(nombre, valor, 0..=50)?
+            }
+            "ritmo-cohetes-corbetas" => self.corbetas.ritmo = numero(nombre, valor, 0.05..=2.0)?,
+            "recarga-cohetes-corbetas" => {
+                self.corbetas.recarga = numero(nombre, valor, 0.5..=60.0)?
+            }
+            "velocidad-cohetes-corbetas" => {
+                self.corbetas.rapidez_cohetes = numero(nombre, valor, 2.0..=40.0)?
+            }
+            "color-corbetas" => self.corbetas.color = color(valor)?,
+            "color-adorno-corbetas" => self.corbetas.color_adorno = color(valor)?,
+            "color-disparos-corbetas" => self.corbetas.color_disparos = color(valor)?,
+            "color-motores-corbetas" => self.corbetas.color_motores = color(valor)?,
+            "modelo-corbeta-izquierda" => {
+                self.corbetas.modelos[0] = match llano(valor) == "azar" {
+                    true => None,
+                    false => Some(modelo(
+                        "corbeta",
+                        &MODELOS_DE_CORBETA,
+                        Corbeta::nombre,
+                        valor,
+                    )?),
+                }
+            }
+            "modelo-corbeta-derecha" => {
+                self.corbetas.modelos[1] = match llano(valor) == "azar" {
+                    true => None,
+                    false => Some(modelo(
+                        "corbeta",
+                        &MODELOS_DE_CORBETA,
+                        Corbeta::nombre,
+                        valor,
+                    )?),
+                }
+            }
             "vuelo-libre" => self.vuelo_libre = numero(nombre, valor, 0..=1)? == 1,
             "margen-vuelo" => self.margen_vuelo = numero(nombre, valor, 10.0..=100.0)?,
             "gravedad-casco" => self.gravedad_casco = numero(nombre, valor, 0..=1)? == 1,
@@ -1092,6 +1159,41 @@ impl Config {
             "vida-hangares" => self.vida_hangares.to_string(),
             "explosion-hangares" => self.explosion_hangares.to_string(),
             "trozos-hangares" => self.trozos_hangares.to_string(),
+            "corbetas" => (self.corbetas.hay as u8).to_string(),
+            "activar-corbetas" => self.corbetas.activar.to_string(),
+            "despiertan-corbetas" => (self.corbetas.despiertan as u8).to_string(),
+            "altura-corbetas" => self.corbetas.altura.to_string(),
+            "tamano-corbetas" => self.corbetas.tamano.to_string(),
+            "velocidad-corbetas" => self.corbetas.velocidad.to_string(),
+            "distancia-corbetas" => self.corbetas.distancia.to_string(),
+            "alcance-corbetas" => self.corbetas.alcance.to_string(),
+            "cara-a-cara-corbetas" => (self.corbetas.cara_a_cara as u8).to_string(),
+            "vida-corbetas" => self.corbetas.vida.to_string(),
+            "blindaje-corbetas" => self.corbetas.blindaje.to_string(),
+            "escudo-corbetas" => self.corbetas.escudo.to_string(),
+            "explosion-corbetas" => self.corbetas.explosion.to_string(),
+            "trozos-corbetas" => self.corbetas.trozos.to_string(),
+            "dano-corbetas" => self.corbetas.dano.to_string(),
+            "dano-rompescudos-corbetas" => self.corbetas.rompe.to_string(),
+            "cadencia-corbetas" => self.corbetas.cadencia.to_string(),
+            "velocidad-disparos-corbetas" => self.corbetas.rapidez.to_string(),
+            "correccion-corbetas" => self.corbetas.correccion.to_string(),
+            "cohetes-corbetas" => self.corbetas.cohetes.to_string(),
+            "dano-cohetes-corbetas" => self.corbetas.dano_cohetes.to_string(),
+            "escudo-cohetes-corbetas" => self.corbetas.rompe_cohetes.to_string(),
+            "ritmo-cohetes-corbetas" => self.corbetas.ritmo.to_string(),
+            "recarga-cohetes-corbetas" => self.corbetas.recarga.to_string(),
+            "velocidad-cohetes-corbetas" => self.corbetas.rapidez_cohetes.to_string(),
+            "color-corbetas" => nombre_de_color(self.corbetas.color),
+            "color-adorno-corbetas" => nombre_de_color(self.corbetas.color_adorno),
+            "color-disparos-corbetas" => nombre_de_color(self.corbetas.color_disparos),
+            "color-motores-corbetas" => nombre_de_color(self.corbetas.color_motores),
+            "modelo-corbeta-izquierda" => {
+                (self.corbetas.modelos[0].map_or("Azar", Corbeta::nombre)).to_owned()
+            }
+            "modelo-corbeta-derecha" => {
+                (self.corbetas.modelos[1].map_or("Azar", Corbeta::nombre)).to_owned()
+            }
             "vuelo-libre" => (self.vuelo_libre as u8).to_string(),
             "margen-vuelo" => self.margen_vuelo.to_string(),
             "gravedad-casco" => (self.gravedad_casco as u8).to_string(),

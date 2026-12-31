@@ -5,6 +5,7 @@ use crate::casco::{self, Plano};
 use crate::caza::{Modelo as ModeloDeCaza, alrededor, reparto};
 use crate::config::{Clase, Config};
 use crate::construcciones::Lleva;
+use crate::corbetas::{self, Corbeta};
 use crate::cuerpo::{Cuerpo, Estorbo, margen};
 use crate::disenos;
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, buscar_trozo, repartir_turnos, se_ven};
@@ -466,6 +467,7 @@ enum Blanco {
     Tablero,
     Objetivo(usize),
     Hangar(usize),
+    Corbeta(usize),
     Enemigo(usize),
     Diana(usize),
     Ayuda(usize),
@@ -529,6 +531,9 @@ pub struct Mundo {
     pub enemigos: Vec<Enemigo>,
     pub total_enemigos: usize,
     pub hangares: Vec<hangares::Estado>,
+    /// Las que escoltan a la nave capital, y los segundos desde que se activaron.
+    pub corbetas: Vec<Corbeta>,
+    pub corbetas_activas: Option<f32>,
     /// Los enemigos de cada tipo que había en la cubierta: es lo que reponen los hangares. Y por dónde andaban los
     /// mechas.
     plazas: [usize; TIPOS.len()],
@@ -852,6 +857,8 @@ impl Mundo {
                     tocado: f32::INFINITY,
                 })
                 .collect(),
+            corbetas: corbetas::escoltas(&config.corbetas, &tablero, &mut azar),
+            corbetas_activas: None,
             plazas,
             casas,
             repone: None,
@@ -1022,6 +1029,10 @@ impl Mundo {
         (e.caza.as_ref()).map_or(e.color, |c| self.config.cazas[c.modelo as usize].casco)
     }
 
+    pub fn ajustes_de_corbetas(&self) -> &corbetas::Ajustes {
+        &self.config.corbetas
+    }
+
     pub fn color_hangares(&self) -> u32 {
         self.config.color_hangares
     }
@@ -1178,6 +1189,7 @@ impl Mundo {
         self.sacar_ayudas(segundos);
         self.reponer_enemigos(segundos);
         self.mover_enemigos(segundos);
+        self.mover_corbetas(segundos);
         self.alumbrar(segundos);
         self.mover_disparos(segundos);
         self.apagar(segundos);
@@ -1200,6 +1212,7 @@ impl Mundo {
     /// Ya no queda nada encima de la nave que ha reventado.
     pub fn vaciar(&mut self) {
         self.enemigos.clear();
+        self.corbetas.clear();
         self.ayudas.clear();
         self.cascotes.clear();
         self.particulas.clear();
@@ -1566,6 +1579,14 @@ impl Mundo {
                 }
             }
         }
+        for i in (0..self.corbetas.len()).rev() {
+            if let Some(punto) = self.corbetas[i].mas_cerca(sitio, radio) {
+                match rompe {
+                    Some(_) => _ = self.para_el_de_la_corbeta(i, dano, punto),
+                    None => self.herir_corbeta(i, dano, punto),
+                }
+            }
+        }
         // Del último al primero, porque al eliminar a uno los siguientes se corren.
         for i in (0..self.enemigos.len()).rev() {
             let e = &mut self.enemigos[i];
@@ -1913,16 +1934,21 @@ impl Mundo {
         self.suena(Sonido::TiroCohete, suena, 1.0);
     }
 
-    fn mover_enemigos(&mut self, segundos: f32) {
-        self.seguir_viraje(segundos);
-        let jugador = (self.vivo() && !self.a_salvo()).then(|| Jugador {
+    /// Lo que los enemigos saben del jugador, si pueden ir a por él.
+    fn jugador(&self) -> Option<Jugador> {
+        (self.vivo() && !self.a_salvo()).then(|| Jugador {
             sitio: self.cuerpo.sitio,
             centro: self.centro(),
             velocidad: self.nave.velocidad,
             viraje: self.viraje,
             frente: self.nave.frente(),
             frentes: [self.config.frente_nave, self.config.frente_enemigos],
-        });
+        })
+    }
+
+    fn mover_enemigos(&mut self, segundos: f32) {
+        self.seguir_viraje(segundos);
+        let jugador = self.jugador();
         let atacantes = [
             self.config.atacantes,
             self.config.atacantes_aerodeslizadores,
@@ -2146,6 +2172,8 @@ impl Mundo {
         let diana = |[a, b]: &[f32; 2]| cerca([*a, ALTURA_DIANA, *b], RADIO_DIANA);
         if let Some(i) = self.enemigos.iter().position(enemigo) {
             Some(Blanco::Enemigo(i))
+        } else if let Some(i) = self.corbetas.iter().position(|c| c.toca(punto, margen)) {
+            Some(Blanco::Corbeta(i))
         } else if let Some(i) = self.dianas.iter().position(diana) {
             Some(Blanco::Diana(i))
         } else if let Some(i) = (self.ayudas.iter()).position(|a| !a.abierta && diana(&a.sitio)) {
@@ -2197,6 +2225,9 @@ impl Mundo {
         for e in &self.enemigos {
             let abulta = if e.tipo.vigila() { 8.0 } else { 2.0 };
             mirar(e.cuerpo.centro(), abulta, &|p| e.toca(p, 0.0));
+        }
+        for c in &self.corbetas {
+            mirar(c.centro, 1.3 * c.escala(), &|p| c.toca(p, 0.0));
         }
         for o in self.objetivos.iter().filter(|o| o.vivo()) {
             mirar(o.centro, largo(o.medios), &|p| o.toca(p, 0.0));
@@ -2322,6 +2353,23 @@ impl Mundo {
                     self.destello(antes, d.color, 0.5);
                     self.suena(Sonido::Choque, antes, 1.0);
                 }
+            }
+            Some(Blanco::Corbeta(i)) if d.rompe > 0 => {
+                let puntos = self.le_toca(d, d.rompe);
+                if !self.para_el_de_la_corbeta(i, puntos, antes) {
+                    self.destello(antes, d.color, 0.5);
+                    self.suena(Sonido::Choque, antes, 1.0);
+                }
+            }
+            Some(Blanco::Corbeta(i)) if d.frena => {
+                let frenazo = self.frenazo();
+                self.corbetas[i].freno.otro(frenazo);
+                self.destello(antes, d.color, 1.0);
+                self.suena(Sonido::Frena, antes, 1.0);
+            }
+            Some(Blanco::Corbeta(i)) => {
+                let dano = self.le_toca(d, d.fuerza);
+                self.herir_corbeta(i, dano, antes);
             }
             // A lo demás no le hace nada, pero abre las ayudas como cualquier disparo.
             Some(
@@ -2558,6 +2606,157 @@ impl Mundo {
                 self.herir_enemigo(i, ARRIBA, en, 1);
             }
         }
+    }
+
+    /// Las corbetas esperan a los lados de la nave capital hasta que caen bastantes puntos de la cubierta. Si no los
+    /// hay, bastantes enemigos.
+    fn mover_corbetas(&mut self, segundos: f32) {
+        if let Some(hace) = &mut self.corbetas_activas {
+            *hace += segundos;
+        }
+        if self.corbetas.is_empty() {
+            return;
+        }
+        let ajustes = self.config.corbetas;
+        let puntos =
+            || (self.objetivos.iter()).filter(|o| o.clase == Meta::Punto && o.fuera.is_none());
+        let (habia, quedan) = match puntos().count() {
+            0 => (self.total_enemigos, self.enemigos_en_pie()),
+            habia => (habia, puntos().filter(|o| o.vivo()).count()),
+        };
+        let caidos = habia.saturating_sub(quedan) as f32;
+        // El margen, por el redondeo.
+        if caidos + 1e-3 >= habia as f32 * ajustes.activar / 100.0 {
+            (0..self.corbetas.len()).for_each(|i| self.despertar(i));
+        }
+        let jugador = self.jugador().filter(|_| !self.ganada());
+        let frenazo = [
+            self.config.ficha().freno_enemigos,
+            self.config.ficha().tiempo_freno_enemigos,
+        ];
+        let mut corbetas = std::mem::take(&mut self.corbetas);
+        for c in &mut corbetas {
+            let suyos = segundos * (1.0 - c.freno.lentitud(frenazo));
+            c.freno.avanzar(segundos);
+            let tiros = c.avanzar(suyos, self.reloj, &self.config, &self.tablero, jugador);
+            let Some(jugador) = jugador else { continue };
+            let correccion = ajustes.correccion / 100.0;
+            if tiros.canones {
+                self.andanada_de_corbeta(c, jugador);
+            }
+            if let Some(boca) = tiros.cohete {
+                let blanco = jugador.donde_girara(boca, ajustes.rapidez_cohetes, correccion);
+                let mut cohete = Disparo::enemigo(boca, blanco, FUEGO, ajustes.dano_cohetes);
+                (cohete.cohete, cohete.rapidez) = (true, ajustes.rapidez_cohetes);
+                (cohete.rompe, cohete.tamano) = (ajustes.rompe_cohetes, 1.4);
+                self.disparos.push(cohete);
+                self.destello(boca, FUEGO, 0.8);
+                let suena = suma(jugador.centro, por(resta(boca, jugador.centro), CERCANIA));
+                self.suena(Sonido::TiroCohete, suena, 0.8);
+            }
+        }
+        self.corbetas = corbetas;
+        let yo = self.centro();
+        if self.vivo()
+            && let Some(golpe) = self.corbetas.iter().find_map(|c| c.mas_cerca(yo, CASCO))
+            && self.nave.aturdir()
+        {
+            // Si se ha metido dentro, hacia fuera.
+            let desde = if largo(resta(golpe, yo)) < 1e-3 {
+                suma(yo, por(self.nave.frente(), 1.0))
+            } else {
+                golpe
+            };
+            self.arrollar(desde, self.config.ficha().dano_choque);
+        }
+    }
+
+    /// Sus cuatro cañones a la vez, a donde va a estar el jugador. Si lleva escudo, contra él.
+    fn andanada_de_corbeta(&mut self, c: &Corbeta, jugador: Jugador) {
+        let ajustes = self.config.corbetas;
+        let contra = self.con_barrera() && ajustes.rompe > 0;
+        let (color, dano, rompe) = match contra {
+            true => (self.config.ficha().color_rompescudos, 0, ajustes.rompe),
+            false => (ajustes.color_disparos, ajustes.dano, 0),
+        };
+        let blanco = jugador.donde_girara(c.centro, ajustes.rapidez, ajustes.correccion / 100.0);
+        let andanada = self.nueva_andanada();
+        for boca in c.bocas() {
+            self.disparos.push(Disparo {
+                de: 4,
+                andanada,
+                rompe,
+                tamano: 1.5,
+                rapidez: ajustes.rapidez,
+                ..Disparo::enemigo(boca, blanco, color, dano)
+            });
+            self.destello(boca, color, 0.8);
+        }
+        let suena = suma(
+            jugador.centro,
+            por(resta(c.centro, jugador.centro), CERCANIA),
+        );
+        let sonido = match contra {
+            true => Sonido::RompescudosEnemigo,
+            false => Tipo::Ortoedro.tiro(),
+        };
+        self.suena(sonido, suena, 0.8);
+    }
+
+    fn despertar(&mut self, i: usize) {
+        let c = &mut self.corbetas[i];
+        if c.activa {
+            return;
+        }
+        c.activa = true;
+        let centro = c.centro;
+        self.corbetas_activas.get_or_insert(0.0);
+        let suena = suma(self.centro(), por(resta(centro, self.centro()), 0.1));
+        self.suena(Sonido::Alarma, suena, 0.6);
+    }
+
+    /// Un impacto en una corbeta que puede parar su escudo. Devuelve si lo ha parado.
+    fn para_el_de_la_corbeta(&mut self, i: usize, puntos: usize, punto: V3) -> bool {
+        if self.config.corbetas.despiertan {
+            self.despertar(i);
+        }
+        let c = &mut self.corbetas[i];
+        if c.escudo == 0 {
+            return false;
+        }
+        (c.escudo, c.tocado) = (c.escudo.saturating_sub(puntos), 0.0);
+        let (cae, centro) = (c.escudo == 0, c.centro);
+        self.chispa_de_escudo(punto, centro, cae);
+        true
+    }
+
+    /// Una corbeta recibe un daño en un punto: su blindaje para una parte. Sin vida, revienta.
+    fn herir_corbeta(&mut self, i: usize, dano: usize, punto: V3) {
+        if self.para_el_de_la_corbeta(i, 0, punto) {
+            return;
+        }
+        let a = self.config.corbetas;
+        if self.corbetas[i].encajar(dano, a.blindaje) {
+            self.particulas(punto, [0.0; 3], a.color, 10);
+            self.destello(punto, FUEGO, 0.6);
+            self.suena(Sonido::HiereEnemigo, punto, 0.55);
+            return;
+        }
+        let c = self.corbetas.remove(i);
+        let (centro, giro, suyos) = (c.centro, c.giro(), c.medios());
+        // Lo que ocupa hacia cada lado, tal como está girada.
+        let ejes = [[1.0, 0.0, 0.0], ARRIBA, [0.0, 0.0, 1.0]].map(|e| giro.girar(e));
+        let medios = [0, 1, 2].map(|i| (0..3).map(|j| ejes[j][i].abs() * suyos[j]).sum());
+        self.reventar_cuerpo(centro, medios, FUEGO, a.explosion);
+        self.despedazar(&Rotura {
+            centro,
+            medios,
+            trozos: a.trozos,
+            veces: a.explosion,
+            colores: [a.color, oscuro(a.color, 0.7), 0x2A2C30, QUEMADO],
+        });
+        self.suena(Sonido::EstallaEnemigo, centro, 0.5);
+        self.suena(Sonido::EstallaBomba, centro, 0.7);
     }
 
     /// Los hangares sacan un enemigo cada cierto tiempo desde que en la cubierta quedan pocos y hasta que vuelven a
@@ -7326,5 +7525,156 @@ mod tests {
         m.hangares[1].escudo = 0;
         m.herir_hangar(1, 100, hangar.bulto()[0]);
         assert!(m.enemigos.is_empty());
+    }
+
+    /// Los puntos estratégicos de la cubierta, que son los que cuentan para las corbetas.
+    fn de_la_cubierta(m: &Mundo) -> Vec<usize> {
+        let suyos = (m.objetivos.iter().enumerate())
+            .filter(|(_, o)| o.clase == Meta::Punto && o.fuera.is_none());
+        suyos.map(|(i, _)| i).collect()
+    }
+
+    fn con_corbetas(capital: Capital) -> Mundo {
+        let mut m = alrededor_de(capital, [60, 240]);
+        assert_eq!(m.corbetas.len(), 2);
+        m.enemigos.clear();
+        m.hangares.clear();
+        m.escudo = 0.0;
+        m
+    }
+
+    /// Quieto en un sitio mientras pasa el tiempo.
+    fn esperar_quieto(m: &mut Mundo, sitio: V3, segundos: f32) {
+        for _ in 0..(segundos * 60.0) as usize {
+            m.cuerpo.poner(sitio);
+            m.avanzar(1.0 / 60.0, &Ordenes::default());
+        }
+    }
+
+    #[test]
+    fn las_corbetas_escoltan_las_cinco_naves_sin_tocarlas_y_se_activan_con_tres_puntos_de_cuatro() {
+        for capital in CAPITALES {
+            let mut m = con_corbetas(capital);
+            let quietas: Vec<_> = m.corbetas.iter().map(|c| c.centro).collect();
+            assert!(quietas[0][0] < 0.0 && quietas[1][0] > 60.0, "{quietas:?}");
+            for c in &m.corbetas {
+                assert!(m.tablero.dentro(c.centro, 2.0), "{capital:?} {quietas:?}");
+                for z in [-1.0, -0.5, 0.0, 0.5, 1.0] {
+                    assert!(
+                        !m.tablero.choca_bola(c.en([0.0, 0.0, z]), 1.4),
+                        "{capital:?}"
+                    );
+                }
+            }
+            let sitio = [30.0, 8.0, 120.0];
+            let puntos = de_la_cubierta(&m);
+            assert_eq!(puntos.len(), 4);
+            for i in &puntos[..2] {
+                m.objetivos[*i].vida = 0;
+            }
+            esperar_quieto(&mut m, sitio, 1.0);
+            // Con la mitad siguen en su sitio, y sin disparar.
+            let ahora: Vec<_> = m.corbetas.iter().map(|c| c.centro).collect();
+            assert!(ahora == quietas && m.disparos.is_empty() && m.corbetas_activas.is_none());
+            m.objetivos[puntos[2]].vida = 0;
+            let alto = corbetas::altura(&m.config.corbetas, &m.tablero);
+            let mut disparan = [false; 2];
+            for _ in 0..40 {
+                esperar_quieto(&mut m, sitio, 0.5);
+                disparan[0] |= m.disparos.iter().any(|d| d.cohete);
+                disparan[1] |= m.disparos.iter().any(|d| !d.cohete && d.de == 4);
+                for c in &m.corbetas {
+                    for z in [-1.0, 0.0, 1.0] {
+                        assert!(
+                            !m.tablero.choca_bola(c.en([0.0, 0.0, z]), 1.0),
+                            "{capital:?}"
+                        );
+                    }
+                }
+            }
+            assert_eq!(disparan, [true; 2], "{capital:?}");
+            let f = m.tablero.fuera.as_ref().unwrap();
+            let techo = f.limites()[1][1];
+            for c in &m.corbetas {
+                let [x, y, z] = c.centro;
+                assert!((y - 0.9 * techo).abs() < 1.0 && (y - alto).abs() < 1.0);
+                // Por encima de la nave capital.
+                assert!(x > f.chapa.min[0] - 1.0 && x < f.chapa.max[0] + 1.0);
+                assert!(z > f.chapa.min[2] - 1.0 && z < f.chapa.max[2] + 1.0);
+            }
+            let [a, b] = [0, 1].map(|i| m.corbetas[i].centro);
+            assert!(largo(resta(a, b)) > 8.0, "{capital:?} {a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn a_una_corbeta_hay_que_quitarle_el_escudo_y_el_blindaje_para_la_mitad() {
+        let mut m = con_corbetas(Capital::Daga);
+        let ajustes = m.config.corbetas;
+        let punto = m.corbetas[0].centro;
+        m.herir_corbeta(0, 10, punto);
+        assert_eq!(m.corbetas[0].vida, ajustes.vida);
+        // Atacarla la despierta, a ella sola.
+        assert!(m.corbetas[0].activa && !m.corbetas[1].activa);
+        assert!(m.para_el_de_la_corbeta(0, ajustes.escudo, punto));
+        assert!(!m.para_el_de_la_corbeta(0, 5, punto));
+        m.herir_corbeta(0, 10, punto);
+        assert_eq!(m.corbetas[0].vida, ajustes.vida - 5);
+        for _ in 0..2 * ajustes.vida - 11 {
+            m.herir_corbeta(0, 1, punto);
+        }
+        assert_eq!((m.corbetas.len(), m.corbetas[0].vida), (2, 1));
+        m.herir_corbeta(0, 1, punto);
+        assert_eq!(m.corbetas.len(), 1);
+        assert!(m.cascotes.len() >= ajustes.trozos && !m.destellos.is_empty());
+        // Sin ellas se gana igual.
+        m.objetivos.iter_mut().for_each(|o| o.vida = 0);
+        assert!(m.ganada());
+    }
+
+    #[test]
+    fn a_una_corbeta_le_dan_los_disparos_las_bombas_y_la_mira() {
+        let mut m = con_corbetas(Capital::Lanza);
+        m.corbetas[1].escudo = 0;
+        let centro = m.corbetas[1].centro;
+        let desde = suma(centro, [0.0, 0.0, 20.0]);
+        let lejos = m.en_linea(desde, [0.0, 0.0, -1.0], [0.0, 60.0]).unwrap();
+        assert!((lejos - 20.0).abs() < 4.5, "{lejos}");
+        disparar_a(&mut m, desde, centro, 4);
+        let vida = m.config.corbetas.vida;
+        assert_eq!(m.corbetas[1].vida, vida - 4);
+        // Y chocar con ella quita vida.
+        m.config.sin_dano = false;
+        m.barrera = 0.0;
+        let antes = m.vida;
+        m.cuerpo.poner(centro);
+        m.mover_corbetas(1.0 / 60.0);
+        assert!(m.vida < antes);
+        m.corbetas[1].activa = false;
+        let (sitio, habia) = (suma(centro, [0.0, 1.6, 0.0]), m.corbetas[1].vida);
+        m.estallar(sitio, None);
+        assert!(m.corbetas[1].vida < habia);
+    }
+
+    #[test]
+    fn los_disparos_de_una_corbeta_dan_al_que_sigue_recto() {
+        let mut m = con_corbetas(Capital::Tridente);
+        m.config.sin_dano = false;
+        (m.config.corbetas.activar, m.barrera) = (0.0, 0.0);
+        m.config.nave = m.modelo();
+        let sitio = [30.0, 10.0, 120.0];
+        let mut minima = m.vida;
+        for _ in 0..60 * 40 {
+            m.cuerpo.poner(sitio);
+            m.barrera = 0.0;
+            m.nave.velocidad = [0.0; 3];
+            m.mover_corbetas(1.0 / 60.0);
+            m.mover_disparos(1.0 / 60.0);
+            minima = minima.min(m.vida);
+            if !m.vivo() {
+                break;
+            }
+        }
+        assert!(minima == 0, "{minima}");
     }
 }

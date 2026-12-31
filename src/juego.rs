@@ -811,6 +811,7 @@ impl Juego {
         self.auxiliares(pintor, zona);
         self.barras_enemigos(pintor, zona);
         self.barras_hangares(pintor, zona);
+        self.barras_corbetas(pintor, zona);
         let mundo = &self.mundo;
         let mut lineas = Vec::new();
         if self.niveles.len() > 1 {
@@ -831,6 +832,9 @@ impl Juego {
         if mundo.total_enemigos > 0 {
             let (quedan, habia) = (mundo.enemigos_en_pie(), mundo.total_enemigos);
             lineas.push(con("Enemies: {} of {}", &[&quedan, &habia]));
+        }
+        if mundo.corbetas_activas.is_some() {
+            lineas.push(con("Corvettes: {} of {}", &[&mundo.corbetas.len(), &2]));
         }
         if mundo.total_dianas > 0 {
             lineas.push(con("Targets: {}", &[&mundo.dianas.len()]));
@@ -907,9 +911,15 @@ impl Juego {
             let linea = t("Edge of the zone: turn back to the ship");
             texto(pintor, sitio, Align2::CENTER_CENTER, 20.0, linea);
         }
-        if let Some(hace) = mundo.sin_escudo
-            && hace < AVISO
-        {
+        let cayo = mundo.sin_escudo.filter(|hace| *hace < AVISO);
+        if cayo.is_none() && mundo.corbetas_activas.is_some_and(|hace| hace < AVISO) {
+            let sitio = zona.center_top() + vec2(0.0, 90.0);
+            titulo_en(pintor, sitio, 30.0, t("Corvettes on the attack"));
+            let linea = t("They are hunting you from above");
+            let debajo = sitio + vec2(0.0, 34.0);
+            texto(pintor, debajo, Align2::CENTER_CENTER, 18.0, linea);
+        }
+        if cayo.is_some() {
             let sitio = zona.center_top() + vec2(0.0, 90.0);
             titulo_en(pintor, sitio, 30.0, t("Bridge shield down"));
             let linea = t("Destroy the lights of the bridge");
@@ -1201,6 +1211,26 @@ impl Juego {
         }
     }
 
+    /// Lo mismo, encima de cada corbeta que va a por el jugador, o que acaba de recibir un impacto.
+    fn barras_corbetas(&self, pintor: &egui::Painter, zona: Rect) {
+        let (mundo, suyos) = (&self.mundo, &self.config.corbetas);
+        for c in (mundo.corbetas.iter()).filter(|c| c.activa || c.tocado < 2.0) {
+            let encima = suma(c.centro, [0.0, 0.5 * c.escala() + 0.6, 0.0]);
+            if !self.camara.delante(encima) || !se_ven(&mundo.tablero, mundo.centro(), encima) {
+                continue;
+            }
+            let sitio = self.camara.proyectar(zona, encima);
+            if !zona.contains(sitio) {
+                continue;
+            }
+            let parte = |queda: usize, entero: usize| queda as f32 / entero.max(1) as f32;
+            let escudo = parte(c.escudo, suyos.escudo);
+            let vida = parte(c.vida, suyos.vida).max(0.04);
+            let barras = [(-9.0, escudo, opaco(mundo::ESCUDO)), (0.0, vida, VIDA)];
+            dos_barras(pintor, sitio, 84.0, barras);
+        }
+    }
+
     /// Dónde sale en el radar un punto, si está a su alcance y lo que está más alto que la nave: todo según lo que
     /// ella tiene por arriba.
     fn en_radar(&self, punto: V3, alcance: f32) -> (egui::Vec2, bool, f32) {
@@ -1283,6 +1313,30 @@ impl Juego {
                 pintor.add(egui::Shape::closed_line(puerta.clone(), linea));
             }
             altura(pintor, punto + vec2(12.0, 0.0), sube, color);
+        }
+        // Las corbetas, un huso que mira hacia donde ellas.
+        for c in &self.mundo.corbetas {
+            let (sitio, cerca, sube) = self.en_radar(c.centro, self.config.radar);
+            let punto = centro + sitio * (radio - if cerca { 8.0 } else { 36.0 });
+            let [x, _, z] = self.camara.base.traer(c.frente());
+            let (hacia, _) = en_radar([0.0; 2], self.camara.frente, 1.0, [100.0 * x, 100.0 * z]);
+            let hacia = hacia.normalized();
+            let lado = vec2(-hacia.y, hacia.x);
+            let huso = [
+                (9.0, 0.0),
+                (2.0, 4.5),
+                (-8.0, 3.0),
+                (-8.0, -3.0),
+                (2.0, -4.5),
+            ];
+            let huso = huso.map(|(a, b)| punto + hacia * a + lado * b).to_vec();
+            let color = match c.activa {
+                true => opaco(self.config.corbetas.color_disparos),
+                false => opaco(self.config.corbetas.color),
+            };
+            let borde = Stroke::new(1.5, Color32::BLACK);
+            pintor.add(egui::Shape::convex_polygon(huso, color, borde));
+            altura(pintor, punto + vec2(13.0, 0.0), sube, color);
         }
         // Las ayudas, un rombo.
         for a in &self.mundo.ayudas {

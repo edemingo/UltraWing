@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 mod armeria;
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
-const FOTOS: [(&str, &str, &[u8]); 21] = [
+const FOTOS: [(&str, &str, &[u8]); 22] = [
     ("nave-arrow", "", include_bytes!("modelos/arrow.png")),
     ("nave-claw", "", include_bytes!("modelos/claw.png")),
     ("nave-gunner", "", include_bytes!("modelos/gunner.png")),
@@ -56,6 +56,7 @@ const FOTOS: [(&str, &str, &[u8]); 21] = [
         "",
         include_bytes!("modelos/lanzacohetes.png"),
     ),
+    ("corbetas", "", include_bytes!("modelos/corbetas.png")),
     (
         "capital-daga",
         "",
@@ -972,7 +973,7 @@ impl Configurador {
     fn foto(&self, parametro: &str) -> Option<&TextureHandle> {
         let modelo = match parametro {
             "nave" => return self.foto_de_nave(self.config.nave),
-            "ortoedros" | "lanzacohetes" | "tanques" | "ligeros" => String::new(),
+            "ortoedros" | "lanzacohetes" | "tanques" | "ligeros" | "corbetas" => String::new(),
             p if ["capital-", "nave-", "caza-"]
                 .iter()
                 .any(|c| p.starts_with(c)) =>

@@ -14,7 +14,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [La nave](#la-nave): las siete que hay, [sus parámetros](#los-parámetros-de-una-nave) y [sus colores](#los-colores-de-una-nave), vuelo, [el turbo](#el-turbo), choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
 - [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
-- [Las construcciones de la nave](#las-construcciones-de-la-nave), [sus ventanas](#las-ventanas), [los hangares](#los-hangares) y [el laberinto](#el-laberinto), que viene apagado
+- [Las construcciones de la nave](#las-construcciones-de-la-nave), [sus ventanas](#las-ventanas), [los hangares](#los-hangares), [las corbetas de escolta](#las-corbetas) y [el laberinto](#el-laberinto), que viene apagado
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas), [las barras de las armas](#las-barras-de-las-armas),
   [el disparo contra los escudos](#el-disparo-contra-los-escudos) y [las armas avanzadas](#las-armas-avanzadas)
@@ -487,7 +487,7 @@ destruido están partidas en dos, a oscuras, con el puente caído y ardiendo.
 ## El objetivo
 
 Para superar un nivel hay que destruir seis puntos estratégicos, cuatro en la cubierta y dos en el casco, y, después,
-las once luces del puente. No hace falta eliminar a los enemigos: al romperse la última luz se gana, queden los que queden.
+las once luces del puente. Al caer el tercero de la cubierta se activan [las corbetas](#las-corbetas) de escolta. No hace falta eliminar a los enemigos: al romperse la última luz se gana, queden los que queden.
 
 ### Los puntos estratégicos
 
@@ -603,6 +603,43 @@ Con [el laberinto](#el-laberinto) no los hay. Se ajustan en [SETUP](#la-pantalla
 **Hangars on the deck** o con `hangares = 0`:
 
 ![La página de los hangares en SETUP](capturas/setup-hangares.jpg)
+
+### Las corbetas
+
+![Los ocho modelos de corbeta](capturas/corbetas.jpg)
+
+A cada lado de la nave capital vuela una corbeta de escolta, cinco veces más grande que tus naves. Hay ocho modelos: Anvil,
+Cyclops, Moray, Sentinel, Mastiff, Javelin, Barracuda y Nautilus, de izquierda a derecha y de arriba abajo. En cada nivel salen
+dos distintos, al azar.
+
+![Una corbeta, quieta en su sitio de escolta](capturas/corbetas-escolta.jpg)
+
+- **Al principio no se mueven** ni disparan: acompañan a la nave, a la altura de la mitad de la cubierta.
+- **Se activan** cuando destruyes el 60 % de los puntos estratégicos de la cubierta (`activar-corbetas`): como hay cuatro, al caer
+  el tercero. Los del casco no cuentan. Suena una alarma y se avisa en pantalla. También va a por ti, ella sola, la que
+  ataques antes; se quita con **Wake up if attacked** (`despiertan-corbetas = 0`).
+- **Te buscan por encima de la nave capital,** al 90 % de la mayor altura a la que se puede volar (`altura-corbetas`): primero suben sin moverse
+  de su sitio y después cruzan hasta ponerse delante de ti, cada una hacia un lado, con el morro hacia abajo. Tardan unos
+  quince segundos en llegar.
+- **Cuatro cañones delanteros,** que disparan a la vez a donde vas a estar. Si llevas escudo, le quitan 3 puntos entre los cuatro,
+  con disparos rosas. Si no, 3 de vida, con disparos naranjas.
+- **Dos lanzaderas de cohetes** en el lomo, de cuatro cohetes cada una. Lanza una y luego la otra, y tardan 5 segundos en recargarse.
+  Van rectos, como los de las [torres de cohetes](#torres-de-cohetes), y cada uno quita 1.
+- **Disparan desde arriba aunque no las tengas de frente,** al contrario que los demás enemigos. Con **Only face to face**
+  (`cara-a-cara-corbetas = 1`) hacen como ellos.
+- **Aguantan mucho:** 50 puntos de escudo, que solo gasta el [rompescudos](#el-disparo-contra-los-escudos); un blindaje que para la mitad de
+  cada impacto; y 100 de vida. Sin el escudo son 100 disparos del Blaster de la Arrow o 10 del Cannon. Según pierden vida se les
+  van quemando las placas. También les hacen efecto las bombas y el ralentizador.
+- Si chocas con una, te hace daño.
+- No hace falta derribarlas para superar el nivel.
+
+![Las dos corbetas atacan desde arriba, volando aquí más bajo para que se vean](capturas/corbetas-ataque.jpg)
+
+Una vez activas, arriba a la izquierda se ve cuántas quedan, y encima de cada una, su escudo y su vida. Solo las hay si se puede
+[volar alrededor de la nave](#volar-alrededor-de-la-nave). Todo se ajusta en [SETUP](#la-pantalla-setup) › ENEMIES, en **Corvettes** y en
+**Corvette arms**, y se quitan con **Escort corvettes** o con `corbetas = 0`:
+
+![La página de las corbetas en SETUP](capturas/setup-corbetas.jpg)
 
 ### El laberinto
 
@@ -936,7 +973,7 @@ Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-
 ![Un aerodeslizador, un mecha, un mecha ligero y un caza](capturas/enemigos.jpg)
 
 De izquierda a derecha: aerodeslizador, mecha, mecha ligero y caza. Los otros dos son la Torre y
-la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes](#torres-de-cohetes).
+la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes](#torres-de-cohetes). Las [corbetas](#las-corbetas) que escoltan a la nave capital van aparte.
 
 | Enemigo | Color | Por dónde va | Escudo | Placas | Disparos para eliminarlo | Velocidad | Daño |
 |---|---|---|---|---|---|---|---|
@@ -1406,7 +1443,7 @@ Abajo a la derecha se ven los enemigos alrededor de la nave, cada uno de su colo
 radar es lo que hay delante, hacia la mira. Alcanza 20 huecos (`radar`): los que están más lejos salen más
 pequeños en el borde, en la dirección en la que están. No enseña las construcciones. Lo que está más de 12 huecos por
 encima o por debajo de ti lleva al lado una punta hacia arriba o hacia abajo. Por fuera de la cubierta, abajo es el casco. Las Torres y las de cohetes son
-cuadrados, cada una de su color, y las ayudas, rombos. Los [hangares](#los-hangares), mientras siguen en pie, son un portón rojo. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
+cuadrados, cada una de su color, y las ayudas, rombos. Los [hangares](#los-hangares), mientras siguen en pie, son un portón rojo. Las [corbetas](#las-corbetas) son un huso que señala hacia donde miran: blanco mientras escoltan y naranja cuando atacan. Los puntos estratégicos son aros dorados, y el puente, uno azul mientras tiene el
 escudo.
 
 ## Mapas
@@ -1525,7 +1562,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas, túneles y dianas. **Game**: la nave que sale ya elegida, las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar y ayudas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, las [ventanas](#las-ventanas), la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas), con todo lo suyo en tres pestañas. **Weapons**: las armas de sus huecos, los números de cada una, la recarga, y si cada cañón hace el daño entero. **Defence**: vida, blindaje, escudo y su regeneración, vidas, protección de la salida, choques y curación. **Flight and colours**: velocidad, [turbo](#el-turbo), estela y [sus colores](#los-colores-de-una-nave) |
-| ENEMIES | Aerodeslizadores, mechas, mechas ligeros, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
+| ENEMIES | Aerodeslizadores, mechas, mechas ligeros, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen y [las corbetas](#las-corbetas) |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 
@@ -1655,6 +1692,27 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `explosion-hangares` | Las veces que su explosión es mayor que la de un mecha, de 1 a 30 | 14 |
 | `trozos-hangares` | Los trozos que saltan de él, de 0 a 200 | 60 |
 | `color-hangares` | La luz de su puerta | FF1A12 |
+| `corbetas` | Si cada nave capital lleva sus dos corbetas de escolta | 1 |
+| `activar-corbetas` | El tanto por ciento de los puntos de la cubierta que hay que destruir para que ataquen, de 0 a 100 | 60 |
+| `despiertan-corbetas` | Con 1, también ataca la que ataques antes | 1 |
+| `modelo-corbeta-izquierda`, `modelo-corbeta-derecha` | Anvil, Cyclops, Moray, Sentinel, Mastiff, Javelin, Barracuda, Nautilus o Azar | Azar |
+| `altura-corbetas` | A qué tanto por ciento de la mayor altura a la que se puede volar atacan, de 20 a 100 | 90 |
+| `distancia-corbetas` | A cuántos huecos de ti se ponen, de 5 a 80 | 26 |
+| `tamano-corbetas` | Las veces que son mayores que tus naves, de 2 a 10 | 5 |
+| `velocidad-corbetas` | Huecos por segundo, de 1 a 20 | 9 |
+| `cara-a-cara-corbetas` | Con 1, solo disparan si las tienes de frente | 0 |
+| `vida-corbetas`, `blindaje-corbetas`, `escudo-corbetas` | El daño que aguantan, de 1 a 1000; la parte que para su blindaje, de 0 a 90 %; y sus puntos de escudo, de 0 a 1000 | 100, 50 y 50 |
+| `explosion-corbetas`, `trozos-corbetas` | Las veces que su explosión es mayor que la de un mecha, de 1 a 30, y los trozos que saltan, de 0 a 200 | 14 y 50 |
+| `alcance-corbetas` | Desde cuántos huecos disparan, de 20 a 200 | 90 |
+| `dano-corbetas`, `dano-rompescudos-corbetas` | Lo que hacen juntos los cuatro cañones, y lo que quitan a tu escudo, de 0 a 50 | 3 |
+| `cadencia-corbetas`, `velocidad-disparos-corbetas` | Andanadas por segundo, de 0,1 a 10, y huecos por segundo de los disparos, de 5 a 60 | 0,6 y 24 |
+| `correccion-corbetas` | Cuánto se adelantan a lo que vas a hacer, de 0 a 100 % | 80 |
+| `cohetes-corbetas` | Los cohetes de cada lanzadera, de 0 a 6 | 4 |
+| `dano-cohetes-corbetas`, `escudo-cohetes-corbetas` | El daño de cada cohete y lo que quita a tu escudo, de 0 a 50 | 1 |
+| `ritmo-cohetes-corbetas`, `recarga-cohetes-corbetas` | Los segundos entre dos cohetes, de 0,05 a 2, y los que tarda en recargarse una lanzadera, de 0,5 a 60 | 0,25 y 5 |
+| `velocidad-cohetes-corbetas` | Huecos por segundo, de 2 a 40 | 15 |
+| `color-corbetas`, `color-adorno-corbetas` | El casco y sus franjas | F4F6F8 y F0A030 |
+| `color-disparos-corbetas`, `color-motores-corbetas` | Sus disparos y sus motores | FF8A1E y FF9A3C |
 | `cazas-fuera` | De cada cien cazas, los que van por fuera de la cubierta | 50 |
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |
