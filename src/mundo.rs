@@ -992,6 +992,12 @@ impl Mundo {
         }
     }
 
+    /// Si los cazas son Dagger, el color de su blindaje.
+    pub fn daggers(&self) -> Option<u32> {
+        (self.config.modelo_cazas == crate::caza::Modelo::Dagger)
+            .then_some(self.config.color_dagger)
+    }
+
     pub fn color_hangares(&self) -> u32 {
         self.config.color_hangares
     }

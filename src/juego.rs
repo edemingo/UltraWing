@@ -3301,6 +3301,7 @@ mod tests {
             "Cuña",
             "Antiaereo",
             "Antiaéreo",
+            "Dagger",
             "Tenaza",
             "Aguijon",
             "Aguijón",

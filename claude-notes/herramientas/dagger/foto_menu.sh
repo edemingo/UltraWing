@@ -1,0 +1,3 @@
+S=/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/tmp/claude-1000/s/079682529310/scratchpad; U=/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing; cd $S; export BIN=$S/torres/capd; . $S/capf.sh; unset TODOS
+SINCASCO=1 PARADA=1 QUIETOS=1 SINMARCA=1 SINNAVE=1 POSA=1 YO=0,1.3,12 W=1920 H=1080 ESCENA="caza:Dagger 0 1.4 -12 210" RETRATO="0,-14,1.75,0,0,-12" f en_dagger "2 boton 1;2.1 boton 0;2.9 foto a;3 fin" --plantilla $S/llano.txt --ortoedros 0 --flota 0 --estrellas 0 --color-cielo "#7B7E85"
+convert fotos/g_en_dagger/a.png -crop 880x660+520+180 +repage -resize 400x300 -strip -colors 200 PNG8:$U/src/modelos/dagger.png

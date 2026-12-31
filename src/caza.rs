@@ -6,9 +6,11 @@ use crate::gravedad::Base;
 use crate::mates::*;
 use crate::mundo::Ordenes;
 use crate::nave::{CASCO, Nave, direccion, huso, pareja};
-use crate::solido::Parte;
+use crate::solido::{Forma, Parte};
 use crate::tablero::Tablero;
 use std::f32::consts::{PI, TAU};
+
+pub mod dagger;
 
 /// Lo grande que se ve y el radio en el que le dan los disparos, en huecos.
 pub const TAMANO: f32 = 0.72;
@@ -63,18 +65,18 @@ const DESVIOS: [[f32; 2]; 20] = [
 /// Los modelos de caza que se pueden elegir. Solo cambia cómo se ven.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Modelo {
-    Daga,
+    Dagger,
     Tenaza,
     Aguijon,
 }
 
-pub const MODELOS: [Modelo; 3] = [Modelo::Daga, Modelo::Tenaza, Modelo::Aguijon];
+pub const MODELOS: [Modelo; 3] = [Modelo::Dagger, Modelo::Tenaza, Modelo::Aguijon];
 
 impl Modelo {
     /// Como se escribe en la configuración.
     pub fn nombre(self) -> &'static str {
         match self {
-            Self::Daga => "Daga",
+            Self::Dagger => "Dagger",
             Self::Tenaza => "Tenaza",
             Self::Aguijon => "Aguijon",
         }
@@ -282,41 +284,11 @@ impl Caza {
     }
 }
 
-/// Las piezas de un caza, de unos dos de largo y mirando hacia -z. Todos tienen doce placas.
-pub fn piezas(modelo: Modelo) -> Vec<Parte> {
+/// Un caza de unos dos de largo, mirando hacia -z. Todos tienen doce placas.
+pub fn forma(modelo: Modelo) -> Forma {
     let mut partes = Vec::new();
     match modelo {
-        // Estrecho, con las alas hacia delante y dos aletas hacia abajo.
-        Modelo::Daga => {
-            partes.push(huso(
-                &[
-                    [0.0, -0.02, -1.0],
-                    [0.16, 0.0, 0.1],
-                    [0.0, 0.0, 0.7],
-                    [-0.16, 0.0, 0.1],
-                ],
-                [[0.0, 0.2, 0.15], [0.0, -0.13, 0.1]],
-                [false, false],
-            ));
-            pareja(
-                &mut partes,
-                &[
-                    [0.08, 0.0, 0.0],
-                    [0.95, 0.12, -0.5],
-                    [0.72, 0.09, -0.12],
-                    [0.08, 0.0, 0.55],
-                ],
-                [[0.3, 0.09, 0.12], [0.3, -0.02, 0.12]],
-                [true, true],
-            );
-            pareja(
-                &mut partes,
-                &[[0.06, 0.05, 0.35], [0.34, -0.3, 0.8], [0.06, 0.03, 0.68]],
-                [[0.17, -0.07, 0.6], [0.12, -0.1, 0.6]],
-                [true, true],
-            );
-            juntar(&mut partes[1..]);
-        }
+        Modelo::Dagger => return dagger::forma(),
         // Dos pinzas curvas que apuntan a su presa.
         Modelo::Tenaza => {
             partes.push(huso(
@@ -388,7 +360,7 @@ pub fn piezas(modelo: Modelo) -> Vec<Parte> {
             }
         }
     }
-    partes
+    Forma::nave(&partes)
 }
 
 /// Deja cada pieza en una sola placa.
@@ -413,12 +385,13 @@ mod tests {
     #[test]
     fn los_tres_modelos_tienen_doce_placas_y_miden_lo_mismo() {
         for modelo in MODELOS {
-            let partes = piezas(modelo);
-            let placas: usize = partes.iter().map(|p| p.1.len()).sum();
-            assert_eq!(placas, 12, "{modelo:?}");
-            let lejos = (partes.iter().flat_map(|p| &p.0)).map(|v| largo(*v));
-            let lejos = lejos.fold(0.0, f32::max);
-            assert!((0.95..1.15).contains(&lejos), "{modelo:?} {lejos}");
+            let forma = forma(modelo);
+            assert_eq!(forma.placas(), 12, "{modelo:?}");
+            // Lo que se ve de la Dagger lo mide su propia prueba.
+            if modelo != Modelo::Dagger {
+                let lejos = forma.lejos();
+                assert!((0.95..1.15).contains(&lejos), "{modelo:?} {lejos}");
+            }
         }
     }
 

@@ -1903,6 +1903,7 @@ pub const SECCIONES: &[Seccion] = &[
                             ("modelo-cazas", "Model", "", "The three behave the same."),
                             Control::Modelo(cazas),
                         ),
+                        color("color-dagger", "Dagger armour"),
                     ]
                 ),
             },

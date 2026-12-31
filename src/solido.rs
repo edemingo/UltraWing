@@ -171,6 +171,18 @@ impl Forma {
     }
 }
 
+#[cfg(test)]
+impl Forma {
+    pub fn placas(&self) -> usize {
+        self.caras.len()
+    }
+
+    /// Hasta dónde llega desde su centro.
+    pub fn lejos(&self) -> f32 {
+        self.vertices.iter().map(|v| largo(*v)).fold(0.0, f32::max)
+    }
+}
+
 #[derive(Clone)]
 pub struct Solido {
     forma: Forma,
@@ -306,7 +318,7 @@ mod tests {
 
     #[test]
     fn pierde_las_caras_de_una_en_una_empezando_por_la_que_recibe() {
-        let cazas = (caza::MODELOS.iter()).map(|m| (Forma::nave(&caza::piezas(*m)), 12));
+        let cazas = (caza::MODELOS.iter()).map(|m| (caza::forma(*m), 12));
         let mechas = [(mecha::forma(false), 6), (mecha::forma(true), 4)];
         let helicopteros = (helicoptero::MODELOS.iter()).map(|m| (helicoptero::forma(*m), 4));
         let todas = cazas.chain(mechas).chain(helicopteros);

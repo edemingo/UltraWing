@@ -3,6 +3,8 @@
 use crate::armas::{Arma, COLOR_BOMBAS, Premio};
 use crate::atencion::{Atencion, Senal};
 use crate::casco::{self, Casco, Plano};
+use crate::caza::TAMANO as TAMANO_DEL_CAZA;
+use crate::caza::dagger::{self, Pieza as PiezaDeDagger};
 use crate::config::Config;
 use crate::cuerpo::Cuerpo;
 use crate::enemigos::{Enemigo, se_ven};
@@ -343,6 +345,8 @@ const ABULTA: f32 = 1.75;
 const ABULTA_TORRE: f32 = 4.4;
 /// Huecos hasta los que se dibujan los detalles de un mecha.
 const DETALLE: f32 = 9.0;
+/// La burbuja de un caza Dagger.
+const CRISTAL_AHUMADO: V3 = [0.78, 0.66, 0.57];
 
 /// Lo que se aclara la panza de la nave capital, y cada cuántos huecos del dibujo tiene una junta.
 const PANZA: f32 = 1.6;
@@ -1881,6 +1885,70 @@ impl Estampa {
     }
 }
 
+/// Un caza Dagger, listo para dibujar: dónde está y cómo mira, sus colores y las placas que conserva.
+struct EstampaDeDagger {
+    postura: [f32; 16],
+    tonos: [f32; 4 * dagger::TONOS],
+    vivas: [f32; dagger::PLACAS],
+    cerca: bool,
+}
+
+/// Los Dagger que se ven. Son macizos, menos la burbuja, que va con lo que es de cristal.
+fn estampas_de_daggers(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeDagger> {
+    let Some(acento) = mundo.daggers() else {
+        return Vec::new();
+    };
+    (mundo.enemigos.iter())
+        .filter_map(|e| Some((e, e.caza.as_ref()?)))
+        .filter(|(e, _)| camara.puede_ver(aspecto, &mundo.tablero, e.cuerpo.centro(), ABULTA))
+        .map(|(e, caza)| {
+            let (centro, giro) = (e.cuerpo.centro(), caza.giro());
+            let mut postura = [0.0; 16];
+            for (i, eje) in [[1.0, 0.0, 0.0], ARRIBA, [0.0, 0.0, 1.0]]
+                .into_iter()
+                .enumerate()
+            {
+                postura[4 * i..4 * i + 3].copy_from_slice(&por(giro.girar(eje), TAMANO_DEL_CAZA));
+            }
+            postura[12..15].copy_from_slice(&centro);
+            postura[15] = 1.0;
+            EstampaDeDagger {
+                postura,
+                tonos: dagger::tonos(rgb(acento), e.brillo()),
+                vivas: std::array::from_fn(|i| e.cuerpo.solido.conserva(i) as u8 as f32),
+                cerca: largo(resta(centro, camara.ojo)) < 2.0 * DETALLE,
+            }
+        })
+        .collect()
+}
+
+/// Las piezas de un Dagger, igual que las de un mecha: en el color van su hueso, que es siempre el mismo, su tono y
+/// su placa.
+fn malla_del_dagger(piezas: &[PiezaDeDagger]) -> (Malla, i32) {
+    let mut malla = Malla::default();
+    let mut detalles = 0;
+    for fina in [false, true] {
+        detalles = (malla.0.len() / POR_VERTICE) as i32;
+        for pieza in piezas.iter().filter(|p| p.fina == fina) {
+            let datos = [0, pieza.tono, pieza.placa].map(|n| n as f32);
+            for (esquinas, lisos, normales) in &pieza.triangulos {
+                let mut bordes = ESQUINAS;
+                for i in (0..3).filter(|i| lisos[*i]) {
+                    bordes.iter_mut().for_each(|b| b[i] = 1.0);
+                }
+                let Some(normales) = normales else {
+                    malla.triangulo(*esquinas, datos, 0.0, bordes);
+                    continue;
+                };
+                for i in 0..3 {
+                    malla.vertice(esquinas[i], normales[i], datos, 0.0, bordes[i]);
+                }
+            }
+        }
+    }
+    (malla, detalles)
+}
+
 /// Las piezas de un mecha, cada una como la ve su hueso; en el color van su hueso, su tono y su placa. Al
 /// final, los detalles: también se devuelve dónde empiezan.
 fn malla_del_mecha(piezas: &[PiezaDeMecha]) -> (Malla, i32) {
@@ -2040,11 +2108,28 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32, color: V3) -> Mal
             poner_cuerpo(malla, &mundo.cuerpo, color, mundo.brillo());
         });
     }
+    let daggers = mundo.daggers().is_some();
     let ligeros = |e: &&Enemigo| !e.tipo.vigila() && e.cuerpo.mecha.is_none();
     for e in mundo.enemigos.iter().filter(ligeros) {
         let centro = e.cuerpo.centro();
         // Son muchos, y cada uno tiene cientos de caras.
         if !camara.puede_ver(aspecto, &mundo.tablero, centro, ABULTA) {
+            continue;
+        }
+        if let (Some(caza), true) = (&e.caza, daggers) {
+            // De él solo es de cristal la burbuja, y de lejos no se distingue.
+            let entera = e.cuerpo.solido.conserva(dagger::CABINA);
+            if entera && largo(resta(centro, camara.ojo)) < DETALLE {
+                let giro = caza.giro();
+                poner(centro, &|malla| {
+                    for (esquinas, _, normales) in dagger::burbuja() {
+                        for (v, n) in esquinas.iter().zip(normales.iter().flatten()) {
+                            let sitio = suma(centro, por(giro.girar(*v), TAMANO_DEL_CAZA));
+                            malla.vertice(sitio, giro.girar(*n), CRISTAL_AHUMADO, 0.5, [1.0; 3]);
+                        }
+                    }
+                });
+            }
             continue;
         }
         poner(centro, &|malla| {
@@ -2198,6 +2283,14 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         if se_ven(&mundo.tablero, camara.ojo, centro) {
             let en = |z: f32| suma(centro, giro.girar([0.0, 0.0, z]));
             let fuego = rgb(mundo.motores_de(e));
+            if mundo.daggers().is_some() {
+                for [x, y, z] in dagger::toberas() {
+                    let en = |z: f32| suma(centro, por(giro.girar([x, y, z]), TAMANO_DEL_CAZA));
+                    fuegos.halo(camara, en(z + 0.03), 0.12, fuego, -1.4);
+                    fuegos.estela(camara, en(z + 0.75), en(z), 0.075, fuego, -1.8);
+                }
+                continue;
+            }
             fuegos.halo(camara, en(0.42), 0.2, fuego, -1.6);
             fuegos.estela(camara, en(1.1), en(0.3), 0.09, fuego, -1.8);
         }
@@ -2234,8 +2327,8 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 if !e.desarmada() {
                     bocas.extend((e.cuerpo.bocas().into_iter().flatten()).map(|b| (b, e.brillo())));
                 }
-            } else if e.cuerpo.mecha.is_none() {
-                // Un mecha es macizo: no se le ve la luz de dentro.
+            } else if e.cuerpo.mecha.is_none() && !(e.caza.is_some() && mundo.daggers().is_some()) {
+                // Un mecha y un Dagger son macizos: no se les ve la luz de dentro.
                 cuerpo(&mut malla, centro, rgb(e.color), 0.7 * e.brillo(), 2.6);
             }
         }
@@ -2369,10 +2462,10 @@ layout(location = 3) in vec3 a_extra;
 uniform mat4 u_matriz;
 uniform highp int u_modo;
 uniform vec3 u_ojo;
-// Un mecha o una torre: la postura de sus huesos, los colores con su brillo y las placas que conserva.
+// Un mecha, una torre o un Dagger: la postura de sus huesos, los colores con su brillo y las placas que conserva.
 uniform mat4 u_huesos[19];
 uniform vec4 u_tonos[8];
-uniform float u_vivas[6];
+uniform float u_vivas[12];
 // Lo que hay del centro de una arista a su borde, como poco, por hueco de distancia.
 const float ARISTA_LEJOS = 0.0009;
 out vec3 v_sitio;
@@ -2754,6 +2847,7 @@ struct Imagen {
     descarga: Malla,
     torres: Vec<EstampaDeTorre>,
     mechas: Vec<Estampa>,
+    daggers: Vec<EstampaDeDagger>,
     cristal: Malla,
     luz: Malla,
     luces: [f32; LUCES * 4],
@@ -2844,6 +2938,9 @@ struct Pintor {
     ligero: Buffer,
     detalles_de_ligero: i32,
     detalles: i32,
+    /// Las de un caza Dagger, igual.
+    dagger: Buffer,
+    detalles_de_dagger: i32,
     /// Lo mismo, de una torre.
     torre: Buffer,
     detalles_de_torre: i32,
@@ -3028,6 +3125,16 @@ impl Pintor {
                 let cuantos = if m.cerca { malla.vertices } else { detalles };
                 malla.dibujar_solo(gl, cuantos);
             }
+            for d in &imagen.daggers {
+                gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &d.postura);
+                gl.uniform_4_f32_slice(donde[1].as_ref(), &d.tonos);
+                gl.uniform_1_f32_slice(donde[2].as_ref(), &d.vivas);
+                let cuantos = match d.cerca {
+                    true => self.dagger.vertices,
+                    false => self.detalles_de_dagger,
+                };
+                self.dagger.dibujar_solo(gl, cuantos);
+            }
 
             modo(3);
             let donde = ["u_huesos", "u_tonos", "u_estado", "u_vivas"].map(u);
@@ -3128,6 +3235,9 @@ impl Escena {
         let (piezas, detalles_de_ligero) = malla_del_mecha(mecha::ligero::piezas());
         let mut ligero = Buffer::new(gl)?;
         ligero.cargar(gl, &piezas);
+        let (piezas, detalles_de_dagger) = malla_del_dagger(dagger::piezas());
+        let mut dagger = Buffer::new(gl)?;
+        dagger.cargar(gl, &piezas);
         let (piezas, detalles_de_torre) = malla_de_la_torre(piezas_de_la_torre());
         let mut torre = Buffer::new(gl)?;
         torre.cargar(gl, &piezas);
@@ -3155,6 +3265,8 @@ impl Escena {
             detalles,
             ligero,
             detalles_de_ligero,
+            dagger,
+            detalles_de_dagger,
             torre,
             detalles_de_torre,
             lanzacohetes,
@@ -3331,6 +3443,7 @@ impl Escena {
             descarga: malla_descarga(mundo, camara, self.color),
             torres: estampas_de_torres(mundo, camara, zona.aspect_ratio()),
             mechas: estampas(mundo, camara, zona.aspect_ratio()),
+            daggers: estampas_de_daggers(mundo, camara, zona.aspect_ratio()),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio(), self.color),
             luz,
             luces,

@@ -43,7 +43,11 @@ const FOTOS: [(&str, &str, &[u8]); 21] = [
     ),
     ("tanques", "", include_bytes!("modelos/mecha.png")),
     ("ligeros", "", include_bytes!("modelos/ligero.png")),
-    ("modelo-cazas", "Daga", include_bytes!("modelos/daga.png")),
+    (
+        "modelo-cazas",
+        "Dagger",
+        include_bytes!("modelos/dagger.png"),
+    ),
     (
         "modelo-cazas",
         "Tenaza",

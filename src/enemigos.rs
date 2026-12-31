@@ -59,10 +59,7 @@ impl Tipo {
                 helicoptero::TAMANO,
             ),
             Self::Mecha | Self::Ligero => (mecha::forma(self == Self::Ligero), 1.0),
-            Self::Caza => (
-                Forma::nave(&caza::piezas(config.modelo_cazas)),
-                caza::TAMANO,
-            ),
+            Self::Caza => (caza::forma(config.modelo_cazas), caza::TAMANO),
             Self::Ortoedro => (de_pie(&Medidas::CANONES, 3), 1.0),
             Self::Lanzacohetes => (de_pie(&Medidas::COHETES, 2), 1.0),
         };

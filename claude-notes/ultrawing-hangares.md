@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-Pedido el 2026-12-31. Dos hangares en la cubierta de cada nave capital, con una puerta roja del 80 % de la pared por la que salen los que reponen a los eliminados. Todo parametrizable. **Diseño aprobado: D (Proa), con la altura bajada un 45 %.**
+**v1.36.0 PUBLICADA (2026-12-31, commit `1afc0a7`), tarea cerrada.** Dos hangares en la cubierta de cada nave capital, con una puerta roja del 80 % de la pared por la que salen los que reponen a los eliminados. Todo parametrizable. **Diseño aprobado: D (Proa), con la altura bajada un 45 %.**
 
 - Uno cada 8 s (`reponer-cada`) desde que en cubierta queda menos del 70 % (`reponer-desde`) y hasta que vuelven a estar todos.
 - El de los mechas: más estrecho, 40 % menos largo y 30 % más alto. 100 de escudo (solo lo gasta el rompescudos) y 100 de vida.

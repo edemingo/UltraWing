@@ -505,6 +505,7 @@ const TEXTOS: &[(&str, &str)] = &[
     ("Hangar debris", "Trozos del hangar"),
     ("Pieces that fly off when a hangar explodes. The fewer there are, the bigger they get.", "Los trozos que saltan cuando revienta un hangar. Cuantos menos hay, más grandes son."),
     ("Door colour", "Color de la puerta"),
+    ("Dagger armour", "Blindaje de la Dagger"),
     ("Launcher life", "Vida de las lanzaderas"),
     ("points, each", "puntos, cada una"),
     ("Damage each of its two launchers takes before breaking. With one broken, it goes on with the other.", "El daño que aguanta cada una de sus dos lanzaderas antes de romperse. Con una rota, sigue con la otra."),

@@ -244,6 +244,8 @@ pub struct Config {
     pub reponer_cada: f32,
     pub reponer_desde: f32,
     pub color_hangares: u32,
+    /// El blindaje de los cazas Dagger.
+    pub color_dagger: u32,
     pub escudo_hangares: usize,
     pub vida_hangares: usize,
     pub explosion_hangares: f32,
@@ -449,6 +451,7 @@ impl Default for Config {
             reponer_cada: 8.0,
             reponer_desde: 70.0,
             color_hangares: 0xFF1A12,
+            color_dagger: 0xFF750D,
             escudo_hangares: 100,
             vida_hangares: 100,
             explosion_hangares: 14.0,
@@ -540,7 +543,7 @@ impl Default for Config {
             nave: Modelo::Arrow,
             fichas: MODELOS.map(Ficha::de_fabrica),
             modelo_helicopteros: helicoptero::Modelo::Cobra,
-            modelo_cazas: caza::Modelo::Tenaza,
+            modelo_cazas: caza::Modelo::Dagger,
             altura_tuneles: 3.0,
             espera_curacion: 5.0,
             ritmo_curacion: 2.0,
@@ -766,6 +769,7 @@ impl Config {
             "reponer-cada" => self.reponer_cada = numero(nombre, valor, 0.5..=120.0)?,
             "reponer-desde" => self.reponer_desde = numero(nombre, valor, 0.0..=100.0)?,
             "color-hangares" => self.color_hangares = color(valor)?,
+            "color-dagger" => self.color_dagger = color(valor)?,
             "escudo-hangares" => self.escudo_hangares = numero(nombre, valor, 0..=1000)?,
             "vida-hangares" => self.vida_hangares = numero(nombre, valor, 1..=1000)?,
             "explosion-hangares" => {
@@ -883,6 +887,12 @@ impl Config {
             // Ahora solo hay un mecha, pero los ficheros de antes lo dicen: no es un error.
             "modelo-tanques" => {}
             "modelo-cazas" => {
+                // Se llamaba Daga, como una de las naves capitales, y los ficheros de antes lo dicen.
+                let valor = if llano(valor) == "daga" {
+                    "Dagger"
+                } else {
+                    valor
+                };
                 let nombre = caza::Modelo::nombre;
                 self.modelo_cazas = modelo("caza", &caza::MODELOS, nombre, valor)?;
             }
@@ -996,6 +1006,7 @@ impl Config {
             "reponer-cada" => self.reponer_cada.to_string(),
             "reponer-desde" => self.reponer_desde.to_string(),
             "color-hangares" => nombre_de_color(self.color_hangares),
+            "color-dagger" => nombre_de_color(self.color_dagger),
             "escudo-hangares" => self.escudo_hangares.to_string(),
             "vida-hangares" => self.vida_hangares.to_string(),
             "explosion-hangares" => self.explosion_hangares.to_string(),
@@ -2151,9 +2162,11 @@ mod tests {
     #[test]
     fn los_cazas_se_eligen_por_su_nombre() {
         use caza::Modelo::*;
-        assert_eq!(leer("", "", &[]).unwrap().modelo_cazas, Tenaza);
+        assert_eq!(leer("", "", &[]).unwrap().modelo_cazas, Dagger);
         for (texto, modelo) in [
-            ("Daga", Daga),
+            ("Dagger", Dagger),
+            // Como se llamaba antes.
+            ("Daga", Dagger),
             ("tenaza", Tenaza),
             ("Aguijon", Aguijon),
             ("Aguijón", Aguijon),
@@ -2162,11 +2175,11 @@ mod tests {
             assert_eq!(c.modelo_cazas, modelo);
         }
         // Un nivel puede llevar los suyos.
-        let fichero = "plantilla = m.txt\nmodelo-cazas = Daga";
+        let fichero = "plantilla = m.txt\nmodelo-cazas = Dagger";
         let c = leer(fichero, "modelo-cazas = Aguijon\n1,1", &[]).unwrap();
         assert_eq!(c.modelo_cazas, Aguijon);
         let error = leer("modelo-cazas = 2", "", &[]).unwrap_err();
-        assert!(error.contains("Daga, Tenaza, Aguijon"), "{error}");
+        assert!(error.contains("Dagger, Tenaza, Aguijon"), "{error}");
     }
 
     #[test]

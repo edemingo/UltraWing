@@ -832,7 +832,7 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 | Helicóptero | Azul | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
 | Mecha | Naranja | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
 | Mecha ligero | Arena | Como el mecha | 5 | 4 | 3 | −10 % | 0,6, y frena |
-| Caza | Rojo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
+| Caza | Blanco y naranja; los otros dos modelos, rojos | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
 | Torre | Gris azulado | Por toda la nave, de pie sobre el casco | 10 | 14 | 43, y sus cañones, 5 | No se mueve | 2 |
 | Torre de cohetes | Verde oliva | Por toda la nave, de pie sobre el casco | 5 | 10 | 21, y cada lanzadera, 3 | No se mueve | 1 cada cohete |
 
@@ -907,9 +907,9 @@ en un mapa para que ese nivel lleve los suyos:
 | Parámetro | Modelos | De serie |
 |---|---|---|
 | `modelo-helicopteros` | `Cobra` o `Libelula` | `Cobra` |
-| `modelo-cazas` | `Daga`, `Tenaza` o `Aguijon` | `Tenaza` |
+| `modelo-cazas` | `Dagger`, `Tenaza` o `Aguijon` | `Dagger` |
 
-También valen al arrancar: `cargo run -- --modelo-cazas Daga --modelo-helicopteros Libelula`.
+También valen al arrancar: `cargo run -- --modelo-cazas Tenaza --modelo-helicopteros Libelula`.
 
 ### Helicópteros
 
@@ -1032,10 +1032,27 @@ acaban en `-ligeros`:
 
 ### Cazas
 
-![De izquierda a derecha: Daga, Tenaza y Aguijón](capturas/cazas.jpg)
+![De izquierda a derecha: Dagger, Tenaza y Aguijón](capturas/cazas.jpg)
 
-De izquierda a derecha: Daga, estrecho y con las alas hacia delante; Tenaza, con dos pinzas curvas; y Aguijón,
-una punta con tres aletas.
+De izquierda a derecha:
+
+- **Dagger:** el que sale si no cambias nada. Una cabina de cristal pequeña con su piloto, entre dos hojas verticales y dos
+  motores con el blindaje encima. Lleva un cañón largo a un solo lado.
+- **Tenaza:** dos pinzas curvas.
+- **Aguijón:** una punta con tres aletas.
+
+Los tres se comportan igual y aguantan lo mismo. Con cada impacto pierden una de sus doce placas. En el Dagger, que es macizo,
+cada placa es una parte: la cabina, una hoja, medio motor, un blindaje o un cañón. La que se pierde se queda negra.
+
+Se eligen en SETUP › ENEMIES › Fighters:
+
+![La página de los cazas, con los tres modelos abajo](capturas/setup-cazas.jpg)
+
+| Fila | Parámetro | Qué es | De serie |
+|---|---|---|---|
+| **Model** | `modelo-cazas` | El modelo. Los ficheros de antes que dicen `Daga` siguen valiendo: es el Dagger | `Dagger` |
+| **Dagger armour** | `color-dagger` | El color del blindaje del Dagger y de la punta de su cañón | `FF750D` |
+| **Colour** | `color-cazas` | El de los otros dos modelos enteros. En todos, el de sus disparos, su luz en el suelo y su punto en el radar | `FF3B30` |
 
 - **Cómo se mueve:** vuela como tu nave, alrededor de lo que defiende y sin pararse nunca, entre 1,5 y 11 huecos de alto
   cuando patrulla la cubierta. Esquiva las construcciones.
@@ -1243,7 +1260,7 @@ nave-capital = Manta
 helicopteros = 4
 tanques = 6
 cazas = 2
-modelo-cazas = Daga
+modelo-cazas = Dagger
 3-8,2 5,3-6
 b10-16,10-15 v12-14,4-9
 ```

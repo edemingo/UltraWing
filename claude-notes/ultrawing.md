@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.36.0 PUBLICADA (2026-12-31), nada a medias: hangares que reponen enemigos.** Todo en [[ultrawing-hangares]].
+
 **v1.32.0 PUBLICADA (2026-12-30), nada a medias: Torres nuevas con doble cañón.** Todo en [[ultrawing-torres-nuevas]]. Antes, la 1.31.0: [[ultrawing-gravedad]].
 
 **v1.30.0 PUBLICADA (2026-12-30), nada a medias: sin laberinto.** Todo en [[ultrawing-sin-laberinto]].
