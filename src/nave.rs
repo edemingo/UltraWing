@@ -154,6 +154,16 @@ impl Modelo {
         }
     }
 
+    /// La punta del ala derecha, en las medidas de sus piezas: de ella sale la estela, y de la otra.
+    pub fn ala(self) -> V3 {
+        let puntos = piezas(self).into_iter().flat_map(|(puntos, _)| puntos);
+        // La más lejana y, si hay varias, la de más atrás.
+        let cuanto = |p: &V3| p[0] + 0.01 * p[2];
+        puntos
+            .max_by(|a, b| cuanto(a).total_cmp(&cuanto(b)))
+            .unwrap_or_default()
+    }
+
     /// El centro de cada motor, por donde salen las llamas, y su radio.
     pub fn motores(self) -> &'static [([f32; 3], f32)] {
         match self {
@@ -187,6 +197,8 @@ pub struct Nave {
     aturdida: f32,
     /// Lo que se ha movido de verdad, en huecos por segundo.
     pub velocidad: V3,
+    /// Hacia dónde mira lo que ha tocado en este instante, si ha tocado algo.
+    pub toca: Option<V3>,
     /// Lo que sobresale por delante, sin girar y en huecos.
     puntas: Vec<V3>,
 }
@@ -228,6 +240,7 @@ impl Nave {
             rebote: ([0.0; 3], 0.0),
             aturdida: 0.0,
             velocidad: [0.0; 3],
+            toca: None,
             puntas: Vec::new(),
         }
     }
@@ -360,6 +373,7 @@ impl Nave {
         };
         let choca = |en: V3| tablero.topa(en, CASCO) || clavada(en);
         let (mut sitio, mut golpe) = (desde, None);
+        self.toca = None;
         if clavada(sitio) {
             // Al girar ha metido la punta en algo: se echa atrás hasta que sale.
             let atras = |i: i32| resta(sitio, por(self.frente(), i as f32 * 0.05));
@@ -375,11 +389,14 @@ impl Nave {
                 nuevo[eje] += paso[eje] / veces;
                 if !choca(nuevo) {
                     sitio = nuevo;
-                } else if tablero.dentro(nuevo, CASCO) && total[eje].abs() > DE_FRENTE * velocidad {
+                } else if tablero.dentro(nuevo, CASCO) && total[eje] != 0.0 {
                     // Los límites del tablero solo la paran.
                     let mut normal = [0.0; 3];
                     normal[eje] = -total[eje].signum();
-                    golpe = Some(normal);
+                    self.toca = Some(normal);
+                    if total[eje].abs() > DE_FRENTE * velocidad {
+                        golpe = Some(normal);
+                    }
                 }
             }
             // El casco es liso y curvo: la echa hacia fuera, y así resbala por él.
@@ -397,6 +414,9 @@ impl Nave {
                     break;
                 }
                 sitio = nuevo;
+                if escalar(total, fuera) < 0.0 {
+                    self.toca = Some(fuera);
+                }
                 if escalar(total, fuera) < -DE_FRENTE * velocidad {
                     golpe = Some(fuera);
                 }

@@ -15,3 +15,5 @@ Pedido el 2026-12-30, tras publicar la 1.32.0: «los cañones son demasiado est�
 - `todas.sh` cogía el ejecutable más nuevo, y si se compilaba el binario salían 0 pruebas: mirar siempre que ponga 281 o más.
 
 **How to apply:** al cambiar un valor de fábrica, mirar si el suyo guardado lo tapa. Relacionado: [[ultrawing-torres-nuevas]], [[ultrawing]].
+
+**Estado:** PUBLICADA en la v1.33.0 (commit dee62ec, 2026-12-30), tarea cerrada. Lo que diga más arriba de pendiente ya no vale.

@@ -5,7 +5,7 @@ metadata:
   type: project
 ---
 
-Pedido el 2026-12-30: un mecha ligero, más rápido, que ve y ataca un 30 % más lejos y hace un 40 % menos de daño, tan parametrizable como el resto. De tres propuestas eligió **la 3, «Al acecho»** (agachado, cañón del techo más largo); el color, arena, lo puse yo (`color-ligeros`). La v1.34.0 lo trae.
+Pedido el 2026-12-30: un mecha ligero, más rápido, que ve y ataca un 30 % más lejos y hace un 40 % menos de daño, tan parametrizable como el resto. De tres propuestas eligió **la 3, «Al acecho»** (agachado, cañón del techo más largo); el color, arena, lo puse yo (`color-ligeros`). **v1.34.0 PUBLICADA el 2026-12-31** (commit `26fd702`), tarea cerrada.
 
 - **Código:** `Tipo::Ligero`, clave `ligeros`, el sexto de `TIPOS`. Piezas en `src/mecha/ligero.rs`; comparte esqueleto con el pesado y las medidas van en `Talle` (`PESADO`, `LIGERO`), en `src/mecha.rs`. Lo suyo de moverse, en `Config::ligeros` (`DeMecha`).
 - **El 40 % menos** es `fuerza-ligeros = 60`: los daños siguen enteros y la parte se aplica al impactar (`Disparo::parte`), con las fracciones acumuladas.
@@ -16,3 +16,5 @@ Pedido el 2026-12-30: un mecha ligero, más rápido, que ve y ataca un 30 % más
 - La referencia de `RecursosExternos` y la lámina 1 de los prototipos no se suben.
 
 **Why:** los diseños se aprueban en imagen antes de aplicarlos. **How to apply:** para otro mecha, otro `Talle` y otras piezas. Relacionado: [[ultrawing-lanzacohetes]].
+
+Pruebas que fallan muy de vez en cuando por azar, sin ser un defecto: `gravedad::…abajo_es_el_casco_por_todas_partes` y `mundo::…un_punto_estalla_tantas_veces…`. Y no lanzar `todas.sh` dos veces a la vez: comparten los ficheros `sal*.txt`.

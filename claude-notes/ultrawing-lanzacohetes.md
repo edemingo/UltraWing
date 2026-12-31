@@ -14,8 +14,9 @@ Pedido el 2026-12-30, con la 1.33.0 (alcance de las Torres) lista y sin su permi
 
 Relacionado: [[ultrawing-torres-alcance]], [[ultrawing-torres-nuevas]], [[ultrawing]].
 
-**Estado (2026-12-30):** LISTO en la copia de trabajo, dentro de la 1.33.0, junto con [[ultrawing-torres-alcance]]. Pendiente de permiso para commit, push y publicar. 292 pruebas x15 bien, clippy limpio, 60 fps, manual y capturas hechos.
+**Estado (2026-12-30):** PUBLICADA en la v1.33.0 (commit dee62ec, 2026-12-30), tarea cerrada, junto con [[ultrawing-torres-alcance]]. 292 pruebas x15 bien, clippy limpio, 60 fps, manual y capturas hechos.
 
 - Código: `src/torre/cohetes.rs` (salvas, recarga, cabezas), `src/torre/piezas_de_cohetes.rs` (modelo), `Tipo::Lanzacohetes`, `Jugador::donde_girara` (puntería con giro). En la configuración, `lanzacohetes`, `cohetes-*`, `*-cabezas`; la recarga es `espera-lanzacohetes`.
 - Decidido por mí y dicho al entregar: gira entera (las Torres clásicas de la cubierta solo disparan a 50 grados a cada lado de su frente; al volar a lo largo del borde casi nunca se cumple, y puede ser parte de por qué le parecían «estáticas»); los cohetes van en paralelo y no dan todos; una salva a medias se repone al segundo.
 - Para su `ultrawing.dat` (vision 25): las de cohetes salen con 30 y 28.
+- Ofrecido y sin respuesta: que las Torres clásicas de la cubierta también giren enteras. No hacerlo sin que lo pida.

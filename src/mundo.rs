@@ -7,6 +7,7 @@ use crate::config::{Clase, Config};
 use crate::construcciones::Lleva;
 use crate::cuerpo::{Cuerpo, Estorbo, margen};
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, buscar_trozo, repartir_turnos, se_ven};
+use crate::estela::Estela;
 use crate::fichas::{golpes, repartido};
 use crate::freno::{Frenazo, Freno};
 use crate::gravedad::{ARRIBA, Base};
@@ -69,7 +70,7 @@ const TRIANGULO: [[f32; 2]; 3] = [[0.0, 0.2], [-0.1732, -0.1], [0.1732, -0.1]];
 const ROZA: f32 = 1.3;
 /// Lo que se separan de la mira, como mucho, los proyectiles de un disparo cuando ya van en paralelo.
 const JUNTOS: f32 = 0.16;
-/// Huecos a los que llega la luz de la nave o de un enemigo en el suelo, y lo lejos que tiene que
+/// Huecos a los que llega la luz de un enemigo en el suelo, y lo lejos que tiene que
 /// estar este para que no se dibuje.
 const HUELLA: f32 = 0.66;
 const HUELLAS_LEJOS: f32 = 18.0;
@@ -91,6 +92,12 @@ const CERCANIA: f32 = 0.35;
 /// Los radianes por segundo que se cuentan como mucho de lo que gira el jugador, y los segundos con los que se suaviza.
 const VIRAJE: f32 = 2.5;
 const SUAVE: f32 = 0.15;
+/// Los segundos sin tocar nada para que otro roce suene a golpe, lo que hay entre dos raspados, y las chispas que
+/// saltan al tocar y cada segundo que se resbala.
+const SUELTA: f32 = 0.3;
+const RASPA: f32 = 0.22;
+const CHISPAS_GOLPE: f32 = 26.0;
+const CHISPAS_ROCE: f32 = 110.0;
 /// Color de la combustión en el centro de una explosión.
 const FUEGO: u32 = 0xFF9A3C;
 const CHISPA: u32 = 0xFFE9A8;
@@ -463,8 +470,14 @@ pub struct Mundo {
     pub cuerpo: Cuerpo,
     pub nave: Nave,
     color: u32,
-    /// La luz que deja en el suelo, y la de los enemigos.
-    pub huella: Huella,
+    /// La luz que deja en el aire, y las puntas de las alas de las que sale, sin girar.
+    pub estela: Estela,
+    alas: [V3; 2],
+    /// Segundos desde que la nave tocó algo, para el siguiente raspado, y la parte de una chispa que falta por saltar.
+    sin_tocar: f32,
+    raspado: f32,
+    chispa: f32,
+    /// La que dejan los enemigos en el suelo.
     pub huella_enemigos: Huella,
     quiere_disparar: f32,
     /// Si el que se quiere va contra los escudos.
@@ -805,7 +818,14 @@ impl Mundo {
             sin_escudo: None,
             tras_ganar: 0.0,
             color: config.color,
-            huella: Huella::new(&tablero, config.cuadritos, HUELLA, 1.3),
+            estela: Estela::new(config.estela),
+            alas: {
+                let [x, y, z] = por(config.nave.ala(), TAMANO);
+                [[x, y, z], [-x, y, z]]
+            },
+            sin_tocar: SUELTA,
+            raspado: 0.0,
+            chispa: 0.0,
             huella_enemigos: Huella::new(&tablero, config.cuadritos, HUELLA, 1.8),
             quiere_disparar: 0.0,
             contra_escudos: false,
@@ -1093,6 +1113,7 @@ impl Mundo {
         (self.nave).posar(angulos, prisa * self.velocidad, segundos);
         self.cuerpo.poner(sitio);
         self.cuerpo.solido.orientar(self.nave.giro());
+        self.estela.borrar();
         self.apagar(segundos);
     }
 
@@ -1137,15 +1158,11 @@ impl Mundo {
         self.mover_cascotes(segundos);
     }
 
-    /// Enciende el suelo debajo de la nave, si va baja, y alrededor de los enemigos que no están muy lejos.
+    /// La estela de la nave, y el suelo encendido alrededor de los enemigos que no están muy lejos.
     fn alumbrar(&mut self, segundos: f32) {
-        let encima = self.tablero.a_bordo(self.centro());
-        let propio = (self.vivo() && encima).then_some(Foco {
-            sitio: self.cuerpo.sitio,
-            pies: self.cuerpo.pies - CASCO,
-            color: self.color,
-        });
-        self.huella.avanzar(segundos, &self.tablero, propio);
+        let (giro, centro) = (self.nave.giro(), self.centro());
+        let alas = self.alas.map(|p| suma(centro, giro.girar(p)));
+        self.estela.avanzar(segundos, self.vivo().then_some(alas));
         let [x, z] = self.cuerpo.sitio;
         let cerca = |c: &Cuerpo| (c.sitio[0] - x).hypot(c.sitio[1] - z) < HUELLAS_LEJOS;
         let suyos = (self.enemigos.iter())
@@ -1179,8 +1196,8 @@ impl Mundo {
         let (sitio, golpe) = (self.nave).volar(segundos, desde, ordenes, velocidad, &self.tablero);
         self.cuerpo.poner(sitio);
         self.cuerpo.solido.orientar(self.nave.giro());
+        self.rozar_algo(segundos, golpe.is_some());
         if let Some(normal) = golpe {
-            self.suena(Sonido::Choque, sitio, 0.5);
             self.destello(resta(sitio, por(normal, CASCO)), FUEGO, 0.6);
             self.herir(self.config.dano_choque, por(normal, -1.0));
         }
@@ -1190,6 +1207,75 @@ impl Mundo {
             self.motor = ENTRE_ZUMBIDOS;
             let tono = 0.75 + 0.35 * self.nave.empuje(self.velocidad);
             self.suena(Sonido::Motor, sitio, tono);
+        }
+    }
+
+    /// Lo que se oye y se ve si la nave toca el casco, el suelo o una pared: un golpe al llegar y, mientras resbala, un
+    /// raspado y chispas por la parte que toca.
+    fn rozar_algo(&mut self, segundos: f32, de_frente: bool) {
+        self.raspado -= segundos;
+        let Some(normal) = self.nave.toca else {
+            self.sin_tocar += segundos;
+            return;
+        };
+        let llega = self.sin_tocar >= SUELTA || de_frente;
+        // Entre un golpecito y otro va resbalando: también cuenta.
+        let roza = segundos + self.sin_tocar.min(SUELTA);
+        self.sin_tocar = 0.0;
+        let centro = self.centro();
+        if llega {
+            self.suena(Sonido::Golpe, centro, if de_frente { 0.8 } else { 1.0 });
+            self.raspado = RASPA;
+        } else if self.raspado <= 0.0 {
+            let tono = 0.94 + 0.12 * self.azar.parte();
+            self.suena(Sonido::Raspado, centro, tono);
+            self.raspado = RASPA;
+        }
+        let destella = self.raspado == RASPA;
+        let saltan = if llega {
+            CHISPAS_GOLPE
+        } else {
+            CHISPAS_ROCE * roza
+        };
+        self.chispa += saltan * self.config.chispas_choque / 100.0;
+        let cuantas = self.chispa as usize;
+        self.chispa -= cuantas as f32;
+        self.chispas(normal, cuantas, destella);
+    }
+
+    /// Saltan de lo que la nave tiene más cerca de una superficie, que mira hacia ese lado.
+    fn chispas(&mut self, normal: V3, cuantas: usize, destella: bool) {
+        if cuantas == 0 {
+            return;
+        }
+        let puntos: Vec<V3> = (self.cuerpo.triangulos())
+            .flat_map(|t| t.esquinas)
+            .collect();
+        let baja = |p: &V3| -escalar(*p, normal);
+        let tope = puntos.iter().map(baja).fold(f32::MIN, f32::max);
+        // Plana sobre el casco, toca con las dos alas.
+        let tocan: Vec<V3> = (puntos.into_iter())
+            .filter(|p| baja(p) > tope - 0.05)
+            .collect();
+        if tocan.is_empty() {
+            return;
+        }
+        let arrastra = por(self.nave.velocidad, 0.25);
+        for i in 0..cuantas {
+            let sitio = tocan[(self.azar.parte() * tocan.len() as f32) as usize % tocan.len()];
+            let salta = suma(por(self.azar.flecha(), 1.9), por(normal, 1.5));
+            self.particulas.push(Particula {
+                sitio,
+                velocidad: suma(arrastra, salta),
+                color: [CHISPA, FUEGO, 0xFFFFFF][i % 3],
+                tamano: 1.0,
+                alto: normal,
+                edad: 0.0,
+                vida: 0.25 + 0.4 * self.azar.parte(),
+            });
+        }
+        if destella {
+            self.destello(tocan[0], FUEGO, 0.16);
         }
     }
 
@@ -4312,6 +4398,81 @@ mod tests {
         pasar(&mut m, 5.0, Ordenes::default());
         assert_eq!(tiros(&m), 1);
         assert!(separacion(m.enemigos[0].cuerpo.sitio, m.cuerpo.sitio) > 4.0);
+    }
+
+    #[test]
+    fn al_tocar_el_suelo_da_un_golpe_y_raspa_echando_chispas_por_donde_toca() {
+        // Lo que suena en un rato: golpes y raspados.
+        fn oye(m: &mut Mundo, segundos: f32, alza: f32) -> [usize; 2] {
+            m.sucesos.clear();
+            let ordenes = Ordenes {
+                alza,
+                ..Default::default()
+            };
+            pasar(m, segundos, ordenes);
+            [Sonido::Golpe, Sonido::Raspado]
+                .map(|s| m.sucesos.iter().filter(|x| x.sonido == s).count())
+        }
+        let mut m = en_vuelo("");
+        // En el aire, nada, ni pegada al techo.
+        assert_eq!(oye(&mut m, 0.3, 0.0), [0, 0]);
+        assert_eq!(oye(&mut m, 0.3, 0.3), [0, 0]);
+        assert!(m.particulas.is_empty());
+        let [x, _, z] = m.centro();
+        m.cuerpo.poner([x, 1.2, z]);
+        // De refilón contra el suelo: un solo golpe, y luego raspa. No le hace daño.
+        let vida = m.vida;
+        let mut suenan = [0, 0];
+        for _ in 0..120 {
+            let suyos = oye(&mut m, DT, -0.35);
+            suenan = [0, 1].map(|i| suenan[i] + suyos[i]);
+            if suenan[0] > 0 {
+                break;
+            }
+        }
+        assert_eq!(suenan, [1, 0]);
+        assert!(!m.particulas.is_empty());
+        let suelo = m.centro()[1] - CASCO;
+        for p in &m.particulas {
+            assert!(p.sitio[1] < suelo + 0.45 && largo(resta(p.sitio, m.centro())) < 0.9);
+        }
+        let [golpes, raspados] = oye(&mut m, 0.7, -0.2);
+        assert!(
+            golpes == 0 && (2..=4).contains(&raspados),
+            "{golpes} {raspados}"
+        );
+        assert_eq!(m.vida, vida);
+        // Al levantarse deja de sonar.
+        oye(&mut m, 0.3, 0.6);
+        assert_eq!(oye(&mut m, 0.2, 0.6), [0, 0]);
+    }
+
+    #[test]
+    fn sin_chispas_no_salta_ninguna_pero_suena() {
+        let mut m = en_vuelo("");
+        m.config.chispas_choque = 0.0;
+        let [x, _, z] = m.centro();
+        m.cuerpo.poner([x, 1.2, z]);
+        let ordenes = Ordenes {
+            alza: -0.35,
+            ..Default::default()
+        };
+        pasar(&mut m, 1.5, ordenes);
+        assert!(m.particulas.is_empty());
+        assert!(m.sucesos.iter().any(|s| s.sonido == Sonido::Golpe));
+    }
+
+    #[test]
+    fn la_nave_deja_la_estela_en_el_aire_y_no_en_el_suelo() {
+        let mut m = en_vuelo("");
+        pasar(&mut m, 0.5, Ordenes::default());
+        for cual in 0..2 {
+            let hilo: Vec<_> = m.estela.hilo(cual).collect();
+            assert!(hilo.len() > 5);
+            assert!(hilo.iter().all(|(p, _)| p[1] > 1.0));
+        }
+        m.llevar(DT, [5.0, 9.0, 5.0], [0.0; 3], 1.0);
+        assert!(m.estela.hilo(0).count() < 2);
     }
 
     #[test]

@@ -448,6 +448,43 @@ impl Malla {
         }
     }
 
+    /// Un hilo de luz por unos puntos, que se estrecha y se apaga según lo que le queda a cada uno.
+    fn hilo(
+        &mut self,
+        camara: &Camara,
+        puntos: impl Iterator<Item = (V3, f32)>,
+        medio: f32,
+        color: V3,
+    ) {
+        let [_, _, adelante] = camara.ejes();
+        let puntos: Vec<_> = puntos.collect();
+        let n = puntos.len();
+        let borde = |i: usize| {
+            let (sitio, queda) = puntos[i];
+            let sigue = resta(puntos[(i + 1).min(n - 1)].0, puntos[i.saturating_sub(1)].0);
+            let hacia = resta(sitio, camara.ojo);
+            let lado = vectorial(sigue, hacia);
+            let ancho = medio * (0.35 + 0.65 * queda);
+            // Al lado de la cámara no se ve: taparía.
+            let lejos = ((largo(hacia) - 0.6) / 1.2).clamp(0.0, 1.0);
+            let lado = por(lado, ancho / largo(lado).max(1e-6));
+            (sitio, lado, 0.9 * queda * queda.sqrt() * lejos)
+        };
+        for i in 1..n {
+            let ((a, da, fa), (b, db, fb)) = (borde(i - 1), borde(i));
+            let esquinas = [
+                (suma(a, da), fa, 1.0),
+                (resta(a, da), fa, -1.0),
+                (resta(b, db), fb, -1.0),
+                (suma(b, db), fb, 1.0),
+            ];
+            for j in [0, 1, 2, 0, 2, 3] {
+                let (sitio, fuerza, x) = esquinas[j];
+                self.vertice(sitio, adelante, color, fuerza, [x, 0.0, 0.1]);
+            }
+        }
+    }
+
     /// Mancha de luz redonda que siempre mira a la cámara, y se apaga si la tiene encima.
     fn halo(&mut self, camara: &Camara, centro: V3, radio: f32, color: V3, fuerza: f32) {
         self.mancha(camara, centro, radio, color, [fuerza, radio * 1.8]);
@@ -2061,6 +2098,9 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             let cola = en(hasta + corre * empuje);
             malla.estela(camara, cola, en(desde), ancho, fuego, 1.3);
         }
+        for cual in 0..2 {
+            malla.hilo(camara, mundo.estela.hilo(cual), 0.05, claro(color));
+        }
         if mundo.a_salvo() {
             let late = 0.22 + 0.06 * (mundo.reloj * 9.0).sin();
             malla.halo(camara, mundo.centro(), 1.3, [0.35, 0.7, 1.0], late);
@@ -2340,10 +2380,7 @@ uniform float u_cuadritos;
 uniform vec4 u_luces[LUCES];
 uniform vec3 u_colores[LUCES];
 uniform vec4 u_sombra;
-// La luz de la nave en los cuadros del suelo, y el cuadro en el que empieza la textura.
-uniform highp sampler2D u_huella;
-uniform ivec2 u_huella_desde;
-// Lo mismo, la de los enemigos: su color y su fuerza.
+// La luz de los enemigos en los cuadros del suelo, y el cuadro en el que empieza la textura.
 uniform highp sampler2D u_suya;
 uniform ivec2 u_suya_desde;
 out vec4 f_color;
@@ -2528,18 +2565,15 @@ void main() {
         if (u_luces[i].w <= 0.0) continue;
         vec3 hasta = u_luces[i].xyz - v_sitio;
         float d2 = dot(hasta, hasta);
-        // En el suelo, la de la nave es la de su huella.
+        // La de la nave no da en el suelo.
         if (i == 0 && v_extra.x > 0.5) continue;
         float cara = 0.25 + 0.75 * max(dot(normal, hasta) / sqrt(d2 + 1e-4), 0.0);
         if (dot(normal, hasta) <= 0.0) cara = 0.0;
         total += (color * 0.8 + 0.2) * u_colores[i] * u_luces[i].w * cara / (1.0 + 1.4 * d2);
     }
     if (v_extra.x > 0.5) {
-        vec4 propia = resplandor(u_huella, u_huella_desde);
-        // La de los enemigos, mas floja y por debajo.
         vec4 suya = resplandor(u_suya, u_suya_desde);
         total = mix(total, suya.rgb, 0.60 * smoothstep(0.0, 0.85, suya.a));
-        total = mix(total, propia.rgb, 0.85 * smoothstep(0.0, 0.85, propia.a));
     }
     f_color = vec4(total, 1.0);
 }
@@ -2656,8 +2690,8 @@ struct Imagen {
     colores: [f32; LUCES * 3],
     /// Sitio y radio de la sombra.
     sombra: [f32; 4],
-    /// La luz de la nave en el suelo y la de los enemigos.
-    huellas: [Ventana; 2],
+    /// La luz de los enemigos en el suelo.
+    huella: Ventana,
 }
 
 /// Pone en la tarjeta gráfica una textura de uno o de cuatro números por punto.
@@ -2724,7 +2758,7 @@ struct Pintor {
     rota_nueva: Option<[[Malla; 2]; 3]>,
     /// Las naves lejanas, y sus filos.
     flota: [Buffer; 2],
-    huellas: [glow::Texture; 2],
+    huella: glow::Texture,
     /// Las piezas de un mecha, y el vértice en el que empiezan los detalles.
     mecha: Buffer,
     /// Las del ligero, igual.
@@ -2758,9 +2792,14 @@ impl Pintor {
                 }
             }
         }
-        for (textura, ventana) in self.huellas.iter().zip(&imagen.huellas) {
-            cargar_textura(gl, glow::TEXTURE2, *textura, ventana.lados, &ventana.datos);
-        }
+        let ventana = &imagen.huella;
+        cargar_textura(
+            gl,
+            glow::TEXTURE2,
+            self.huella,
+            ventana.lados,
+            &ventana.datos,
+        );
         // SAFETY: llamadas de OpenGL con el contexto activo. Al terminar egui repone su
         // estado, salvo la profundidad y las caras ocultas, que se dejan como estaban.
         unsafe {
@@ -2773,14 +2812,11 @@ impl Pintor {
             gl.uniform_4_f32_slice(u("u_luces").as_ref(), &imagen.luces);
             gl.uniform_3_f32_slice(u("u_colores").as_ref(), &imagen.colores);
             gl.uniform_4_f32_slice(u("u_sombra").as_ref(), &imagen.sombra);
-            let nombres = [("u_huella", "u_huella_desde"), ("u_suya", "u_suya_desde")];
-            for (i, (nombre, desde)) in nombres.into_iter().enumerate() {
-                gl.uniform_1_i32(u(nombre).as_ref(), 2 + i as i32);
-                let [x, z] = imagen.huellas[i].desde.map(|c| c as i32);
-                gl.uniform_2_i32(u(desde).as_ref(), x, z);
-                gl.active_texture(glow::TEXTURE2 + i as u32);
-                gl.bind_texture(glow::TEXTURE_2D, Some(self.huellas[i]));
-            }
+            gl.uniform_1_i32(u("u_suya").as_ref(), 2);
+            let [x, z] = ventana.desde.map(|c| c as i32);
+            gl.uniform_2_i32(u("u_suya_desde").as_ref(), x, z);
+            gl.active_texture(glow::TEXTURE2);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.huella));
             gl.active_texture(glow::TEXTURE0);
 
             gl.enable(glow::DEPTH_TEST);
@@ -3017,7 +3053,7 @@ impl Escena {
             ],
             rota_nueva: None,
             // SAFETY: el contexto está activo.
-            huellas: unsafe { [gl.create_texture()?, gl.create_texture()?] },
+            huella: unsafe { gl.create_texture()? },
             mecha,
             detalles,
             ligero,
@@ -3185,7 +3221,7 @@ impl Escena {
         luz.0.extend(esta.0);
         fuegos.0.extend(lejanas.0);
         let imagen = Imagen {
-            huellas: [&mundo.huella, &mundo.huella_enemigos].map(|h| h.ventana()),
+            huella: mundo.huella_enemigos.ventana(),
             matriz: camara.matriz(aspecto, LEJOS),
             matriz_del_fondo: fondo,
             fuegos,

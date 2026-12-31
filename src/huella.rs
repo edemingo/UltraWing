@@ -1,4 +1,4 @@
-//! La luz que la nave y los enemigos dejan en los cuadritos del suelo por los que pasan y en
+//! La luz que los enemigos dejan en los cuadritos del suelo por los que pasan y en
 //! los que tienen alrededor.
 
 use crate::tablero::{CUERPO, Tablero};

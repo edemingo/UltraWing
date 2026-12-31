@@ -13,6 +13,7 @@ mod construcciones;
 mod cuerpo;
 mod enemigos;
 mod escena;
+mod estela;
 mod fichas;
 mod flota;
 mod freno;

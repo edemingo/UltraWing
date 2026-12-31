@@ -307,6 +307,10 @@ pub struct Config {
     pub escudo: f32,
     /// Caras que se pierden al darse contra una pared.
     pub dano_choque: usize,
+    /// Las chispas que saltan al tocar algo, en tanto por ciento.
+    pub chispas_choque: f32,
+    /// Segundos que tarda en apagarse la estela de la nave.
+    pub estela: f32,
     /// La que lleva el jugador, y la ficha de cada una, en el orden de `MODELOS`.
     pub nave: Modelo,
     pub fichas: [Ficha; 7],
@@ -513,6 +517,8 @@ impl Default for Config {
             },
             escudo: 3.0,
             dano_choque: 1,
+            chispas_choque: 100.0,
+            estela: 0.65,
             nave: Modelo::Arrow,
             fichas: MODELOS.map(Ficha::de_fabrica),
             modelo_helicopteros: helicoptero::Modelo::Cobra,
@@ -834,6 +840,8 @@ impl Config {
             "trozos-cabezas" => self.cohetes.trozos_cabezas = numero(nombre, valor, 0..=200)?,
             "escudo" => self.escudo = numero(nombre, valor, 0.0..=30.0)?,
             "dano-choque" => self.dano_choque = numero(nombre, valor, 0..=20)?,
+            "chispas-choque" => self.chispas_choque = numero(nombre, valor, 0.0..=300.0)?,
+            "estela" => self.estela = numero(nombre, valor, 0.0..=3.0)?,
             "nave" => {
                 self.nave = match Modelo::de_antes(valor) {
                     Some(nave) => nave,
@@ -1031,6 +1039,8 @@ impl Config {
             "trozos-cabezas" => self.cohetes.trozos_cabezas.to_string(),
             "escudo" => self.escudo.to_string(),
             "dano-choque" => self.dano_choque.to_string(),
+            "chispas-choque" => self.chispas_choque.to_string(),
+            "estela" => self.estela.to_string(),
             "altura-tuneles" => self.altura_tuneles.to_string(),
             "espera-curacion" => self.espera_curacion.to_string(),
             "ritmo-curacion" => self.ritmo_curacion.to_string(),

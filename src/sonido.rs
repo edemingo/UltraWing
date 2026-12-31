@@ -35,6 +35,9 @@ pub enum Sonido {
     RalentizadorEnemigo,
     /// Un disparo contra el laberinto.
     Choque,
+    /// La nave que toca el casco o una pared, y que resbala por ellos.
+    Golpe,
+    Raspado,
     /// Una cara que salta, de un enemigo, del motor o propia.
     HiereEnemigo,
     HierePropio,
@@ -72,7 +75,7 @@ pub enum Sonido {
 use Sonido::*;
 
 /// En el mismo orden que el enumerado.
-pub const SONIDOS: [Sonido; 38] = [
+pub const SONIDOS: [Sonido; 40] = [
     TiroNormal,
     TiroRapido,
     TiroTridente,
@@ -88,6 +91,8 @@ pub const SONIDOS: [Sonido; 38] = [
     RompescudosEnemigo,
     RalentizadorEnemigo,
     Choque,
+    Golpe,
+    Raspado,
     HiereEnemigo,
     HierePropio,
     Rompe,
@@ -636,6 +641,19 @@ fn fabricar(sonido: Sonido) -> Vec<f32> {
             .soplo(0.0, 2600.0, 300.0, 0.025, 0.4)
             .tono(0.0, 240.0, 90.0, 0.035, 0.6, 0.0)
             .acabada(0.22),
+        // Chapa contra chapa, apagado.
+        Golpe => Onda::new(0.4)
+            .tono(0.0, 150.0, 62.0, 0.07, 0.8, 0.35)
+            .soplo(0.0, 1900.0, 300.0, 0.035, 0.45)
+            .tono(0.0, 410.0, 385.0, 0.06, 0.18, 0.3)
+            .tono(0.0, 655.0, 630.0, 0.045, 0.1, 0.3)
+            .acabada(0.3),
+        // Seguidos se funden.
+        Raspado => Onda::new(0.34)
+            .soplo(0.0, 3600.0, 2500.0, 0.13, 0.4)
+            .soplo(0.03, 1500.0, 1100.0, 0.12, 0.35)
+            .tono(0.0, 520.0, 480.0, 0.1, 0.1, 0.5)
+            .acabada(0.1),
         HiereEnemigo => Onda::new(0.34)
             .timbre(0.0, &CRISTAL, 0.09, 0.5)
             .soplo(0.0, 9000.0, 2500.0, 0.02, 0.25)

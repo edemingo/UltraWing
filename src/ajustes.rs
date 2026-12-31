@@ -1382,6 +1382,16 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         95.0,
                     ),
+                    barra(
+                        (
+                            "estela",
+                            "Trail",
+                            "seconds",
+                            "How long the trail your wings leave in the air lasts. At 0 there is none.",
+                        ),
+                        [0.0, 3.0],
+                        0.05,
+                    ),
                     color("color", "Colour"),
                 ],
             },
@@ -1413,6 +1423,16 @@ pub const SECCIONES: &[Seccion] = &[
                         ),
                         [0.0, 20.0],
                         1.0,
+                    ),
+                    barra(
+                        (
+                            "chispas-choque",
+                            "Sparks",
+                            "%",
+                            "How many sparks fly off your ship where it touches the hull, the floor or a wall. At 0 there are none.",
+                        ),
+                        [0.0, 300.0],
+                        10.0,
                     ),
                     barra(
                         (

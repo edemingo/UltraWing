@@ -190,8 +190,17 @@ Son los de la Arrow. Las demás van en proporción a su velocidad.
 
 - Darse de frente contra una pared, el suelo, un techo o un enemigo quita 1 punto de vida (`dano-choque`), o uno de
   [escudo](#el-escudo) si está en pie, y hace rebotar la nave.
-- De refilón no pasa nada: resbala a lo largo de la pared.
+- De refilón no quita nada: resbala a lo largo de la pared.
+- Al tocar el casco de la nave capital, la cubierta o una pared se oye un golpe apagado y, mientras se resbala, un
+  raspado. De la parte de la nave que toca saltan chispas: más o menos según `chispas-choque`, y con 0 ninguna.
 - Después de un golpe hay 0,8 segundos en los que otro choque no hace daño.
+
+![La nave roza la cubierta y saltan chispas; de las alas sale la estela](capturas/chispas.jpg)
+
+### La estela
+
+De las puntas de las alas salen dos hilos de luz del color de la nave, que se quedan en el aire y se apagan en 0,65
+segundos (`estela`; con 0 no hay). Dibujan el camino que has hecho al girar. Es solo un adorno: los enemigos no la ven.
 
 ### El estado de la nave
 
@@ -480,9 +489,9 @@ GENERAL › Colours, o con `color-aristas`, `intensidad-aristas` y `ancho-arista
 
 ### La luz del suelo
 
-La nave enciende con su color el suelo que tiene cerca cuando vuela bajo, y deja una estela que se apaga en
-poco más de un segundo. Los enemigos también, cada uno con el suyo: por ella se sabe quién acaba de pasar.
-Es solo un adorno, y no les sirve para encontrarte.
+Los enemigos encienden con su color el suelo que tienen cerca cuando van por él o vuelan bajo, y dejan un rastro que
+se apaga en menos de dos segundos: por él se sabe quién acaba de pasar. Tu nave no: la suya es
+[la estela](#la-estela), que va por el aire.
 
 ## Niveles
 
@@ -1240,7 +1249,7 @@ Sin mapa, con `plantilla = ninguna`, el laberinto sale al azar:
 
 Suenan los disparos, los impactos, las explosiones y la alarma de los enemigos al descubrirte. El motor de la
 nave se oye más agudo cuanto más corre, y el disparo de un helicóptero, al acertarte, como algo que se queda sin
-fuerza.
+fuerza. Al tocar el casco o una pared se oye un golpe apagado, y un raspado mientras se resbala.
 
 Los enemigos también se oyen a menos de 9 huecos, por el lado en el que están. Con varios cerca suenan los dos
 más próximos de cada tipo:
@@ -1403,6 +1412,8 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `armas-avanzadas` | Con 0, el botón derecho [dispara a los escudos](#el-disparo-contra-los-escudos) con el arma que se lleva; con 1, las naves llevan [auxiliares](#las-armas-avanzadas) | 0 |
 | `color-rompescudos` | El color de los disparos contra los escudos, los tuyos y los de los enemigos | `FF5FA8` |
 | `dano-choque` | La vida que se pierde al chocar. Con 0, chocar no hace daño | 1 |
+| `chispas-choque` | Las chispas que saltan al tocar algo, en %. Con 0, ninguna | 100 |
+| `estela` | Los segundos que tarda en apagarse la estela de la nave. Con 0 no hay | 0.65 |
 | `espera-curacion` y `ritmo-curacion` | Los segundos sin daño para empezar a recuperar vida, y los que tarda cada punto | 5 y 2 |
 | `color` | El color de la nave, de su luz y del Blaster. No cambia el de los menús | verde |
 | `color-menus` | El color de los bordes, los títulos y los botones de los menús. En SETUP, en GENERAL › Colours | verde |
