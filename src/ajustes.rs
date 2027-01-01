@@ -89,7 +89,7 @@ pub fn pestana_de_nave(nombre: &str) -> usize {
     }
 }
 
-/// La de la página de las corbetas: lo que hacen, lo que aguantan con sus colores, o sus armas.
+/// La de la página de las corbetas: lo que hacen, lo que aguantan con sus colores, sus armas o sus torretas.
 pub fn pestana_de_corbeta(nombre: &str) -> usize {
     let empieza = |que: &&str| nombre.starts_with(que);
     let suyos = [
@@ -111,8 +111,11 @@ pub fn pestana_de_corbeta(nombre: &str) -> usize {
         "separacion-",
         "tamano-",
         "velocidad-corbetas",
+        "tiempo-",
     ];
-    if suyos.iter().any(empieza) {
+    if nombre.contains("torretas") {
+        3
+    } else if suyos.iter().any(empieza) {
         1
     } else if vuelo.iter().any(empieza) {
         0
@@ -3138,6 +3141,75 @@ pub const SECCIONES: &[Seccion] = &[
                         [2.0, 40.0],
                         1.0,
                     ),
+                    barra(
+                        (
+                            "tiempo-frente-corbetas",
+                            "Time head-on",
+                            "seconds",
+                            "How long they attack with the nose towards you before they turn side-on.",
+                        ),
+                        [0.0, 60.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "tiempo-costado-corbetas",
+                            "Time side-on",
+                            "seconds",
+                            "How long they pass in front of you side-on, firing the turrets of that side. At 0, never.",
+                        ),
+                        [0.0, 60.0],
+                        1.0,
+                    ),
+                    con(
+                        (
+                            "torretas-corbetas",
+                            "Corvette turrets",
+                            "",
+                            "Two on each side with two guns, and one with three above and another below. They follow you on their own.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "dano-torretas-corbetas",
+                            "Turret damage",
+                            "",
+                            "What all the guns of one turret do together, if you have no shield left.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "escudo-torretas-corbetas",
+                            "Turrets against shields",
+                            "",
+                            "What they take together from your shield while it lasts.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "cadencia-torretas-corbetas",
+                            "Turret rate",
+                            "shots/s",
+                            "Volleys of each turret in a second.",
+                        ),
+                        [0.1, 10.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            "giro-torretas-corbetas",
+                            "Turret turning",
+                            "degrees/s",
+                            "How fast they turn to follow you.",
+                        ),
+                        [10.0, 360.0],
+                        10.0,
+                    ),
                     color("color-corbetas", "Hull colour"),
                     color("color-adorno-corbetas", "Stripe colour"),
                     color("color-disparos-corbetas", "Shot colour"),
@@ -3267,7 +3339,7 @@ mod tests {
                             .filter(|a| pestana_de_corbeta(a.nombre) == cual);
                         suyos.count() + 2
                     };
-                    (0..3).map(en).max().unwrap()
+                    (0..4).map(en).max().unwrap()
                 }
                 _ => pagina.ajustes.len(),
             };

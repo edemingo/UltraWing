@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.51.0 PUBLICADA (2027-01-01), nada a medias: las corbetas se esquivan, atacan de perfil y llevan seis torretas.** Todo en [[ultrawing-corbetas]].
+
 **v1.50.0 PUBLICADA (2027-01-01), nada a medias: cuatro mechas que maneja el jugador.** Todo en [[ultrawing-mechas-del-jugador]].
 
 **v1.49.2 PUBLICADA (2027-01-01), nada a medias: el casco de los bordes, macizo también para disparos y mechas.** Todo en [[ultrawing-casco-de-los-bordes]].

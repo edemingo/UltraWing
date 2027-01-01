@@ -720,10 +720,18 @@ dos distintos, al azar.
 - **Te buscan por encima de la nave capital:** se ponen delante de ti, a unos 32 huecos (`distancia-corbetas`), cada una hacia un lado, y 10 por
   encima (`encima-corbetas`), con el morro hacia ti. Si subes, suben contigo, pero nunca pasan del 90 % de la mayor altura a la que se
   puede volar (`altura-corbetas`). Si vuelas muy bajo, se quedan algo más arriba para no tocar los edificios.
+- **Atacan por turnos, de frente y de perfil:** 8 segundos con el morro hacia ti y luego 9 pasando despacio por delante, con un
+  costado vuelto hacia ti (`tiempo-frente-corbetas` y `tiempo-costado-corbetas`). Mientras una ataca de frente, la otra suele ir de perfil.
+- **Nunca se echan una encima de la otra:** cuando se van a cruzar, se ven venir y se esquivan, cada una hacia su derecha y una
+  por encima de la otra.
 - **Cuatro cañones delanteros,** que disparan a la vez a donde vas a estar. Si llevas escudo, le quitan 3 puntos entre los cuatro,
   con disparos rosas. Si no, 3 de vida, con disparos naranjas.
 - **Dos lanzaderas de cohetes** en el lomo, de cuatro cohetes cada una. Lanza una y luego la otra, y tardan 5 segundos en recargarse.
   Van rectos, como los de las [torres de cohetes](#torres-de-cohetes), y cada uno quita 1.
+- **Seis torretas** que giran y te siguen por su cuenta: dos en cada costado, con dos cañones cada una, y dos cúpulas de tres
+  cañones en el centro, una en el lomo y otra en la panza. Las de los costados no llegan a apuntar hacia delante: son las que usan de
+  perfil. Cada una dispara una vez cada 2 segundos y quita 1 entre todos sus cañones, de escudo o de vida. Cuando se quema la
+  placa en la que va una, la torreta se pierde.
 - **Disparan desde arriba aunque no las tengas de frente,** al contrario que los demás enemigos. Con **Only face to face**
   (`cara-a-cara-corbetas = 1`) hacen como ellos.
 - **Aguantan mucho:** 50 puntos de escudo, que solo gasta el [rompescudos](#el-disparo-contra-los-escudos); un blindaje que para la mitad de
@@ -732,13 +740,21 @@ dos distintos, al azar.
 - Si chocas con una, te hace daño.
 - No hace falta derribarlas para superar el nivel.
 
-![Las dos corbetas atacan desde arriba](capturas/corbetas-ataque.jpg)
+![Una torreta del costado y una cúpula](capturas/corbetas-torretas.jpg)
+
+![Una corbeta ataca de frente y la otra de perfil](capturas/corbetas-ataque.jpg)
+
+![Al cruzarse, una pasa por encima de la otra](capturas/corbetas-cruce.jpg)
 
 Una vez activas, arriba a la izquierda se ve cuántas quedan, y encima de cada una, su escudo y su vida. Solo las hay si se puede
-[volar alrededor de la nave](#volar-alrededor-de-la-nave). Todo se ajusta en [SETUP](#la-pantalla-setup) › ENEMIES › **Corvettes**, que tiene tres
-pestañas: **Behaviour**, **Defence and colours** y **Weapons**. Se quitan con **Escort corvettes** o con `corbetas = 0`:
+[volar alrededor de la nave](#volar-alrededor-de-la-nave). Todo se ajusta en [SETUP](#la-pantalla-setup) › ENEMIES › **Corvettes**, que tiene cuatro
+pestañas: **Behaviour**, **Defence and colours**, **Weapons** y **Turrets**. Se quitan con **Escort corvettes** o con `corbetas = 0`:
 
 ![La página de las corbetas en SETUP](capturas/setup-corbetas.jpg)
+
+En **Turrets** se ajustan las torretas, y con **Corvette turrets** se quitan:
+
+![La pestaña de las torretas](capturas/setup-corbetas-torretas.jpg)
 
 ### El laberinto
 
@@ -1901,6 +1917,10 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `dano-cohetes-corbetas`, `escudo-cohetes-corbetas` | El daño de cada cohete y lo que quita a tu escudo, de 0 a 50 | 1 |
 | `ritmo-cohetes-corbetas`, `recarga-cohetes-corbetas` | Los segundos entre dos cohetes, de 0,05 a 2, y los que tarda en recargarse una lanzadera, de 0,5 a 60 | 0,25 y 5 |
 | `velocidad-cohetes-corbetas` | Huecos por segundo, de 2 a 40 | 15 |
+| `tiempo-frente-corbetas`, `tiempo-costado-corbetas` | Los segundos que atacan de frente y los que lo hacen de perfil, por turnos, de 0 a 60. Con 0 de perfil, siempre de frente | 8 y 9 |
+| `torretas-corbetas` | Si llevan sus seis torretas | 1 |
+| `dano-torretas-corbetas`, `escudo-torretas-corbetas` | Lo que hacen juntos los cañones de una torreta, y lo que quitan a tu escudo, de 0 a 50 | 1 |
+| `cadencia-torretas-corbetas`, `giro-torretas-corbetas` | Andanadas por segundo de cada torreta, de 0,1 a 10, y los grados por segundo que gira, de 10 a 360 | 0,5 y 90 |
 | `color-corbetas`, `color-adorno-corbetas` | El casco y sus franjas | F4F6F8 y F0A030 |
 | `color-disparos-corbetas`, `color-motores-corbetas` | Sus disparos y sus motores | FF8A1E y FF9A3C |
 | `cazas-fuera` | De cada cien cazas, los que van por fuera de la cubierta | 50 |

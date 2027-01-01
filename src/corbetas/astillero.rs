@@ -32,7 +32,7 @@ pub struct Cuerpo {
 }
 
 /// El azar de los dibujos: siempre el mismo.
-fn suerte(n: usize) -> f32 {
+pub fn suerte(n: usize) -> f32 {
     let n = (n as u32).wrapping_mul(2_654_435_769);
     let n = (n ^ (n >> 15)).wrapping_mul(2_246_822_519);
     ((n ^ (n >> 13)) % 1000) as f32 / 1000.0

@@ -20,7 +20,7 @@ use crate::mecha::pilotables;
 use crate::nave::andar::{Andante, Fuerzas};
 use crate::nave::{CASCO, DEPRISA, Modelo, Nave, TAMANO};
 use crate::objetivos::{self, Meta, Objetivo};
-use crate::solido::Solido;
+use crate::solido::{Solido, media};
 use crate::sonido::{Sonido, Suceso};
 use crate::tablero::{CUERPO, Tablero};
 use crate::torre::{CABEZA, PUESTOS};
@@ -2854,14 +2854,29 @@ impl Mundo {
             self.config.ficha().tiempo_freno_enemigos,
         ];
         let mut corbetas = std::mem::take(&mut self.corbetas);
-        for c in &mut corbetas {
+        for i in 0..corbetas.len() {
+            let otra = (corbetas.len() == 2).then(|| corbetas[1 - i].vecina());
+            let c = &mut corbetas[i];
             let suyos = segundos * (1.0 - c.freno.lentitud(frenazo));
             c.freno.avanzar(segundos);
-            let tiros = c.avanzar(suyos, self.reloj, &self.config, &self.tablero, jugador);
+            let tiros = c.avanzar(
+                suyos,
+                self.reloj,
+                &self.config,
+                &self.tablero,
+                jugador,
+                otra,
+            );
             let Some(jugador) = jugador else { continue };
             let correccion = ajustes.correccion / 100.0;
             if tiros.canones {
-                self.andanada_de_corbeta(c, jugador);
+                let arma = [ajustes.dano, ajustes.rompe];
+                self.andanada_de_corbeta(&c.bocas(), c.centro, arma, 1.5, jugador);
+            }
+            for cual in (0..tiros.torretas.len()).filter(|t| tiros.torretas[*t]) {
+                let bocas: Vec<V3> = c.bocas_de_torreta(cual).collect();
+                let arma = [ajustes.dano_torretas, ajustes.rompe_torretas];
+                self.andanada_de_corbeta(&bocas, media(&bocas), arma, 1.1, jugador);
             }
             if let Some(boca) = tiros.cohete {
                 let blanco = jugador.donde_girara(boca, ajustes.rapidez_cohetes, correccion);
@@ -2874,6 +2889,7 @@ impl Mundo {
                 self.suena(Sonido::TiroCohete, suena, 0.8);
             }
         }
+        corbetas::separar(&mut corbetas);
         self.corbetas = corbetas;
         let yo = self.centro();
         if self.vivo()
@@ -2890,31 +2906,35 @@ impl Mundo {
         }
     }
 
-    /// Sus cuatro cañones a la vez, a donde va a estar el jugador. Si lleva escudo, contra él.
-    fn andanada_de_corbeta(&mut self, c: &Corbeta, jugador: Jugador) {
+    /// Los cañones de su morro, o los de una torreta, a la vez, a donde va a estar el jugador. Si lleva escudo, contra él.
+    fn andanada_de_corbeta(
+        &mut self,
+        bocas: &[V3],
+        desde: V3,
+        [dano, rompe]: [usize; 2],
+        tamano: f32,
+        jugador: Jugador,
+    ) {
         let ajustes = self.config.corbetas;
-        let contra = self.con_barrera() && ajustes.rompe > 0;
+        let contra = self.con_barrera() && rompe > 0;
         let (color, dano, rompe) = match contra {
-            true => (self.config.ficha().color_rompescudos, 0, ajustes.rompe),
-            false => (ajustes.color_disparos, ajustes.dano, 0),
+            true => (self.config.ficha().color_rompescudos, 0, rompe),
+            false => (ajustes.color_disparos, dano, 0),
         };
-        let blanco = jugador.donde_girara(c.centro, ajustes.rapidez, ajustes.correccion / 100.0);
+        let blanco = jugador.donde_girara(desde, ajustes.rapidez, ajustes.correccion / 100.0);
         let andanada = self.nueva_andanada();
-        for boca in c.bocas() {
+        for boca in bocas {
             self.disparos.push(Disparo {
-                de: 4,
+                de: bocas.len(),
                 andanada,
                 rompe,
-                tamano: 1.5,
+                tamano,
                 rapidez: ajustes.rapidez,
-                ..Disparo::enemigo(boca, blanco, color, dano)
+                ..Disparo::enemigo(*boca, blanco, color, dano)
             });
-            self.destello(boca, color, 0.8);
+            self.destello(*boca, color, 0.8);
         }
-        let suena = suma(
-            jugador.centro,
-            por(resta(c.centro, jugador.centro), CERCANIA),
-        );
+        let suena = suma(jugador.centro, por(resta(desde, jugador.centro), CERCANIA));
         let sonido = match contra {
             true => Sonido::RompescudosEnemigo,
             false => Tipo::Ortoedro.tiro(),
@@ -8066,6 +8086,133 @@ mod tests {
         let sitio = [30.0, 10.0, 120.0];
         let mut minima = m.vida;
         for _ in 0..60 * 40 {
+            m.cuerpo.poner(sitio);
+            m.barrera = 0.0;
+            m.nave.velocidad = [0.0; 3];
+            m.mover_corbetas(1.0 / 60.0);
+            m.mover_disparos(1.0 / 60.0);
+            minima = minima.min(m.vida);
+            if !m.vivo() {
+                break;
+            }
+        }
+        assert!(minima == 0, "{minima}");
+    }
+
+    #[test]
+    fn las_corbetas_se_esquivan_y_nunca_se_echan_una_encima_de_otra() {
+        for (i, capital) in CAPITALES.into_iter().enumerate() {
+            let mut m = con_corbetas(capital);
+            m.config.corbetas.activar = 0.0;
+            m.config.corbetas.tamano = [16.0, 20.0, 16.0, 12.0, 16.0][i];
+            m.corbetas = corbetas::escoltas(&m.config.corbetas, &m.tablero, &mut m.azar);
+            let (mut donde, mut va) = ([30.0, 10.0, 120.0], [0.0; 3]);
+            let (mut de_perfil, mut se_cruzan) = (0, 0);
+            let mut orden = 0.0;
+            for paso in 0..30 * 90 {
+                // Cada dos segundos, a otro lado: es lo que las hace cruzarse.
+                if paso % 60 == 0 {
+                    let rumbo = m.azar.parte() * std::f32::consts::TAU;
+                    m.nave.rumbo = rumbo;
+                    va = por(crate::nave::direccion(rumbo, 0.0), 10.0 / 30.0);
+                }
+                donde = suma(donde, va);
+                donde = [donde[0].clamp(3.0, 57.0), 10.0, donde[2].clamp(5.0, 235.0)];
+                m.cuerpo.poner(donde);
+                let antes: Vec<_> = m.corbetas.iter().map(|c| c.centro).collect();
+                m.mover_corbetas(1.0 / 30.0);
+                let [a, b] = &m.corbetas[..] else { panic!() };
+                // Tampoco para esquivarse pasan de su altura.
+                let alto = corbetas::altura(&m.config.corbetas, &m.tablero);
+                assert!(
+                    a.centro[1].max(b.centro[1]) < alto + 0.7,
+                    "{capital:?} {paso}"
+                );
+                assert!(corbetas::holgura(a, b) > -0.02, "{capital:?} {paso}");
+                if paso % 20 == 0 {
+                    assert!(!corbetas::se_tocan(a, b), "{capital:?} {paso}");
+                }
+                for (c, antes) in m.corbetas.iter().zip(&antes) {
+                    // Sin dar saltos.
+                    let corre = 30.0 * largo(resta(c.centro, *antes));
+                    assert!(corre < 2.2 * m.config.corbetas.velocidad, "{corre}");
+                    for z in [-1.0, 0.0, 1.0] {
+                        let punto = c.en([0.0, 0.0, z]);
+                        assert!(
+                            !m.tablero.choca_bola(punto, 1.0),
+                            "{capital:?} {paso} {punto:?}"
+                        );
+                    }
+                }
+                de_perfil += m.corbetas.iter().filter(|c| c.de_perfil()).count();
+                // De qué lado queda una de la otra, vistas desde el jugador.
+                let [p, q] = [a, b].map(|c| resta(c.centro, donde));
+                let ahora = (p[0] * q[2] - p[2] * q[0]).signum();
+                se_cruzan += (ahora != orden) as usize;
+                orden = ahora;
+            }
+            assert!(de_perfil > 30 * 15, "{capital:?} {de_perfil}");
+            assert!(se_cruzan > 5, "{capital:?} {se_cruzan}");
+        }
+    }
+
+    #[test]
+    fn de_perfil_las_corbetas_disparan_con_las_torretas_del_costado() {
+        let mut m = con_corbetas(Capital::Daga);
+        m.config.corbetas.activar = 0.0;
+        m.config.corbetas.cohetes = 0;
+        let sitio = [30.0, 10.0, 120.0];
+        let (mut laterales, mut cupulas) = (0, 0);
+        // Las veces que está de perfil, y las que de verdad tiene al jugador a un costado.
+        let (mut pasan, mut al_costado) = (0, 0);
+        for paso in 0..60 * 60 {
+            m.cuerpo.poner(sitio);
+            m.disparos.clear();
+            m.mover_corbetas(1.0 / 60.0);
+            laterales += m.disparos.iter().filter(|d| d.de == 2).count();
+            cupulas += m.disparos.iter().filter(|d| d.de == 3).count();
+            if paso > 60 * 15 {
+                for c in m.corbetas.iter().filter(|c| c.de_perfil()) {
+                    let [x, _, z] = resta(sitio, c.centro);
+                    pasan += 1;
+                    al_costado +=
+                        (escalar(c.frente(), unitario([x, 0.0, z])).abs() < 0.35) as usize;
+                }
+            }
+        }
+        assert!(laterales > 40 && cupulas > 40, "{laterales} {cupulas}");
+        // Nada más ponerse aún está girando.
+        assert!(
+            pasan > 1000 && al_costado * 10 > pasan * 7,
+            "{al_costado} de {pasan}"
+        );
+        // Sin ellas, o sin ponerse de perfil, ni uno.
+        for sin_torretas in [true, false] {
+            m.config.corbetas.torretas = !sin_torretas;
+            m.config.corbetas.de_perfil = if sin_torretas { 9.0 } else { 0.0 };
+            let mut tiros = 0;
+            for paso in 0..60 * 30 {
+                m.cuerpo.poner(sitio);
+                m.disparos.clear();
+                m.mover_corbetas(1.0 / 60.0);
+                let cuantos = |n| m.disparos.iter().filter(|d| d.de == n).count();
+                if paso > 60 * 5 {
+                    tiros += cuantos(2) + if sin_torretas { cuantos(3) } else { 0 };
+                }
+            }
+            assert_eq!(tiros, 0);
+        }
+    }
+
+    #[test]
+    fn las_torretas_de_una_corbeta_dan_al_jugador() {
+        let mut m = con_corbetas(Capital::Tridente);
+        m.config.sin_dano = false;
+        let a = &mut m.config.corbetas;
+        (a.activar, a.dano, a.cohetes, a.de_frente) = (0.0, 0, 0, 0.0);
+        let sitio = [30.0, 10.0, 120.0];
+        let mut minima = m.vida;
+        for _ in 0..60 * 60 {
             m.cuerpo.poner(sitio);
             m.barrera = 0.0;
             m.nave.velocidad = [0.0; 3];

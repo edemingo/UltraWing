@@ -1953,6 +1953,30 @@ fn postura(giro: Giro, tamano: f32, centro: V3) -> [f32; 16] {
 /// Las corbetas que se ven, enteras o casi: son grandes, y sus detalles se distinguen de más lejos.
 fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> Vec<EstampaDeNave> {
     let las_de_antes = caza::MODELOS.len() + aerodeslizador::MODELOS.len() + MODELOS.len();
+    let filo = Filo {
+        color: [0.14, 0.15, 0.17],
+        ancho: 0.0016,
+        luz: 0.6,
+    };
+    let sus_torretas = las_de_antes + corbetas::modelos::MODELOS.len();
+    let de_torreta = corbetas::torretas::tonos(rgb(config.color));
+    let torretas = mundo.corbetas.iter().flat_map(|c| {
+        let cerca = largo(resta(c.centro, ojo)) < DETALLE_DE_CORBETA;
+        c.torretas(config).flat_map(move |(_, soporte, angulos)| {
+            (soporte.clase.partes().iter()).map(move |(parte, mueve)| EstampaDeNave {
+                cual: sus_torretas + parte,
+                postura: postura(
+                    soporte.giro(*mueve, angulos).luego(c.giro()),
+                    c.escala(),
+                    c.en(soporte.sitio),
+                ),
+                tonos: de_torreta,
+                vivas: [1.0; disenos::PLACAS],
+                cerca,
+                filo,
+            })
+        })
+    });
     (mundo.corbetas.iter())
         .map(|c| EstampaDeNave {
             cual: las_de_antes + c.modelo as usize,
@@ -1962,12 +1986,9 @@ fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> V
                 .tonos(rgb(config.color), rgb(config.color_adorno), 1.0),
             vivas: std::array::from_fn(|i| c.conserva(i, config.vida) as u8 as f32),
             cerca: largo(resta(c.centro, ojo)) < DETALLE_DE_CORBETA,
-            filo: Filo {
-                color: [0.14, 0.15, 0.17],
-                ancho: 0.0016,
-                luz: 0.6,
-            },
+            filo,
         })
+        .chain(torretas)
         .collect()
 }
 
@@ -3440,6 +3461,8 @@ impl Escena {
         let enemigas = (caza::MODELOS.map(|m| m.piezas()).into_iter()).chain(aerodeslizadores);
         let suyas = MODELOS.map(|m| (m.piezas(), true)).into_iter();
         let suyas = suyas.chain(corbetas::modelos::MODELOS.map(|m| (m.piezas(), true)));
+        let torretas = corbetas::torretas::partes().iter().map(|p| (&p[..], true));
+        let suyas = suyas.chain(torretas);
         for (piezas, medidas) in enemigas.map(|p| (p, false)).chain(suyas) {
             let (piezas, detalles) = malla_de_la_nave(piezas, medidas);
             let mut malla = Buffer::new(gl)?;

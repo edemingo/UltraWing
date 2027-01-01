@@ -2,6 +2,7 @@
 //! llevan cuatro cañones en el morro y dos lanzaderas de cohetes.
 
 use super::astillero::*;
+use super::torretas::{Clase, Soporte};
 use crate::caza::piezas::{Pieza, TONOS, juntar_tonos};
 use crate::mates::*;
 use std::sync::OnceLock;
@@ -29,6 +30,9 @@ pub const MODELOS: [Modelo; 8] = [
     Modelo::Nautilus,
 ];
 
+/// Las torretas que lleva cada una.
+pub const TORRETAS: usize = 6;
+
 /// Lo que hay que saber de cada uno, además de sus piezas: las bocas de los cañones y de las lanzaderas de la derecha,
 /// y las toberas, con su radio.
 struct Ficha {
@@ -37,11 +41,19 @@ struct Ficha {
     canones: [V3; 2],
     lanzadera: V3,
     toberas: &'static [(V3, f32)],
+    /// Dónde se apoyan en el casco las dos torretas de la derecha, y las cúpulas de arriba y de abajo.
+    torretas: [V3; 4],
 }
 
 const FICHAS: [Ficha; 8] = [
     Ficha {
         nombre: "Anvil",
+        torretas: [
+            [0.317, 0.0, -0.4],
+            [0.355, 0.06, 0.62],
+            [0.0, 0.308, -0.24],
+            [0.0, -0.268, 0.0],
+        ],
         armar: anvil,
         canones: [[0.17, -0.19, -1.12], [0.22, -0.13, -1.06]],
         lanzadera: [0.12, 0.325, 0.02],
@@ -49,6 +61,12 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Cyclops",
+        torretas: [
+            [0.31, 0.0, -0.42],
+            [0.338, 0.0, 0.17],
+            [0.0, 0.335, -0.22],
+            [0.0, -0.235, 0.0],
+        ],
         armar: cyclops,
         canones: [[0.1, -0.2, -1.12], [0.17, -0.15, -1.05]],
         lanzadera: [0.12, 0.345, 0.3],
@@ -56,6 +74,12 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Moray",
+        torretas: [
+            [0.328, 0.06, -0.38],
+            [0.368, 0.06, 0.28],
+            [0.0, 0.295, -0.2],
+            [0.0, -0.27, -0.1],
+        ],
         armar: moray,
         canones: [[0.11, -0.2, -1.12], [0.2, -0.17, -1.05]],
         lanzadera: [0.13, 0.305, 0.24],
@@ -63,6 +87,12 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Sentinel",
+        torretas: [
+            [0.283, 0.0, -0.45],
+            [0.3, 0.0, 0.03],
+            [0.0, 0.325, -0.25],
+            [0.0, -0.21, 0.3],
+        ],
         armar: sentinel,
         canones: [[0.05, -0.1, -1.14], [0.1, -0.1, -1.08]],
         lanzadera: [0.16, 0.355, 0.22],
@@ -70,6 +100,12 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Mastiff",
+        torretas: [
+            [0.31, 0.05, -0.36],
+            [0.325, 0.03, 0.32],
+            [0.0, 0.42, 0.27],
+            [0.0, -0.2, 0.0],
+        ],
         armar: mastiff,
         canones: [[0.07, -0.13, -1.13], [0.16, -0.15, -1.08]],
         lanzadera: [0.14, 0.375, -0.02],
@@ -77,6 +113,12 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Javelin",
+        torretas: [
+            [0.297, 0.0, -0.42],
+            [0.406, 0.07, 0.4],
+            [0.0, 0.317, 0.0],
+            [0.0, -0.205, -0.1],
+        ],
         armar: javelin,
         canones: [[0.08, -0.14, -1.13], [0.17, -0.15, -1.07]],
         lanzadera: [0.13, 0.335, 0.34],
@@ -84,6 +126,12 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Barracuda",
+        torretas: [
+            [0.317, 0.0, -0.42],
+            [0.518, -0.05, 0.42],
+            [0.0, 0.41, 0.3],
+            [0.0, -0.295, 0.0],
+        ],
         armar: barracuda,
         canones: [[0.09, -0.19, -1.1], [0.18, -0.18, -1.03]],
         lanzadera: [0.13, 0.355, 0.0],
@@ -96,6 +144,12 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Nautilus",
+        torretas: [
+            [0.27, 0.0, -0.42],
+            [0.3, 0.0, 0.06],
+            [0.0, 0.278, -0.2],
+            [0.0, -0.23, -0.05],
+        ],
         armar: nautilus,
         canones: [[0.08, -0.03, -1.14], [0.12, -0.12, -1.08]],
         lanzadera: [0.13, 0.325, 0.1],
@@ -145,6 +199,29 @@ impl Modelo {
     pub fn lanzaderas(self) -> [V3; 2] {
         let [x, y, z] = self.ficha().lanzadera;
         [[x, y, z], [-x, y, z]]
+    }
+
+    /// Las seis torretas: las de la derecha, las de la izquierda, la de arriba y la de abajo.
+    pub fn soportes(self) -> &'static [Soporte; TORRETAS] {
+        static TODOS: [OnceLock<[Soporte; TORRETAS]>; 8] = [const { OnceLock::new() }; 8];
+        TODOS[self as usize].get_or_init(|| {
+            let [a, b, arriba, abajo] = self.ficha().torretas;
+            let lateral = |[x, y, z]: V3, lado: f32| {
+                let fuera = [lado, 0.0, 0.0];
+                Soporte::new(Clase::Lateral, [lado * x, y, z], fuera, self.piezas())
+            };
+            let cupula = |apoyo: V3, lado: f32| {
+                Soporte::new(Clase::Cupula, apoyo, [0.0, lado, 0.0], self.piezas())
+            };
+            [
+                lateral(a, 1.0),
+                lateral(b, 1.0),
+                lateral(a, -1.0),
+                lateral(b, -1.0),
+                cupula(arriba, 1.0),
+                cupula(abajo, -1.0),
+            ]
+        })
     }
 
     pub fn toberas(self) -> &'static [(V3, f32)] {

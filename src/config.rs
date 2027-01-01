@@ -1010,6 +1010,25 @@ impl Config {
             "velocidad-cohetes-corbetas" => {
                 self.corbetas.rapidez_cohetes = numero(nombre, valor, 2.0..=40.0)?
             }
+            "torretas-corbetas" => self.corbetas.torretas = numero(nombre, valor, 0..=1)? == 1,
+            "tiempo-frente-corbetas" => {
+                self.corbetas.de_frente = numero(nombre, valor, 0.0..=60.0)?
+            }
+            "tiempo-costado-corbetas" => {
+                self.corbetas.de_perfil = numero(nombre, valor, 0.0..=60.0)?
+            }
+            "dano-torretas-corbetas" => {
+                self.corbetas.dano_torretas = numero(nombre, valor, 0..=50)?
+            }
+            "escudo-torretas-corbetas" => {
+                self.corbetas.rompe_torretas = numero(nombre, valor, 0..=50)?
+            }
+            "cadencia-torretas-corbetas" => {
+                self.corbetas.cadencia_torretas = numero(nombre, valor, 0.1..=10.0)?
+            }
+            "giro-torretas-corbetas" => {
+                self.corbetas.giro_torretas = numero(nombre, valor, 10.0..=360.0)?
+            }
             "color-corbetas" => self.corbetas.color = color(valor)?,
             "color-adorno-corbetas" => self.corbetas.color_adorno = color(valor)?,
             "color-disparos-corbetas" => self.corbetas.color_disparos = color(valor)?,
@@ -1283,6 +1302,13 @@ impl Config {
             "ritmo-cohetes-corbetas" => self.corbetas.ritmo.to_string(),
             "recarga-cohetes-corbetas" => self.corbetas.recarga.to_string(),
             "velocidad-cohetes-corbetas" => self.corbetas.rapidez_cohetes.to_string(),
+            "torretas-corbetas" => (self.corbetas.torretas as u8).to_string(),
+            "tiempo-frente-corbetas" => self.corbetas.de_frente.to_string(),
+            "tiempo-costado-corbetas" => self.corbetas.de_perfil.to_string(),
+            "dano-torretas-corbetas" => self.corbetas.dano_torretas.to_string(),
+            "escudo-torretas-corbetas" => self.corbetas.rompe_torretas.to_string(),
+            "cadencia-torretas-corbetas" => self.corbetas.cadencia_torretas.to_string(),
+            "giro-torretas-corbetas" => self.corbetas.giro_torretas.to_string(),
             "color-corbetas" => nombre_de_color(self.corbetas.color),
             "color-adorno-corbetas" => nombre_de_color(self.corbetas.color_adorno),
             "color-disparos-corbetas" => nombre_de_color(self.corbetas.color_disparos),

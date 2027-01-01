@@ -1,9 +1,11 @@
 //! Las corbetas: dos naves de escolta, una a cada lado de la nave capital. No se mueven de allí hasta que caen bastantes
 //! puntos estratégicos de la cubierta; entonces suben por encima de la nave y van a por el jugador, con cuatro cañones
-//! en el morro y dos lanzaderas de cohetes.
+//! en el morro y dos lanzaderas de cohetes. Por turnos se ponen de perfil y le disparan con las torretas de sus costados.
+//! Nunca se echan una encima de la otra: si se van a cruzar, se esquivan.
 
 mod astillero;
 pub mod modelos;
+pub mod torretas;
 
 use crate::caza::piezas::Pieza;
 use crate::config::Config;
@@ -12,9 +14,10 @@ use crate::freno::Freno;
 use crate::mates::*;
 use crate::nave::{TAMANO, direccion};
 use crate::tablero::Tablero;
-use modelos::{MODELOS, Modelo};
+use modelos::{MODELOS, Modelo, TORRETAS};
 use std::f32::consts::{PI, TAU};
 use std::sync::OnceLock;
+use torretas::{Mueve, Soporte};
 
 /// Los cohetes que caben en cada lanzadera.
 pub const TUBOS: usize = 6;
@@ -27,12 +30,26 @@ const MIRAR_ABAJO: f32 = 0.1;
 const VIRAR: f32 = 0.9;
 const MORRO: [f32; 2] = [-1.0, 0.6];
 const LADEO: f32 = 0.3;
-/// Lo que se separan del frente del jugador, cada una hacia su lado, y lo cerca que se dejan llegar una a otra.
+/// Lo que se separan del frente del jugador, cada una hacia su lado.
 const ABIERTAS: f32 = 0.6;
+/// De perfil, de dónde a dónde pasan por delante de él, y la parte de su velocidad a la que lo hacen.
+const BARRIDO: [f32; 2] = [0.15, 0.95];
+const DE_PASADA: f32 = 0.5;
+/// Lo que se acercan, en veces su escala: el medio largo de su eje y lo que nunca hay menos de eje a eje, y desde dónde
+/// se esquivan, con los segundos que miran por delante y lo que corren de más.
+const EJE: f32 = 0.7;
+const APARTE: f32 = 1.35;
+const ESQUIVA: f32 = 2.7;
+const VER_VENIR: f32 = 4.0;
+const APURO: f32 = 1.3;
+/// Lo que puede faltarle a una torreta para apuntar cuando dispara.
+const AFINA: f32 = 0.07;
 /// Lo que puede desviarse el morro de adonde dispara.
 const PUNTERIA: f32 = 24.0;
 /// Los segundos en los que coge y pierde velocidad.
 const INERCIA: f32 = 1.4;
+/// Y en los que se para si tiene delante algo más alto.
+const FRENAZO: f32 = 0.3;
 
 /// Todo lo que se puede cambiar de ellas.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -78,6 +95,16 @@ pub struct Ajustes {
     pub ritmo: f32,
     pub recarga: f32,
     pub rapidez_cohetes: f32,
+    /// Los segundos que atacan de frente y los que lo hacen de perfil, cada vez. Con 0, nunca de perfil.
+    pub de_frente: f32,
+    pub de_perfil: f32,
+    /// Si llevan torretas; el daño de una andanada de cada una, lo que quita a un escudo y las que disparan por segundo,
+    /// y los grados por segundo que giran.
+    pub torretas: bool,
+    pub dano_torretas: usize,
+    pub rompe_torretas: usize,
+    pub cadencia_torretas: f32,
+    pub giro_torretas: f32,
     /// El del casco, el de las franjas, el de los disparos y el de los motores.
     pub color: u32,
     pub color_adorno: u32,
@@ -116,6 +143,13 @@ impl Default for Ajustes {
             ritmo: 0.25,
             recarga: 5.0,
             rapidez_cohetes: 15.0,
+            de_frente: 8.0,
+            de_perfil: 9.0,
+            torretas: true,
+            dano_torretas: 1,
+            rompe_torretas: 1,
+            cadencia_torretas: 0.5,
+            giro_torretas: 90.0,
             color: 0xF4F6F8,
             color_adorno: 0xF0A030,
             color_disparos: 0xFF8A1E,
@@ -134,14 +168,24 @@ const ANCHO: usize = 32;
 const LARGO: usize = 48;
 
 impl Bulto {
-    fn de(piezas: &[Pieza]) -> Self {
+    fn de(modelo: Modelo) -> Self {
         let mut celdas: Vec<Option<[f32; 2]>> = vec![None; ANCHO * LARGO];
         // Lo fino apenas sobresale, y no se cuenta.
-        for ([a, b, c], ..) in piezas
-            .iter()
-            .filter(|p| !p.fina)
-            .flat_map(|p| &p.triangulos)
-        {
+        fn gruesos(piezas: &[Pieza]) -> impl Iterator<Item = [V3; 3]> {
+            let gruesas = piezas.iter().filter(|p| !p.fina);
+            gruesas.flat_map(|p| &p.triangulos).map(|t| t.0)
+        }
+        // De las torretas, lo que no son los tubos.
+        let suyas = modelo.soportes().iter().flat_map(|s| {
+            (s.clase.partes().iter()).flat_map(move |(parte, mueve)| {
+                let giro = s.giro(*mueve, [0.0; 2]);
+                let cerca = |t: &[V3; 3]| t.iter().all(|p| largo(*p) < 0.13);
+                let suyos = gruesos(&torretas::partes()[*parte]).filter(cerca);
+                suyos.map(move |t| t.map(|p| suma(s.sitio, giro.girar(p))))
+            })
+        });
+        for [a, b, c] in gruesos(modelo.piezas()).chain(suyas) {
+            let (a, b, c) = (&a, &b, &c);
             let (ab, ac) = (resta(*b, *a), resta(*c, *a));
             let n = (largo(ab).max(largo(ac)).max(largo(resta(*c, *b))) / (CELDA * 0.4)).ceil();
             let n = n as usize + 1;
@@ -209,7 +253,7 @@ impl Bulto {
 
 fn bulto(modelo: Modelo) -> &'static Bulto {
     static BULTOS: [OnceLock<Bulto>; 8] = [const { OnceLock::new() }; 8];
-    BULTOS[modelo as usize].get_or_init(|| Bulto::de(modelo.piezas()))
+    BULTOS[modelo as usize].get_or_init(|| Bulto::de(modelo))
 }
 
 /// Una de las dos.
@@ -239,6 +283,26 @@ pub struct Corbeta {
     siguiente: f32,
     /// La menor altura a la que puede estar, y los segundos que faltan para volver a mirarla.
     salva: (f32, f32),
+    /// Si está de perfil, y los segundos que le quedan así o de frente.
+    perfil: Option<Pasada>,
+    quedan: f32,
+    /// De cada torreta, los ángulos a los que apunta y los segundos que le faltan para volver a disparar.
+    torretas: [([f32; 2], f32); TORRETAS],
+}
+
+/// Una pasada de perfil por delante del jugador.
+#[derive(Clone, Copy)]
+struct Pasada {
+    /// Lo que se aparta de su frente, hacia el lado de la corbeta, y hacia dónde va: 1 alejándose y -1 acercándose.
+    va_por: f32,
+    sentido: f32,
+}
+
+/// Lo que una sabe de la otra para no echársele encima.
+#[derive(Clone, Copy)]
+pub struct Vecina {
+    centro: V3,
+    velocidad: V3,
 }
 
 /// Lo que dispara en un instante.
@@ -247,6 +311,7 @@ pub struct Tiros {
     pub canones: bool,
     /// La boca de la que sale un cohete.
     pub cohete: Option<V3>,
+    pub torretas: [bool; TORRETAS],
 }
 
 fn hacia(desde: f32, hasta: f32, tope: f32) -> f32 {
@@ -298,6 +363,10 @@ pub fn escoltas(ajustes: &Ajustes, tablero: &Tablero, azar: &mut Azar) -> Vec<Co
                 turno: 0,
                 siguiente: 0.0,
                 salva: (0.0, 0.0),
+                // Una empieza de frente y la otra de perfil.
+                perfil: None,
+                quedan: [ajustes.de_frente, 0.0][i],
+                torretas: std::array::from_fn(|t| ([0.0; 2], 0.3 * t as f32)),
             }
         })
         .collect()
@@ -309,7 +378,120 @@ pub fn altura(ajustes: &Ajustes, tablero: &Tablero) -> f32 {
     techo * ajustes.altura / 100.0
 }
 
+/// Los dos puntos más cercanos de dos segmentos, cada uno por su centro y su mitad.
+fn puntos_cercanos(a: [V3; 2], b: [V3; 2]) -> [V3; 2] {
+    let en = |s: [V3; 2], k: f32| suma(s[0], por(s[1], k));
+    let junto =
+        |s: [V3; 2], p: V3| (escalar(resta(p, s[0]), s[1]) / escalar(s[1], s[1])).clamp(-1.0, 1.0);
+    // De uno a otro se acerca enseguida, salvo si van casi a la par: entonces, desde los dos extremos.
+    let desde = |k: f32| {
+        let mut k = k;
+        for _ in 0..12 {
+            k = junto(a, en(b, junto(b, en(a, k))));
+        }
+        [en(a, k), en(b, junto(b, en(a, k)))]
+    };
+    let [p, q] = [-1.0, 1.0].map(desde);
+    let lejos = |p: &[V3; 2]| largo(resta(p[1], p[0]));
+    if lejos(&p) < lejos(&q) { p } else { q }
+}
+
+/// Lo que hay de eje a eje de dos corbetas, menos lo que tiene que haber: por debajo de 0 se tocarían.
+pub fn holgura(a: &Corbeta, b: &Corbeta) -> f32 {
+    let [p, q] = puntos_cercanos(a.eje(), b.eje());
+    largo(resta(q, p)) - APARTE * (a.escala + b.escala) / 2.0
+}
+
+/// Si los cascos de dos, tal como son, se meten uno en otro.
+#[cfg(test)]
+pub fn se_tocan(a: &Corbeta, b: &Corbeta) -> bool {
+    bulto(a.modelo).celdas.iter().enumerate().any(|(n, celda)| {
+        celda.is_some_and(|[abajo, arriba]| {
+            let en = |n: usize, total: usize| (n as f32 + 0.5 - total as f32 / 2.0) * CELDA;
+            [abajo, arriba]
+                .iter()
+                .any(|y| b.toca(a.en([en(n % ANCHO, ANCHO), *y, en(n / ANCHO, LARGO)]), 0.0))
+        })
+    })
+}
+
+/// Si, a pesar de esquivarse, dos se han acercado demasiado, las separa a lo ancho lo justo. La que escolta no se mueve.
+pub fn separar(corbetas: &mut [Corbeta]) {
+    let [a, b] = corbetas else { return };
+    let partes = match (a.activa, b.activa) {
+        // Una que aún va baja no se echa a un lado, que puede tener algo más alto que ella: se aparta la otra.
+        (true, true) if a.baja() != b.baja() => [b.baja() as u8 as f32, a.baja() as u8 as f32],
+        (true, true) => [0.5, 0.5],
+        (true, false) => [1.0, 0.0],
+        (false, true) => [0.0, 1.0],
+        (false, false) => return,
+    };
+    for _ in 0..4 {
+        if holgura(a, b) >= 0.0 {
+            return;
+        }
+        let aparte = APARTE * (a.escala + b.escala) / 2.0 + 0.01;
+        let [p, q] = puntos_cercanos(a.eje(), b.eje());
+        let [x, y, z] = resta(q, p);
+        // Hacia los lados: por debajo tienen la nave, y por arriba se acaba el cielo.
+        let mut lado = [x, 0.0, z];
+        if largo(lado) < 0.05 {
+            let [x, _, z] = resta(b.centro, a.centro);
+            lado = [x, 0.0, z];
+        }
+        let hacia = match largo(lado) {
+            lejos if lejos < 0.05 => [1.0, 0.0, 0.0],
+            lejos => por(lado, 1.0 / lejos),
+        };
+        let falta = (aparte * aparte - y * y).max(0.0).sqrt() - x.hypot(z);
+        for (c, signo, parte) in [(&mut *a, -1.0, partes[0]), (&mut *b, 1.0, partes[1])] {
+            c.centro = suma(c.centro, por(hacia, signo * parte * falta.max(0.01)));
+            // Lo que iba hacia la otra se pierde.
+            let contra = escalar(c.velocidad, hacia) * signo;
+            if contra < 0.0 {
+                c.velocidad = resta(c.velocidad, por(hacia, contra * signo));
+            }
+        }
+    }
+}
+
 impl Corbeta {
+    /// Su eje, de popa a proa: el centro y su mitad.
+    fn eje(&self) -> [V3; 2] {
+        [self.centro, por(self.frente(), EJE * self.escala)]
+    }
+
+    /// Si se ha puesto de perfil.
+    #[cfg(test)]
+    pub fn de_perfil(&self) -> bool {
+        self.perfil.is_some()
+    }
+
+    pub fn vecina(&self) -> Vecina {
+        Vecina {
+            centro: self.centro,
+            velocidad: self.velocidad,
+        }
+    }
+
+    /// Las torretas que conserva, con los ángulos a los que apunta cada una.
+    pub fn torretas(
+        &self,
+        ajustes: &Ajustes,
+    ) -> impl Iterator<Item = (usize, &'static Soporte, [f32; 2])> {
+        let suyas = self.modelo.soportes().iter().enumerate();
+        suyas
+            .filter(|(_, s)| ajustes.torretas && self.conserva(s.placa, ajustes.vida))
+            .map(|(i, s)| (i, s, self.torretas[i].0))
+    }
+
+    /// Las bocas de una torreta.
+    pub fn bocas_de_torreta(&self, cual: usize) -> impl Iterator<Item = V3> {
+        let s = &self.modelo.soportes()[cual];
+        let bocas = s.clase.bocas().iter();
+        bocas.map(move |p| self.en(s.en(self.torretas[cual].0, *p)))
+    }
+
     pub fn giro(&self) -> Giro {
         Giro::new([0.0, 0.0, 1.0], self.alabeo)
             .luego(Giro::new([1.0, 0.0, 0.0], self.alza))
@@ -385,6 +567,7 @@ impl Corbeta {
         config: &Config,
         tablero: &Tablero,
         jugador: Option<Jugador>,
+        otra: Option<Vecina>,
     ) -> Tiros {
         let a = &config.corbetas;
         self.tocado += segundos;
@@ -401,17 +584,96 @@ impl Corbeta {
         }
         self.espera = (self.espera - segundos).max(0.0);
         self.siguiente = (self.siguiente - segundos).max(0.0);
-        self.volar(segundos, a, tablero, jugador);
-        jugador.map_or_else(Tiros::default, |j| self.disparar(a, tablero, j))
+        self.turnarse(segundos, a, jugador);
+        self.volar(segundos, a, tablero, jugador, otra);
+        let mut tiros = jugador.map_or_else(Tiros::default, |j| self.disparar(a, tablero, j));
+        tiros.torretas = self.apuntar(segundos, a, tablero, jugador);
+        tiros
     }
 
-    fn volar(&mut self, segundos: f32, a: &Ajustes, tablero: &Tablero, jugador: Option<Jugador>) {
+    /// Pasa de atacar de frente a hacerlo de perfil, y al revés. Solo cuenta el tiempo que está cerca del jugador.
+    fn turnarse(&mut self, segundos: f32, a: &Ajustes, jugador: Option<Jugador>) {
+        let Some(j) = jugador.filter(|_| a.de_perfil > 0.0) else {
+            self.perfil = None;
+            return;
+        };
+        let [x, _, z] = resta(self.centro, j.centro);
+        if x.hypot(z) > 1.6 * a.distancia {
+            return;
+        }
+        self.quedan -= segundos;
+        if self.quedan > 0.0 {
+            return;
+        }
+        if self.perfil.take().is_some() && a.de_frente > 0.0 {
+            self.quedan = a.de_frente;
+            return;
+        }
+        let suyo = vuelta(j.frente[0].atan2(-j.frente[2]), x.atan2(-z)) * self.lado;
+        let medio = (BARRIDO[0] + BARRIDO[1]) / 2.0;
+        self.quedan = a.de_perfil;
+        self.perfil = Some(Pasada {
+            va_por: suyo.clamp(BARRIDO[0], BARRIDO[1]),
+            sentido: if suyo < medio { 1.0 } else { -1.0 },
+        });
+    }
+
+    /// Lo que se aparta de por donde va para no cruzarse con la otra.
+    fn esquivar(&self, quiere: V3, tope: f32, otra: Vecina) -> V3 {
+        let hasta = resta(otra.centro, self.centro);
+        let acerca = resta(otra.velocidad, quiere);
+        // Lo más cerca que van a estar si siguen así.
+        let v2 = escalar(acerca, acerca);
+        let cuando = match v2 > 1e-3 {
+            true => (-escalar(hasta, acerca) / v2).clamp(0.0, VER_VENIR),
+            false => 0.0,
+        };
+        let pasa = suma(hasta, por(acerca, cuando));
+        let margen = ESQUIVA * self.escala;
+        let apuro = |lejos: f32| (1.0 - lejos / margen).clamp(0.0, 1.0);
+        let (luego, ahora) = (apuro(largo(pasa)), apuro(largo(hasta)));
+        if luego.max(ahora) <= 0.0 {
+            return quiere;
+        }
+        let llano = |[x, _, z]: V3| match x.hypot(z) {
+            n if n < 0.01 => [self.lado, 0.0, 0.0],
+            n => [x / n, 0.0, z / n],
+        };
+        let hacia = llano(hasta);
+        // Cada una a su derecha, para rodearse, y más lejos cuanto más cerca están.
+        let derecha = [-hacia[2], 0.0, hacia[0]];
+        let aparta = suma(por(derecha, 1.4 * luego), por(hacia, -2.0 * ahora));
+        let va = suma(quiere, por(aparta, tope));
+        // Y una pasa por encima de la otra.
+        let va = [
+            va[0],
+            va[1] + 0.6 * tope * self.lado.max(0.0) * luego,
+            va[2],
+        ];
+        let corre = largo(va);
+        por(va, (tope * APURO / corre.max(0.01)).min(1.0))
+    }
+
+    fn volar(
+        &mut self,
+        segundos: f32,
+        a: &Ajustes,
+        tablero: &Tablero,
+        jugador: Option<Jugador>,
+        otra: Option<Vecina>,
+    ) {
         let techo = altura(a, tablero);
+        if let Some(pasada) = &mut self.perfil {
+            let paso = DE_PASADA * a.velocidad / a.distancia * segundos;
+            let va = pasada.va_por + pasada.sentido * paso;
+            pasada.va_por = va.clamp(BARRIDO[0], BARRIDO[1]);
+        }
         let mut meta = match jugador {
             // Delante de él, cada una hacia su lado: así las ve venir.
             Some(j) => {
                 let [x, _, z] = j.frente;
-                let rumbo = x.atan2(-z) + ABIERTAS * self.lado;
+                let aparte = self.perfil.map_or(ABIERTAS, |p| p.va_por);
+                let rumbo = x.atan2(-z) + aparte * self.lado;
                 self.ronda = rumbo;
                 suma(j.centro, por(direccion(rumbo, 0.0), a.distancia))
             }
@@ -437,26 +699,51 @@ impl Corbeta {
         // Por encima del jugador, pero sin rozar lo que tiene debajo ni lo que se va a encontrar.
         self.salva.1 -= segundos;
         if self.salva.1 <= 0.0 {
-            self.salva = (self.salva(tablero, [falta[0], 0.0, falta[2]]), MIRAR_ABAJO);
+            // Hacia donde quiere ir y, si se aparta de la otra, también hacia donde va.
+            let [x, _, z] = self.velocidad;
+            let alto = self.salva(tablero, [falta[0], 0.0, falta[2]]);
+            let alto = alto.max(self.salva(tablero, [x, 0.0, z]));
+            self.salva = (alto, MIRAR_ABAJO);
         }
         let salva = self.salva.0;
         let encima = jugador.map_or(techo, |j| j.centro[1] + a.encima);
         falta[1] = encima.max(salva).min(techo) - self.centro[1];
-        if self.centro[1] < salva - 1.0 {
+        if self.baja() {
             (falta[0], falta[2]) = (0.0, 0.0);
         }
         // Frena al llegar.
         let lejos = largo(falta);
         let quiere = por(unitario(falta), a.velocidad * (lejos / 5.0).min(1.0));
-        let quiere = if lejos < 0.01 { [0.0; 3] } else { quiere };
+        let mut quiere = if lejos < 0.01 { [0.0; 3] } else { quiere };
+        // Si está baja, primero sube: no se aparta hacia un edificio.
+        if let Some(otra) = otra.filter(|_| !self.baja()) {
+            quiere = self.esquivar(quiere, a.velocidad, otra);
+            // Ni más abajo de la cuenta.
+            quiere[1] = quiere[1].max(((salva - self.centro[1]) * 2.0).min(0.0));
+        }
+        // Ni más arriba: frena antes de llegar, que tiene inercia, y si se ha pasado, baja.
+        quiere[1] = quiere[1].min((techo - self.centro[1]) * 0.5 / INERCIA);
         let parte = (segundos / INERCIA).min(1.0);
         self.velocidad = suma(self.velocidad, por(resta(quiere, self.velocidad), parte));
+        if self.baja() {
+            // Tiene algo más alto delante: hacia los lados frena enseguida.
+            let queda = 1.0 - (segundos / FRENAZO).min(1.0);
+            (self.velocidad[0], self.velocidad[2]) =
+                (self.velocidad[0] * queda, self.velocidad[2] * queda);
+        }
         self.centro = suma(self.centro, por(self.velocidad, segundos));
 
         let mira = match jugador {
             Some(j) => resta(j.centro, self.centro),
             None if lejos > 1.0 => falta,
             None => return,
+        };
+        // De perfil, hacia donde pasa: el jugador le queda a un costado.
+        let costado = self.perfil.map(|p| p.sentido * self.lado);
+        let abajo = (-mira[1]).atan2(mira[0].hypot(mira[2]));
+        let mira = match costado {
+            Some(s) => [s * mira[2], 0.0, -s * mira[0]],
+            None => mira,
         };
         let llano = mira[0].hypot(mira[2]);
         let vira = if llano > 0.5 {
@@ -469,7 +756,14 @@ impl Corbeta {
         let alza = mira[1].atan2(llano).clamp(MORRO[0], MORRO[1]);
         self.alza = hacia(self.alza, if jugador.is_some() { alza } else { 0.0 }, tope);
         let ladeo = -(vira * 1.5).clamp(-1.0, 1.0) * LADEO;
+        // El costado que enseña, algo vuelto hacia el jugador.
+        let ladeo = ladeo - costado.map_or(0.0, |s| s * (0.5 * abajo).clamp(-LADEO, LADEO));
         self.alabeo = hacia(self.alabeo, ladeo, 0.5 * segundos);
+    }
+
+    /// Si aún no ha subido lo bastante para pasar por encima de lo que tiene debajo o delante.
+    fn baja(&self) -> bool {
+        self.centro[1] < self.salva.0 - 1.0
     }
 
     /// La menor altura a la que puede estar yendo hacia un lado.
@@ -500,6 +794,62 @@ impl Corbeta {
         }
         // Con el morro hacia abajo es cuando más baja.
         alto + SALVA + 0.95 * self.escala
+    }
+
+    /// Cada torreta sigue al jugador por su cuenta. Devuelve las que disparan.
+    fn apuntar(
+        &mut self,
+        segundos: f32,
+        a: &Ajustes,
+        tablero: &Tablero,
+        jugador: Option<Jugador>,
+    ) -> [bool; TORRETAS] {
+        let mut tiros = [false; TORRETAS];
+        let suyas: Vec<_> = self.torretas(a).collect();
+        let (giro, al_reves) = (self.giro(), self.giro().al_reves());
+        let tope = a.giro_torretas.to_radians() * segundos;
+        for (i, soporte, [gira, alza]) in suyas {
+            let espera = &mut self.torretas[i].1;
+            *espera = (*espera - segundos).max(0.0);
+            let lista = *espera == 0.0;
+            let (giros, [baja, sube]) = soporte.clase.topes();
+            let sitio = self.en(soporte.sitio);
+            let hacia_el = jugador.map(|j| {
+                let blanco = j.donde_girara(sitio, a.rapidez, a.correccion / 100.0);
+                al_reves.girar(resta(blanco, sitio))
+            });
+            let [x, y] = hacia_el.map_or([0.0; 2], |h| soporte.angulos(h));
+            let (quiere, sube) = (x.clamp(-giros, giros), y.clamp(baja, sube));
+            // La cúpula da la vuelta por el lado más corto.
+            let falta = match giros >= PI {
+                true => vuelta(gira, quiere),
+                false => quiere - gira,
+            };
+            let gira = vuelta(0.0, gira + falta.clamp(-tope, tope));
+            let ahora = [gira, hacia(alza, sube, tope)];
+            self.torretas[i].0 = ahora;
+            let (Some(j), Some(h)) = (jugador, hacia_el) else {
+                continue;
+            };
+            let canon = soporte.giro(Mueve::Apunta, ahora).girar([0.0, 0.0, -1.0]);
+            let mira = resta(j.centro, sitio);
+            let me_mira =
+                !a.cara_a_cara || dentro_del_cono(j.frente, por(mira, -1.0), j.frentes[0]);
+            if lista
+                && me_mira
+                && largo(mira) < a.alcance
+                && largo(resta(canon, unitario(h))) < AFINA
+                && se_ven(
+                    tablero,
+                    suma(sitio, por(giro.girar(canon), 0.3 * self.escala)),
+                    j.centro,
+                )
+            {
+                self.torretas[i].1 = 1.0 / a.cadencia_torretas;
+                tiros[i] = true;
+            }
+        }
+        tiros
     }
 
     fn disparar(&mut self, a: &Ajustes, tablero: &Tablero, j: Jugador) -> Tiros {
@@ -572,6 +922,34 @@ mod tests {
             let todos = piezas.iter().flat_map(|p| &p.triangulos).flat_map(|t| t.0);
             for p in todos {
                 assert!(p[0].abs() < 0.8 && p[1].abs() < 0.6 && p[2].abs() < 1.2);
+            }
+        }
+    }
+
+    #[test]
+    fn cada_modelo_lleva_seis_torretas_centradas_y_que_apuntan_a_donde_dicen() {
+        for modelo in MODELOS {
+            let [a, b, c, d, arriba, abajo] = modelo.soportes();
+            for (uno, otro) in [(a, c), (b, d)] {
+                let [x, y, z] = uno.sitio;
+                assert!(x > 0.3 && otro.sitio == [-x, y, z], "{modelo:?}");
+            }
+            assert!(a.sitio[2] + 0.35 < b.sitio[2], "{modelo:?}");
+            assert!(arriba.sitio[0] == 0.0 && abajo.sitio[0] == 0.0);
+            assert!(arriba.sitio[1] > 0.3 && abajo.sitio[1] < -0.2);
+            for s in modelo.soportes() {
+                // No flotan: su pie llega al casco.
+                let fuera = s.puesta.girar(match s.clase {
+                    torretas::Clase::Lateral => [0.0, 0.0, -1.0],
+                    torretas::Clase::Cupula => [0.0, 1.0, 0.0],
+                });
+                let pie = resta(s.sitio, por(fuera, 0.13));
+                assert!(bulto(modelo).mas_cerca(pie, 0.05).is_some(), "{modelo:?}");
+                for hacia in [[0.3, 0.2, -0.9], [-0.8, 0.5, 0.1], [0.6, -0.7, 0.3]] {
+                    let mira = s.giro(Mueve::Apunta, s.angulos(hacia));
+                    let canon = mira.girar([0.0, 0.0, -1.0]);
+                    assert!(largo(resta(canon, unitario(hacia))) < 1e-3);
+                }
             }
         }
     }

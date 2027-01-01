@@ -4,13 +4,34 @@
 pub mod mecha { #[path="/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/mecha/piezas.rs"] pub mod piezas; }
 pub mod caza { #[path="/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/caza/piezas.rs"] pub mod piezas; }
 pub mod disenos;
-pub mod corbetas { #[path="/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/corbetas/astillero.rs"] pub mod astillero; #[path="/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/corbetas/modelos.rs"] pub mod modelos; }
+pub mod corbetas { #[path="/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/corbetas/astillero.rs"] pub mod astillero; #[path="/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/corbetas/torretas.rs"] pub mod torretas; #[path="/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/workspaces/lab/UltraWing/src/corbetas/modelos.rs"] pub mod modelos; }
 use mates::*;
 fn st(a:f32,b:f32,x:f32)->f32{let t=((x-a)/(b-a)).clamp(0.0,1.0);t*t*(3.0-2.0*t)}
+fn alturas(){ for d in corbetas::modelos::MODELOS {
+ println!("== {} lanz {:?}",d.nombre(),d.lanzaderas()[0]);
+ // muestras de las piezas gruesas
+ let mut ps:Vec<V3>=vec![]; for p in d.piezas().iter().filter(|p|!p.fina){for (t,..) in &p.triangulos{let (ab,ac)=(resta(t[1],t[0]),resta(t[2],t[0]));let n=((largo(ab).max(largo(ac)))/0.012).ceil() as usize+1;for i in 0..=n{for j in 0..=n-i{ps.push(suma(t[0],suma(por(ab,i as f32/n as f32),por(ac,j as f32/n as f32))))}}}}
+ for lado in [1.0f32,-1.0]{ let mut l=String::new(); let mut z=-0.7f32; while z<=0.8 { let cerca:Vec<&V3>=ps.iter().filter(|p|p[0].hypot(p[2]-z)<0.15&&p[1]*lado>0.0).collect();
+   // altura mayor en cada sector
+   let mut alt=[0.0f32;12]; for p in cerca{let a=((p[0].atan2(p[2]-z)/std::f32::consts::TAU+0.5)*6.0) as usize%6; let k=a+if p[0].hypot(p[2]-z)>0.09{6}else{0}; alt[k]=alt[k].max(p[1]*lado)}
+   let (mi,ma)=(alt.iter().cloned().fold(9.0,f32::min),alt.iter().cloned().fold(0.0,f32::max)); l+=&format!("{:.1}:{:.2}-{:.2} ",z,mi,ma); z+=0.1;} println!(" {} {l}",if lado>0.0{"arriba"}else{"abajo "}); }
+ for y in [-0.12f32,-0.06,0.0,0.06,0.12]{ let mut l=String::new(); let mut z=-0.8f32; while z<=0.85 { let mut alt=[0.0f32;8]; for p in ps.iter().filter(|p|p[0]>0.0&&(p[1]-y).hypot(p[2]-z)<0.1){let a=(((p[1]-y).atan2(p[2]-z)/std::f32::consts::TAU+0.5)*8.0) as usize%8; alt[a]=alt[a].max(p[0])}
+   let (mi,ma)=(alt.iter().cloned().fold(9.0,f32::min),alt.iter().cloned().fold(0.0,f32::max)); l+=&format!("{:.1}:{:.2}-{:.2} ",z,mi,ma); z+=0.1;} println!(" lado y{y:5.2} {l}"); }
+}}
 // v <nave> <salida.ppm> <w> <h> ojo hacia fov [fondo rrggbb] [detalles 0/1]
 fn main(){
- let a:Vec<String>=std::env::args().collect();
- let cual:usize=a[1].parse().unwrap(); let d=corbetas::modelos::MODELOS[cual];
+ let a:Vec<String>=std::env::args().collect(); if a[1]=="alt"{return alturas()}
+ let sola=a[1].starts_with('t'); let cual:usize=a[1].trim_start_matches('t').parse().unwrap(); let d=corbetas::modelos::MODELOS[if sola{0}else{cual}];
+ use corbetas::torretas::{self as to_,Clase,Mueve};
+ let ang=std::env::var("ANG").map(|s|{let n:Vec<f32>=s.split(',').map(|n|n.parse::<f32>().unwrap().to_radians()).collect();[n[0],n[1]]}).unwrap_or([0.0;2]);
+ let mut todo:Vec<([f32;32],[V3;3],[bool;3],Option<[V3;3]>,usize,bool)>=Vec::new();
+ let tc=to_::tonos([0.97,0.98,1.0]);
+ if sola { let c=[Clase::Lateral,Clase::Cupula][cual]; let k=1.0/[0.052,0.062][cual];
+  for (i,m) in c.partes(){ let g=match m{Mueve::Nada=>Giro::default(),Mueve::Gira=>Giro::new([0.0,1.0,0.0],-ang[0]),Mueve::Apunta=>Giro::new([1.0,0.0,0.0],ang[1]).luego(Giro::new([0.0,1.0,0.0],-ang[0]))};
+   for p in &to_::partes()[*i]{for (t,l,n) in &p.triangulos{todo.push((tc,t.map(|v|por(g.girar(v),k)),*l,n.map(|n|n.map(|n|g.girar(n))),p.tono,p.fina))}}}
+ } else { let tn=d.tonos([1.0;3],[0.94,0.63,0.19],1.0); for p in d.piezas(){for (t,l,n) in &p.triangulos{todo.push((tn,*t,*l,*n,p.tono,p.fina))}}
+  if std::env::var("SIN").is_err(){ for s in d.soportes(){ for (i,m) in s.clase.partes(){ let g=s.giro(*m,ang); for p in &to_::partes()[*i]{for (t,l,n) in &p.triangulos{todo.push((tc,t.map(|v|suma(s.sitio,g.girar(v))),*l,n.map(|n|n.map(|n|g.girar(n))),p.tono,p.fina))}}}}}
+ }
  let (w,h):(usize,usize)=(a[3].parse().unwrap(),a[4].parse().unwrap());
  let v3=|s:&str|{let n:Vec<f32>=s.split(',').map(|n|n.parse().unwrap()).collect();[n[0],n[1],n[2]]};
  let (ojo,ha,fov)=(v3(&a[5]),v3(&a[6]),a[7].parse::<f32>().unwrap());
@@ -21,10 +42,9 @@ fn main(){
  let f=unitario(resta(ha,ojo)); let r=unitario(vectorial(f,alto)); let u=vectorial(r,f);
  let e=1.0/(fov.to_radians()/2.0).tan(); let esc=hh as f32/2.0;
  let mut z=vec![0.0f32;ww*hh]; let mut im=vec![rgb(bg);ww*hh];
- let tonos=d.tonos(rgb(0xFFFFFF),rgb(0xF0A030),1.0);
- let ar=rgb(0x24272C); let (anc,bri)=(0.0016f32,0.6f32);
+ let ar=rgb(0x24272C); let (anc,bri)=(if sola{0.012f32}else{0.0016f32},0.6f32);
  let mut n=0; let mut nf=0; let mut m=[0.0f32;3];
- for p in d.piezas(){ for (t,l,nn) in &p.triangulos { n+=1; if p.fina{nf+=1}
+ { for (tonos,t,l,nn,ptono,pfina) in &todo { n+=1; if *pfina{nf+=1}
   for v in t{for i in 0..3{m[i]=m[i].max(v[i].abs())}}
   let nc=unitario(vectorial(resta(t[1],t[0]),resta(t[2],t[0])));
   if escalar(nc,resta(ojo,t[0]))<=0.0 {continue}
@@ -35,7 +55,7 @@ fn main(){
   let det=(pr[1][0]-pr[0][0])*(pr[2][1]-pr[0][1])-(pr[2][0]-pr[0][0])*(pr[1][1]-pr[0][1]);
   if det.abs()<1e-6{continue}
   let mn=|k:usize|pr.iter().map(|p|p[k]).fold(1e9,f32::min).max(0.0) as usize; let mx=|k:usize,t:usize|(pr.iter().map(|p|p[k]).fold(-1e9,f32::max).max(0.0) as usize+1).min(t);
-  let to=&tonos[4*p.tono..4*p.tono+4];
+  let to=&tonos[4*ptono..4*ptono+4];
   for y in mn(1)..mx(1,hh){for x in mn(0)..mx(0,ww){
    let (px,py)=(x as f32+0.5,y as f32+0.5);
    let b1=((px-pr[0][0])*(pr[2][1]-pr[0][1])-(pr[2][0]-pr[0][0])*(py-pr[0][1]))/det;

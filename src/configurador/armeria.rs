@@ -208,7 +208,7 @@ const DE_LAS_NAVES: [&str; 3] = ["Weapons", "Defence", "Flight and colours"];
 const DE_LOS_MECHAS: [&str; 3] = ["Weapons", "Defence", "Movement and colours"];
 
 /// Las de las corbetas.
-const DE_LAS_CORBETAS: [&str; 3] = ["Behaviour", "Defence and colours", "Weapons"];
+const DE_LAS_CORBETAS: [&str; 4] = ["Behaviour", "Defence and colours", "Weapons", "Turrets"];
 
 fn trozo(l: Lienzo, [x, y, ancho, alto]: [f32; 4]) -> Rect {
     l.rect(x, y, ancho, alto)
@@ -324,11 +324,15 @@ impl Configurador {
     fn pestanas(&mut self, ui: &egui::Ui, l: Lienzo, pagina: &Pagina) {
         let puesta = self.pestana_de(pagina);
         let suyas = pestanas_de(pagina);
-        // Las tres de las naves caben en el ancho de las filas.
-        let ancho = if suyas.len() > 2 { 198.0 } else { 206.0 };
+        // Caben en el ancho de las filas: a su derecha va la foto.
+        let (ancho, letra) = match suyas.len() {
+            0..=2 => (206.0, 14.0),
+            3 => (198.0, 14.0),
+            _ => (147.0, 11.5),
+        };
         for (i, nombre) in suyas.iter().enumerate() {
             let zona = l.rect(290.0 + i as f32 * (ancho + 6.0), 62.0, ancho, 29.0);
-            if l.boton_de(ui, zona, nombre, puesta == i, 14.0) {
+            if l.boton_de(ui, zona, nombre, puesta == i, letra) {
                 (self.pestana, self.mirado) = (i, None);
                 self.mensaje.clear();
             }
