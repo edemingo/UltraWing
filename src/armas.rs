@@ -297,7 +297,7 @@ pub struct Ayuda {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::nave::{MODELOS, Modelo};
+    use crate::nave::{Modelo, TODOS};
 
     fn con(nave: Modelo) -> Config {
         Config {
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn todas_empiezan_llenas_y_una_ayuda_llena_la_suya() {
-        for nave in MODELOS {
+        for nave in TODOS {
             let config = con(nave);
             let mut a = Arsenal::new(&config);
             for arma in ARMAS {

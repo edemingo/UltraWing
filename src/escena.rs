@@ -21,9 +21,10 @@ use crate::mates::*;
 use crate::mecha::{
     self, Hechura, Mecha,
     piezas::{Pieza as PiezaDeMecha, Tono as DelMecha},
+    pilotables,
 };
 use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
-use crate::nave::{ENDEREZA, MODELOS, TAMANO, ladeo_de};
+use crate::nave::{ENDEREZA, MECHAS, MODELOS, TAMANO, ladeo_de};
 use crate::objetivos::{self, Meta};
 use crate::tablero::Tablero;
 use crate::torre::piezas::{
@@ -1827,14 +1828,15 @@ struct Estampa {
     vivas: [f32; PLACAS],
     /// De lejos, sin los detalles, que no se distinguen.
     cerca: bool,
-    hechura: Hechura,
+    /// Cuál de las mallas: las de los enemigos, en el orden de `Hechura`, y detrás las de los mechas del jugador.
+    cual: usize,
     filo: Filo,
 }
 
 const TONOS: usize = mecha::piezas::TONOS;
 const PLACAS: usize = 6;
 // Los que caben en el shader.
-const _: () = assert!(mecha::piezas::HUESOS == 19);
+const _: () = assert!(pilotables::SUS_HUESOS == 20 && pilotables::PLACAS == PLACAS);
 
 impl Estampa {
     fn new(mecha: &Mecha, cuerpo: &Cuerpo, color: V3, brillo: f32, cerca: bool) -> Self {
@@ -1891,7 +1893,7 @@ impl Estampa {
             tonos,
             vivas: std::array::from_fn(|i| cuerpo.solido.conserva(i) as u8 as f32),
             cerca,
-            hechura,
+            cual: hechura as usize,
             filo: if tanque || rojiblanco {
                 DE_LOS_TANQUES
             } else {
@@ -1969,20 +1971,44 @@ fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> V
         .collect()
 }
 
-/// La del jugador, si no espera a volver.
+fn filo_de(ficha: &Ficha) -> Filo {
+    Filo {
+        color: rgb(ficha.color_aristas),
+        ancho: ficha.ancho_aristas / 1000.0,
+        luz: ficha.brillo_aristas / 100.0,
+    }
+}
+
+/// La del mecha del jugador, si lleva uno y no espera a volver.
+fn estampa_del_mecha(mundo: &Mundo, ficha: &Ficha) -> Option<Estampa> {
+    let andante = mundo.andante.as_ref().filter(|_| mundo.vivo())?;
+    let cual = mundo.modelo().mecha()?;
+    let (giro, pies) = (mundo.giro_del_mecha(), mundo.pies());
+    Some(Estampa {
+        huesos: (andante.cuerpo.huesos().iter())
+            .flat_map(|hueso| mecha::matriz(&mecha::girado(hueso, giro, pies), pilotables::TAMANO))
+            .collect(),
+        tonos: pilotables::tonos(cual, rgb(ficha.color), mundo.brillo()),
+        vivas: std::array::from_fn(|i| mundo.cuerpo.solido.conserva(i) as u8 as f32),
+        cerca: true,
+        cual: Hechura::PIEZAS.len() + cual,
+        filo: filo_de(ficha),
+    })
+}
+
+/// La de la nave del jugador, si no espera a volver.
 fn estampa_del_jugador(mundo: &Mundo, ficha: &Ficha) -> Option<EstampaDeNave> {
     let modelo = mundo.modelo();
+    if modelo.mecha().is_some() {
+        return None;
+    }
     mundo.vivo().then(|| EstampaDeNave {
         cual: caza::MODELOS.len() + aerodeslizador::MODELOS.len() + modelo as usize,
         postura: postura(mundo.nave.giro(), TAMANO, mundo.centro()),
         tonos: modelo.tonos(rgb(ficha.color), mundo.brillo()),
         vivas: std::array::from_fn(|i| mundo.cuerpo.solido.conserva(i) as u8 as f32),
         cerca: true,
-        filo: Filo {
-            color: rgb(ficha.color_aristas),
-            ancho: ficha.ancho_aristas / 1000.0,
-            luz: ficha.brillo_aristas / 100.0,
-        },
+        filo: filo_de(ficha),
     })
 }
 
@@ -2326,6 +2352,48 @@ fn luz_de_los_hangares(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
     }
 }
 
+/// Los repulsores de la espalda del mecha: dos discos que se encienden y un chorro corto de luz, sin fuego.
+fn luz_de_los_repulsores(malla: &mut Malla, mundo: &Mundo, camara: &Camara) {
+    let Some(andante) = &mundo.andante else {
+        return;
+    };
+    let fuerza = andante.cuerpo.chorro;
+    if fuerza < 0.02 {
+        return;
+    }
+    const AZUL: V3 = [0.45, 0.78, 1.0];
+    const BLANCO: V3 = [0.86, 0.96, 1.0];
+    let late = 1.0 + 0.1 * (mundo.reloj * 47.0).sin() + 0.06 * (mundo.reloj * 71.0).sin();
+    let fuerza = fuerza * late;
+    for [sitio, hacia] in mundo.repulsores() {
+        let en = |lejos: f32| suma(sitio, por(hacia, lejos));
+        malla.halo(
+            camara,
+            en(0.05),
+            0.2 + 0.1 * fuerza.min(2.0),
+            AZUL,
+            0.75 * fuerza.min(1.4),
+        );
+        malla.halo(camara, en(0.03), 0.1, BLANCO, 1.1 * fuerza.min(1.2));
+        malla.estela(
+            camara,
+            en(0.2 + 0.42 * fuerza),
+            en(0.0),
+            0.075,
+            AZUL,
+            1.1 * fuerza.min(1.3),
+        );
+        malla.estela(
+            camara,
+            en(0.1 + 0.2 * fuerza),
+            en(0.0),
+            0.04,
+            BLANCO,
+            1.2 * fuerza.min(1.3),
+        );
+    }
+}
+
 /// Un resplandor que mide más que esto es el de algo grande: un objetivo o una torre.
 const GRANDE: f32 = 3.0;
 
@@ -2353,6 +2421,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             let cola = en(hasta + corre * empuje);
             malla.estela(camara, cola, en(desde), ancho, fuego, 1.3);
         }
+        luz_de_los_repulsores(&mut malla, mundo, camara);
         for cual in 0..2 {
             malla.hilo(camara, mundo.estela.hilo(cual), 0.05, claro(color));
         }
@@ -2566,7 +2635,7 @@ uniform mat4 u_matriz;
 uniform highp int u_modo;
 uniform vec3 u_ojo;
 // Un mecha, una torre o un caza: la postura de sus huesos, los colores con su brillo y las placas que conserva.
-uniform mat4 u_huesos[19];
+uniform mat4 u_huesos[20];
 uniform vec4 u_tonos[9];
 uniform float u_vivas[20];
 // Lo que hay del centro de una arista a su borde, como poco, por hueco de distancia.
@@ -3242,7 +3311,7 @@ impl Pintor {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &m.huesos);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &m.tonos);
                 gl.uniform_1_f32_slice(donde[2].as_ref(), &m.vivas);
-                let (malla, detalles) = &self.mechas[m.hechura as usize];
+                let (malla, detalles) = &self.mechas[m.cual];
                 let cuantos = if m.cerca { malla.vertices } else { *detalles };
                 malla.dibujar_solo(gl, cuantos);
             }
@@ -3355,8 +3424,13 @@ impl Escena {
         let (config, tablero) = &niveles[nivel];
         let flota = Flota::new(niveles, nivel);
         let mut mechas = Vec::new();
-        for piezas in Hechura::PIEZAS {
-            let (piezas, detalles) = malla_del_mecha(piezas());
+        let suyos = (MECHAS.iter().filter_map(|m| m.mecha())).map(pilotables::piezas);
+        for piezas in Hechura::PIEZAS
+            .map(|piezas| piezas())
+            .into_iter()
+            .chain(suyos)
+        {
+            let (piezas, detalles) = malla_del_mecha(piezas);
             let mut malla = Buffer::new(gl)?;
             malla.cargar(gl, &piezas);
             mechas.push((malla, detalles));
@@ -3580,7 +3654,9 @@ impl Escena {
             dianas: malla_dianas(mundo, camara.ojo, self.color_dianas, self.color_objetivos),
             descarga: malla_descarga(mundo, camara, rgb(self.ficha.color)),
             torres: estampas_de_torres(mundo, camara, zona.aspect_ratio(), &self.ventanas),
-            mechas: estampas(mundo, camara, zona.aspect_ratio()),
+            mechas: (estampas(mundo, camara, zona.aspect_ratio()).into_iter())
+                .chain(estampa_del_mecha(mundo, &self.ficha))
+                .collect(),
             naves: (estampas_de_naves(mundo, camara, zona.aspect_ratio()).into_iter())
                 .chain(estampas_de_corbetas(mundo, &self.corbetas, camara.ojo))
                 .chain(estampa_del_jugador(mundo, &self.ficha))

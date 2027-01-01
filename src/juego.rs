@@ -9,7 +9,7 @@ use crate::escena::{Camara, Escena};
 use crate::flota::Camino;
 use crate::hangar::{Hangar, Salida};
 use crate::idioma::{self, con, t};
-use crate::mates::{Azar, V3, largo, por, resta, suma};
+use crate::mates::{Azar, V3, largo, por, resta, suma, unitario};
 use crate::mundo::{self, Final, Mundo, Ordenes};
 use crate::nave::Modelo;
 use crate::objetivos::{Meta, Objetivo};
@@ -248,18 +248,27 @@ impl Juego {
         if self.mundo.fin() != Some(Final::Victoria) {
             return;
         }
-        self.mundo.nave.enderezar();
+        self.mundo.emprender();
         self.camara.enderezar();
         let tablero = &self.mundo.tablero;
         let desde = self.mundo.centro();
         let camino = Camino::new(&self.niveles, self.nivel, desde);
         let nave = &self.mundo.nave;
-        let cual = match self.config.escena_final {
-            EscenaFinal::Aleatoria => viaje::Escena::sortear(self.ultima_escena, &mut Azar::new()),
+        let mecha = self.mundo.andante.is_some();
+        let elegida = match mecha {
+            true => self.config.escena_final_mechas,
+            false => self.config.escena_final,
+        };
+        let cual = match elegida {
+            EscenaFinal::Aleatoria => {
+                viaje::Escena::sortear(self.ultima_escena, mecha, &mut Azar::new())
+            }
             EscenaFinal::Una(escena) => escena,
         };
         self.ultima_escena = Some(cual);
-        let viaje = Viaje::new(desde, nave, tablero, self.nivel, camino.as_ref(), cual);
+        let (venia, de_pie) = self.mundo.como_estaba();
+        let viaje = Viaje::new(desde, nave, tablero, self.nivel, camino.as_ref(), cual)
+            .que_venia(venia, de_pie);
         self.viaje = Some((viaje, self.camara.vista()));
         if let Some(escena) = &mut self.escena {
             escena.preparar_final(&self.niveles, self.nivel);
@@ -280,10 +289,18 @@ impl Juego {
         }
         let (sitio, angulos) = viaje.nave();
         let prisa = if viaje.de_camino() { 2.4 } else { 1.7 };
-        self.mundo.llevar(segundos, sitio, angulos, prisa);
+        self.mundo
+            .llevar(segundos, sitio, angulos, prisa, &viaje.pose());
         let (apertura, de_golpe) = viaje.apertura();
         let tarda = if de_golpe { f32::INFINITY } else { segundos };
-        self.camara.enfocar(viaje.camara(*antes), apertura, tarda);
+        let (mut ojo, blanco) = viaje.camara(*antes);
+        if self.mundo.andante.is_some() && !viaje.ha_reventado() {
+            // El mecha sale desde el suelo, y puede haber un edificio al lado.
+            let hasta = resta(ojo, sitio);
+            let cabe = mundo::despejado(&self.mundo.tablero, sitio, unitario(hasta), largo(hasta));
+            ojo = suma(sitio, por(unitario(hasta), cabe.max(1.2).min(largo(hasta))));
+        }
+        self.camara.enfocar((ojo, blanco), apertura, tarda);
         if viaje.ha_reventado() && !entero {
             self.mundo.vaciar();
         }
@@ -3117,7 +3134,7 @@ mod tests {
         };
         pulsar(&ctx, &mut j, &PORTADA, 3);
         // GENERAL > Controls, y el interruptor: una vez lo pone y otra lo quita.
-        assert_eq!(pide(&mut j, 149.0, 234.0), []);
+        assert_eq!(pide(&mut j, 149.0, 212.0), []);
         assert_eq!(pide(&mut j, 864.0, 180.0), [true]);
         assert_eq!(pide(&mut j, 864.0, 180.0), [false]);
         assert_eq!(pide(&mut j, 864.0, 180.0), [true]);
@@ -3134,7 +3151,7 @@ mod tests {
         let ctx = egui::Context::default();
         let azul = j.config.ficha().color_disparos;
         pulsar(&ctx, &mut j, &PORTADA, 3);
-        en_setup(&ctx, &mut j, 116.0, 281.0);
+        en_setup(&ctx, &mut j, 116.0, 244.0);
         en_setup(&ctx, &mut j, 624.0, 84.0);
         let rojo = j.configurador.color_menus();
         assert_ne!(rojo, Config::default().color_menus);
@@ -3168,10 +3185,10 @@ mod tests {
         pulsar(&ctx, &mut j, &PORTADA, 3);
         assert!(j.configurando);
         // Un truco, y el multiplicador de los mechas al 200 %.
-        en_setup(&ctx, &mut j, 149.0, 438.0);
+        en_setup(&ctx, &mut j, 149.0, 407.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
-        en_setup(&ctx, &mut j, 149.0, 245.0);
-        en_setup(&ctx, &mut j, 160.0, 318.0);
+        en_setup(&ctx, &mut j, 149.0, 291.0);
+        en_setup(&ctx, &mut j, 160.0, 350.0);
         for _ in 0..10 {
             en_setup(&ctx, &mut j, 819.0, 117.0);
         }
@@ -3257,7 +3274,7 @@ mod tests {
             |j: &mut Juego, algo: &str| letreros(&ctx, j).iter().any(|(t, _)| t.contains(algo));
         // Un truco sin guardar: se exporta también, con los comentarios.
         pulsar(&ctx, &mut j, &PORTADA, 3);
-        en_setup(&ctx, &mut j, 149.0, 438.0);
+        en_setup(&ctx, &mut j, 149.0, 407.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 1029.0, 670.0);
         en_setup(&ctx, &mut j, 525.0, 657.0);
@@ -3437,6 +3454,11 @@ mod tests {
             "Falcon",
             "Kross",
             "FlatWing",
+            "Bullhorn",
+            "Bruiser",
+            "Rampart",
+            "Warden",
+            "MECHAS",
             "Cobra",
             "Libelula",
             "Libélula",
@@ -3570,7 +3592,7 @@ mod tests {
         let (ctx, (mut j, carpeta)) = (egui::Context::default(), con_setup("idioma", ""));
         pulsar(&ctx, &mut j, &PORTADA, 3);
         let lee = |j: &mut Juego, texto: &str| (letreros(&ctx, j).iter()).any(|(t, _)| t == texto);
-        j.configurador.ir_a(0, 5, None);
+        j.configurador.ir_a(0, 6, None);
         assert!(lee(&mut j, "SAVE") && !lee(&mut j, "GUARDAR"));
         en_setup(&ctx, &mut j, 881.0, 80.0);
         assert!(lee(&mut j, "GUARDAR") && !lee(&mut j, "SAVE"));
@@ -3590,12 +3612,25 @@ mod tests {
         let ctx = egui::Context::default();
         pulsar(&ctx, &mut j, &PORTADA, 0);
         assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(Modelo::Kross));
-        // Una más con la flecha, y dos: después de la última, la primera.
-        for quiero in [Modelo::FlatWing, Modelo::Arrow, Modelo::Claw] {
+        // Con la flecha: detrás de las naves van los mechas, y después del último, la primera.
+        for quiero in [
+            Modelo::FlatWing,
+            Modelo::Bullhorn,
+            Modelo::Bruiser,
+            Modelo::Rampart,
+            Modelo::Warden,
+            Modelo::Arrow,
+            Modelo::Claw,
+        ] {
             pasar(&ctx, &mut j, 1, vec![tecla(Key::ArrowRight, true)]);
             pasar(&ctx, &mut j, 1, vec![tecla(Key::ArrowRight, false)]);
             assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(quiero));
         }
+        // Los botones de arriba pasan de unas a otros.
+        en_setup(&ctx, &mut j, 250.0, 45.0);
+        assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(Modelo::Bullhorn));
+        en_setup(&ctx, &mut j, 100.0, 45.0);
+        assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(Modelo::Arrow));
         // Escape vuelve sin empezar nada.
         pasar(&ctx, &mut j, 2, vec![tecla(Key::Escape, true)]);
         assert!(j.hangar.is_none() && !j.empezada && j.config.nave == Modelo::Kross);

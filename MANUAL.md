@@ -1,6 +1,6 @@
 # UltraWing
 
-Pilotas una nave que nunca se para, por encima de una nave enorme, alrededor de ella y por debajo, entre sus
+Pilotas una nave que nunca se para, o [un mecha](#los-mechas-que-manejas), por encima de una nave enorme, alrededor de ella y por debajo, entre sus
 construcciones y las Torres que la vigilan. El objetivo de cada nivel es destruirla: primero sus seis puntos
 estratégicos, cuatro en la cubierta y dos en el casco, y después las luces de su puente de mando. Se pierde al quedarse sin vidas.
 
@@ -12,6 +12,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 
 - [Controles](#controles)
 - [La nave](#la-nave): las siete que hay, [sus parámetros](#los-parámetros-de-una-nave) y [sus colores](#los-colores-de-una-nave), vuelo, [el turbo](#el-turbo), choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
+- [Los mechas que manejas](#los-mechas-que-manejas): cuatro que andan por las naves capitales, [con repulsores](#los-repulsores) y [su página de ajustes](#los-parámetros-de-un-mecha)
 - [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Las construcciones de la nave](#las-construcciones-de-la-nave), [sus ventanas](#las-ventanas), [los hangares](#los-hangares), [las corbetas de escolta](#las-corbetas) y [el laberinto](#el-laberinto), que viene apagado
@@ -38,6 +39,9 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 | ↓ o S | Frena, sin llegar a pararse |
 | ← → o A D | Se desliza a los lados |
 | Esc | Pausa y suelta el ratón; con sus botones se sigue, se empieza de nuevo, se guarda, se carga, se vuelve a la portada (MENU) o se cierra |
+
+Con un [mecha](#los-mechas-que-manejas), las flechas o W A S D lo hacen andar, y sin tocarlas se queda parado. La barra espaciadora
+enciende sus [repulsores](#los-repulsores).
 
 ![El menú de pausa](capturas/pausa.jpg)
 
@@ -124,6 +128,8 @@ En cada disparo sale un proyectil por cada cañón de la nave, todos a la vez:
 ### Elegir nave
 
 ![La pantalla para elegir nave, con la Gunner](capturas/hangar.jpg)
+
+Arriba a la izquierda, SHIPS y MECHAS pasan de las naves a [los mechas](#los-mechas-que-manejas). Con las flechas, los mechas van detrás de la última nave.
 
 Al pulsar START se elige con cuál se juega. Un clic, o las flechas, enseña otra; TAKE OFF, Enter o un segundo clic
 en ella despega. BACK o Esc vuelve a la portada.
@@ -350,6 +356,97 @@ Los enemigos llevan [el suyo](#los-escudos-y-las-armas-de-los-enemigos), que no 
 
 Al aparecer, nada le hace daño a la nave durante 3 segundos (`proteccion-claw`...). Mientras dura, los enemigos no la ven, y
 ni los disparos ni los choques le gastan el escudo. Se puede disparar.
+
+## Los mechas que manejas
+
+![Los cuatro mechas: Bullhorn, Bruiser, Rampart y Warden](capturas/tus-mechas.jpg)
+
+En vez de una nave se puede llevar un mecha. Son cuatro, de izquierda a derecha: Bullhorn, Bruiser, Rampart y Warden. Andan por la
+cubierta, por los tejados y por el casco, y se meten donde una nave no cabe. A cambio, van más despacio y vuelan poco.
+
+![La pantalla para elegir, con los mechas](capturas/hangar-mechas.jpg)
+
+Se eligen al pulsar START, con el botón **MECHAS** de arriba. El nivel, el objetivo, las vidas, las ayudas y el radar son los mismos que con una nave.
+
+| Mecha | Velocidad | Vida | Blindaje | Salto | Cómo es |
+|---|---|---|---|---|---|
+| **Bullhorn** | 3,5 | 32 | 30 % | 9 | Ametralladora giratoria en el brazo, y dos cañones que se despliegan sobre los hombros |
+| **Bruiser** | 4 | 28 | 20 % | 10 | Dispara con los dos antebrazos y con los cañones de los hombros |
+| **Rampart** | 3 | 40 | 45 % | 8,5 | El más duro y el más lento, con un fusil pesado: pocos disparos, y muy fuertes |
+| **Warden** | 4,5 | 24 | 10 % | 11 | El más ágil y el que más sube, con un fusil y dos lanzadores |
+
+La velocidad va en huecos por segundo, y el salto, en huecos de alto. Todos llevan el mismo [escudo](#el-escudo) que las naves, y se
+[curan](#vida-placas-y-vidas) igual.
+
+### Andar
+
+- Van hacia donde se pulse, con la mira siempre al frente: también de lado, y hacia atrás algo más despacio. Parados, giran sobre los pies.
+- Suben solos los escalones y los obstáculos bajos. Contra una pared, resbalan a lo largo de ella. Chocar no les hace daño, y caer tampoco.
+- Salen del aire, encima del punto de partida, y caen de pie.
+- **También andan por el casco.** Al pasar del borde de la cubierta, sus pies se pegan al costado, y por ahí se llega a los
+  [puntos del casco](#los-puntos-del-casco), boca abajo si hace falta. Es [la misma gravedad](#volar-alrededor-de-la-nave) que tienen las naves.
+
+![Un mecha anda boca abajo por la panza de la nave capital](capturas/mecha-casco.jpg)
+
+### Los repulsores
+
+![A la izquierda, un mecha se desliza con los repulsores; a la derecha, otro despega](capturas/repulsores.jpg)
+
+Llevan dos en la espalda, sin llamas: dos discos de luz azul. Se encienden con la barra espaciadora, mientras se aprieta:
+
+- **Andando**, se desliza por el suelo el doble de deprisa. Si se encuentra un edificio, sube por él.
+- **Parado**, despega en vertical hasta su altura de salto y se queda ahí mientras dure. Por el aire se mueve con las mismas teclas. Los
+  edificios bajos miden 7,2 huecos: los cuatro llegan a esos tejados.
+- Al soltar, cae. Se frena solo antes de llegar al suelo.
+- Gastan la barra **BOOST**, que es [la del turbo](#el-turbo): cuatro segundos seguidos, y se recarga sola.
+
+### Las armas de los mechas
+
+![Arriba, los cuatro disparan con las armas de los brazos; abajo, con los cañones de los hombros](capturas/mechas-armas.jpg)
+
+Son [las mismas](#ayudas-y-armas) que las de las naves y se pasan con la Q, pero cada una sale por su sitio:
+
+| Arma | Por dónde sale |
+|---|---|
+| Blaster y Rapid fire | Por el arma del brazo. En el Bruiser, por los dos antebrazos |
+| Cannon | Por los dos cañones de los hombros. Los del Bullhorn se despliegan al elegirlo |
+| triGun | Uno por el brazo y dos por los hombros |
+| Bombs | Desde los hombros, hacia delante y por alto: caen a unos pasos, no debajo |
+
+De serie, cada uno trae estas. Entre paréntesis, el daño de cada disparo:
+
+| Mecha | Primera | Segunda | Tercera |
+|---|---|---|---|
+| **Bullhorn** | Blaster (3), 4 por segundo | Rapid fire (2): caben 400 | Cannon (25): caben 20 |
+| **Bruiser** | Blaster (3), 4 por segundo | triGun (3 × 3): caben 140 | Cannon (22): caben 25 |
+| **Rampart** | Blaster (6), 2 por segundo | Cannon (32): caben 30 | Bombs (8): caben 8 |
+| **Warden** | Blaster (3), 3,5 por segundo | Rapid fire (2): caben 250 | Cannon (20): caben 30 |
+
+El botón derecho dispara [contra los escudos](#el-disparo-contra-los-escudos), como en las naves.
+
+### Los parámetros de un mecha
+
+![La página del Bullhorn en SETUP](capturas/setup-mechas.jpg)
+
+Cada uno tiene su página en la sección **MECHAS** de [SETUP](#la-pantalla-setup), detrás de la de las naves, con tres pestañas: **Weapons**,
+**Defence** y **Movement and colours**.
+
+![La pestaña Movement and colours del Warden](capturas/setup-mechas-vuelo.jpg)
+
+Son [los de una nave](#los-parámetros-de-una-nave) con el nombre del mecha detrás: `-bullhorn`, `-bruiser`, `-rampart` o `-warden`. Cambia lo que
+significan estos, y hay uno más:
+
+| Fila | Parámetro | Qué es | Límites | De serie |
+|---|---|---|---|---|
+| **Speed** | `velocidad-warden` | Los huecos por segundo que anda | 1 a 15 | 4.5 |
+| **Jump height** | `salto-warden` | Los huecos que sube como mucho desde donde despega | 1 a 20 | 11 |
+| **Boost time** | `turbo-warden` | Los segundos que duran los repulsores con la barra llena. Con 0 no puede volar | 0 a 30 | 4 |
+| **Boost speed** | `velocidad-turbo-warden` | Lo que corre deslizándose, en tanto por ciento de lo que anda | 100 a 300 | 200 |
+| **Boost recharge** | `recarga-turbo-warden` | Los segundos que tarda en volver cada segundo gastado | 0 a 20 | 1.4 |
+| **Mecha colour** | `color-warden` | El de su blindaje. Las armas, las luces y las articulaciones tienen el suyo | Un color | `459C52` |
+
+Los colores que trae cada uno, y que devuelve **Default colours**: el Bullhorn, `444C58`; el Bruiser, `9E2A35`; el Rampart, `D8B41C`; y el
+Warden, `459C52`. Las aristas de los cuatro, `24272C`.
 
 ## La cubierta
 
@@ -702,7 +799,19 @@ cuatro, y cada vez sale una al azar, distinta de la última:
 | **Picado** | Sube girando sobre sí misma, y todo se ve desde arriba | Da otro giro y cae en picado |
 | **Quilla** | Se tira por la borda, y todo se ve desde abajo | Se acerca por debajo, y remonta delante de ella |
 
-Para ver siempre la misma, elígela en [SETUP](#la-pantalla-setup), en GENERAL › Space, o con `escena-final`. En todas:
+Con un [mecha](#los-mechas-que-manejas) hay otras cuatro. Se agacha, da a los repulsores mucha más fuerza de la que tienen jugando, y con ellos
+llega hasta la nave siguiente:
+
+![Las escenas de los mechas: Despegue y Onda arriba; Barrena y Borda abajo](capturas/escenas-mechas.jpg)
+
+| Escena | Cómo se escapa | Cómo se llega a la siguiente |
+|---|---|---|
+| **Despegue** | Despega de pie, se da la vuelta y la ve reventar de frente | Se vuelve, se tiende y acelera |
+| **Onda** | La explosión lo alcanza, y da dos volteretas antes de rehacerse | La cámara espera, y el mecha le pasa al lado |
+| **Barrena** | Sube de pie, girando sobre sí mismo | Cae de cabeza, y se pone de pie al llegar |
+| **Borda** | Salta por la borda con una voltereta | Pasa de espaldas por debajo, mirando el casco, y remonta |
+
+Para ver siempre la misma, elígela en [SETUP](#la-pantalla-setup), en GENERAL › Ending, o con `escena-final` y, la de los mechas, `escena-final-mechas`. En todas:
 
 1. Escapa sola: sube por encima del puente y se aleja, mientras las explosiones se encadenan por la cubierta.
 2. La nave capital revienta y se parte, como se la verá después desde los demás niveles.
@@ -1631,13 +1740,14 @@ También valen al arrancar: `cargo run -- --godMode 1 --noReload 1`.
 
 ![La pantalla SETUP, con los parámetros de los mechas](capturas/setup.jpg)
 
-Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene seis secciones:
+Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene siete secciones:
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas, túneles y dianas. **Game**: la nave que sale ya elegida, las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar y ayudas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, las [ventanas](#las-ventanas), la escena final, la flota y las estrellas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas, túneles y dianas. **Game**: la nave que sale ya elegida, las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar y ayudas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, las [ventanas](#las-ventanas), la flota y las estrellas. **Ending**: la [escena final](#la-destrucción-y-el-rumbo-a-la-siguiente), la de las naves y la de los mechas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas), con todo lo suyo en tres pestañas. **Weapons**: las armas de sus huecos, los números de cada una, la recarga, y si cada cañón hace el daño entero. **Defence**: vida, blindaje, escudo y su regeneración, vidas, protección de la salida, choques y curación. **Flight and colours**: velocidad, [turbo](#el-turbo), estela y [sus colores](#los-colores-de-una-nave) |
+| MECHAS | Una página para [cada mecha de los que manejas](#los-parámetros-de-un-mecha), con las mismas tres pestañas, y su altura de salto |
 | ENEMIES | Aerodeslizadores, mechas, mechas ligeros, tanques bípedos, bípedos pesados, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen y [las corbetas](#las-corbetas) |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
@@ -1648,7 +1758,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
   explica lo que hace el que se señala, con sus límites y su valor de serie.
 - En amarillo, lo que se ha cambiado y no se ha guardado.
 - **Default colours**, debajo de las filas en las páginas que tienen colores, devuelve los de esa página a los de fábrica, y no toca nada
-  más. En las naves, también el ancho y la luz de sus aristas. Está apagado cuando ya lo son.
+  más. En las naves y en tus mechas, también el ancho y la luz de sus aristas. Está apagado cuando ya lo son.
 - **set by the levels**: ese valor lo dicen los niveles que se juegan, y cambiarlo aquí no les afecta. Pasa con el
   tamaño y el número de enemigos; para cambiar estos en todos los niveles está **Multiplier**.
 - Las velocidades de los enemigos se ven como parte de la de base: un 48 % es una lentitud de 52 en el fichero.
@@ -1725,7 +1835,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 
 | Parámetro | Qué cambia | De serie |
 |---|---|---|
-| `nave` | La nave que sale ya elegida al pulsar START. Lo de cada una está en [Los parámetros de una nave](#los-parámetros-de-una-nave) | `Arrow` |
+| `nave` | La nave o el mecha que sale ya elegido al pulsar START. Lo de cada una está en [Los parámetros de una nave](#los-parámetros-de-una-nave) | `Arrow` |
 | `velocidad-enemigos` | Los huecos por segundo de los que parte la velocidad de los enemigos | 5 |
 | `sensibilidad` | Lo rápido que va la mira con el ratón | 1 |
 | `apertura` | Lo abierta que empieza la cámara, en grados. Luego se cambia con la rueda | 75 |
@@ -1798,6 +1908,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |
 | `secuencia` | Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, una cuenta atrás | 1 |
 | `escena-final` | Cuál de las escenas es: `Adelanto`, `Cruce`, `Picado` o `Quilla`. Con `Aleatoria`, cada vez una distinta de la última | `Aleatoria` |
+| `escena-final-mechas` | La de los [mechas que manejas](#los-mechas-que-manejas): `Despegue`, `Onda`, `Barrena` o `Borda`. Con `Aleatoria`, cada vez una distinta | `Aleatoria` |
 | `intensidad-aristas` | Lo que se ven, de 0 (nada) a 100 | 100 |
 | `ancho-aristas` | Su ancho, en centésimas de hueco, de 1 a 30 | 4 |
 | `largo-disparos` | Los huecos que miden los disparos, de 0,3 a 6 | 2.6 |

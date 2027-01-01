@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.50.0 PUBLICADA (2027-01-01), nada a medias: cuatro mechas que maneja el jugador.** Todo en [[ultrawing-mechas-del-jugador]].
+
 **v1.49.2 PUBLICADA (2027-01-01), nada a medias: el casco de los bordes, macizo también para disparos y mechas.** Todo en [[ultrawing-casco-de-los-bordes]].
 
 **v1.49.1 PUBLICADA (2027-01-01), nada a medias: la nave ya no se mete en el casco ni se atasca.** Todo en [[ultrawing-casco-de-los-bordes]].

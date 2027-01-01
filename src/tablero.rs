@@ -808,6 +808,27 @@ impl Tablero {
         if y >= hasta { hasta } else { 0.0 }
     }
 
+    /// Lo que hay debajo de unos pies que se apoyan en un círculo: lo más alto que toca, sin contar lo que les pase de un
+    /// escalón.
+    pub fn bajo_los_pies(&self, [x, y, z]: V3, radio: f32, escalon: f32) -> f32 {
+        let llega = y + escalon;
+        let casco = || (self.fuera.as_ref()).map_or(0.0, |f| f.chapa.suelo([x, llega, z]).max(0.0));
+        (self.cuadros_cerca([x, z], radio))
+            .map(|(cuadro, _)| match cuadro {
+                Cuadro::Casco(_) => casco(),
+                _ => match self.macizo(cuadro)[1] {
+                    alto if alto <= llega => alto,
+                    _ => 0.0,
+                },
+            })
+            .fold(0.0, f32::max)
+    }
+
+    /// Si el casco tira hacia él también por fuera de la cubierta.
+    pub fn con_gravedad(&self) -> bool {
+        self.fuera.as_ref().is_some_and(|f| f.gravedad.is_some())
+    }
+
     /// Si una bola está dentro de los límites para volar: el borde del tablero y el techo o, si se puede salir, un
     /// margen alrededor de toda la nave.
     pub fn dentro(&self, punto: V3, radio: f32) -> bool {
@@ -877,6 +898,11 @@ impl Tablero {
         let toca = f.chapa.roza(punto, radio)?;
         let hasta = resta(punto, toca);
         Some((unitario(hasta), radio - largo(hasta)))
+    }
+
+    /// El punto del casco más cercano, si hay alguno a esa distancia.
+    pub fn casco_cerca(&self, punto: V3, radio: f32) -> Option<V3> {
+        self.fuera.as_ref()?.chapa.roza(punto, radio)
     }
 
     /// Si un punto está dentro del casco o casi pegado a él, también donde asoma por encima de la cubierta.

@@ -13,12 +13,12 @@ use crate::escena::{APERTURA_MAX, APERTURA_MIN};
 use crate::fichas::{self, Auxiliares, CLAVES, DE_LA_FLOTA, DE_TODAS, Ficha};
 use crate::idioma::{IDIOMAS, Idioma};
 use crate::mates::{Azar, V3, por};
-use crate::nave::{MODELOS, Modelo};
+use crate::nave::{Modelo, TODOS};
 use crate::tablero::Cuadro;
 use crate::torre::PUESTOS;
 use crate::torre::cohetes::TUBOS;
 use crate::ventanas::{ESTILOS, Estilo, MEZCLADAS, Ventanas};
-use crate::viaje::{ESCENAS, Escena};
+use crate::viaje::{DE_LOS_MECHAS, ESCENAS, Escena};
 use std::fmt::Display;
 use std::ops::RangeInclusive;
 use std::str::FromStr;
@@ -498,6 +498,7 @@ pub struct Config {
     pub secuencia: bool,
     /// Y cuál de las escenas es.
     pub escena_final: EscenaFinal,
+    pub escena_final_mechas: EscenaFinal,
     /// Lo que se ven, de 0 a 100, y lo anchas que son, en centésimas de hueco.
     pub intensidad_aristas: f32,
     pub ancho_aristas: f32,
@@ -509,9 +510,9 @@ pub struct Config {
     pub color_dianas: u32,
     /// Huecos que alcanza el radar; 0, sin él.
     pub radar: f32,
-    /// La que lleva el jugador, y la ficha de cada una, en el orden de `MODELOS`.
+    /// La que lleva el jugador, y la ficha de cada una, en el orden de `TODOS`.
     pub nave: Modelo,
-    pub fichas: [Ficha; 7],
+    pub fichas: [Ficha; TODOS.len()],
     /// Los modelos de los enemigos.
     pub modelo_aerodeslizadores: aerodeslizador::Modelo,
     /// En el orden de `caza::MODELOS`.
@@ -652,6 +653,7 @@ impl Default for Config {
             ventanas: Ventanas::default(),
             secuencia: true,
             escena_final: EscenaFinal::Aleatoria,
+            escena_final_mechas: EscenaFinal::Aleatoria,
             intensidad_aristas: 100.0,
             ancho_aristas: 4.0,
             largo_disparos: 2.6,
@@ -685,7 +687,7 @@ impl Default for Config {
                 trozos_cabezas: 10,
             },
             nave: Modelo::Arrow,
-            fichas: MODELOS.map(Ficha::de_fabrica),
+            fichas: TODOS.map(Ficha::de_fabrica),
             modelo_aerodeslizadores: aerodeslizador::Modelo::Cobra,
             cazas: cazas_de_fabrica(),
             altura_tuneles: 3.0,
@@ -1067,10 +1069,14 @@ impl Config {
             "trozos-canones" => self.trozos_canones = numero(nombre, valor, 0..=200)?,
             "estrellas" => self.estrellas = numero(nombre, valor, 0..=5000)?,
             "secuencia" => self.secuencia = numero(nombre, valor, 0..=1)? == 1,
-            "escena-final" => {
+            "escena-final" | "escena-final-mechas" => {
+                let (suyas, escena) = match nombre {
+                    "escena-final" => (ESCENAS, &mut self.escena_final),
+                    _ => (DE_LOS_MECHAS, &mut self.escena_final_mechas),
+                };
                 let mut todas = vec![EscenaFinal::Aleatoria];
-                todas.extend(ESCENAS.map(EscenaFinal::Una));
-                self.escena_final = modelo("escena final", &todas, EscenaFinal::nombre, valor)?;
+                todas.extend(suyas.map(EscenaFinal::Una));
+                *escena = modelo("escena final", &todas, EscenaFinal::nombre, valor)?;
             }
             "color-turbinas" => self.color_turbinas = color(valor)?,
             "fuego-turbinas" => self.fuego_turbinas = numero(nombre, valor, 0.0..=100.0)?,
@@ -1122,7 +1128,7 @@ impl Config {
             "nave" => {
                 self.nave = match Modelo::de_antes(valor) {
                     Some(nave) => nave,
-                    None => modelo("nave", &MODELOS, Modelo::nombre, valor)?,
+                    None => modelo("nave", &TODOS, Modelo::nombre, valor)?,
                 }
             }
             "modelo-helicopteros" => {
@@ -1314,6 +1320,7 @@ impl Config {
             "estrellas" => self.estrellas.to_string(),
             "secuencia" => (self.secuencia as u8).to_string(),
             "escena-final" => self.escena_final.nombre().to_owned(),
+            "escena-final-mechas" => self.escena_final_mechas.nombre().to_owned(),
             "giro-turbinas" => self.giro_turbinas.to_string(),
             "color-turbinas" => nombre_de_color(self.color_turbinas),
             "fuego-turbinas" => self.fuego_turbinas.to_string(),
@@ -1392,13 +1399,13 @@ impl Config {
 
     /// Los de cada nave del jugador: "velocidad-claw", "dano-canon-harpoon"...
     fn valor_de_ficha(&self, nombre: &str) -> Option<String> {
-        (self.fichas.iter().zip(MODELOS))
+        (self.fichas.iter().zip(TODOS))
             .find_map(|(ficha, nave)| ficha.valor(nombre.strip_suffix(nave.clave())?))
     }
 
     /// Dice si es uno de ellos, o de los que valen para todas.
     fn aplicar_ficha(&mut self, nombre: &str, valor: &str) -> Result<bool, String> {
-        for (ficha, nave) in self.fichas.iter_mut().zip(MODELOS) {
+        for (ficha, nave) in self.fichas.iter_mut().zip(TODOS) {
             if let Some(que) = nombre.strip_suffix(nave.clave()) {
                 return ficha.aplicar(que, nombre, valor);
             }
@@ -1940,7 +1947,7 @@ fn flota_al_dia(texto: &str) -> Option<String> {
             let _ = config.aplicar(nombre, valor);
         }
     }
-    let suyo = |n: &str| n == "nave" || MODELOS.iter().any(|m| n.ends_with(m.clave()));
+    let suyo = |n: &str| n == "nave" || TODOS.iter().any(|m| n.ends_with(m.clave()));
     // Lo que ya dijera de cada una manda, salvo lo que acaba de poner otro de estos pasos, que es lo de fábrica.
     let serie = Config::default();
     for nombre in (texto.lines().filter_map(parametro)).filter(|n| suyo(n)) {
@@ -2082,7 +2089,7 @@ fn nombres_al_dia(texto: &str) -> Option<String> {
 /// Los de cuando las armas tenían munición, o tardaban unos segundos en recuperar cada disparo, el truco que las
 /// daba todas, y lo que gastaban en un escudo las que no son el rompescudos.
 fn retirado(nombre: &str) -> bool {
-    let sin_nave = (MODELOS.iter())
+    let sin_nave = (TODOS.iter())
         .find_map(|m| nombre.strip_suffix(m.clave()))
         .unwrap_or(nombre);
     let de_un_arma = |prefijo: &str| {
@@ -2188,8 +2195,7 @@ fn naves_al_dia(texto: &str) -> Option<String> {
     };
     let viejo = |linea: &str| parametro(linea).is_some_and(|n| DE_TODAS.contains(&n.as_str()));
     let que_de = |nombre: &str| -> Option<(String, &'static str)> {
-        let clave =
-            (MODELOS.iter()).find_map(|m| nombre.ends_with(m.clave()).then(|| m.clave()))?;
+        let clave = (TODOS.iter()).find_map(|m| nombre.ends_with(m.clave()).then(|| m.clave()))?;
         Some((nombre.strip_suffix(clave)?.to_owned(), clave))
     };
     let de_una = |nombre: &str| {
@@ -2222,7 +2228,7 @@ fn naves_al_dia(texto: &str) -> Option<String> {
         let _ = config.aplicar(nombre, en_mapa(texto, nombre).unwrap_or_default());
     }
     if sin_huecos {
-        for (ficha, nave) in config.fichas.iter_mut().zip(MODELOS) {
+        for (ficha, nave) in config.fichas.iter_mut().zip(TODOS) {
             let llevaba = |arma: Arma, si_no_lo_dice: bool| {
                 let Some(clave) = (arma as usize).checked_sub(1).and_then(|i| CLAVES.get(i)) else {
                     return true;
@@ -2476,7 +2482,7 @@ pub fn los_que_fijan(mapas: &[String]) -> std::collections::HashSet<String> {
                 },
             },
         };
-        (MODELOS.iter()).flat_map(move |m| suyos.iter().map(move |s| format!("{s}{}", m.clave())))
+        (TODOS.iter()).flat_map(move |m| suyos.iter().map(move |s| format!("{s}{}", m.clave())))
     });
     // Y los de antes de los cazas, el de los tres.
     let de_cada_caza = suyos.iter().flat_map(|nombre| {
@@ -3436,7 +3442,7 @@ mod tests {
         let nueva = al_dia(&mia).unwrap();
         assert_eq!((al_dia(&nueva), linea_mala(&nueva)), (None, None));
         let c = leida(&nueva);
-        for (ficha, modelo) in c.fichas.iter().zip(MODELOS) {
+        for (ficha, modelo) in c.fichas.iter().zip(TODOS) {
             let serie = Ficha::de_fabrica(modelo);
             assert_eq!((ficha.proteccion, ficha.turbo), (8.0, 9.0));
             assert_eq!(ficha.color_disparos, color("rojo").unwrap());
@@ -3454,7 +3460,7 @@ mod tests {
         let vidas = c.fichas.map(|f| f.vidas);
         assert_eq!(
             (vidas, c.fichas[3].proteccion),
-            ([7, 2, 7, 7, 7, 7, 7], 1.0)
+            ([7, 2, 7, 7, 7, 7, 7, 7, 7, 7, 7], 1.0)
         );
     }
 }

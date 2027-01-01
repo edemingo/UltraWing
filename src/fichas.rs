@@ -1,8 +1,9 @@
-//! La ficha de cada nave del jugador: lo que corre, lo que aguanta, las armas que lleva y lo que hace cada una.
+//! La ficha de cada nave y de cada mecha del jugador: lo que corre, lo que aguanta, las armas que lleva y lo que hace cada una.
 
 use crate::armas::{ARMAS, AUXILIARES, Arma, Auxiliar};
 use crate::config::{color, llano, nombre_de_color, numero};
 use crate::disenos::DISENOS;
+use crate::mecha::pilotables::COLORES;
 use crate::nave::Modelo;
 
 /// Lo que hace un arma de las que no son el Blaster ni las bombas.
@@ -82,6 +83,8 @@ pub struct Ficha {
     pub turbo: f32,
     pub velocidad_turbo: f32,
     pub recarga_turbo: f32,
+    /// De un mecha: los huecos que sube como mucho con los repulsores.
+    pub salto: f32,
     /// El de la barra del turbo, y los de los disparos.
     pub color_turbo: u32,
     pub color_ralentizador: u32,
@@ -167,6 +170,10 @@ impl Ficha {
             Modelo::Falcon => [Arma::Tridente, Arma::Bombas],
             Modelo::Kross => [Arma::Rapida, Arma::Tridente],
             Modelo::Harpoon | Modelo::FlatWing => [Arma::Canon, Arma::Bombas],
+            // El arma del brazo, y los cañones de los hombros.
+            Modelo::Bullhorn | Modelo::Warden => [Arma::Rapida, Arma::Canon],
+            Modelo::Bruiser => [Arma::Tridente, Arma::Canon],
+            Modelo::Rampart => [Arma::Canon, Arma::Bombas],
         };
         let ([velocidad, blindaje], vida, (dano, cadencia), armas, [bombas, dano_bombas]) =
             match modelo {
@@ -219,9 +226,49 @@ impl Ficha {
                     [[2, 150], TRIDENTE, [20, 10]],
                     [12, 7],
                 ),
+                Modelo::Bullhorn => (
+                    [3.5, 30.0],
+                    32,
+                    (3, 4.0),
+                    [[2, 400], TRIDENTE, [25, 20]],
+                    [4, 6],
+                ),
+                Modelo::Bruiser => (
+                    [4.0, 20.0],
+                    28,
+                    (3, 4.0),
+                    [RAPIDA, [3, 140], [22, 25]],
+                    [4, 5],
+                ),
+                Modelo::Rampart => (
+                    [3.0, 45.0],
+                    40,
+                    (6, 2.0),
+                    [RAPIDA, TRIDENTE, [32, 30]],
+                    [8, 8],
+                ),
+                Modelo::Warden => (
+                    [4.5, 10.0],
+                    24,
+                    (3, 3.5),
+                    [[2, 250], TRIDENTE, [20, 30]],
+                    [6, 6],
+                ),
             };
         let [rapida, tridente, canon] = armas;
-        let diseno = DISENOS[modelo as usize];
+        let (color, color_aristas, ancho_aristas, brillo_aristas) = match modelo.mecha() {
+            Some(cual) => (COLORES[cual][0], COLORES[cual][1], 2.2, 90.0),
+            None => {
+                let d = DISENOS[modelo as usize];
+                (d.color, d.color_aristas, d.ancho_aristas, d.brillo_aristas)
+            }
+        };
+        let salto = match modelo {
+            Modelo::Bruiser => 10.0,
+            Modelo::Rampart => 8.5,
+            Modelo::Warden => 11.0,
+            _ => 9.0,
+        };
         Self {
             velocidad,
             vida,
@@ -264,14 +311,15 @@ impl Ficha {
             turbo: 4.0,
             velocidad_turbo: 200.0,
             recarga_turbo: 1.4,
+            salto,
             color_turbo: 0x189E4E,
             color_ralentizador: 0xBC9CFF,
             color_rompescudos: 0xFF5FA8,
             color_disparos: 0x35E07A,
-            color: diseno.color,
-            color_aristas: diseno.color_aristas,
-            ancho_aristas: diseno.ancho_aristas,
-            brillo_aristas: diseno.brillo_aristas,
+            color,
+            color_aristas,
+            ancho_aristas,
+            brillo_aristas,
         }
     }
 
@@ -338,6 +386,7 @@ impl Ficha {
             "turbo" => self.turbo.to_string(),
             "velocidad-turbo" => self.velocidad_turbo.to_string(),
             "recarga-turbo" => self.recarga_turbo.to_string(),
+            "salto" => self.salto.to_string(),
             "color-turbo" => nombre_de_color(self.color_turbo),
             "color-ralentizador" => nombre_de_color(self.color_ralentizador),
             "color-rompescudos" => nombre_de_color(self.color_rompescudos),
@@ -410,6 +459,7 @@ impl Ficha {
             "turbo" => self.turbo = numero(nombre, valor, 0.0..=30.0)?,
             "velocidad-turbo" => self.velocidad_turbo = numero(nombre, valor, 100.0..=300.0)?,
             "recarga-turbo" => self.recarga_turbo = numero(nombre, valor, 0.0..=20.0)?,
+            "salto" => self.salto = numero(nombre, valor, 1.0..=20.0)?,
             "color-turbo" => self.color_turbo = color(valor)?,
             "color-ralentizador" => self.color_ralentizador = color(valor)?,
             "color-rompescudos" => self.color_rompescudos = color(valor)?,

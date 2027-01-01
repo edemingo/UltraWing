@@ -4,6 +4,7 @@
 use crate::casco;
 use crate::flota::{self, Camino};
 use crate::mates::*;
+use crate::mecha::pilotables::Animo;
 use crate::nave::{CASCO, Nave, direccion};
 use crate::sonido::Sonido;
 use crate::tablero::Tablero;
@@ -44,6 +45,15 @@ pub enum Escena {
     Picado,
     /// Se tira por la borda, todo se ve desde abajo, y remonta por delante de la otra.
     Quilla,
+    /// Las de los mechas: cada una va por la ruta y con la cámara de una de las de antes. Se agacha, despega de pie, se
+    /// da la vuelta para verla reventar y se tiende para irse.
+    Despegue,
+    /// Viene de frente, y la onda lo alcanza y le hace dar volteretas.
+    Onda,
+    /// Sube de pie, girando como una barrena, y cae de cabeza sobre la otra para ponerse de pie al llegar.
+    Barrena,
+    /// Salta por la borda con una voltereta, y pasa de espaldas por debajo del casco.
+    Borda,
 }
 
 pub const ESCENAS: [Escena; 4] = [
@@ -53,23 +63,61 @@ pub const ESCENAS: [Escena; 4] = [
     Escena::Quilla,
 ];
 
+pub const DE_LOS_MECHAS: [Escena; 4] = [
+    Escena::Despegue,
+    Escena::Onda,
+    Escena::Barrena,
+    Escena::Borda,
+];
+
 impl Escena {
+    /// La que le presta la ruta y la cámara.
+    fn base(self) -> Self {
+        match self {
+            Self::Despegue => Self::Adelanto,
+            Self::Onda => Self::Cruce,
+            Self::Barrena => Self::Picado,
+            Self::Borda => Self::Quilla,
+            otra => otra,
+        }
+    }
+
+    fn de_mecha(self) -> bool {
+        self.base() != self
+    }
+
     pub fn nombre(self) -> &'static str {
         match self {
             Self::Adelanto => "Adelanto",
             Self::Cruce => "Cruce",
             Self::Picado => "Picado",
             Self::Quilla => "Quilla",
+            Self::Despegue => "Despegue",
+            Self::Onda => "Onda",
+            Self::Barrena => "Barrena",
+            Self::Borda => "Borda",
         }
     }
 
-    /// Una cualquiera que no sea la última que se vio.
-    pub fn sortear(ultima: Option<Self>, azar: &mut Azar) -> Self {
-        let otras: Vec<_> = (ESCENAS.into_iter())
-            .filter(|e| Some(*e) != ultima)
-            .collect();
+    /// Una cualquiera que no sea la última que se vio, de las de las naves o de las de los mechas.
+    pub fn sortear(ultima: Option<Self>, mecha: bool, azar: &mut Azar) -> Self {
+        let suyas = if mecha { DE_LOS_MECHAS } else { ESCENAS };
+        let otras: Vec<_> = (suyas.into_iter()).filter(|e| Some(*e) != ultima).collect();
         otras[azar.menor(otras.len())]
     }
+}
+
+/// Lo que tarda un mecha en despegar: antes se agacha, y los repulsores cogen fuerza.
+const DESPEGA: f32 = 0.75;
+/// Lo que se aparta de más la cámara de un mecha, que es más alto que una nave.
+const MAS_LEJOS: f32 = 1.3;
+
+/// Cómo lleva el cuerpo un mecha.
+#[derive(Default)]
+pub struct Pose {
+    pub animo: Animo,
+    /// Lo que gira entero alrededor de su centro, además de lo que hace con el cuerpo.
+    pub giro: Giro,
 }
 
 /// Los cortes del cruce: a la cámara que la espera, a la de su costado y a la que la ve llegar.
@@ -103,6 +151,9 @@ pub struct Viaje {
     alabeo: f32,
     /// Si la nave está en medio, lo que se aparta antes de subir.
     rodea: Option<V3>,
+    /// De un mecha: cómo estaba puesto, y si tenía los pies en algo.
+    venia: Giro,
+    de_pie: bool,
 }
 
 /// Un resplandor en la escena.
@@ -143,7 +194,7 @@ impl Viaje {
                 let hueco = (c.llega - c.sale).max(1.0);
                 let primero = (125.0 * k).min(0.35 * hueco);
                 // En el picado no se aparta tanto: sube.
-                let primero = match escena {
+                let primero = match escena.base() {
                     Escena::Picado => primero * 0.35,
                     _ => primero,
                 };
@@ -185,6 +236,8 @@ impl Viaje {
             rumbo,
             alabeo: 0.0,
             rodea: None,
+            venia: Giro::NINGUNO,
+            de_pie: true,
         };
         viaje.rodea = viaje.salida(tablero);
         if let Some(c) = camino {
@@ -259,7 +312,7 @@ impl Viaje {
     /// Dónde está la nave: la ruta de siempre, y lo que sube o baja de más cada escena.
     fn sitio_en(&self, t: f32) -> V3 {
         let k = self.escala;
-        let mas = match (self.escena, self.destino) {
+        let mas = match (self.escena.base(), self.destino) {
             (Escena::Picado, None) => 90.0 * suave(t, 0.8, REVIENTA + 1.0),
             (Escena::Picado, _) => {
                 100.0 * (suave(t, 0.8, REVIENTA + 1.0) - suave(t, 8.4, LLEGA + 1.6))
@@ -278,7 +331,7 @@ impl Viaje {
 
     /// Las vueltas que da sobre sí misma, en radianes.
     fn tirabuzon(&self, t: f32) -> f32 {
-        match self.escena {
+        match self.escena.base() {
             Escena::Picado => TAU * (suave(t, 1.6, 3.6) - suave(t, 8.6, 10.2)),
             Escena::Quilla if self.destino.is_some() => {
                 TAU * suave(t, self.fuera - 0.2, self.fuera + 1.8)
@@ -302,7 +355,10 @@ impl Viaje {
             let sitio = suma(suma(self.hasta, self.impulso), baja);
             return suma(sitio, por(unitario(llano), mas));
         }
-        let u = t / REVIENTA;
+        // Un mecha se agacha antes, sin moverse del sitio.
+        let espera = self.espera();
+        let dura = REVIENTA - espera;
+        let u = (t - espera).max(0.0) / dura;
         // Primero sube, y después se aleja: así no se da contra el puente.
         let sube = match rodea {
             Some(_) => suave(u, 0.3, 0.9),
@@ -310,7 +366,7 @@ impl Viaje {
         };
         let aparta = suave(u, 0.0, 0.42) - suave(u, 0.72, 1.0);
         let aparta = por(rodea.unwrap_or_default(), aparta);
-        let acaba = self.corre * REVIENTA / largo(llano).max(1.0);
+        let acaba = self.corre * dura / largo(llano).max(1.0);
         let aleja = (4.0 - acaba) * u.powi(3) + (acaba - 3.0) * u.powi(4);
         let lleva = 1.0 - (-t / IMPULSO).exp();
         let sitio = suma(suma(self.desde, por(llano, aleja)), aparta);
@@ -318,6 +374,100 @@ impl Viaje {
             suma(sitio, [0.0, camino[1] * sube, 0.0]),
             por(self.impulso, lleva),
         )
+    }
+
+    fn espera(&self) -> f32 {
+        if self.escena.de_mecha() { DESPEGA } else { 0.0 }
+    }
+
+    /// Lo que hace un mecha con el cuerpo. Los repulsores, los mismos con los que salta, van aquí con mucha más fuerza.
+    pub fn pose(&self) -> Pose {
+        let t = self.hace;
+        let va = resta(self.sitio_en(t + 0.05), self.sitio_en(t));
+        // Cuándo va tendido, cuánto se da la vuelta de pie y lo que voltea hacia delante.
+        let (tendido, vuelta, voltea) = match (self.escena, self.destino) {
+            (Escena::Despegue, Some(_)) => {
+                let de_cara = suave(t, REVIENTA - 1.3, REVIENTA - 0.3);
+                (
+                    suave(t, 1.9, 2.5) - de_cara + suave(t, VUELVE, VUELVE + 0.9),
+                    PI * (de_cara - suave(t, VUELVE - 0.2, VUELVE + 0.7)),
+                    0.0,
+                )
+            }
+            (Escena::Despegue, None) => {
+                let de_cara = suave(t, REVIENTA - 1.3, REVIENTA - 0.3);
+                (suave(t, 1.9, 2.5) - de_cara, PI * de_cara, 0.0)
+            }
+            (Escena::Onda, _) => {
+                let da = [REVIENTA + 0.35, REVIENTA + 2.3];
+                let encoge = suave(t, da[0], da[0] + 0.4) - suave(t, da[1] - 0.5, da[1] + 0.2);
+                (
+                    suave(t, 1.2, 2.0) - encoge,
+                    0.0,
+                    2.0 * TAU * suave(t, da[0], da[1]),
+                )
+            }
+            (Escena::Barrena, _) => {
+                let arriba = suave(t, REVIENTA + 1.0, REVIENTA + 2.0);
+                let llega = match self.destino {
+                    Some(_) => suave(t, 11.0, 11.7),
+                    None => 0.0,
+                };
+                (arriba - llega, 3.0 * TAU * suave(t, 1.1, REVIENTA), 0.0)
+            }
+            (Escena::Borda, _) => {
+                let salta = self.fuera - 0.3;
+                (suave(t, 1.2, 2.0), 0.0, TAU * suave(t, salta, salta + 1.5))
+            }
+            _ => (0.0, 0.0, 0.0),
+        };
+        // Por debajo del casco va de espaldas, mirándolo.
+        let rueda = match (self.escena, self.destino) {
+            (Escena::Borda, Some(_)) => {
+                let salta = self.fuera + 1.0;
+                PI * (suave(t, salta, salta + 1.0) + suave(t, 9.4, 10.6))
+            }
+            _ => 0.0,
+        };
+        let rumbo = self.rumbo_en(t);
+        let fuerza = suave(t, 0.25, DESPEGA) + 0.5 * suave(t, DESPEGA, DESPEGA + 0.3);
+        let de_cara = suave(t, REVIENTA - 1.0, REVIENTA) - suave(t, VUELVE, VUELVE + 0.5);
+        let fuerza = match self.escena {
+            // Mirándola arder solo se sostiene.
+            Escena::Despegue => fuerza - 0.7 * de_cara,
+            _ => fuerza,
+        };
+        let lanzado = if self.destino.is_some() {
+            0.9 * suave(t, ACELERA - 0.2, ACELERA + 0.4)
+        } else {
+            0.0
+        };
+        let animo = Animo {
+            va: por(va, 2.0),
+            mira: [rumbo, 0.0],
+            pisa: t < DESPEGA && self.de_pie,
+            empuja: fuerza + lanzado,
+            tendido,
+            agacha: suave(t, 0.0, 0.4) - suave(t, DESPEGA - 0.05, DESPEGA + 0.25),
+            ..Animo::default()
+        };
+        // Tendido, la cabeza va hacia donde se mueve.
+        let sube = self.alza_en(t) * tendido.clamp(0.0, 1.0) * (1.0 - self.queda(t));
+        let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let giro = (Giro::new(y, rumbo))
+            .luego(Giro::new(y, vuelta))
+            .luego(Giro::new(z, self.alabeo * tendido + rueda))
+            .luego(Giro::new(x, sube - voltea))
+            .luego(Giro::new(y, -rumbo));
+        // Al empezar está como estaba: puede ser en un costado, o boca abajo.
+        let giro = giro.luego(self.venia.parte(1.0 - suave(t, DESPEGA, DESPEGA + 1.2)));
+        Pose { animo, giro }
+    }
+
+    /// Cómo estaba un mecha al empezar: con los pies hacia dónde, y si en algo.
+    pub fn que_venia(mut self, venia: Giro, de_pie: bool) -> Self {
+        (self.venia, self.de_pie) = (venia, de_pie);
+        self
     }
 
     /// Lo que queda de cómo venía la nave, de 1 a 0.
@@ -371,7 +521,7 @@ impl Viaje {
         let lejos = 3.0 + 1.6 * delante * (1.0 - vuelta);
         let alto = 0.95 + 0.75 * delante * (1.0 - vuelta);
         // De lado, por encima o por debajo.
-        let (angulo, lejos, alto) = match self.escena {
+        let (angulo, lejos, alto) = match self.escena.base() {
             Escena::Picado => {
                 let arriba = delante * (1.0 - vuelta);
                 let cae = suave(t, 8.6, 10.4);
@@ -393,9 +543,18 @@ impl Viaje {
             }
             _ => (angulo, lejos, alto),
         };
+        let (lejos, alto) = match self.escena.de_mecha() {
+            true => (MAS_LEJOS * lejos, MAS_LEJOS * alto),
+            false => (lejos, alto),
+        };
+        // El despegue se ve casi desde el suelo.
+        let bajo = match self.escena {
+            Escena::Despegue => 1.35 * (suave(t, 0.2, 0.7) - suave(t, 1.3, 2.4)),
+            _ => 0.0,
+        };
         let ojo = suma(sitio, por(direccion(angulo, 0.0), lejos));
-        let ojo = suma(ojo, [0.0, alto, 0.0]);
-        if self.escena == Escena::Cruce && t > CORTES[0] {
+        let ojo = suma(ojo, [0.0, alto - bajo, 0.0]);
+        if self.escena.base() == Escena::Cruce && t > CORTES[0] {
             return self.fijas(t);
         }
         // Mira al frente, o a la nave que revienta con la suya a un lado.
@@ -414,7 +573,7 @@ impl Viaje {
         let mut mira = unitario(entre(lejana, propia, medio));
         // La suya no se sale de la imagen.
         // Desde abajo queda al pie de la imagen, donde están las franjas.
-        let se_ve = match self.escena {
+        let se_ve = match self.escena.base() {
             Escena::Quilla => SE_VE - 6.0,
             _ => SE_VE,
         };
@@ -440,23 +599,31 @@ impl Viaje {
         };
         let sitio = self.sitio_en(t);
         let hacia = |ojo: V3, a: V3| unitario(resta(a, ojo));
+        let aparte = if self.escena.de_mecha() {
+            MAS_LEJOS
+        } else {
+            1.0
+        };
         let (ojo, mira) = if t < CORTES[1] {
             // Por delante y un poco más baja: la otra revienta detrás. La nave la va alcanzando, y la pasa.
             let queda = 1.0 - suave(t, CORTES[0], CORTES[1] + 0.4);
-            let ojo = junto(t, 1.7, -0.6);
+            let ojo = junto(t, 1.7 * aparte, -0.6);
             let ojo = suma(ojo, por(direccion(self.rumbo, 0.0), 13.0 * queda));
             let medio = entre(hacia(ojo, self.centro()), hacia(ojo, sitio), 0.62);
             (ojo, unitario(medio))
         } else if t < CORTES[2] || self.destino.is_none() {
             // De costado, por delante, dando la vuelta despacio: detrás se ve lo que arde.
             let gira = self.rumbo + 0.75 + 0.22 * (t - CORTES[1]);
-            let ojo = suma(suma(sitio, por(direccion(gira, 0.0), 3.4)), [0.0, 0.7, 0.0]);
+            let ojo = suma(
+                suma(sitio, por(direccion(gira, 0.0), 3.4 * aparte)),
+                [0.0, 0.7, 0.0],
+            );
             let mira = entre(hacia(ojo, sitio), hacia(ojo, self.centro()), 0.3);
             (ojo, unitario(mira))
         } else {
             // Con la otra delante: la nave entra por un lado, la pasa y se va hacia ella.
             let sigue = if t < PASA { 0.5 } else { 0.93 };
-            let ojo = junto(PASA + (t - PASA) * sigue, 1.3, 0.6);
+            let ojo = junto(PASA + (t - PASA) * sigue, 1.3 * aparte, 0.6);
             let mira = hacia(ojo, self.destino.unwrap_or(sitio));
             let parte = 0.35 * suave(t, PASA + 0.1, PASA + 1.0);
             (ojo, unitario(entre(mira, hacia(ojo, sitio), parte)))
@@ -470,7 +637,7 @@ impl Viaje {
 
     /// Los grados que se ven, y si cambian de golpe: hay un corte.
     pub fn apertura(&self) -> (f32, bool) {
-        match self.escena {
+        match self.escena.base() {
             // De lejos, con teleobjetivo: la otra se ve enorme detrás.
             Escena::Cruce if (CORTES[0]..CORTES[1]).contains(&self.hace) => {
                 (44.0 + 18.0 * suave(self.hace, 3.8, CORTES[1]), true)
@@ -601,6 +768,9 @@ impl Viaje {
     /// Lo que suena entre dos momentos: qué, su tono y lo lejos que se oye.
     pub fn sonidos(&self, antes: f32) -> Vec<(Sonido, f32, f32)> {
         let mut todos = vec![(0.0, Sonido::Superado, 1.0, 0.0)];
+        if self.escena.de_mecha() {
+            todos.push((DESPEGA, Sonido::SaltaMecha, 0.8, 0.0));
+        }
         for i in (0..ANTES).step_by(2) {
             let cuando = 0.5 + (REVIENTA - 0.6) * (i as f32 / ANTES as f32).sqrt();
             let tono = 0.55 + 0.35 * flota::azar(self.nave, i);
@@ -625,6 +795,17 @@ mod tests {
     use crate::casco::{Casco, Plano};
     use crate::config::Config;
     use crate::flota::Flota;
+
+    const TODAS: [Escena; 8] = [
+        Escena::Adelanto,
+        Escena::Cruce,
+        Escena::Picado,
+        Escena::Quilla,
+        Escena::Despegue,
+        Escena::Onda,
+        Escena::Barrena,
+        Escena::Borda,
+    ];
 
     /// Dos naves, y lo que hay de una a otra.
     fn niveles(ancho: usize, metros: f32) -> Vec<(Config, Tablero)> {
@@ -683,7 +864,7 @@ mod tests {
                 (0.1, 8.0, 0.5),
                 (0.9, 3.0, 0.02),
             ] {
-                for (nivel, escena) in (0..2).flat_map(|n| ESCENAS.map(|e| (n, e))) {
+                for (nivel, escena) in (0..2).flat_map(|n| TODAS.map(|e| (n, e))) {
                     let mut v = con(&niveles, nivel, [w * x, y, l * z], escena);
                     let (mut antes, mut paso_antes) = (v.nave().0, 0.0);
                     while !v.acabado() {
@@ -697,7 +878,7 @@ mod tests {
                         // Por fuera del tablero va por encima de lo que hay en la cubierta.
                         let fuera = sitio[0] < 0.0 || sitio[0] > w || sitio[2] < 0.0;
                         // La quilla se tira por la borda, pero ya lejos del casco.
-                        let cae = escena == Escena::Quilla && v.hace > v.fuera;
+                        let cae = escena.base() == Escena::Quilla && v.hace > v.fuera;
                         assert!(!fuera || cae || sitio[1] > 10.5 * w / 60.0, "{sitio:?}");
                         // Ni un salto: cada fotograma avanza casi lo mismo que el anterior.
                         let paso = largo(resta(sitio, antes));
@@ -738,7 +919,7 @@ mod tests {
             let otro = Plano::new(&niveles[1].0, &niveles[1].1);
             let ultima: Vec<_> = Casco::new(otro).caras.into_iter().map(|(c, _)| c).collect();
             let sitios = [[2.0, 8.0, 40.0], [18.0, 3.0, 2.0], [10.0, 10.0, 78.0]];
-            let todos = (sitios.into_iter()).flat_map(|d| ESCENAS.map(|e| (d, e)));
+            let todos = (sitios.into_iter()).flat_map(|d| TODAS.map(|e| (d, e)));
             for ((desde, escena), nivel) in todos.flat_map(|t| [(t, 0), (t, 1)]) {
                 // Tras la última no se va a ninguna, y la que revienta es la segunda.
                 let caras = if nivel == 0 { &caras } else { &ultima };
@@ -751,7 +932,7 @@ mod tests {
                     v.avanzar(1.0 / 20.0);
                     let estan = en(&v);
                     // En un corte la cámara no va de un sitio a otro.
-                    let corta = escena == Escena::Cruce
+                    let corta = escena.base() == Escena::Cruce
                         && (CORTES.iter()).any(|c| (hacia_atras..=v.hace).contains(c));
                     for (a, b) in (estaban.into_iter().zip(estan)).take(2 - corta as usize) {
                         for c in caras {
@@ -774,14 +955,15 @@ mod tests {
     #[test]
     fn la_nave_se_ve_en_todas_las_escenas() {
         let niveles = niveles(60, 2000.0);
-        for (nivel, escena) in [0, 1].into_iter().flat_map(|n| ESCENAS.map(|e| (n, e))) {
+        for (nivel, escena) in [0, 1].into_iter().flat_map(|n| TODAS.map(|e| (n, e))) {
             let desde = [30.0, 12.0, 230.0];
             let mut v = con(&niveles, nivel, desde, escena);
             let antes = ([30.0, 13.0, 227.0], [30.0, 12.0, 240.0]);
             while v.hace < v.dura() - 0.1 {
                 v.avanzar(0.05);
                 // La que la ve llegar la espera; y al pasarle al lado sale un momento de la imagen.
-                let espera = escena == Escena::Cruce && (CORTES[2]..PASA + 0.5).contains(&v.hace);
+                let espera =
+                    escena.base() == Escena::Cruce && (CORTES[2]..PASA + 0.5).contains(&v.hace);
                 if v.hace < 0.5 || espera && nivel == 0 {
                     continue;
                 }
@@ -802,15 +984,50 @@ mod tests {
     }
 
     #[test]
-    fn se_sortea_una_distinta_de_la_ultima_y_salen_todas() {
-        let (mut azar, mut ultima, mut veces) = (Azar::new(), None, [0; 4]);
-        for _ in 0..400 {
-            let sale = Escena::sortear(ultima, &mut azar);
-            assert_ne!(Some(sale), ultima);
-            veces[ESCENAS.iter().position(|e| *e == sale).unwrap()] += 1;
-            ultima = Some(sale);
+    fn el_mecha_se_agacha_despega_y_no_da_tirones_al_girar() {
+        let niveles = niveles(60, 2000.0);
+        for (nivel, escena) in [0, 1]
+            .into_iter()
+            .flat_map(|n| DE_LOS_MECHAS.map(|e| (n, e)))
+        {
+            let desde = [30.0, 0.8, 230.0];
+            let cae = Giro::new([0.0, 0.0, 1.0], 1.5);
+            let mut v = con(&niveles, nivel, desde, escena).que_venia(cae, true);
+            let gira = |v: &Viaje| v.pose().giro.girar([0.36, 0.48, 0.8]);
+            let mut antes = gira(&v);
+            assert!(largo(resta(antes, cae.girar([0.36, 0.48, 0.8]))) < 0.01);
+            let (mut agachado, mut mas) = (0.0_f32, 0.0_f32);
+            while !v.acabado() {
+                v.avanzar(1.0 / 60.0);
+                let pose = v.pose();
+                if v.hace < DESPEGA - 0.1 {
+                    // Solo lo lleva lo que corría.
+                    let va = largo(resta(v.nave().0, desde));
+                    assert!(va < 7.0 * IMPULSO + 0.1, "espera en el suelo: {va}");
+                    agachado = agachado.max(pose.animo.agacha);
+                }
+                mas = mas.max(pose.animo.empuja);
+                assert!((-0.01..=1.01).contains(&pose.animo.tendido), "{escena:?}");
+                let ahora = gira(&v);
+                assert!(largo(resta(ahora, antes)) < 0.3, "{escena:?} {}", v.hace);
+                antes = ahora;
+            }
+            assert!(agachado > 0.9 && mas >= 1.5, "más fuerza que al saltar");
         }
-        assert!(veces.iter().all(|v| *v > 40), "{veces:?}");
+    }
+
+    #[test]
+    fn se_sortea_una_distinta_de_la_ultima_y_salen_todas() {
+        for (mecha, suyas) in [(false, ESCENAS), (true, DE_LOS_MECHAS)] {
+            let (mut azar, mut ultima, mut veces) = (Azar::new(), None, [0; 4]);
+            for _ in 0..400 {
+                let sale = Escena::sortear(ultima, mecha, &mut azar);
+                assert!(Some(sale) != ultima && sale.de_mecha() == mecha);
+                veces[suyas.iter().position(|e| *e == sale).unwrap()] += 1;
+                ultima = Some(sale);
+            }
+            assert!(veces.iter().all(|v| *v > 40), "{veces:?}");
+        }
     }
 
     #[test]
@@ -819,7 +1036,7 @@ mod tests {
             let niveles = niveles(ancho, metros);
             for (z, escena) in [0.1, 0.5, 0.95]
                 .into_iter()
-                .flat_map(|z| ESCENAS.map(|e| (z, e)))
+                .flat_map(|z| TODAS.map(|e| (z, e)))
             {
                 let w = ancho as f32;
                 let desde = [w / 2.0, 8.0, w * 4.0 * z];

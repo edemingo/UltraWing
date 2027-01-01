@@ -5,7 +5,7 @@ use crate::capitales::CAPITALES;
 use crate::config::Config;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::fichas::CLAVES;
-use crate::nave::MODELOS;
+use crate::nave::TODOS;
 use crate::{aerodeslizador, caza};
 
 /// Un parámetro del fichero, como se enseña.
@@ -38,7 +38,7 @@ pub fn arma_de(nombre: &str) -> Option<Pieza> {
     if ["freno-helicopteros", "tiempo-freno"].contains(&nombre) {
         return Some(Pieza::Auxiliar(Auxiliar::Ralentizador));
     }
-    let de_nave = MODELOS.iter().find_map(|m| nombre.strip_suffix(m.clave()));
+    let de_nave = TODOS.iter().find_map(|m| nombre.strip_suffix(m.clave()));
     let de_caza = || (caza::MODELOS.iter()).find_map(|m| nombre.strip_suffix(m.clave()));
     let de_enemigo =
         || (TIPOS.iter()).find_map(|t| nombre.strip_suffix(t.nombre())?.strip_suffix('-'));
@@ -363,7 +363,7 @@ const NAVE_CAPITAL: Ajuste = con(
 /// Los modelos de una corbeta.
 const CORBETAS: Control = Control::Lista(&[
     ("Azar", "Random"),
-    ("Anvil", "Anvil"),
+    ("Rampart", "Rampart"),
     ("Cyclops", "Cyclops"),
     ("Moray", "Moray"),
     ("Sentinel", "Sentinel"),
@@ -686,8 +686,9 @@ macro_rules! caza {
 const DANO_ENEMIGO: &str = "Life each of their shots takes from your ship, before its armour.";
 
 /// La página de una nave del jugador: su nombre, y como acaban los de sus parámetros.
-macro_rules! nave {
-    ($nombre:literal, $clave:literal) => {
+/// La página de una nave o de un mecha. Cambia lo que dicen unos pocos, y los mechas tienen alguno más.
+macro_rules! jugador {
+    ($nombre:literal, $clave:literal, $velocidad:expr, $chispas:expr, $dura:expr, $corre:expr, $recarga:expr, $estela:expr, $color:expr, [$($mas:expr),*]) => {
         Pagina {
             nombre: $nombre,
             foto: Some(concat!("nave-", $clave)),
@@ -697,7 +698,7 @@ macro_rules! nave {
                         concat!("velocidad-", $clave),
                         "Speed",
                         "cells per second",
-                        "Without speeding up or slowing down. The speed of the enemies doesn't depend on it.",
+                        $velocidad,
                     ),
                     [1.0, 15.0],
                     0.25,
@@ -1047,7 +1048,7 @@ macro_rules! nave {
                             concat!("chispas-choque-", $clave),
                             "Sparks",
                             "%",
-                            "How many sparks fly off your ship where it touches the hull, the floor or a wall. At 0 there are none.",
+                            $chispas,
                         ),
                         [0.0, 300.0],
                         10.0,
@@ -1087,7 +1088,7 @@ macro_rules! nave {
                             concat!("turbo-", $clave),
                             "Boost time",
                             "seconds",
-                            "How long a full boost lasts while you hold the space bar. At 0 there is no boost.",
+                            $dura,
                         ),
                         [0.0, 30.0],
                         0.5,
@@ -1096,8 +1097,8 @@ macro_rules! nave {
                         (
                             concat!("velocidad-turbo-", $clave),
                             "Boost speed",
-                            "% of the top speed",
-                            "At 200 the ship flies twice as fast as when it speeds up.",
+                            $corre.0,
+                            $corre.1,
                         ),
                         [100.0, 300.0],
                         10.0,
@@ -1107,22 +1108,23 @@ macro_rules! nave {
                             concat!("recarga-turbo-", $clave),
                             "Boost recharge",
                             "seconds per second",
-                            "How long each second of boost you use takes to come back.",
+                            $recarga,
                         ),
                         [0.0, 20.0],
                         0.1,
                     ),
+                $($mas,)*
                 barra(
                         (
                             concat!("estela-", $clave),
                             "Trail",
                             "seconds",
-                            "How long the trail your wings leave in the air lasts. At 0 there is none.",
+                            $estela,
                         ),
                         [0.0, 3.0],
                         0.05,
                     ),
-                color(concat!("color-", $clave), "Ship colour"),
+                color(concat!("color-", $clave), $color),
                 color(concat!("color-aristas-", $clave), "Edge colour"),
                 barra(
                     (
@@ -1150,6 +1152,55 @@ macro_rules! nave {
                 color(concat!("color-ralentizador-", $clave), "Slowdown colour"),
             ],
         }
+    };
+}
+
+macro_rules! nave {
+    ($nombre:literal, $clave:literal) => {
+        jugador!(
+            $nombre,
+            $clave,
+            "Without speeding up or slowing down. The speed of the enemies doesn't depend on it.",
+            "How many sparks fly off your ship where it touches the hull, the floor or a wall. At 0 there are none.",
+            "How long a full boost lasts while you hold the space bar. At 0 there is no boost.",
+            (
+                "% of the top speed",
+                "At 200 the ship flies twice as fast as when it speeds up."
+            ),
+            "How long each second of boost you use takes to come back.",
+            "How long the trail your wings leave in the air lasts. At 0 there is none.",
+            "Ship colour",
+            []
+        )
+    };
+}
+
+macro_rules! mecha {
+    ($nombre:literal, $clave:literal) => {
+        jugador!(
+            $nombre,
+            $clave,
+            "How fast it walks. The speed of the enemies doesn't depend on it.",
+            "How many sparks fly off its feet when it lands hard. At 0 there are none.",
+            "How long the repulsors on its back push while you hold the space bar. At 0 it can't fly.",
+            (
+                "% of its walking speed",
+                "How fast it slides over the surface with its repulsors. At 200, twice as fast as it walks."
+            ),
+            "How long each second of repulsors you use takes to come back.",
+            "How long the trail of its repulsors lasts. At 0 there is none.",
+            "Mecha colour",
+            [barra(
+                (
+                    concat!("salto-", $clave),
+                    "Jump height",
+                    "cells",
+                    "How high its repulsors can lift it above the place it takes off from. The low buildings are 7 cells high.",
+                ),
+                [1.0, 20.0],
+                0.5,
+            )]
+        )
     };
 }
 
@@ -1625,6 +1676,31 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     con(
                         (
+                            "flota",
+                            "Distant fleet",
+                            "",
+                            "The ships of the other levels, far away. Those you have beaten are wrecked. Only for show.",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "distancia-flota",
+                            "Fleet distance",
+                            "metres",
+                            "From your target to each of them. A cell is 5 metres.",
+                        ),
+                        [500.0, 10000.0],
+                        100.0,
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "Ending",
+                foto: None,
+                ajustes: &[
+                    con(
+                        (
                             "secuencia",
                             "Ending sequence",
                             "",
@@ -1649,22 +1725,18 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     con(
                         (
-                            "flota",
-                            "Distant fleet",
+                            "escena-final-mechas",
+                            "Ending sequence of the mechas",
                             "",
-                            "The ships of the other levels, far away. Those you have beaten are wrecked. Only for show.",
+                            "Liftoff: it turns round to watch the blast. Shock wave: the blast sends it tumbling. Drill: it climbs spinning. Overboard: it dives under the hull.",
                         ),
-                        Control::Interruptor,
-                    ),
-                    barra(
-                        (
-                            "distancia-flota",
-                            "Fleet distance",
-                            "metres",
-                            "From your target to each of them. A cell is 5 metres.",
-                        ),
-                        [500.0, 10000.0],
-                        100.0,
+                        Control::Lista(&[
+                            ("Aleatoria", "Random"),
+                            ("Despegue", "Liftoff"),
+                            ("Onda", "Shock wave"),
+                            ("Barrena", "Drill"),
+                            ("Borda", "Overboard"),
+                        ]),
                     ),
                 ],
             },
@@ -1874,6 +1946,15 @@ pub const SECCIONES: &[Seccion] = &[
             nave!("Falcon", "falcon"),
             nave!("Kross", "kross"),
             nave!("FlatWing", "flatwing"),
+        ],
+    },
+    Seccion {
+        nombre: "MECHAS",
+        paginas: &[
+            mecha!("Bullhorn", "bullhorn"),
+            mecha!("Bruiser", "bruiser"),
+            mecha!("Rampart", "rampart"),
+            mecha!("Warden", "warden"),
         ],
     },
     Seccion {

@@ -165,6 +165,12 @@ impl Base {
         self.seguir(self.meta, segundos, tablero.giro_gravedad());
     }
 
+    /// Se pone enseguida con los pies hacia donde cae.
+    pub fn cayendo(&mut self, arriba: V3, segundos: f32) {
+        self.meta = arriba;
+        self.seguir(arriba, 4.0 * segundos, 2.0);
+    }
+
     /// Se va poniendo con lo alto hacia un lado, girando lo justo y sin pasar de un tope por segundo.
     fn seguir(&mut self, arriba: V3, segundos: f32, tope: f32) {
         self.girar(arriba, |falta| {

@@ -46,6 +46,12 @@ pub fn dentro_del_cono(frente: V3, hacia: V3, grados: f32) -> bool {
 #[derive(Clone, Copy, Debug)]
 pub struct Giro([f32; 4]);
 
+impl Default for Giro {
+    fn default() -> Self {
+        Self::NINGUNO
+    }
+}
+
 impl Giro {
     pub const NINGUNO: Self = Self([0.0, 0.0, 0.0, 1.0]);
 

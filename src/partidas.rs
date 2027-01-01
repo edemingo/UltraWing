@@ -274,7 +274,7 @@ impl Partidas {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::nave::MODELOS;
+    use crate::nave::TODOS;
     use crate::series::tests::inventadas;
 
     /// Un fichero que no existe todavía, distinto cada vez.
@@ -371,7 +371,7 @@ pub mod tests {
 
     #[test]
     fn la_nave_se_guarda_y_las_partidas_de_antes_siguen_valiendo() {
-        for nave in MODELOS {
+        for nave in TODOS {
             for naves in [vec![], vec![0, 4, 2]] {
                 let partida = Partida {
                     nave: Some(nave),

@@ -1,4 +1,4 @@
-//! La pantalla para elegir nave al empezar una partida: las siete, y lo que hace la que se está mirando.
+//! La pantalla para elegir nave o mecha al empezar una partida: los siete y los cuatro, y lo que hace la que se está mirando.
 
 use crate::armas::{Arma, Auxiliar, Premio};
 use crate::config::Config;
@@ -6,7 +6,7 @@ use crate::configurador::{Configurador, Lienzo, pintar};
 use crate::fichas::Ficha;
 use crate::idioma::{con, t};
 use crate::juego::{icono, icono_auxiliar, opaco, titular};
-use crate::nave::{MODELOS, Modelo};
+use crate::nave::{MECHAS, MODELOS, Modelo, TODOS};
 use eframe::egui::{self, Align2, Color32, Key, Rect, Stroke, StrokeKind};
 
 const SUAVE: Color32 = Color32::from_rgb(0xAA, 0xB5, 0xB0);
@@ -32,6 +32,12 @@ fn lema(nave: Modelo) -> &'static str {
         Modelo::Falcon => "Heavy armour: made to take a beating.",
         Modelo::Kross => "Agile, and with the most powerful triGun.",
         Modelo::FlatWing => "A bomber: light, fast and loaded with bombs.",
+        Modelo::Bullhorn => {
+            "A walking gatling gun, with two cannons that unfold over its shoulders."
+        }
+        Modelo::Bruiser => "It shoots with both forearms and with the cannons on its shoulders.",
+        Modelo::Rampart => "The toughest and slowest: every shot of its heavy rifle counts.",
+        Modelo::Warden => "The nimblest: a rifle, two launchers and the highest jump.",
     }
 }
 
@@ -48,9 +54,18 @@ fn potencia(ficha: &Ficha) -> f32 {
     }
 }
 
-/// El sitio de cada una en la fila de arriba.
-fn hueco(i: usize) -> [f32; 4] {
-    [36.0 + i as f32 * 174.0, 84.0, 164.0, 150.0]
+/// El sitio de cada una en la fila de arriba, de las que haya en ella.
+fn hueco(i: usize, cuantas: usize) -> [f32; 4] {
+    let ancho = cuantas as f32 * 174.0 - 10.0;
+    [640.0 - ancho / 2.0 + i as f32 * 174.0, 84.0, 164.0, 150.0]
+}
+
+/// Las que se ven con una: las naves, o los mechas.
+fn las_de(nave: Modelo) -> &'static [Modelo] {
+    match nave.mecha() {
+        Some(_) => &MECHAS,
+        None => &MODELOS,
+    }
 }
 
 impl Hangar {
@@ -67,13 +82,28 @@ impl Hangar {
         ui.painter().text(
             l.punto(640.0, 44.0),
             Align2::CENTER_CENTER,
-            t("Choose your ship"),
+            t(match self.mirada.mecha() {
+                Some(_) => "Choose your mecha",
+                None => "Choose your ship",
+            }),
             titular(34.0 * l.escala),
             Color32::WHITE,
         );
         self.teclas(ui);
-        for (i, nave) in MODELOS.into_iter().enumerate() {
-            if self.casilla(ui, l, hueco(i), nave, fotos) {
+        for (i, (nombre, suyas)) in [("SHIPS", &MODELOS[..]), ("MECHAS", &MECHAS[..])]
+            .into_iter()
+            .enumerate()
+        {
+            let sitio = l.rect(36.0 + 146.0 * i as f32, 26.0, 138.0, 38.0);
+            let puesta = las_de(self.mirada) == suyas;
+            if l.boton(ui, sitio, nombre, puesta) && !puesta {
+                self.mirada = suyas[0];
+                ui.ctx().request_repaint();
+            }
+        }
+        let fila = las_de(self.mirada);
+        for (i, nave) in fila.iter().copied().enumerate() {
+            if self.casilla(ui, l, hueco(i, fila.len()), nave, fotos) {
                 // Otro clic en la que ya se está mirando.
                 if self.mirada == nave {
                     return Some(Salida::Despegar(nave));
@@ -97,9 +127,9 @@ impl Hangar {
         let paso = ui.input(|i| {
             let pulsa = |teclas: [Key; 2]| teclas.iter().any(|t| i.key_pressed(*t)) as usize;
             // Hacia atrás, casi una vuelta entera hacia delante.
-            pulsa([Key::ArrowRight, Key::D]) + (MODELOS.len() - 1) * pulsa([Key::ArrowLeft, Key::A])
+            pulsa([Key::ArrowRight, Key::D]) + (TODOS.len() - 1) * pulsa([Key::ArrowLeft, Key::A])
         });
-        self.mirada = MODELOS[(self.mirada as usize + paso) % MODELOS.len()];
+        self.mirada = TODOS[(self.mirada as usize + paso) % TODOS.len()];
     }
 
     /// Una de las de arriba. Devuelve si se ha pulsado.
@@ -158,6 +188,8 @@ impl Hangar {
         l.escribe(ui, (X, 308.0), 16.0, SUAVE, t(lema(nave)));
 
         type Rasgo = (&'static str, fn(&Ficha) -> f32, &'static str);
+        let salto: Option<Rasgo> =
+            (nave.mecha()).map(|_| ("Jump", (|f| f.salto) as fn(&Ficha) -> f32, "{}"));
         let rasgos: [Rasgo; 5] = [
             ("Speed", |f| f.velocidad, "{}"),
             ("Life", |f| f.vida as f32, "{}"),
@@ -165,17 +197,18 @@ impl Hangar {
             ("Shield", |f| f.escudo as f32, "{}"),
             ("Firepower", potencia, "{} per second"),
         ];
-        for (i, (nombre, cuanto, unidad)) in rasgos.into_iter().enumerate() {
-            let y = 340.0 + i as f32 * 27.0;
+        let cada = if salto.is_some() { 22.5 } else { 27.0 };
+        for (i, (nombre, cuanto, unidad)) in rasgos.into_iter().chain(salto).enumerate() {
+            let y = 340.0 + i as f32 * cada;
             // Con el daño entero, el de todos sus cañones.
             let cuanto = |n: Modelo| {
                 let veces = match nombre == "Firepower" && config.fichas[n as usize].dano_entero {
-                    true => n.canones().len() as f32,
+                    true => n.bocas_de(Arma::Normal) as f32,
                     false => 1.0,
                 };
                 cuanto(&config.fichas[n as usize]) * veces
             };
-            let mayor = MODELOS.into_iter().map(cuanto).fold(0.0, f32::max);
+            let mayor = las_de(nave).iter().copied().map(cuanto).fold(0.0, f32::max);
             let parte = cuanto(nave) / mayor.max(1e-3);
             l.escribe(ui, (X, y), 16.0, Color32::WHITE, t(nombre));
             pintor.rect_filled(l.rect(660.0, y - 6.0, 400.0, 12.0), 0.0, APAGADO);
@@ -212,7 +245,7 @@ impl Hangar {
                 Arma::Tridente => format!("3 × {}", ficha.dano_de(arma)),
                 Arma::Bombas => ficha.dano_bombas.to_string(),
                 _ if ficha.dano_entero => {
-                    format!("{} × {}", nave.canones().len(), ficha.dano_de(arma))
+                    format!("{} × {}", nave.bocas_de(arma), ficha.dano_de(arma))
                 }
                 _ => ficha.dano_de(arma).to_string(),
             };
@@ -273,7 +306,10 @@ mod tests {
 
     #[test]
     fn todas_caben_en_la_fila() {
-        let [x, _, ancho, _] = hueco(MODELOS.len() - 1);
-        assert!(x + ancho <= 1280.0 - 30.0 && hueco(1)[0] > hueco(0)[0] + hueco(0)[2]);
+        for n in [MODELOS.len(), MECHAS.len()] {
+            let [x, _, ancho, _] = hueco(n - 1, n);
+            assert!(x + ancho <= 1280.0 - 30.0 && hueco(0, n)[0] >= 30.0);
+            assert!(hueco(1, n)[0] > hueco(0, n)[0] + hueco(0, n)[2]);
+        }
     }
 }

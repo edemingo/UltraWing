@@ -1,10 +1,16 @@
-//! La nave del jugador: avanza siempre hacia donde mira, y se ladea al girar.
+//! La nave del jugador: avanza siempre hacia donde mira, y se ladea al girar. Los mechas, que también se eligen aquí,
+//! andan.
 
+pub mod andar;
+
+use crate::armas::Arma;
 use crate::caza::piezas::{Pieza, TONOS};
-use crate::disenos::{DISENOS, Diseno};
+use crate::disenos::{self, DISENOS, Diseno};
 use crate::gravedad::Base;
 use crate::mates::*;
+use crate::mecha::pilotables;
 use crate::mundo::Ordenes;
+use crate::solido::Forma;
 use crate::tablero::Tablero;
 use std::f32::consts::FRAC_PI_2;
 
@@ -38,7 +44,7 @@ const REBOTE: f32 = 6.0;
 const REBOTANDO: f32 = 0.35;
 const ATURDIDA: f32 = 0.8;
 
-/// Las naves que se pueden elegir. Cada una tiene su ficha, con lo que corre, lo que aguanta y sus armas.
+/// Las naves y los mechas que se pueden elegir. Cada uno tiene su ficha, con lo que corre, lo que aguanta y sus armas.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Modelo {
     Arrow,
@@ -48,6 +54,10 @@ pub enum Modelo {
     Falcon,
     Kross,
     FlatWing,
+    Bullhorn,
+    Bruiser,
+    Rampart,
+    Warden,
 }
 
 pub const MODELOS: [Modelo; 7] = [
@@ -60,7 +70,34 @@ pub const MODELOS: [Modelo; 7] = [
     Modelo::FlatWing,
 ];
 
+pub const MECHAS: [Modelo; 4] = [
+    Modelo::Bullhorn,
+    Modelo::Bruiser,
+    Modelo::Rampart,
+    Modelo::Warden,
+];
+
+/// Las naves y, detrás, los mechas: el orden de sus fichas.
+pub const TODOS: [Modelo; 11] = [
+    Modelo::Arrow,
+    Modelo::Claw,
+    Modelo::Gunner,
+    Modelo::Harpoon,
+    Modelo::Falcon,
+    Modelo::Kross,
+    Modelo::FlatWing,
+    Modelo::Bullhorn,
+    Modelo::Bruiser,
+    Modelo::Rampart,
+    Modelo::Warden,
+];
+
 impl Modelo {
+    /// Cuál de los mechas es, si lo es.
+    pub const fn mecha(self) -> Option<usize> {
+        (self as usize).checked_sub(MODELOS.len())
+    }
+
     /// Como se escribe en la configuración, y como se lee en la pantalla.
     pub fn nombre(self) -> &'static str {
         match self {
@@ -71,6 +108,10 @@ impl Modelo {
             Self::Falcon => "Falcon",
             Self::Kross => "Kross",
             Self::FlatWing => "FlatWing",
+            Self::Bullhorn => "Bullhorn",
+            Self::Bruiser => "Bruiser",
+            Self::Rampart => "Rampart",
+            Self::Warden => "Warden",
         }
     }
 
@@ -84,6 +125,10 @@ impl Modelo {
             Self::Falcon => "-falcon",
             Self::Kross => "-kross",
             Self::FlatWing => "-flatwing",
+            Self::Bullhorn => "-bullhorn",
+            Self::Bruiser => "-bruiser",
+            Self::Rampart => "-rampart",
+            Self::Warden => "-warden",
         }
     }
 
@@ -103,26 +148,44 @@ impl Modelo {
 
     /// La que se llama así, ahora o en las versiones de antes.
     pub fn llamado(nombre: &str) -> Option<Self> {
-        (MODELOS.into_iter().find(|m| m.nombre() == nombre)).or_else(|| Self::de_antes(nombre))
+        (TODOS.into_iter().find(|m| m.nombre() == nombre)).or_else(|| Self::de_antes(nombre))
     }
 
-    fn diseno(self) -> &'static Diseno {
-        DISENOS[self as usize]
+    fn diseno(self) -> Option<&'static Diseno> {
+        DISENOS.get(self as usize).copied()
     }
 
+    /// Las de una nave. Las de un mecha son de otra clase, y van aparte.
     pub fn piezas(self) -> &'static [Pieza] {
-        (self.diseno().piezas)()
+        self.diseno().map_or(&[], |d| (d.piezas)())
     }
 
     /// Los colores de sus piezas, según el general.
     pub fn tonos(self, color: V3, brillo: f32) -> [f32; 4 * TONOS] {
-        (self.diseno().tonos)(color, brillo)
+        self.diseno()
+            .map_or([0.0; 4 * TONOS], |d| (d.tonos)(color, brillo))
+    }
+
+    /// Las placas que pierde.
+    pub fn forma(self) -> Forma {
+        match self.mecha() {
+            Some(_) => pilotables::forma(),
+            None => disenos::forma(self.piezas()),
+        }
+    }
+
+    /// Los proyectiles que salen a la vez de un arma.
+    pub fn bocas_de(self, arma: Arma) -> usize {
+        match self.mecha() {
+            Some(cual) => pilotables::cuantas_bocas(cual, pilotables::de_hombros(arma)),
+            None => self.canones().len(),
+        }
     }
 
     /// Los cañones que se ven en su diseño, en las medidas de sus piezas: de cada uno sale un proyectil en cada
     /// disparo.
     pub fn canones(self) -> &'static [V3] {
-        self.diseno().canones
+        self.diseno().map_or(&[], |d| d.canones)
     }
 
     /// Si su cañón lanza misiles. Hacen lo mismo: solo cambia cómo se ven.
@@ -132,12 +195,12 @@ impl Modelo {
 
     /// La punta del ala derecha, en las medidas de sus piezas: de ella sale la estela, y de la otra.
     pub fn ala(self) -> V3 {
-        self.diseno().ala
+        self.diseno().map_or([0.0; 3], |d| d.ala)
     }
 
     /// El centro de cada motor, por donde salen las llamas, y su radio.
     pub fn motores(self) -> &'static [(V3, f32)] {
-        self.diseno().motores
+        self.diseno().map_or(&[], |d| d.motores)
     }
 }
 

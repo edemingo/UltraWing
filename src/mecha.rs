@@ -11,6 +11,7 @@ pub mod bipedo;
 pub mod ligero;
 pub mod pesado;
 pub mod piezas;
+pub mod pilotables;
 mod taller;
 
 use piezas::*;
@@ -1209,6 +1210,14 @@ pub fn llevar((ejes, sitio): &Hueso, punto: V3, tamano: f32) -> V3 {
 /// Un hueso de un mecha que está en un trozo del casco, donde está de verdad.
 pub fn en(marco: &Marco, (Ejes(ejes), sitio): &Hueso) -> Hueso {
     (Ejes(ejes.map(|eje| marco.hacia(eje))), marco.en(*sitio))
+}
+
+/// Un hueso de algo que está en un sitio, girado, donde está de verdad.
+pub fn girado((Ejes(ejes), sitio): &Hueso, giro: Giro, desde: V3) -> Hueso {
+    (
+        Ejes(ejes.map(|eje| giro.girar(eje))),
+        suma(desde, giro.girar(*sitio)),
+    )
 }
 
 /// Lo mismo que hace `llevar`, como lo quiere la tarjeta gráfica.

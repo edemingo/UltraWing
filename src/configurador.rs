@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 mod armeria;
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
-const FOTOS: [(&str, &str, &[u8]); 24] = [
+const FOTOS: [(&str, &str, &[u8]); 28] = [
     ("nave-arrow", "", include_bytes!("modelos/arrow.png")),
     ("nave-claw", "", include_bytes!("modelos/claw.png")),
     ("nave-gunner", "", include_bytes!("modelos/gunner.png")),
@@ -31,6 +31,10 @@ const FOTOS: [(&str, &str, &[u8]); 24] = [
     ("nave-falcon", "", include_bytes!("modelos/falcon.png")),
     ("nave-kross", "", include_bytes!("modelos/kross.png")),
     ("nave-flatwing", "", include_bytes!("modelos/flatwing.png")),
+    ("nave-bullhorn", "", include_bytes!("modelos/bullhorn.png")),
+    ("nave-bruiser", "", include_bytes!("modelos/bruiser.png")),
+    ("nave-rampart", "", include_bytes!("modelos/rampart.png")),
+    ("nave-warden", "", include_bytes!("modelos/warden.png")),
     (
         "modelo-helicopteros",
         "Cobra",
@@ -300,6 +304,16 @@ const ALTO: f32 = 33.0;
 /// El sitio de una fila de la página, en el lienzo.
 fn fila(i: usize) -> f32 {
     64.0 + i as f32 * ALTO
+}
+
+/// Lo que mide el botón de cada página de una sección, y lo que queda entre dos, según las que tenga.
+fn juntas(paginas: usize) -> (f32, f32) {
+    match paginas {
+        0..=5 => (44.0, 4.0),
+        6..=7 => (37.0, 4.0),
+        8..=10 => (28.0, 4.0),
+        _ => (21.0, 1.0),
+    }
 }
 
 impl Configurador {
@@ -696,12 +710,7 @@ impl Configurador {
                 continue;
             }
             // Si son muchas, más juntas.
-            let (alto, hueco) = match seccion.paginas.len() {
-                0..=5 => (44.0, 4.0),
-                6..=7 => (37.0, 4.0),
-                8..=10 => (28.0, 4.0),
-                _ => (24.0, 2.0),
-            };
+            let (alto, hueco) = juntas(seccion.paginas.len());
             for (j, pagina) in (seccion.paginas.iter().enumerate()).filter(|(j, _)| vale(*j)) {
                 let sitio = l.rect(70.0, y, 184.0, alto);
                 let r = l.toca(ui, sitio, ("pagina", i, j), t(pagina.nombre));
@@ -717,7 +726,7 @@ impl Configurador {
                 pintor.rect_filled(l.rect(70.0, y, 3.0, alto), 0.0, raya);
                 let mut x = 86.0;
                 // En lo común a todas las naves, la foto sería siempre la misma.
-                if ["SHIPS", "ENEMIES", "CAPITAL SHIPS"].contains(&SECCIONES[i].nombre)
+                if ["SHIPS", "MECHAS", "ENEMIES", "CAPITAL SHIPS"].contains(&SECCIONES[i].nombre)
                     && let Some(foto) = pagina.foto.and_then(|p| self.foto(p))
                 {
                     let margen = if alto > 30.0 { 4.0 } else { 2.0 };
@@ -1556,4 +1565,19 @@ fn barra_en(
     }
     let raton = r.interact_pointer_pos()?;
     Some(barra.en((raton.x - via.left()) / via.width()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn con_cualquier_seccion_abierta_caben_todos_los_botones() {
+        for seccion in SECCIONES.iter().filter(|s| s.paginas.len() > 1) {
+            let (alto, hueco) = juntas(seccion.paginas.len());
+            let suyas = seccion.paginas.len() as f32 * (alto + hueco);
+            let acaba = 88.0 + 46.0 * SECCIONES.len() as f32 + suyas + 6.0;
+            assert!(acaba < 708.0, "{}: {acaba}", seccion.nombre);
+        }
+    }
 }

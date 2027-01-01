@@ -9,7 +9,7 @@ use crate::enemigos::{TIPOS, Tipo};
 use crate::fichas::{self, Auxiliares, Ficha, HUECOS, HUECOS_AUXILIARES};
 use crate::idioma::{con, t};
 use crate::juego::{icono_auxiliar, icono_de, opaco, titular};
-use crate::nave::{MODELOS, Modelo};
+use crate::nave::{Modelo, TODOS};
 use eframe::egui::{self, Align2, Color32, Order, Rect, Stroke, StrokeKind};
 
 /// De quién son los huecos de una página.
@@ -204,6 +204,9 @@ const PESTANAS: [&str; 2] = ["Behaviour and colour", "Defence and weapons"];
 /// Las de las naves del jugador.
 const DE_LAS_NAVES: [&str; 3] = ["Weapons", "Defence", "Flight and colours"];
 
+/// Las de los mechas que lleva.
+const DE_LOS_MECHAS: [&str; 3] = ["Weapons", "Defence", "Movement and colours"];
+
 /// Las de las corbetas.
 const DE_LAS_CORBETAS: [&str; 3] = ["Behaviour", "Defence and colours", "Weapons"];
 
@@ -214,7 +217,7 @@ fn trozo(l: Lienzo, [x, y, ancho, alto]: [f32; 4]) -> Rect {
 /// De quién es una página, si tiene huecos.
 fn dueno_de(pagina: &Pagina) -> Option<Dueno> {
     let suyo = (pagina.ajustes.iter()).find(|a| matches!(a.control, ajustes::Control::Armas))?;
-    let nave = (MODELOS.into_iter()).find(|m| suyo.nombre.ends_with(m.clave()));
+    let nave = (TODOS.into_iter()).find(|m| suyo.nombre.ends_with(m.clave()));
     let enemigo = || {
         let tipo = (TIPOS.into_iter()).find(|t| suyo.nombre.ends_with(t.nombre()));
         tipo.map(Dueno::Enemigo)
@@ -228,6 +231,7 @@ fn dueno_de(pagina: &Pagina) -> Option<Dueno> {
 /// Las pestañas en las que va una página. La de las torres de cohetes no tiene huecos: su arma es la que es.
 fn pestanas_de(pagina: &Pagina) -> &'static [&'static str] {
     match dueno_de(pagina) {
+        Some(Dueno::Nave(nave)) if nave.mecha().is_some() => &DE_LOS_MECHAS,
         Some(Dueno::Nave(_)) => &DE_LAS_NAVES,
         Some(_) => &PESTANAS,
         None if pagina.foto == Some("lanzacohetes") => &PESTANAS,

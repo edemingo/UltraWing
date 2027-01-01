@@ -7,7 +7,6 @@ use crate::config::{Clase, Config};
 use crate::construcciones::Lleva;
 use crate::corbetas::{self, Corbeta};
 use crate::cuerpo::{Cuerpo, Estorbo, margen};
-use crate::disenos;
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, buscar_trozo, repartir_turnos, se_ven};
 use crate::estela::Estela;
 use crate::fichas::{golpes, repartido};
@@ -17,6 +16,8 @@ use crate::hangares;
 use crate::huella::{Foco, Huella};
 use crate::mates::*;
 use crate::mecha::Ruido;
+use crate::mecha::pilotables;
+use crate::nave::andar::{Andante, Fuerzas};
 use crate::nave::{CASCO, DEPRISA, Modelo, Nave, TAMANO};
 use crate::objetivos::{self, Meta, Objetivo};
 use crate::solido::Solido;
@@ -24,6 +25,7 @@ use crate::sonido::{Sonido, Suceso};
 use crate::tablero::{CUERPO, Tablero};
 use crate::torre::{CABEZA, PUESTOS};
 use crate::turbo::Turbo;
+use crate::viaje::Pose;
 
 /// Distancia del centro de la nave a sus vértices, en huecos.
 pub const RADIO: f32 = 0.4;
@@ -61,6 +63,8 @@ const TIEMPO_EXPLOSION: f32 = 0.75;
 const GRAVEDAD: f32 = 20.0;
 /// Huecos por segundo con los que se lanza hacia delante y hacia abajo. Con solo la velocidad de la nave
 /// estallaría debajo de ella, donde no se ve.
+/// Con lo que lanza una bomba un mecha: hacia delante y hacia arriba.
+const LANZAR: [f32; 2] = [10.0, 3.2];
 const IMPULSO: [f32; 2] = [5.0, 12.0];
 /// Lo cerca que hay que pasar de una ayuda para recogerla.
 const RECOGER: f32 = 1.4;
@@ -477,6 +481,10 @@ pub struct Mundo {
     pub tablero: Tablero,
     pub cuerpo: Cuerpo,
     pub nave: Nave,
+    /// Las piernas, si el jugador lleva un mecha: entonces la nave solo dice dónde está y a dónde mira.
+    pub andante: Option<Andante>,
+    /// Cómo lo pone la escena final, o cómo estaba al empezar.
+    de_viaje: Option<Giro>,
     color: u32,
     /// La luz que deja en el aire, y las puntas de las alas de las que sale, sin girar.
     pub estela: Estela,
@@ -593,9 +601,19 @@ fn multiplicados(clase: &Clase) -> usize {
 
 /// La nave entera, en la salida.
 fn entera(config: &Config, tablero: &Tablero) -> Cuerpo {
-    let mut solido = Solido::new(disenos::forma(config.nave.piezas()), TAMANO);
+    let mecha = config.nave.mecha();
+    let mut solido = Solido::new(config.nave.forma(), mecha.map_or(TAMANO, |_| 1.0));
     solido.orientar(Giro::NINGUNO);
-    Cuerpo::nave(solido, Nave::salida(tablero))
+    let sale = match mecha {
+        Some(_) => Andante::salida(tablero),
+        None => Nave::salida(tablero),
+    };
+    Cuerpo::nave(solido, sale)
+}
+
+/// Las piernas, si es un mecha.
+fn piernas(config: &Config, tablero: &Tablero) -> Option<Andante> {
+    Some(Andante::new(config.nave.mecha()?, tablero.rumbo()))
 }
 
 /// La nave recién salida, mirando hacia donde toque.
@@ -804,6 +822,10 @@ impl Mundo {
                 let mut mejor = (f32::MIN, punto);
                 for _ in 0..40 {
                     let en = alrededor(&tablero, punto, &mut azar);
+                    // Si no ha encontrado sitio devuelve el punto, que puede estar en el casco.
+                    if tablero.choca(en) {
+                        continue;
+                    }
                     let sobra = |(otro, suyo): &(V3, f32)| {
                         let falta = margen(config.separacion_enemigos, tipo.largo(), *suyo);
                         largo(resta(en, *otro)) - falta
@@ -864,6 +886,8 @@ impl Mundo {
             repone: None,
             cuerpo: entera(config, &tablero),
             nave: en_la_salida(ficha.velocidad, &tablero),
+            andante: piernas(config, &tablero),
+            de_viaje: None,
             plano,
             puente: casco::puente(tablero.columnas as f32, tablero.filas as f32).to_vec(),
             objetivos,
@@ -1173,7 +1197,11 @@ impl Mundo {
             let [quedan, caben] = self.barrera();
             self.barrera = (quedan + self.config.ficha().regeneracion * segundos).min(caben);
             self.tocada += segundos;
-            self.volar(segundos, ordenes);
+            if self.andante.is_some() {
+                self.andar(segundos, ordenes);
+            } else {
+                self.volar(segundos, ordenes);
+            }
             self.recoger();
             self.cambiar_arma(ordenes);
             self.disparar(segundos, ordenes);
@@ -1196,13 +1224,18 @@ impl Mundo {
     }
 
     /// La nave va sola: la lleva otro a un sitio. Lo demás se queda como estaba.
-    pub fn llevar(&mut self, segundos: f32, sitio: V3, angulos: [f32; 3], prisa: f32) {
+    pub fn llevar(&mut self, segundos: f32, sitio: V3, angulos: [f32; 3], prisa: f32, pose: &Pose) {
         self.reloj += segundos;
         self.escudo = 0.0;
         self.freno = Freno::default();
         self.disparos.clear();
         self.bombas.clear();
         (self.nave).posar(angulos, prisa * self.velocidad, segundos);
+        if let Some(andante) = &mut self.andante {
+            andante.llevar(segundos, &pose.animo);
+            self.de_viaje = Some(pose.giro);
+            andante.cuerpo.ruidos.clear();
+        }
         self.cuerpo.poner(sitio);
         self.cuerpo.solido.orientar(self.nave.giro());
         self.estela.borrar();
@@ -1254,8 +1287,15 @@ impl Mundo {
     /// La estela de la nave, y el suelo encendido alrededor de los enemigos que no están muy lejos.
     fn alumbrar(&mut self, segundos: f32) {
         let (giro, centro) = (self.nave.giro(), self.centro());
-        let alas = self.alas.map(|p| suma(centro, giro.girar(p)));
-        self.estela.avanzar(segundos, self.vivo().then_some(alas));
+        // El mecha la deja con los repulsores, mientras empujan.
+        let repulsores = self.repulsores();
+        let alas = match &self.andante {
+            Some(andante) => {
+                (andante.cuerpo.chorro > 0.6).then(|| [repulsores[0][0], repulsores[1][0]])
+            }
+            None => Some(self.alas.map(|p| suma(centro, giro.girar(p)))),
+        };
+        self.estela.avanzar(segundos, alas.filter(|_| self.vivo()));
         let [x, z] = self.cuerpo.sitio;
         let cerca = |c: &Cuerpo| (c.sitio[0] - x).hypot(c.sitio[1] - z) < HUELLAS_LEJOS;
         let suyos = (self.enemigos.iter())
@@ -1272,6 +1312,8 @@ impl Mundo {
     fn volver(&mut self) {
         self.cuerpo = entera(&self.config, &self.tablero);
         self.nave = en_la_salida(self.velocidad, &self.tablero);
+        self.andante = piernas(&self.config, &self.tablero);
+        self.de_viaje = None;
         (self.vida, self.mella) = (self.config.ficha().vida, 0.0);
         self.eliminado = None;
         self.tranquilo = 0.0;
@@ -1281,6 +1323,96 @@ impl Mundo {
         self.turbo = Turbo::new(&self.config);
         (self.espera, self.quiere_disparar) = (0.0, 0.0);
         self.escudo = self.config.ficha().proteccion;
+    }
+
+    /// El mecha: anda, se desliza y vuela un poco con los repulsores.
+    fn andar(&mut self, segundos: f32, ordenes: &Ordenes) {
+        let Some(mut andante) = self.andante.take() else {
+            return;
+        };
+        let ficha = *self.config.ficha();
+        let empuja = (self.turbo).avanzar(segundos, ordenes.turbo, &self.config);
+        let fuerzas = Fuerzas {
+            velocidad: self.velocidad * (1.0 - self.lentitud()),
+            con_repulsores: ficha.velocidad_turbo / 100.0,
+            salto: ficha.salto,
+            empuja,
+            de_hombros: pilotables::de_hombros(self.arsenal.actual),
+        };
+        let desde = self.centro();
+        let (sitio, _) = andante.andar(
+            &mut self.nave,
+            segundos,
+            desde,
+            ordenes,
+            &fuerzas,
+            &self.tablero,
+        );
+        self.cuerpo.poner(sitio);
+        self.cuerpo.solido.orientar(self.nave.giro());
+        let ruidos = std::mem::take(&mut andante.cuerpo.ruidos);
+        let (tono, chorro) = (andante.cuerpo.tono(), andante.cuerpo.chorro);
+        self.andante = Some(andante);
+        self.ruidos_de_mecha(&ruidos, self.pies(), tono);
+        self.motor = (self.motor - segundos).max(0.0);
+        if self.motor == 0.0 && chorro > 0.2 {
+            self.motor = ENTRE_ZUMBIDOS;
+            self.suena(Sonido::Motor, sitio, 1.25 + 0.3 * chorro);
+        }
+    }
+
+    /// Lo que pisa: debajo del centro, si es un mecha.
+    pub fn pies(&self) -> V3 {
+        match &self.andante {
+            Some(_) => {
+                let arriba = self.giro_del_mecha().girar(ARRIBA);
+                suma(self.centro(), por(arriba, -pilotables::CENTRO))
+            }
+            None => self.centro(),
+        }
+    }
+
+    /// Cómo está puesto el mecha: con los pies hacia el casco. El rumbo lo llevan sus huesos, salvo en la escena final.
+    pub fn giro_del_mecha(&self) -> Giro {
+        self.de_viaje.unwrap_or_else(|| self.nave.base.giro())
+    }
+
+    /// Empieza la escena final: los ángulos, desde la cubierta.
+    pub fn emprender(&mut self) {
+        self.de_viaje = Some(self.nave.base.giro());
+        self.nave.enderezar();
+    }
+
+    /// Hacia dónde tenía los pies un mecha al empezarla, y si los tenía en algo.
+    pub fn como_estaba(&self) -> (Giro, bool) {
+        let pisa = self.andante.as_ref().is_some_and(|a| a.pisa);
+        (self.giro_del_mecha(), pisa)
+    }
+
+    /// Los repulsores del mecha: dónde están, y hacia dónde echan la luz.
+    pub fn repulsores(&self) -> Vec<[V3; 2]> {
+        let (giro, pies) = (self.giro_del_mecha(), self.pies());
+        (self.andante.iter())
+            .flat_map(|a| a.cuerpo.repulsores())
+            .map(|[sitio, hacia]| [suma(pies, giro.girar(sitio)), giro.girar(hacia)])
+            .collect()
+    }
+
+    /// Lo lejos que pasa un punto del cuerpo del jugador: el mecha es alto.
+    fn lejos_de_mi(&self, punto: V3) -> f32 {
+        let hasta = resta(punto, self.centro());
+        if self.andante.is_none() {
+            return largo(hasta);
+        }
+        let arriba = self.nave.base.arriba();
+        let medio = pilotables::CENTRO - CASCO;
+        let sube = escalar(hasta, arriba).clamp(-medio, medio);
+        largo(resta(hasta, por(arriba, sube)))
+    }
+
+    /// Un punto de los suyos, contado desde el suelo que pisa, donde está de verdad.
+    fn del_mecha(&self, punto: V3) -> V3 {
+        suma(self.pies(), self.giro_del_mecha().girar(punto))
     }
 
     /// Avanza siempre. Contra una pared rebota y pierde placas; contra un enemigo, también.
@@ -1385,7 +1517,12 @@ impl Mundo {
     /// Choca con los enemigos que toca.
     fn chocar_con_enemigos(&mut self) {
         let yo = self.centro();
-        let toca = |e: &&Enemigo| e.toca(yo, CASCO);
+        // El mecha, a la altura de las rodillas y de la cabeza.
+        let alto = por(self.nave.base.arriba(), 0.45);
+        let toca = |e: &&Enemigo| match self.andante {
+            Some(_) => e.toca(suma(yo, alto), 0.3) || e.toca(resta(yo, alto), 0.3),
+            None => e.toca(yo, CASCO),
+        };
         let Some(centro) = self.enemigos.iter().find(toca).map(|e| e.cuerpo.centro()) else {
             return;
         };
@@ -1437,6 +1574,9 @@ impl Mundo {
             if arma == Arma::Bombas {
                 let bomba = self.bomba(rompe);
                 self.bombas.push(bomba);
+                if let Some(andante) = &mut self.andante {
+                    andante.cuerpo.dispara(true);
+                }
             } else {
                 self.soltar(arma, &ordenes.mira, rompe);
             }
@@ -1461,7 +1601,16 @@ impl Mundo {
                 continue;
             }
             let (centro, color) = (self.centro(), cual.color(self.config.ficha()));
-            let mut disparo = Disparo::new(centro, &ordenes.mira, &self.tablero, color);
+            // El mecha, con la primera de sus armas de los brazos.
+            let sale = match &mut self.andante {
+                Some(andante) => {
+                    andante.cuerpo.dispara(false);
+                    let boca = andante.cuerpo.bocas(false)[0];
+                    self.boca(resta(self.del_mecha(boca), centro))
+                }
+                None => centro,
+            };
+            let mut disparo = Disparo::new(sale, &ordenes.mira, &self.tablero, color);
             disparo.rapidez += self.de_mas();
             let sonido = match cual {
                 Auxiliar::Rompescudos => {
@@ -1487,6 +1636,20 @@ impl Mundo {
 
     /// Una bomba recién soltada, de las normales o de las que solo gastan los escudos.
     fn bomba(&self, rompe: bool) -> Bomba {
+        if let Some(andante) = &self.andante {
+            // El mecha las lanza por encima del hombro, hacia donde mira.
+            let bocas = andante.cuerpo.bocas(true);
+            let boca = bocas[self.bombas.len() % bocas.len()];
+            let arriba = self.nave.base.arriba();
+            let lanza = suma(por(self.nave.frente(), LANZAR[0]), por(arriba, LANZAR[1]));
+            return Bomba {
+                sitio: self.boca(resta(self.del_mecha(boca), self.centro())),
+                velocidad: suma(self.nave.velocidad, lanza),
+                rompe: rompe.then_some(self.config.ficha().color_rompescudos),
+                alto: arriba,
+                mirar: 0.0,
+            };
+        }
         let ([x, z], [adelante, abajo]) = (hacia(self.nave.rumbo), IMPULSO);
         let impulso = (self.nave.base).hacia([x * adelante, -abajo, z * adelante]);
         Bomba {
@@ -1671,9 +1834,10 @@ impl Mundo {
         self.nave.giro().girar(por(canon, TAMANO))
     }
 
-    /// Por dónde sale lo que dispara un cañón. Si está dentro de algo, o al otro lado, del centro.
-    fn boca(&self, canon: V3) -> V3 {
-        let (centro, hasta) = (self.centro(), self.hasta_el_canon(canon));
+    /// Por dónde sale lo que dispara un cañón, que está a tanto del centro. Si está dentro de algo, o al otro lado, del
+    /// centro.
+    fn boca(&self, hasta: V3) -> V3 {
+        let centro = self.centro();
         let libre = |parte: f32| {
             self.que_hay(suma(centro, por(hasta, parte)), 0.06)
                 .is_none()
@@ -1682,14 +1846,40 @@ impl Mundo {
         if sale { suma(centro, hasta) } else { centro }
     }
 
-    /// Los proyectiles de un disparo: el cañón del que sale cada uno, y lo que va separado de la mira.
+    /// Los de un mecha, desde su centro: salen del arma del brazo o de los cañones de los hombros, y el triGun, de las dos.
+    fn andanada_del_mecha(&self, arma: Arma, andante: &Andante) -> Vec<(V3, [f32; 2])> {
+        let bocas = |de_hombros: bool| {
+            let suyas = andante.cuerpo.bocas(de_hombros).into_iter();
+            suyas.map(|b| resta(self.del_mecha(b), self.centro()))
+        };
+        if arma == Arma::Tridente {
+            let salen = bocas(false).take(1).chain(bocas(true));
+            return salen.zip(TRIANGULO).collect();
+        }
+        let salen: Vec<_> = bocas(pilotables::de_hombros(arma)).collect();
+        // Uno a cada lado de la mira, o por el medio si solo hay uno.
+        let aparte = |i: usize| match salen.len() {
+            1 => 0.0,
+            _ => JUNTOS * (1.0 - 2.0 * i as f32),
+        };
+        (salen.iter().enumerate())
+            .map(|(i, b)| (*b, [aparte(i), 0.0]))
+            .collect()
+    }
+
+    /// Los proyectiles de un disparo: lo que hay del centro al cañón del que sale cada uno, y lo que va separado de la
+    /// mira.
     fn andanada(&self, arma: Arma, mira: &Mira) -> Vec<(V3, [f32; 2])> {
+        if let Some(andante) = &self.andante {
+            return self.andanada_del_mecha(arma, andante);
+        }
         let canones = self.config.nave.canones();
         if arma == Arma::Tridente {
             // El de arriba, por el cañón que haya en el medio, o del centro; los otros, por los de los lados.
             let medio = canones.iter().copied().find(|c| c[0] == 0.0);
             let salen = [medio.unwrap_or_default(), canones[1], canones[0]];
-            return salen.into_iter().zip(TRIANGULO).collect();
+            let salen = salen.into_iter().map(|c| self.hasta_el_canon(c));
+            return salen.zip(TRIANGULO).collect();
         }
         // Van en paralelo, colocados como los cañones pero más juntos: así todos dan en lo que se apunta. A lo ancho y
         // a lo alto se separan lo mismo, aunque los cañones estén casi pegados: así se ven todos.
@@ -1733,7 +1923,8 @@ impl Mundo {
             let va = por(giro.girar([x, y, 0.0]), JUNTOS / mayor);
             [escalar(va, derecha), escalar(va, arriba)]
         });
-        canones.iter().copied().zip(aparte).collect()
+        let salen = canones.iter().map(|c| self.hasta_el_canon(*c));
+        salen.zip(aparte).collect()
     }
 
     /// El número de un disparo de varios proyectiles, del que aún no ha dado ninguno.
@@ -1756,7 +1947,12 @@ impl Mundo {
         let de = if entero { 1 } else { salen.len() };
         for (canon, aparte) in salen {
             let mira = correr(mira, aparte, self.nave.base.arriba());
-            let mut disparo = Disparo::new(self.boca(canon), &mira, &self.tablero, color);
+            let boca = self.boca(canon);
+            let mut disparo = Disparo::new(boca, &mira, &self.tablero, color);
+            if self.andante.is_some() {
+                let grande = if arma == Arma::Canon { 0.75 } else { 0.42 };
+                self.destello(boca, color, grande);
+            }
             disparo.fuerza = self.config.ficha().dano_de(arma);
             disparo.rapidez += self.de_mas();
             disparo.rompe = if rompe { disparo.fuerza } else { 0 };
@@ -1770,6 +1966,12 @@ impl Mundo {
                 _ => {}
             }
             self.disparos.push(disparo);
+        }
+        if let Some(andante) = &mut self.andante {
+            andante.cuerpo.dispara(pilotables::de_hombros(arma));
+            if arma == Arma::Tridente {
+                andante.cuerpo.dispara(true);
+            }
         }
     }
 
@@ -1866,7 +2068,7 @@ impl Mundo {
             Premio::Salud => self.vida < self.config.ficha().vida,
             Premio::Arma(arma) => self.arsenal.le_falta(arma, &self.config),
         };
-        falta && largo(resta([x, ALTURA_DIANA, z], self.centro())) < RECOGER
+        falta && self.lejos_de_mi([x, ALTURA_DIANA, z]) < RECOGER
     }
 
     /// Un rato sin recibir daño, y va recuperando placas.
@@ -1977,7 +2179,7 @@ impl Mundo {
             if self.vivo() {
                 otros.push(Estorbo {
                     sitio: self.cuerpo.sitio,
-                    pies: self.cuerpo.pies - CASCO,
+                    pies: self.pies()[1].min(self.cuerpo.pies - CASCO),
                     centro: self.centro(),
                     margen: self.separados(enemigos[i].tipo, 2.0 * TAMANO),
                 });
@@ -2310,10 +2512,7 @@ impl Mundo {
         let antes = suma(d.sitio, por(d.rumbo, -paso));
         if let Some(dano) = d.dano {
             // Los de los enemigos pasan entre ellos.
-            if self.vivo()
-                && !self.a_salvo()
-                && largo(resta(d.sitio, self.centro())) < IMPACTO + 0.05
-            {
+            if self.vivo() && !self.a_salvo() && self.lejos_de_mi(d.sitio) < IMPACTO + 0.05 {
                 // De los dos de una torre, solo frena el primero que da.
                 if d.frena && self.le_toca(d, 1) == 1 {
                     self.frenar(d.color);
@@ -5043,7 +5242,7 @@ mod tests {
             assert!(hilo.len() > 5);
             assert!(hilo.iter().all(|(p, _)| p[1] > 1.0));
         }
-        m.llevar(DT, [5.0, 9.0, 5.0], [0.0; 3], 1.0);
+        m.llevar(DT, [5.0, 9.0, 5.0], [0.0; 3], 1.0, &Pose::default());
         assert!(m.estela.hilo(0).count() < 2);
     }
 
@@ -7878,5 +8077,237 @@ mod tests {
             }
         }
         assert!(minima == 0, "{minima}");
+    }
+
+    /// Con un mecha en la cubierta de una nave capital, o en un tablero sin nada.
+    fn a_pie(modelo: Modelo, mapa: Option<&str>) -> Mundo {
+        let mut config = match mapa {
+            Some(_) => Config {
+                columnas: 11,
+                filas: 11,
+                ..Config::default()
+            }
+            .sin_enemigos(),
+            None => Config {
+                columnas: 20,
+                filas: 80,
+                ..Config::default()
+            },
+        };
+        config = config.sin_escudos().sin_proteccion();
+        config.nave = modelo;
+        let mut tablero = Tablero::new(&config, mapa).unwrap();
+        if mapa.is_none() {
+            tablero.rodear(&config);
+        }
+        let mut m = Mundo::new(&config, tablero);
+        m.enemigos.clear();
+        pasar(&mut m, 2.0, Ordenes::default());
+        m
+    }
+
+    fn pisa(m: &Mundo) -> bool {
+        m.andante.as_ref().unwrap().pisa
+    }
+
+    #[test]
+    fn el_mecha_cae_de_pie_anda_y_se_desliza_mas_deprisa() {
+        for modelo in crate::nave::MECHAS {
+            let mut m = a_pie(modelo, Some(""));
+            assert!(pisa(&m) && m.pies()[1].abs() < 0.02, "{:?}", m.pies());
+            let anda = Ordenes {
+                mover: [0.0, 1.0],
+                ..Default::default()
+            };
+            let ficha = *m.config.ficha();
+            m.cuerpo.poner([5.5, m.centro()[1], 9.5]);
+            pasar(&mut m, 0.5, anda);
+            assert!(pisa(&m) && (largo(m.nave.velocidad) - ficha.velocidad).abs() < 0.1);
+            let desliza = Ordenes {
+                turbo: true,
+                ..anda
+            };
+            m.cuerpo.poner([5.5, m.centro()[1], 9.5]);
+            pasar(&mut m, 0.8, desliza);
+            let corre = ficha.velocidad * ficha.velocidad_turbo / 100.0;
+            assert!(
+                pisa(&m) && largo(m.nave.velocidad) > 0.9 * corre,
+                "{}",
+                largo(m.nave.velocidad)
+            );
+            assert!(m.turbo.parte(&m.config) < 1.0);
+        }
+    }
+
+    #[test]
+    fn parado_despega_en_vertical_hasta_su_altura_y_cae_sin_hacerse_dano() {
+        for modelo in crate::nave::MECHAS {
+            let mut m = a_pie(modelo, Some(""));
+            let (sale, vida) = (m.centro(), m.cuerpo.solido.quedan());
+            let mut alto = 0.0_f32;
+            for _ in 0..(3.5 / DT) as usize {
+                m.avanzar(
+                    DT,
+                    &Ordenes {
+                        turbo: true,
+                        ..Default::default()
+                    },
+                );
+                alto = alto.max(m.pies()[1]);
+                let [x, _, z] = resta(m.centro(), sale);
+                assert!(x.hypot(z) < 0.05, "en vertical");
+            }
+            let salto = m.config.ficha().salto.min(m.tablero.techo - 1.6);
+            assert!(
+                alto > 0.8 * salto.min(12.0) && alto < salto + 0.3,
+                "{modelo:?} {alto}"
+            );
+            pasar(&mut m, 4.0, Ordenes::default());
+            assert!(pisa(&m) && m.pies()[1].abs() < 0.02);
+            assert_eq!(m.cuerpo.solido.quedan(), vida);
+        }
+    }
+
+    #[test]
+    fn el_mecha_se_sube_a_un_edificio_con_los_repulsores() {
+        for modelo in crate::nave::MECHAS {
+            let mut m = a_pie(modelo, None);
+            // El edificio bajo más cercano a la salida al que se llega de frente.
+            let [x, _, z] = m.centro();
+            let tablero = m.tablero.clone();
+            let alto = |x: f32, z: f32| tablero.bajo_los_pies([x, 30.0, z], 0.3, 0.0);
+            let sitios =
+                (0..20).flat_map(|i| (0..80).map(move |j| [i as f32 + 0.5, j as f32 + 0.5]));
+            let mut bajos: Vec<_> =
+                (sitios.filter(|[i, j]| (5.0..8.0).contains(&alto(*i, *j)))).collect();
+            bajos.sort_by(|a, b| {
+                let lejos = |p: &[f32; 2]| (p[0] - x).hypot(p[1] - z);
+                lejos(a).total_cmp(&lejos(b))
+            });
+            // Delante de él, sin nada más alto por el camino, y con tejado para pararse.
+            let (arriba, libre) = (bajos.iter())
+                .find_map(|[x, z]| {
+                    let arriba = alto(*x, *z);
+                    (0..4).find_map(|i| {
+                        let a = i as f32 * std::f32::consts::FRAC_PI_2;
+                        let [dx, dz] = hacia(a);
+                        let a_lo_ancho = |d: f32| {
+                            [-0.4, 0.0, 0.4].map(|n| alto(x + dx * d + dz * n, z + dz * d + dx * n))
+                        };
+                        let lejos = (2..8).map(|d| d as f32).find(|d| {
+                            [-0.5, 0.0, 0.5]
+                                .iter()
+                                .all(|n| a_lo_ancho(n - d) == [0.0; 3])
+                        })?;
+                        let camino = (0..)
+                            .map(|n| 0.25 * n as f32 - lejos)
+                            .take_while(|d| *d < 1.0)
+                            .flat_map(a_lo_ancho);
+                        let sin_estorbos = camino.clone().all(|n| n == 0.0 || n == arriba);
+                        let sitio = [x - dx * lejos, 0.85, z - dz * lejos];
+                        let cabe = sin_estorbos && a_lo_ancho(0.8) == [arriba; 3];
+                        (cabe && tablero.a_bordo(sitio)).then_some((arriba, (a, sitio)))
+                    })
+                })
+                .expect("hay un edificio bajo con sitio delante");
+            m.cuerpo.poner(libre.1);
+            pasar(&mut m, 0.5, Ordenes::default());
+            let va = Ordenes {
+                frente: libre.0,
+                turbo: true,
+                mover: [0.0, 1.0],
+                ..Default::default()
+            };
+            let mut subido = false;
+            for _ in 0..(4.0 / DT) as usize {
+                let [x, _, z] = m.centro();
+                // Cuando ya tiene el tejado debajo, suelta.
+                let encima = m.pies()[1] > arriba && alto(x, z) == arriba;
+                let va = if encima { Ordenes::default() } else { va };
+                m.avanzar(DT, &va);
+                subido |= pisa(&m) && (m.pies()[1] - arriba).abs() < 0.1;
+            }
+            assert!(subido, "{modelo:?} {arriba} {:?}", m.pies());
+        }
+    }
+
+    #[test]
+    fn un_mecha_anda_por_las_cinco_naves_sin_meterse_en_nada_ni_perderse() {
+        std::thread::scope(|hilos| {
+            for capital in CAPITALES {
+                hilos.spawn(move || {
+                    let mut m = alrededor_de(capital, [20, 80]);
+                    let mut config = m.config.clone();
+                    config.nave = Modelo::Warden;
+                    m = Mundo::new(&config, m.tablero.clone());
+                    m.enemigos.clear();
+                    m.config.sin_dano = true;
+                    let mut azar = Azar::new();
+                    let mut ordenes = Ordenes::default();
+                    let (mut en_el_aire, mut lejos, mut boca_abajo) = (0.0, [0.0_f32; 3], 0);
+                    let mut antes = m.centro();
+                    for i in 0..9000 {
+                        if i % 90 == 0 {
+                            ordenes.frente = azar.parte() * std::f32::consts::TAU;
+                            ordenes.mover = [
+                                azar.parte().round() * (azar.parte() - 0.5).signum() * 0.5,
+                                (azar.parte() * 1.3).round().min(1.0),
+                            ];
+                            ordenes.turbo = azar.parte() < 0.45;
+                        }
+                        m.avanzar(DT, &ordenes);
+                        let (c, arriba) = (m.centro(), m.nave.base.arriba());
+                        assert!(c.iter().all(|n| n.is_finite()));
+                        for alto in [-0.1, 0.45] {
+                            let p = suma(c, por(arriba, alto));
+                            assert!(
+                                !m.tablero.choca(p),
+                                "{capital:?} {i} {alto}: dentro en {p:?} {arriba:?} de {antes:?}"
+                            );
+                        }
+                        let paso = largo(resta(c, antes));
+                        assert!(paso < 0.55, "{capital:?} {i}: da un salto de {paso}");
+                        antes = c;
+                        en_el_aire = if pisa(&m) || m.andante.as_ref().unwrap().vuela {
+                            0.0
+                        } else {
+                            en_el_aire + DT
+                        };
+                        assert!(
+                            en_el_aire < 6.0,
+                            "{capital:?} {i}: no vuelve, {c:?} {arriba:?}"
+                        );
+                        boca_abajo += (arriba[1] < -0.5) as usize;
+                        for (l, n) in lejos.iter_mut().zip(resta(c, [10.0, 0.0, 40.0])) {
+                            *l = l.max(n.abs());
+                        }
+                    }
+                    println!("{capital:?}: {lejos:.0?}, boca abajo {boca_abajo}");
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn el_mecha_dispara_por_sus_armas_y_lanza_las_bombas_hacia_delante() {
+        for modelo in crate::nave::MECHAS {
+            let mut m = a_pie(modelo, Some(""));
+            let mira = apunta(&m, [m.centro()[0], 1.6, -40.0]);
+            for arma in ARMAS {
+                let salen = m.andanada(arma, &mira);
+                let quiero = if arma == Arma::Tridente {
+                    3
+                } else {
+                    modelo.bocas_de(arma)
+                };
+                assert_eq!(salen.len(), quiero, "{modelo:?} {arma:?}");
+                assert!(salen.iter().all(|(s, _)| largo(*s) < 2.2), "{salen:?}");
+            }
+            let bomba = m.bomba(false);
+            assert!(bomba.velocidad[2] < -5.0 && bomba.velocidad[1] > 0.0);
+            m.arsenal.actual = Arma::Normal;
+            m.soltar(Arma::Normal, &mira, false);
+            assert_eq!(m.disparos.len(), modelo.bocas_de(Arma::Normal));
+        }
     }
 }

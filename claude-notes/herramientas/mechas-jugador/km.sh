@@ -1,0 +1,3 @@
+S=/mnt/877093c2-af30-45bd-833a-62e3ce7392fb/tmp/claude-1000/s/079682529310/scratchpad; cd $S; O=${1:--2.2,1.5,-2.0,0,0.8,0,50}
+for m in Bullhorn Bruiser Rampart Warden; do (SIGUE=yo CAM=$O SINMARCA=1 bash $S/mech.sh k$m $m "4.02 tecla W 1;4.5 foto a;4.62 foto b;4.74 foto c;4.86 foto d;4.9 tecla Space 1;5.5 foto e;5.6 tecla Space 0;5.62 tecla W 0;6.4 boton 1;6.75 foto f;6.9 boton 0;7.0 tecla Q 1;7.05 tecla Q 0;7.15 boton 1;7.5 foto g;7.7 boton 0;7.8 tecla Space 1;8.5 foto h;9 fin" --godMode 1) & done; wait
+cd fotos; montage g_k{Bullhorn,Bruiser,Rampart,Warden}/*.png -gravity center -crop 760x720+0+0 +repage -resize 400x -tile 8x4 -geometry +3+3 $S/km.png
