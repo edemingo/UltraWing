@@ -6902,6 +6902,44 @@ mod tests {
     }
 
     #[test]
+    fn los_que_andan_por_la_cubierta_rodean_el_casco_que_asoma_por_los_bordes() {
+        for (capital, medidas) in [
+            (Capital::Martillo, [30, 120]),
+            (Capital::Manta, [30, 120]),
+            (Capital::Lanza, [20, 80]),
+        ] {
+            let mut config = Config {
+                columnas: medidas[0],
+                filas: medidas[1],
+                sin_dano: true,
+                mechas_fuera: 0.0,
+                ..Config::default()
+            };
+            config.poner_capital(capital);
+            config.clases[Tipo::Mecha as usize].cuantos = 30;
+            let tablero = Tablero::new(&config, Some("")).unwrap();
+            let mut m = Mundo::new(&config, tablero);
+            m.enemigos
+                .retain(|e| MECHAS.contains(&e.tipo) && e.cuerpo.marco.is_none());
+            assert!(m.enemigos.len() > 20, "{}", m.enemigos.len());
+            let mut ordenes = Ordenes::default();
+            for i in 0..1800 {
+                ordenes.frente = 0.01 * i as f32;
+                m.avanzar(DT, &ordenes);
+                for e in m.enemigos.iter().filter(|e| e.cuerpo.marco.is_none()) {
+                    let centro = e.cuerpo.centro();
+                    let chapa = &m.tablero.fuera.as_ref().unwrap().chapa;
+                    assert!(
+                        !chapa.dentro(centro),
+                        "{capital:?} {i} {:?} {centro:?}",
+                        e.tipo
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn sin_vuelo_libre_no_se_sale_de_la_cubierta_ni_hay_nada_fuera() {
         let mut config = Config {
             vuelo_libre: false,

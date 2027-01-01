@@ -31,6 +31,9 @@ pub enum Cuadro {
     Tunel(bool),
     /// Una construcción de la nave, con su altura en escalones. La dibuja el casco.
     Chapa(u8),
+    /// Donde el casco de la nave asoma por encima de la cubierta, con su altura en escalones. Por el suelo no se pasa;
+    /// lo que vuela y los disparos miran el casco, que no va a cuadros.
+    Casco(u8),
 }
 
 /// Por dónde entra un túnel: el tramo de cuadros que lleva a un edificio y hacia dónde.
@@ -77,6 +80,8 @@ pub struct Tablero {
 #[derive(Clone, Debug)]
 pub struct Fuera {
     pub chapa: Arc<Chapa>,
+    /// Lo más alto que asoma el casco por encima de la cubierta; cero si no asoma.
+    asoma: f32,
     /// Los huecos que hay alrededor de la nave hasta donde se puede llegar.
     pub margen: f32,
     /// Los objetivos que hay pegados al casco y siguen en pie: su centro. Son macizos.
@@ -177,10 +182,7 @@ impl Tablero {
                 z as usize + 1
             ));
         }
-        let ancho = tablero.ancho();
-        tablero.apoyos = (0..tablero.cuadros.len())
-            .map(|i| tablero.apoyo(tablero.centro_de(i % ancho, i / ancho)))
-            .collect();
+        tablero.apoyar();
         Ok(tablero)
     }
 
@@ -403,7 +405,8 @@ impl Tablero {
                 | Cuadro::Tunel(_)
                 | Cuadro::Pedestal
                 | Cuadro::Tocon
-                | Cuadro::Chapa(_) => {
+                | Cuadro::Chapa(_)
+                | Cuadro::Casco(_) => {
                     return None;
                 }
                 Cuadro::Muro => muros += 1,
@@ -426,7 +429,7 @@ impl Tablero {
             Cuadro::Bloque => self.altura_bloque,
             Cuadro::Pedestal => objetivos::ALTO,
             Cuadro::Tocon => self.altura_tocon,
-            Cuadro::Chapa(escalones) => escalones as f32 / ESCALONES,
+            Cuadro::Chapa(escalones) | Cuadro::Casco(escalones) => escalones as f32 / ESCALONES,
             // Por el suelo se pasa.
             Cuadro::Tunel(_) => 0.0,
         }
@@ -437,7 +440,11 @@ impl Tablero {
         let d = self.divisiones as f32;
         let (c, f) = ((x * d).floor(), (z * d).floor());
         let dentro = c >= 0.0 && f >= 0.0 && c < self.ancho() as f32 && f < self.largo() as f32;
-        dentro.then(|| self.altura_de(self.cuadro(c as usize, f as usize)))
+        dentro.then(|| match self.cuadro(c as usize, f as usize) {
+            // Debajo del casco sigue estando la cubierta.
+            Cuadro::Casco(_) => 0.0,
+            cuadro => self.altura_de(cuadro),
+        })
     }
 
     /// De qué altura a qué altura es macizo un cuadro.
@@ -445,6 +452,7 @@ impl Tablero {
         match cuadro {
             Cuadro::Tunel(true) => self.con_techo(self.altura_bloque),
             Cuadro::Tunel(false) => self.con_techo(self.altura_muro),
+            Cuadro::Casco(_) => [0.0; 2],
             _ => [0.0, self.altura_de(cuadro)],
         }
     }
@@ -464,7 +472,11 @@ impl Tablero {
                 };
                 if matches!(
                     cuadro,
-                    Cuadro::Libre | Cuadro::Pedestal | Cuadro::Tocon | Cuadro::Chapa(_)
+                    Cuadro::Libre
+                        | Cuadro::Pedestal
+                        | Cuadro::Tocon
+                        | Cuadro::Chapa(_)
+                        | Cuadro::Casco(_)
                 ) || hechos[z * w + x]
                 {
                     continue;
@@ -577,11 +589,41 @@ impl Tablero {
             let tira = (config.gravedad_casco).then(|| Gravedad::new(&plano, &chapa, giro));
             Fuera {
                 chapa: Arc::new(chapa),
+                asoma: 0.0,
                 margen: config.margen_vuelo,
                 nudos: Vec::new(),
                 gravedad: tira.map(Arc::new),
             }
         });
+        self.cerrar_bordes();
+    }
+
+    /// Cierra el paso por el suelo donde el casco asoma por encima de la cubierta.
+    fn cerrar_bordes(&mut self) {
+        let Some(chapa) = self.fuera.as_ref().map(|f| f.chapa.clone()) else {
+            return;
+        };
+        let (ancho, mut asoma) = (self.ancho(), 0.0f32);
+        for i in 0..self.cuadros.len() {
+            let alto = chapa.asoma(self.centro_de(i % ancho, i / ancho));
+            asoma = asoma.max(alto);
+            if alto > 0.0 && matches!(self.cuadros[i], Cuadro::Libre | Cuadro::Obstaculo) {
+                self.cuadros[i] = Cuadro::Casco((alto * ESCALONES).ceil() as u8);
+            }
+        }
+        if asoma > 0.0 {
+            // Entre dos cuadros puede haber algo más.
+            self.fuera.as_mut().unwrap().asoma = asoma + 0.5;
+            self.apoyar();
+        }
+    }
+
+    /// Apunta la altura a la que se está en cada cuadro.
+    fn apoyar(&mut self) {
+        let ancho = self.ancho();
+        self.apoyos = (0..self.cuadros.len())
+            .map(|i| self.apoyo(self.centro_de(i % ancho, i / ancho)))
+            .collect();
     }
 
     /// Hacia dónde está lo alto en un punto. Encima de la cubierta, siempre donde siempre; por fuera, al otro lado del
@@ -632,6 +674,7 @@ impl Tablero {
                 let cerca = |n: &V3| largo(resta(punto, *n)) < objetivos::RADIO;
                 f.chapa.dentro(punto) || f.nudos.iter().any(cerca)
             }
+            Some(f) if punto[1] < f.asoma && f.chapa.dentro(punto) => true,
             _ => self.choca_a_bordo(punto),
         }
     }
@@ -656,7 +699,8 @@ impl Tablero {
         };
         // Si no sale de encima de la cubierta, no puede dar con el casco.
         let hasta = suma(desde, por(rumbo, suyo.unwrap_or(lejos) - 1e-3));
-        if self.a_bordo(desde) && self.a_bordo(hasta) {
+        let bajo = desde[1].min(hasta[1]) < f.asoma;
+        if self.a_bordo(desde) && self.a_bordo(hasta) && !bajo {
             return suyo;
         }
         let casco = f.chapa.alcanza(desde, rumbo, lejos);
@@ -756,7 +800,11 @@ impl Tablero {
         if c < 0.0 || f < 0.0 || c >= self.ancho() as f32 || f >= self.largo() as f32 {
             return 0.0;
         }
-        let [_, hasta] = self.macizo(self.cuadro(c as usize, f as usize));
+        let cuadro = self.cuadro(c as usize, f as usize);
+        if let (Cuadro::Casco(_), Some(f)) = (cuadro, &self.fuera) {
+            return f.chapa.suelo([x, y, z]).max(0.0);
+        }
+        let [_, hasta] = self.macizo(cuadro);
         if y >= hasta { hasta } else { 0.0 }
     }
 
@@ -882,7 +930,12 @@ impl Tablero {
         match self.lo_mas_alto(sitio, CUERPO) {
             (
                 _,
-                Cuadro::Muro | Cuadro::Bloque | Cuadro::Pedestal | Cuadro::Tocon | Cuadro::Chapa(_),
+                Cuadro::Muro
+                | Cuadro::Bloque
+                | Cuadro::Pedestal
+                | Cuadro::Tocon
+                | Cuadro::Chapa(_)
+                | Cuadro::Casco(_),
             ) => f32::INFINITY,
             (altura, _) => altura,
         }
@@ -1878,6 +1931,52 @@ mod tests {
         let t = Tablero::new(&config, Some("")).unwrap();
         let [tunel, techo] = t.con_techo(t.altura_muro);
         assert!(tunel < techo);
+    }
+
+    #[test]
+    fn el_casco_que_asoma_por_la_cubierta_para_los_disparos_y_cierra_el_paso_sin_encerrar_nada() {
+        let mut asoman = 0;
+        for capital in crate::capitales::CAPITALES {
+            for [columnas, filas] in [[20, 80], [30, 120], [60, 240]] {
+                let mut config = Config {
+                    columnas,
+                    filas,
+                    ..Config::default()
+                };
+                config.poner_capital(capital);
+                let mut t = Tablero::new(&config, Some("")).unwrap();
+                t.rodear(&config);
+                let chapa = t.fuera.as_ref().unwrap().chapa.clone();
+                let (ancho, llega) = (t.ancho(), t.alcanzables());
+                let suyos =
+                    (0..t.cuadros.len()).filter(|i| matches!(t.cuadros[*i], Cuadro::Casco(_)));
+                for i in suyos {
+                    asoman += 1;
+                    let [x, z] = t.centro_de(i % ancho, i / ancho);
+                    let alto = chapa.asoma([x, z]);
+                    // Desde arriba se da en él, y no en la cubierta; y a ras, tampoco se pasa.
+                    let da = t.alcanza([x, 9.0, z], [0.0, -1.0, 0.0], 20.0).unwrap();
+                    assert!(
+                        (9.0 - da - alto).abs() < 0.05,
+                        "{capital:?} {x} {z} {da} {alto}"
+                    );
+                    let rasa = (1..20)
+                        .map(|n| 0.1 * n as f32)
+                        .find(|y| chapa.dentro([x, *y, z]));
+                    let punto = [x, rasa.unwrap(), z];
+                    assert!(t.choca(punto), "{capital:?} {punto:?}");
+                    assert!(!t.cabe_en([x, z]) && !llega[i], "{capital:?} {x} {z}");
+                    assert!((t.debajo([x, 9.0, z]) - alto).abs() < 0.05);
+                }
+                // Lo que sale de los hangares tiene el paso libre, y la nave también.
+                assert_eq!(t.tope(t.inicio(), CUERPO), 0.0);
+                for hangar in &t.hangares {
+                    let mut suyos = t.en_rectangulo(hangar.con_su_salida());
+                    assert!(suyos.all(|i| !matches!(t.cuadros[i], Cuadro::Casco(_))));
+                }
+            }
+        }
+        assert!(asoman > 1000, "{asoman}");
     }
 
     #[test]

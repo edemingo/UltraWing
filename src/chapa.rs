@@ -9,6 +9,8 @@ use crate::mates::*;
 const CELDA: f32 = 4.0;
 /// Lo que baja la cubierta por debajo del tablero.
 pub const GRUESO: f32 = 0.3;
+/// Lo que puede asomar por encima de ella sin cortar el paso.
+const ESCALON: f32 = 0.12;
 /// Se mira un poco al lado: justo en una arista no se sabría a qué lado está.
 const APARTE: [f32; 2] = [0.00137, 0.00091];
 /// En cuántos sitios a lo largo de la nave se busca por dónde rodearla.
@@ -211,6 +213,23 @@ impl Chapa {
                 .sum::<i32>()
                 > 0
         })
+    }
+
+    /// Hasta dónde llega por encima de un sitio de la cubierta, si tapa el paso a quien anda por ella.
+    pub fn asoma(&self, [x, z]: [f32; 2]) -> f32 {
+        let caras: Vec<_> = self.vertical([x, z]).collect();
+        let alto =
+            (caras.iter()).fold(0.0f32, |m, (y, arriba)| if *arriba { m.max(*y) } else { m });
+        // Por debajo de lo que cuelga muy alto se pasa, y un escalón no estorba.
+        let tapa = |y: f32| {
+            let salen = caras.iter().filter(|(alto, _)| *alto > y);
+            salen
+                .map(|(_, arriba)| if *arriba { 1 } else { -1 })
+                .sum::<i32>()
+                > 0
+        };
+        let estorba = (0..6).any(|i| tapa(ESCALON + 0.3 * i as f32));
+        if estorba { alto } else { 0.0 }
     }
 
     /// La altura de lo primero que hay debajo de un punto.

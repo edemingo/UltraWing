@@ -1,6 +1,6 @@
 ---
 name: ultrawing-casco-de-los-bordes
-description: UltraWing v1.49.1 publicada (2027-01-01), tarea cerrada — la nave ya no se mete en el casco que asoma sobre la cubierta ni se atasca en los callejones
+description: UltraWing v1.49.1 y v1.49.2 publicadas (2027-01-01), tarea cerrada — el casco que asoma sobre la cubierta es macizo para todos, y la nave no se atasca en los callejones
 metadata:
   type: project
 ---
@@ -12,4 +12,6 @@ Fallo de vuelo que le conté al acabar la v1.49.0; pidió arreglarlo en el momen
 
 Prueba fija: `rasante_por_los_bordes_de_la_cubierta_ni_se_mete_en_el_casco_ni_se_atasca` (semillas con `Azar::de`).
 
-**Sin tocar, por si sale:** ahí los disparos y los mechas todavía atraviesan ese casco (`choca_a_bordo` y `alcanza_a_bordo` no lo miran); y frenando contra una esquina la nave se queda parada mientras se frena, que es a propósito (sin golpe no hay daño). Ver [[ultrawing-mecha-ligero-dos-canones]].
+**v1.49.2, lo pidió a continuación («sí»):** ese casco es macizo también para los disparos, las bombas, la vista y los que andan. `Tablero::cerrar_bordes` marca los cuadros con `Cuadro::Casco` (solo para rutas, saltos y sitios de salida) y `choca`/`alcanza` miran la chapa de verdad por debajo de `Fuera::asoma`. Pruebas: `el_casco_que_asoma_por_la_cubierta_para_los_disparos…` y `los_que_andan_por_la_cubierta_rodean_el_casco…`.
+
+Sin tocar, a propósito: frenando contra una esquina la nave se queda parada mientras se frena (sin golpe no hay daño). Ver [[ultrawing-mecha-ligero-dos-canones]].
