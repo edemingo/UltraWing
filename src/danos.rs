@@ -175,7 +175,7 @@ impl Modelo {
             Self::Caza(m) => de_nave(m.piezas(), 9, 1.0),
             Self::Aerodeslizador(m) => de_nave(m.piezas(), 9, 1.0),
             Self::Nave(m) => de_nave(m.piezas(), 9, 1.0),
-            Self::Corbeta(m) => de_nave(m.piezas(), 16, 0.6),
+            Self::Corbeta(m) => de_nave(&m.casco(), 16, 0.6),
             Self::Torre(cohetes) => {
                 let (piezas, caben, talla) = match cohetes {
                     true => (piezas_de_cohetes::piezas(), 9, 1.0),

@@ -1230,7 +1230,7 @@ impl Juego {
 
     /// Lo mismo, encima de cada corbeta que va a por el jugador, o que acaba de recibir un impacto.
     fn barras_corbetas(&self, pintor: &egui::Painter, zona: Rect) {
-        let (mundo, suyos) = (&self.mundo, &self.config.corbetas);
+        let mundo = &self.mundo;
         for c in (mundo.corbetas.iter()).filter(|c| c.activa || c.tocado < 2.0) {
             let encima = suma(c.centro, [0.0, 0.5 * c.escala() + 0.6, 0.0]);
             if !self.camara.delante(encima) || !se_ven(&mundo.tablero, mundo.centro(), encima) {
@@ -1241,8 +1241,9 @@ impl Juego {
                 continue;
             }
             let parte = |queda: usize, entero: usize| queda as f32 / entero.max(1) as f32;
-            let escudo = parte(c.escudo, suyos.escudo);
-            let vida = parte(c.vida, suyos.vida).max(0.04);
+            let suyo = self.config.corbetas.de(c.modelo);
+            let escudo = parte(c.escudo, suyo.escudo);
+            let vida = parte(c.vida, suyo.vida).max(0.04);
             let barras = [(-9.0, escudo, opaco(mundo::ESCUDO)), (0.0, vida, VIDA)];
             dos_barras(pintor, sitio, 84.0, barras);
         }
@@ -1348,8 +1349,8 @@ impl Juego {
             ];
             let huso = huso.map(|(a, b)| punto + hacia * a + lado * b).to_vec();
             let color = match c.activa {
-                true => opaco(self.config.corbetas.color_disparos),
-                false => opaco(self.config.corbetas.color),
+                true => opaco(self.config.corbetas.de(c.modelo).color_disparos),
+                false => opaco(self.config.corbetas.de(c.modelo).color),
             };
             let borde = Stroke::new(1.5, Color32::BLACK);
             pintor.add(egui::Shape::convex_polygon(huso, color, borde));
@@ -3187,8 +3188,8 @@ mod tests {
         // Un truco, y el multiplicador de los mechas al 200 %.
         en_setup(&ctx, &mut j, 149.0, 439.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
-        en_setup(&ctx, &mut j, 149.0, 291.0);
-        en_setup(&ctx, &mut j, 160.0, 350.0);
+        en_setup(&ctx, &mut j, 149.0, 265.0);
+        en_setup(&ctx, &mut j, 160.0, 320.0);
         for _ in 0..10 {
             en_setup(&ctx, &mut j, 819.0, 117.0);
         }

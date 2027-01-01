@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.55.0 PUBLICADA (2027-01-01), nada a medias: cada corbeta con su configuración, en la sección ENEMY CORVETTES de SETUP.** Todo en [[ultrawing-corbetas]].
+
 **v1.54.0 PUBLICADA (2027-01-01), nada a medias: los daños se ven con chispas y humo, del color que se elija.** Todo en [[ultrawing-danos]].
 
 **v1.53.0 PUBLICADA (2027-01-01), nada a medias: las dos torres, calcadas de sus fotos.** Todo en [[ultrawing-torres-calcadas]].

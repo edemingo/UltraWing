@@ -3,7 +3,7 @@
 
 use super::astillero::*;
 use super::torretas::{Clase, Soporte};
-use crate::caza::piezas::{Pieza, TONOS, juntar_tonos};
+use crate::caza::piezas::{Pieza, TONOS, Trozo, espejo, juntar_tonos};
 use crate::mates::*;
 use std::sync::OnceLock;
 
@@ -30,13 +30,22 @@ pub const MODELOS: [Modelo; 8] = [
     Modelo::Nautilus,
 ];
 
-/// Las torretas que lleva cada una.
-pub const TORRETAS: usize = 6;
+/// Las torretas que caben en cada una: las de los costados y las cúpulas.
+pub const LATERALES: usize = 4;
+pub const CUPULAS: usize = 2;
+pub const TORRETAS: usize = LATERALES + CUPULAS;
+/// Los cañones del morro y las lanzaderas que caben.
+pub const CANONES: usize = 4;
+pub const LANZADERAS: usize = 2;
+/// Lo que mide de largo un cañón, y una lanzadera de fondo.
+const LARGO: f32 = 0.2;
+const FONDO: f32 = 0.24;
 
 /// Lo que hay que saber de cada uno, además de sus piezas: las bocas de los cañones y de las lanzaderas de la derecha,
 /// y las toberas, con su radio.
 struct Ficha {
     nombre: &'static str,
+    clave: &'static str,
     armar: fn(&mut Astillero),
     canones: [V3; 2],
     lanzadera: V3,
@@ -48,6 +57,7 @@ struct Ficha {
 const FICHAS: [Ficha; 8] = [
     Ficha {
         nombre: "Anvil",
+        clave: "-anvil",
         torretas: [
             [0.317, 0.0, -0.4],
             [0.355, 0.06, 0.62],
@@ -61,6 +71,7 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Cyclops",
+        clave: "-cyclops",
         torretas: [
             [0.31, 0.0, -0.42],
             [0.338, 0.0, 0.17],
@@ -74,6 +85,7 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Moray",
+        clave: "-moray",
         torretas: [
             [0.328, 0.06, -0.38],
             [0.368, 0.06, 0.28],
@@ -87,6 +99,7 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Sentinel",
+        clave: "-sentinel",
         torretas: [
             [0.283, 0.0, -0.45],
             [0.3, 0.0, 0.03],
@@ -100,6 +113,7 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Mastiff",
+        clave: "-mastiff",
         torretas: [
             [0.31, 0.05, -0.36],
             [0.325, 0.03, 0.32],
@@ -113,6 +127,7 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Javelin",
+        clave: "-javelin",
         torretas: [
             [0.297, 0.0, -0.42],
             [0.406, 0.07, 0.4],
@@ -126,6 +141,7 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Barracuda",
+        clave: "-barracuda",
         torretas: [
             [0.317, 0.0, -0.42],
             [0.518, -0.05, 0.42],
@@ -144,6 +160,7 @@ const FICHAS: [Ficha; 8] = [
     },
     Ficha {
         nombre: "Nautilus",
+        clave: "-nautilus",
         torretas: [
             [0.27, 0.0, -0.42],
             [0.3, 0.0, 0.06],
@@ -166,21 +183,37 @@ impl Modelo {
         self.ficha().nombre
     }
 
+    /// Como acaban los de sus parámetros.
+    pub fn clave(self) -> &'static str {
+        self.ficha().clave
+    }
+
     pub fn piezas(self) -> &'static [Pieza] {
         static PIEZAS: [OnceLock<Vec<Pieza>>; 8] = [const { OnceLock::new() }; 8];
         PIEZAS[self as usize].get_or_init(|| {
             let ficha = self.ficha();
-            let mut a = Astillero::new();
-            (ficha.armar)(&mut a);
+            let mut a = self.sin_armas();
             for boca in ficha.canones {
-                a.canon(boca, 0.2);
+                a.canon(boca, LARGO);
             }
-            a.lanzadera(ficha.lanzadera, 0.24);
-            for (sitio, radio) in ficha.toberas.iter().filter(|t| t.0[0] >= 0.0) {
-                a.tobera(*sitio, *radio);
-            }
+            a.lanzadera(ficha.lanzadera, FONDO);
             a.0.acabar()
         })
+    }
+
+    fn sin_armas(self) -> Astillero {
+        let ficha = self.ficha();
+        let mut a = Astillero::new();
+        (ficha.armar)(&mut a);
+        for (sitio, radio) in ficha.toberas.iter().filter(|t| t.0[0] >= 0.0) {
+            a.tobera(*sitio, *radio);
+        }
+        a
+    }
+
+    /// Lo mismo, sin los cañones del morro ni las lanzaderas: se dibujan aparte, que puede llevar menos.
+    pub fn casco(self) -> Vec<Pieza> {
+        self.sin_armas().0.acabar()
     }
 
     /// Las bocas de los cuatro cañones.
@@ -241,6 +274,26 @@ impl Modelo {
             ([1.0, 0.55, 0.18], 1.4),
         ])
     }
+}
+
+/// Lo que se dibuja aparte, igual en todas: un cañón, la lanzadera de la derecha y la de la izquierda. El origen, en la boca.
+pub fn armas() -> [Vec<Pieza>; 3] {
+    let piezas = |trozos: Vec<Trozo>| {
+        let pieza = |(tono, triangulos): Trozo| Pieza {
+            placa: 0,
+            tono,
+            fina: false,
+            triangulos,
+        };
+        trozos.into_iter().map(pieza).collect::<Vec<_>>()
+    };
+    let lanzadera = trozos_de_lanzadera([0.0; 3], FONDO);
+    let otra = lanzadera.iter().map(espejo).collect();
+    [
+        piezas(trozos_de_canon([0.0; 3], LARGO)),
+        piezas(lanzadera),
+        piezas(otra),
+    ]
 }
 
 /// De morro cuadrado y ancho, con la boca negra en ocho lados, y la bodega de máquinas abierta al costado.

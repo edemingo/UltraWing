@@ -6,7 +6,10 @@ use crate::capitales::{CAPITALES, Capital};
 use crate::caza;
 use crate::construcciones::{EN_EL_CASCO, EN_LA_CUBIERTA};
 use crate::corbetas;
-use crate::corbetas::modelos::{MODELOS as MODELOS_DE_CORBETA, Modelo as Corbeta};
+use crate::corbetas::Propios;
+use crate::corbetas::modelos::{
+    CANONES, CUPULAS, LANZADERAS, LATERALES, MODELOS as MODELOS_DE_CORBETA, Modelo as Corbeta,
+};
 use crate::danos::Danos;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::rgb;
@@ -284,6 +287,85 @@ impl DeCaza {
             "color" => self.casco = color(valor)?,
             "color-disparos" => self.clase.color = color(valor)?,
             _ => return self.clase.aplicar(que, nombre, valor, 50.0),
+        }
+        Ok(true)
+    }
+}
+
+impl Propios {
+    /// Lo que hay que escribir en el fichero, sin el nombre del modelo.
+    fn valor(&self, que: &str) -> Option<String> {
+        Some(match que {
+            "tamano" => self.tamano.to_string(),
+            "velocidad" => self.velocidad.to_string(),
+            "alcance" => self.alcance.to_string(),
+            "vida" => self.vida.to_string(),
+            "blindaje" => self.blindaje.to_string(),
+            "escudo" => self.escudo.to_string(),
+            "explosion" => self.explosion.to_string(),
+            "trozos" => self.trozos.to_string(),
+            "dano" => self.dano.to_string(),
+            "dano-rompescudos" => self.rompe.to_string(),
+            "cadencia" => self.cadencia.to_string(),
+            "velocidad-disparos" => self.rapidez.to_string(),
+            "correccion" => self.correccion.to_string(),
+            "cohetes" => self.cohetes.to_string(),
+            "dano-cohetes" => self.dano_cohetes.to_string(),
+            "escudo-cohetes" => self.rompe_cohetes.to_string(),
+            "ritmo-cohetes" => self.ritmo.to_string(),
+            "recarga-cohetes" => self.recarga.to_string(),
+            "velocidad-cohetes" => self.rapidez_cohetes.to_string(),
+            "dano-torretas" => self.dano_torretas.to_string(),
+            "escudo-torretas" => self.rompe_torretas.to_string(),
+            "cadencia-torretas" => self.cadencia_torretas.to_string(),
+            "giro-torretas" => self.giro_torretas.to_string(),
+            "color" => nombre_de_color(self.color),
+            "color-adorno" => nombre_de_color(self.color_adorno),
+            "color-disparos" => nombre_de_color(self.color_disparos),
+            "color-motores" => nombre_de_color(self.color_motores),
+            "canones" => self.canones.to_string(),
+            "lanzaderas" => self.lanzaderas.to_string(),
+            "torretas" => self.torretas.to_string(),
+            "cupulas" => self.cupulas.to_string(),
+            _ => return None,
+        })
+    }
+
+    /// Pone uno de sus parámetros; `nombre` es el del fichero. Dice si es uno de ellos.
+    fn aplicar(&mut self, que: &str, nombre: &str, valor: &str) -> Result<bool, String> {
+        match que {
+            "tamano" => self.tamano = numero(nombre, valor, 2.0..=20.0)?,
+            "velocidad" => self.velocidad = numero(nombre, valor, 1.0..=20.0)?,
+            "alcance" => self.alcance = numero(nombre, valor, 20.0..=200.0)?,
+            "vida" => self.vida = numero(nombre, valor, 1..=1000)?,
+            "blindaje" => self.blindaje = numero(nombre, valor, 0.0..=90.0)?,
+            "escudo" => self.escudo = numero(nombre, valor, 0..=1000)?,
+            "explosion" => self.explosion = numero(nombre, valor, 1.0..=30.0)?,
+            "trozos" => self.trozos = numero(nombre, valor, 0..=200)?,
+            "dano" => self.dano = numero(nombre, valor, 0..=50)?,
+            "dano-rompescudos" => self.rompe = numero(nombre, valor, 0..=50)?,
+            "cadencia" => self.cadencia = numero(nombre, valor, 0.1..=10.0)?,
+            "velocidad-disparos" => self.rapidez = numero(nombre, valor, 5.0..=60.0)?,
+            "correccion" => self.correccion = numero(nombre, valor, 0.0..=100.0)?,
+            "cohetes" => self.cohetes = numero(nombre, valor, 0..=corbetas::TUBOS)?,
+            "dano-cohetes" => self.dano_cohetes = numero(nombre, valor, 0..=50)?,
+            "escudo-cohetes" => self.rompe_cohetes = numero(nombre, valor, 0..=50)?,
+            "ritmo-cohetes" => self.ritmo = numero(nombre, valor, 0.05..=2.0)?,
+            "recarga-cohetes" => self.recarga = numero(nombre, valor, 0.5..=60.0)?,
+            "velocidad-cohetes" => self.rapidez_cohetes = numero(nombre, valor, 2.0..=40.0)?,
+            "dano-torretas" => self.dano_torretas = numero(nombre, valor, 0..=50)?,
+            "escudo-torretas" => self.rompe_torretas = numero(nombre, valor, 0..=50)?,
+            "cadencia-torretas" => self.cadencia_torretas = numero(nombre, valor, 0.1..=10.0)?,
+            "giro-torretas" => self.giro_torretas = numero(nombre, valor, 10.0..=360.0)?,
+            "color" => self.color = color(valor)?,
+            "color-adorno" => self.color_adorno = color(valor)?,
+            "color-disparos" => self.color_disparos = color(valor)?,
+            "color-motores" => self.color_motores = color(valor)?,
+            "canones" => self.canones = numero(nombre, valor, 0..=CANONES)?,
+            "lanzaderas" => self.lanzaderas = numero(nombre, valor, 0..=LANZADERAS)?,
+            "torretas" => self.torretas = numero(nombre, valor, 0..=LATERALES)?,
+            "cupulas" => self.cupulas = numero(nombre, valor, 0..=CUPULAS)?,
+            _ => return Ok(false),
         }
         Ok(true)
     }
@@ -983,64 +1065,18 @@ impl Config {
             "activar-corbetas" => self.corbetas.activar = numero(nombre, valor, 0.0..=100.0)?,
             "despiertan-corbetas" => self.corbetas.despiertan = numero(nombre, valor, 0..=1)? == 1,
             "altura-corbetas" => self.corbetas.altura = numero(nombre, valor, 20.0..=100.0)?,
-            "tamano-corbetas" => self.corbetas.tamano = numero(nombre, valor, 2.0..=20.0)?,
-            "velocidad-corbetas" => self.corbetas.velocidad = numero(nombre, valor, 1.0..=20.0)?,
             "distancia-corbetas" => self.corbetas.distancia = numero(nombre, valor, 5.0..=80.0)?,
             "separacion-corbetas" => self.corbetas.separacion = numero(nombre, valor, 1.0..=60.0)?,
             "encima-corbetas" => self.corbetas.encima = numero(nombre, valor, 2.0..=80.0)?,
-            "alcance-corbetas" => self.corbetas.alcance = numero(nombre, valor, 20.0..=200.0)?,
             "cara-a-cara-corbetas" => {
                 self.corbetas.cara_a_cara = numero(nombre, valor, 0..=1)? == 1
             }
-            "vida-corbetas" => self.corbetas.vida = numero(nombre, valor, 1..=1000)?,
-            "blindaje-corbetas" => self.corbetas.blindaje = numero(nombre, valor, 0.0..=90.0)?,
-            "escudo-corbetas" => self.corbetas.escudo = numero(nombre, valor, 0..=1000)?,
-            "explosion-corbetas" => self.corbetas.explosion = numero(nombre, valor, 1.0..=30.0)?,
-            "trozos-corbetas" => self.corbetas.trozos = numero(nombre, valor, 0..=200)?,
-            "dano-corbetas" => self.corbetas.dano = numero(nombre, valor, 0..=50)?,
-            "dano-rompescudos-corbetas" => self.corbetas.rompe = numero(nombre, valor, 0..=50)?,
-            "cadencia-corbetas" => self.corbetas.cadencia = numero(nombre, valor, 0.1..=10.0)?,
-            "velocidad-disparos-corbetas" => {
-                self.corbetas.rapidez = numero(nombre, valor, 5.0..=60.0)?
-            }
-            "correccion-corbetas" => self.corbetas.correccion = numero(nombre, valor, 0.0..=100.0)?,
-            "cohetes-corbetas" => {
-                self.corbetas.cohetes = numero(nombre, valor, 0..=corbetas::TUBOS)?
-            }
-            "dano-cohetes-corbetas" => self.corbetas.dano_cohetes = numero(nombre, valor, 0..=50)?,
-            "escudo-cohetes-corbetas" => {
-                self.corbetas.rompe_cohetes = numero(nombre, valor, 0..=50)?
-            }
-            "ritmo-cohetes-corbetas" => self.corbetas.ritmo = numero(nombre, valor, 0.05..=2.0)?,
-            "recarga-cohetes-corbetas" => {
-                self.corbetas.recarga = numero(nombre, valor, 0.5..=60.0)?
-            }
-            "velocidad-cohetes-corbetas" => {
-                self.corbetas.rapidez_cohetes = numero(nombre, valor, 2.0..=40.0)?
-            }
-            "torretas-corbetas" => self.corbetas.torretas = numero(nombre, valor, 0..=1)? == 1,
             "tiempo-frente-corbetas" => {
                 self.corbetas.de_frente = numero(nombre, valor, 0.0..=60.0)?
             }
             "tiempo-costado-corbetas" => {
                 self.corbetas.de_perfil = numero(nombre, valor, 0.0..=60.0)?
             }
-            "dano-torretas-corbetas" => {
-                self.corbetas.dano_torretas = numero(nombre, valor, 0..=50)?
-            }
-            "escudo-torretas-corbetas" => {
-                self.corbetas.rompe_torretas = numero(nombre, valor, 0..=50)?
-            }
-            "cadencia-torretas-corbetas" => {
-                self.corbetas.cadencia_torretas = numero(nombre, valor, 0.1..=10.0)?
-            }
-            "giro-torretas-corbetas" => {
-                self.corbetas.giro_torretas = numero(nombre, valor, 10.0..=360.0)?
-            }
-            "color-corbetas" => self.corbetas.color = color(valor)?,
-            "color-adorno-corbetas" => self.corbetas.color_adorno = color(valor)?,
-            "color-disparos-corbetas" => self.corbetas.color_disparos = color(valor)?,
-            "color-motores-corbetas" => self.corbetas.color_motores = color(valor)?,
             "modelo-corbeta-izquierda" => {
                 self.corbetas.modelos[0] = match llano(valor) == "azar" {
                     true => None,
@@ -1224,6 +1260,7 @@ impl Config {
                 if !self.aplicar_ficha(nombre, valor)?
                     && !self.aplicar_rasgo(nombre, valor)?
                     && !self.aplicar_caza(nombre, valor)?
+                    && !self.aplicar_corbeta(nombre, valor)?
                     && !self.aplicar_mecha(nombre, valor)?
                 {
                     return self.aplicar_clase(nombre, valor);
@@ -1290,40 +1327,12 @@ impl Config {
             "activar-corbetas" => self.corbetas.activar.to_string(),
             "despiertan-corbetas" => (self.corbetas.despiertan as u8).to_string(),
             "altura-corbetas" => self.corbetas.altura.to_string(),
-            "tamano-corbetas" => self.corbetas.tamano.to_string(),
-            "velocidad-corbetas" => self.corbetas.velocidad.to_string(),
             "distancia-corbetas" => self.corbetas.distancia.to_string(),
             "separacion-corbetas" => self.corbetas.separacion.to_string(),
             "encima-corbetas" => self.corbetas.encima.to_string(),
-            "alcance-corbetas" => self.corbetas.alcance.to_string(),
             "cara-a-cara-corbetas" => (self.corbetas.cara_a_cara as u8).to_string(),
-            "vida-corbetas" => self.corbetas.vida.to_string(),
-            "blindaje-corbetas" => self.corbetas.blindaje.to_string(),
-            "escudo-corbetas" => self.corbetas.escudo.to_string(),
-            "explosion-corbetas" => self.corbetas.explosion.to_string(),
-            "trozos-corbetas" => self.corbetas.trozos.to_string(),
-            "dano-corbetas" => self.corbetas.dano.to_string(),
-            "dano-rompescudos-corbetas" => self.corbetas.rompe.to_string(),
-            "cadencia-corbetas" => self.corbetas.cadencia.to_string(),
-            "velocidad-disparos-corbetas" => self.corbetas.rapidez.to_string(),
-            "correccion-corbetas" => self.corbetas.correccion.to_string(),
-            "cohetes-corbetas" => self.corbetas.cohetes.to_string(),
-            "dano-cohetes-corbetas" => self.corbetas.dano_cohetes.to_string(),
-            "escudo-cohetes-corbetas" => self.corbetas.rompe_cohetes.to_string(),
-            "ritmo-cohetes-corbetas" => self.corbetas.ritmo.to_string(),
-            "recarga-cohetes-corbetas" => self.corbetas.recarga.to_string(),
-            "velocidad-cohetes-corbetas" => self.corbetas.rapidez_cohetes.to_string(),
-            "torretas-corbetas" => (self.corbetas.torretas as u8).to_string(),
             "tiempo-frente-corbetas" => self.corbetas.de_frente.to_string(),
             "tiempo-costado-corbetas" => self.corbetas.de_perfil.to_string(),
-            "dano-torretas-corbetas" => self.corbetas.dano_torretas.to_string(),
-            "escudo-torretas-corbetas" => self.corbetas.rompe_torretas.to_string(),
-            "cadencia-torretas-corbetas" => self.corbetas.cadencia_torretas.to_string(),
-            "giro-torretas-corbetas" => self.corbetas.giro_torretas.to_string(),
-            "color-corbetas" => nombre_de_color(self.corbetas.color),
-            "color-adorno-corbetas" => nombre_de_color(self.corbetas.color_adorno),
-            "color-disparos-corbetas" => nombre_de_color(self.corbetas.color_disparos),
-            "color-motores-corbetas" => nombre_de_color(self.corbetas.color_motores),
             "modelo-corbeta-izquierda" => {
                 (self.corbetas.modelos[0].map_or("Azar", Corbeta::nombre)).to_owned()
             }
@@ -1425,6 +1434,7 @@ impl Config {
                     .valor_de_ficha(nombre)
                     .or_else(|| self.valor_de_rasgo(nombre))
                     .or_else(|| self.valor_de_caza(nombre))
+                    .or_else(|| self.valor_de_corbeta(nombre))
                     .or_else(|| self.valor_de_mecha(nombre))
                     .or_else(|| self.valor_de_clase(nombre));
             }
@@ -1597,6 +1607,35 @@ impl Config {
                 _ => {
                     caza.aplicar(que, nombre, valor)?;
                 }
+            }
+        }
+        Ok(true)
+    }
+
+    /// Los de cada corbeta: "vida-anvil", "canones-nautilus"...
+    fn valor_de_corbeta(&self, nombre: &str) -> Option<String> {
+        (self.corbetas.cada.iter().zip(MODELOS_DE_CORBETA))
+            .find_map(|(suyo, modelo)| suyo.valor(nombre.strip_suffix(modelo.clave())?))
+    }
+
+    /// Dice si es uno de ellos, o de los de antes, que valen para las ocho.
+    fn aplicar_corbeta(&mut self, nombre: &str, valor: &str) -> Result<bool, String> {
+        for (suyo, modelo) in self.corbetas.cada.iter_mut().zip(MODELOS_DE_CORBETA) {
+            if let Some(que) = nombre.strip_suffix(modelo.clave()) {
+                return suyo.aplicar(que, nombre, valor);
+            }
+        }
+        if !DE_LAS_OCHO.contains(&nombre) {
+            return Ok(false);
+        }
+        let que = nombre.strip_suffix("-corbetas").unwrap_or(nombre);
+        for suyo in &mut self.corbetas.cada {
+            if que == "torretas" {
+                // Era llevarlas todas o ninguna.
+                let hay = numero(nombre, valor, 0..=1)? == 1;
+                (suyo.torretas, suyo.cupulas) = if hay { (LATERALES, CUPULAS) } else { (0, 0) };
+            } else {
+                suyo.aplicar(que, nombre, valor)?;
             }
         }
         Ok(true)
@@ -1862,6 +1901,7 @@ pub fn al_dia(texto: &str) -> Option<String> {
         cazas_al_dia,
         flota_al_dia,
         cajas_al_dia,
+        corbetas_al_dia,
     ];
     pasos.into_iter().fold(None, |nuevo, paso| {
         paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
@@ -2073,6 +2113,101 @@ fn cajas_al_dia(texto: &str) -> Option<String> {
         .collect();
     cambia.then(|| lineas.join("\n") + "\n")
 }
+
+/// Los que hasta la 1.54 eran de todas las corbetas.
+const DE_LAS_OCHO: [&str; 28] = [
+    "tamano-corbetas",
+    "velocidad-corbetas",
+    "alcance-corbetas",
+    "vida-corbetas",
+    "blindaje-corbetas",
+    "escudo-corbetas",
+    "explosion-corbetas",
+    "trozos-corbetas",
+    "dano-corbetas",
+    "dano-rompescudos-corbetas",
+    "cadencia-corbetas",
+    "velocidad-disparos-corbetas",
+    "correccion-corbetas",
+    "cohetes-corbetas",
+    "dano-cohetes-corbetas",
+    "escudo-cohetes-corbetas",
+    "ritmo-cohetes-corbetas",
+    "recarga-cohetes-corbetas",
+    "velocidad-cohetes-corbetas",
+    "dano-torretas-corbetas",
+    "escudo-torretas-corbetas",
+    "cadencia-torretas-corbetas",
+    "giro-torretas-corbetas",
+    "color-corbetas",
+    "color-adorno-corbetas",
+    "color-disparos-corbetas",
+    "color-motores-corbetas",
+    "torretas-corbetas",
+];
+
+/// Donde empieza lo de las corbetas en el fichero de fábrica, y lo que va detrás.
+const DE_LAS_CORBETAS: &str = "# ===== LAS CORBETAS";
+const TRAS_LAS_CORBETAS: &str = "# Volar alrededor de toda la nave capital";
+
+/// Lo de cuando las ocho corbetas compartían sus números. Lo que se hubiera cambiado pasa a todas.
+fn corbetas_al_dia(texto: &str) -> Option<String> {
+    // Unas líneas sueltas dicen justo lo que quieren.
+    en_mapa(texto, "vida-corbetas").and(en_mapa(texto, "color-corbetas"))?;
+    let mut config = Config::default();
+    let parametro = |linea: &str| {
+        let (nombre, _) = linea.split_once('=')?;
+        (!linea.trim_start().starts_with('#')).then(|| nombre.trim().to_owned())
+    };
+    let suyo = |n: &str| DE_LAS_OCHO.contains(&n) || DE_LAS_DOS_CORBETAS.contains(&n);
+    let nombres = (texto.lines().filter_map(parametro)).filter(|n| {
+        // Lo que ya fuera de una sola se queda.
+        suyo(n) || MODELOS_DE_CORBETA.iter().any(|m| n.ends_with(m.clave()))
+    });
+    // Lo que no valga sale como de fábrica.
+    for nombre in nombres {
+        if let Some(valor) = en_mapa(texto, &nombre) {
+            let _ = config.aplicar(&nombre, valor);
+        }
+    }
+    let [desde, hasta] = [DE_LAS_CORBETAS, TRAS_LAS_CORBETAS].map(|m| DE_FABRICA.find(m));
+    let corbetas = &DE_FABRICA[desde?..hasta?];
+    // Fuera su párrafo, y las líneas sueltas.
+    let parrafos: Vec<_> = (texto.split("\n\n"))
+        .map(|p| {
+            if p.trim_start().starts_with(DE_LAS_CORBETAS) {
+                return corbetas.trim_end().to_owned();
+            }
+            let quita = |l: &&str| !parametro(l).is_some_and(|n| suyo(&n));
+            p.lines().filter(quita).collect::<Vec<_>>().join("\n")
+        })
+        .collect();
+    let mut nuevo = parrafos.join("\n\n");
+    if !nuevo.contains(DE_LAS_CORBETAS) {
+        nuevo = format!("{}\n\n{corbetas}", nuevo.trim_end());
+    }
+    let nuevo = nuevo.trim_end().to_owned() + "\n";
+    let cambios = crate::ajustes::cambios(&Config::default(), &config);
+    Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
+        escribir_en_mapa(&texto, nombre, Some(valor))
+    }))
+}
+
+/// Los que son de las dos que salen, sean las que sean.
+const DE_LAS_DOS_CORBETAS: [&str; 12] = [
+    "activar-corbetas",
+    "altura-corbetas",
+    "cara-a-cara-corbetas",
+    "corbetas",
+    "despiertan-corbetas",
+    "distancia-corbetas",
+    "encima-corbetas",
+    "modelo-corbeta-derecha",
+    "modelo-corbeta-izquierda",
+    "separacion-corbetas",
+    "tiempo-costado-corbetas",
+    "tiempo-frente-corbetas",
+];
 
 /// Lo que decía el fichero de la persecución y del empuje, que iban juntos, y lo que queda.
 const EXPLICABA_LA_PERSECUCION: &str = "# Los cazas te persiguen al verte. Cuánto más lentos son entonces que esa velocidad, en tanto por ciento,
@@ -2869,6 +3004,62 @@ mod tests {
         assert_eq!(c.cazas.map(|c| c.proporcion), [0, 1, 0]);
         // Unas líneas sueltas se quedan como están.
         assert_eq!(al_dia("vision-cazas = 9\n"), None);
+    }
+
+    #[test]
+    fn cada_corbeta_tiene_lo_suyo_y_los_parametros_de_antes_valen_para_las_ocho() {
+        let texto = "vida-corbetas = 70\nvida-moray = 250\ncanones-moray = 1\ntorretas-corbetas = 0\ncupulas-anvil = 1\n";
+        let config = leer(texto, "", &[]).unwrap();
+        let de = |m: Corbeta| *config.corbetas.de(m);
+        assert_eq!(
+            (de(Corbeta::Moray).vida, de(Corbeta::Moray).canones),
+            (250, 1)
+        );
+        assert_eq!(
+            (de(Corbeta::Anvil).vida, de(Corbeta::Anvil).canones),
+            (70, 4)
+        );
+        assert_eq!(
+            (de(Corbeta::Anvil).torretas, de(Corbeta::Anvil).cupulas),
+            (0, 1)
+        );
+        assert_eq!(
+            (de(Corbeta::Moray).torretas, de(Corbeta::Moray).cupulas),
+            (0, 0)
+        );
+        for mal in [
+            "canones-anvil = 5",
+            "lanzaderas-anvil = 3",
+            "torretas-anvil = 5",
+            "cupulas-anvil = 3",
+        ] {
+            assert!(leer(mal, "", &[]).is_err(), "{mal}");
+        }
+    }
+
+    #[test]
+    fn una_configuracion_con_las_corbetas_iguales_se_pone_al_dia() {
+        let texto = "vidas = 7\n\n# ===== LAS CORBETAS: dos naves\ncorbetas = 1\nactivar-corbetas = 25\nvida-corbetas = 333\n\
+                     torretas-corbetas = 0\ncolor-corbetas = verde\nmodelo-corbeta-izquierda = Moray\n\n# Otra cosa\nbrillo = 1\n";
+        let nuevo = corbetas_al_dia(texto).unwrap();
+        assert!(corbetas_al_dia(&nuevo).is_none());
+        for viejo in DE_LAS_OCHO {
+            assert!(en_mapa(&nuevo, viejo).is_none(), "{viejo}");
+        }
+        for (nombre, valor) in [
+            ("vidas", "7"),
+            ("brillo", "1"),
+            ("activar-corbetas", "25"),
+            ("modelo-corbeta-izquierda", "Moray"),
+            ("vida-anvil", "333"),
+            ("vida-nautilus", "333"),
+            ("torretas-javelin", "0"),
+            ("cupulas-javelin", "0"),
+            ("escudo-anvil", "50"),
+        ] {
+            assert_eq!(en_mapa(&nuevo, nombre), Some(valor), "{nombre}");
+        }
+        assert_eq!(nuevo.matches(DE_LAS_CORBETAS).count(), 1);
     }
 
     #[test]

@@ -349,71 +349,13 @@ impl Astillero {
     }
 
     /// Un cañón de los de delante y su pareja. El sitio es el de la boca.
-    pub fn canon(&mut self, [x, y, z]: V3, largo: f32) {
-        self.poner(
-            true,
-            false,
-            vec![
-                tubo(MAQUINA, [x, y], 8, &[[z, 0.011], [z + largo, 0.013]]),
-                tubo(NEGRO, [x, y], 8, &[[z - 0.004, 0.017], [z + 0.05, 0.017]]),
-                caja(
-                    SOMBRA,
-                    [x - 0.026, y - 0.026, z + largo * 0.55],
-                    [x + 0.026, y + 0.026, z + largo + 0.04],
-                ),
-            ],
-        );
+    pub fn canon(&mut self, boca: V3, largo: f32) {
+        self.poner(true, false, trozos_de_canon(boca, largo));
     }
 
-    /// Una lanzadera de cohetes metida en su cajón, y su pareja: seis tubos que miran hacia delante.
-    pub fn lanzadera(&mut self, [x, y, z]: V3, fondo: f32) {
-        const MEDIO: [f32; 2] = [0.066, 0.046];
-        let [a, b] = MEDIO;
-        let en = |k: f32, z: f32| {
-            vec![
-                [x - a * k, y - b * k, z],
-                [x + a * k, y - b * k, z],
-                [x + a * k, y + b * k, z],
-                [x - a * k, y + b * k, z],
-            ]
-        };
-        let mut t = vec![
-            caras(BLANCO, unir(en(1.0, z), en(1.0, z + fondo * 0.7))),
-            caras(BLANCO, unir(en(1.0, z + fondo * 0.7), en(0.6, z + fondo))),
-            caras(NEGRO, unir(en(0.9, z - 0.003), en(0.9, z + 0.01))),
-        ];
-        for i in 0..6 {
-            let p = [
-                x - 0.04 + 0.04 * (i % 3) as f32,
-                y - 0.019 + 0.038 * (i / 3) as f32,
-            ];
-            t.push(tubo(SOMBRA, p, 8, &[[z - 0.008, 0.016], [z, 0.016]]));
-            t.push(tubo(
-                BLANCO,
-                p,
-                8,
-                &[[z - 0.012, 0.0085], [z - 0.004, 0.0085]],
-            ));
-        }
-        // La funda que la une al lomo.
-        t.push(caras(
-            GRIS,
-            unir(
-                vec![
-                    [x - a * 1.25, y - b * 2.4, z + 0.01],
-                    [x + a * 1.35, y - b * 2.8, z + 0.01],
-                    [x + a * 1.35, y - b * 2.8, z + fondo + 0.1],
-                    [x - a * 1.25, y - b * 2.4, z + fondo + 0.1],
-                ],
-                vec![
-                    [x - a * 1.12, y - b * 0.35, z + 0.03],
-                    [x + a * 1.12, y - b * 0.35, z + 0.03],
-                    [x + a * 0.9, y - b * 0.35, z + fondo],
-                    [x - a * 0.9, y - b * 0.35, z + fondo],
-                ],
-            ),
-        ));
-        self.poner(true, false, t);
+    /// Una lanzadera de cohetes metida en su cajón, y su pareja.
+    pub fn lanzadera(&mut self, boca: V3, fondo: f32) {
+        self.poner(true, false, trozos_de_lanzadera(boca, fondo));
     }
 
     /// Una tobera, y su pareja si no está en el centro.
@@ -647,4 +589,68 @@ impl Astillero {
             self.poner(true, false, vec![barra(BLANCO, *a, *b, r)]);
         }
     }
+}
+
+/// Un cañón de los de delante. El sitio es el de la boca.
+pub fn trozos_de_canon([x, y, z]: V3, largo: f32) -> Vec<Trozo> {
+    vec![
+        tubo(MAQUINA, [x, y], 8, &[[z, 0.011], [z + largo, 0.013]]),
+        tubo(NEGRO, [x, y], 8, &[[z - 0.004, 0.017], [z + 0.05, 0.017]]),
+        caja(
+            SOMBRA,
+            [x - 0.026, y - 0.026, z + largo * 0.55],
+            [x + 0.026, y + 0.026, z + largo + 0.04],
+        ),
+    ]
+}
+
+/// Una lanzadera de cohetes metida en su cajón: seis tubos que miran hacia delante.
+pub fn trozos_de_lanzadera([x, y, z]: V3, fondo: f32) -> Vec<Trozo> {
+    const MEDIO: [f32; 2] = [0.066, 0.046];
+    let [a, b] = MEDIO;
+    let en = |k: f32, z: f32| {
+        vec![
+            [x - a * k, y - b * k, z],
+            [x + a * k, y - b * k, z],
+            [x + a * k, y + b * k, z],
+            [x - a * k, y + b * k, z],
+        ]
+    };
+    let mut t = vec![
+        caras(BLANCO, unir(en(1.0, z), en(1.0, z + fondo * 0.7))),
+        caras(BLANCO, unir(en(1.0, z + fondo * 0.7), en(0.6, z + fondo))),
+        caras(NEGRO, unir(en(0.9, z - 0.003), en(0.9, z + 0.01))),
+    ];
+    for i in 0..6 {
+        let p = [
+            x - 0.04 + 0.04 * (i % 3) as f32,
+            y - 0.019 + 0.038 * (i / 3) as f32,
+        ];
+        t.push(tubo(SOMBRA, p, 8, &[[z - 0.008, 0.016], [z, 0.016]]));
+        t.push(tubo(
+            BLANCO,
+            p,
+            8,
+            &[[z - 0.012, 0.0085], [z - 0.004, 0.0085]],
+        ));
+    }
+    // La funda que la une al lomo.
+    t.push(caras(
+        GRIS,
+        unir(
+            vec![
+                [x - a * 1.25, y - b * 2.4, z + 0.01],
+                [x + a * 1.35, y - b * 2.8, z + 0.01],
+                [x + a * 1.35, y - b * 2.8, z + fondo + 0.1],
+                [x - a * 1.25, y - b * 2.4, z + fondo + 0.1],
+            ],
+            vec![
+                [x - a * 1.12, y - b * 0.35, z + 0.03],
+                [x + a * 1.12, y - b * 0.35, z + 0.03],
+                [x + a * 0.9, y - b * 0.35, z + fondo],
+                [x - a * 0.9, y - b * 0.35, z + fondo],
+            ],
+        ),
+    ));
+    t
 }

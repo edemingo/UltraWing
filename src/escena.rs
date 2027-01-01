@@ -1957,10 +1957,12 @@ fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> V
         luz: 0.6,
     };
     let sus_torretas = las_de_antes + corbetas::modelos::MODELOS.len();
-    let de_torreta = corbetas::torretas::tonos(rgb(config.color));
+    let sus_armas = sus_torretas + corbetas::torretas::partes().len();
     let torretas = mundo.corbetas.iter().flat_map(|c| {
         let cerca = largo(resta(c.centro, ojo)) < DETALLE_DE_CORBETA;
-        c.torretas(config).flat_map(move |(_, soporte, angulos)| {
+        let suyo = config.de(c.modelo);
+        let de_torreta = corbetas::torretas::tonos(rgb(suyo.color));
+        c.torretas(suyo).flat_map(move |(_, soporte, angulos)| {
             (soporte.clase.partes().iter()).map(move |(parte, mueve)| EstampaDeNave {
                 cual: sus_torretas + parte,
                 postura: postura(
@@ -1974,18 +1976,24 @@ fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> V
             })
         })
     });
-    (mundo.corbetas.iter())
-        .map(|c| EstampaDeNave {
-            cual: las_de_antes + c.modelo as usize,
-            postura: postura(c.giro(), c.escala(), c.centro),
-            tonos: c
-                .modelo
-                .tonos(rgb(config.color), rgb(config.color_adorno), 1.0),
+    let cascos = mundo.corbetas.iter().flat_map(|c| {
+        let suyo = config.de(c.modelo);
+        let tonos = (c.modelo).tonos(rgb(suyo.color), rgb(suyo.color_adorno), 1.0);
+        let pieza = |cual: usize, sitio: V3| EstampaDeNave {
+            cual,
+            postura: postura(c.giro(), c.escala(), sitio),
+            tonos,
             cerca: largo(resta(c.centro, ojo)) < DETALLE_DE_CORBETA,
             filo,
-        })
-        .chain(torretas)
-        .collect()
+        };
+        // El casco, y las armas que lleve.
+        let mut suyas = vec![pieza(las_de_antes + c.modelo as usize, c.centro)];
+        suyas.extend(c.bocas(suyo).into_iter().map(|p| pieza(sus_armas, p)));
+        let lanzaderas = c.lanzaderas(suyo).enumerate();
+        suyas.extend(lanzaderas.map(|(i, p)| pieza(sus_armas + 1 + i, p)));
+        suyas
+    });
+    cascos.chain(torretas).collect()
 }
 
 /// Los cohetes que vuelan y se ven.
@@ -1994,7 +2002,8 @@ fn estampas_de_cohetes(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Esta
         + aerodeslizador::MODELOS.len()
         + MODELOS.len()
         + corbetas::modelos::MODELOS.len()
-        + corbetas::torretas::partes().len();
+        + corbetas::torretas::partes().len()
+        + corbetas::modelos::armas().len();
     let tonos = cohetes::tonos();
     (mundo.disparos.iter())
         .filter(|d| d.cohete && camara.puede_ver(aspecto, &mundo.tablero, d.sitio, ABULTA))
@@ -2429,7 +2438,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
         }
     }
     for c in &mundo.corbetas {
-        let ajustes = mundo.ajustes_de_corbetas();
+        let ajustes = mundo.ajustes_de_corbetas().de(c.modelo);
         let (fuego, empuje) = (rgb(ajustes.color_motores), c.empuje(ajustes));
         for ([x, y, z], radio) in c.modelo.toberas() {
             let en = |atras: f32| c.en([*x, *y, z + atras]);
@@ -3504,9 +3513,13 @@ impl Escena {
         let aerodeslizadores = aerodeslizador::MODELOS.map(|m| m.piezas());
         let enemigas = (caza::MODELOS.map(|m| m.piezas()).into_iter()).chain(aerodeslizadores);
         let suyas = MODELOS.map(|m| (m.piezas(), true)).into_iter();
-        let suyas = suyas.chain(corbetas::modelos::MODELOS.map(|m| (m.piezas(), true)));
+        let cascos = corbetas::modelos::MODELOS.map(|m| m.casco());
+        let armas = corbetas::modelos::armas();
+        let suyas = suyas.chain(cascos.iter().map(|p| (&p[..], true)));
         let torretas = corbetas::torretas::partes().iter().map(|p| (&p[..], true));
-        let suyas = suyas.chain(torretas).chain([(cohetes::piezas(), true)]);
+        let suyas = (suyas.chain(torretas))
+            .chain(armas.iter().map(|p| (&p[..], true)))
+            .chain([(cohetes::piezas(), true)]);
         for (piezas, medidas) in enemigas.map(|p| (p, false)).chain(suyas) {
             let (piezas, detalles) = malla_de_la_nave(piezas, medidas);
             let mut malla = Buffer::new(gl)?;

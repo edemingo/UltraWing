@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 mod armeria;
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
-const FOTOS: [(&str, &str, &[u8]); 28] = [
+const FOTOS: [(&str, &str, &[u8]); 36] = [
     ("nave-arrow", "", include_bytes!("modelos/arrow.png")),
     ("nave-claw", "", include_bytes!("modelos/claw.png")),
     ("nave-gunner", "", include_bytes!("modelos/gunner.png")),
@@ -64,6 +64,46 @@ const FOTOS: [(&str, &str, &[u8]); 28] = [
     ),
     ("corbetas", "", include_bytes!("modelos/corbetas.png")),
     (
+        "corbeta-anvil",
+        "",
+        include_bytes!("modelos/corbeta-anvil.png"),
+    ),
+    (
+        "corbeta-cyclops",
+        "",
+        include_bytes!("modelos/corbeta-cyclops.png"),
+    ),
+    (
+        "corbeta-moray",
+        "",
+        include_bytes!("modelos/corbeta-moray.png"),
+    ),
+    (
+        "corbeta-sentinel",
+        "",
+        include_bytes!("modelos/corbeta-sentinel.png"),
+    ),
+    (
+        "corbeta-mastiff",
+        "",
+        include_bytes!("modelos/corbeta-mastiff.png"),
+    ),
+    (
+        "corbeta-javelin",
+        "",
+        include_bytes!("modelos/corbeta-javelin.png"),
+    ),
+    (
+        "corbeta-barracuda",
+        "",
+        include_bytes!("modelos/corbeta-barracuda.png"),
+    ),
+    (
+        "corbeta-nautilus",
+        "",
+        include_bytes!("modelos/corbeta-nautilus.png"),
+    ),
+    (
         "capital-daga",
         "",
         include_bytes!("modelos/capital-daga.png"),
@@ -88,6 +128,15 @@ const FOTOS: [(&str, &str, &[u8]); 28] = [
         "",
         include_bytes!("modelos/capital-lanza.png"),
     ),
+];
+
+/// Las secciones en las que cada página lleva su foto.
+const CON_FOTOS: [&str; 5] = [
+    "SHIPS",
+    "MECHAS",
+    "ENEMIES",
+    "ENEMY CORVETTES",
+    "CAPITAL SHIPS",
 ];
 
 /// Los ficheros que caben en la ventana de elegir uno.
@@ -305,6 +354,9 @@ const ALTO: f32 = 33.0;
 fn fila(i: usize) -> f32 {
     64.0 + i as f32 * ALTO
 }
+
+/// De una sección a la siguiente, en el menú.
+const ENTRE_SECCIONES: f32 = 40.0;
 
 /// Lo que mide el botón de cada página de una sección, y lo que queda entre dos, según las que tenga.
 fn juntas(paginas: usize) -> (f32, f32) {
@@ -695,11 +747,11 @@ impl Configurador {
         let mut y = 88.0;
         for (i, seccion) in SECCIONES.iter().enumerate() {
             let abierta = self.seccion == i;
-            if l.boton(ui, l.rect(44.0, y, 210.0, 38.0), seccion.nombre, abierta) {
+            if l.boton(ui, l.rect(44.0, y, 210.0, 34.0), seccion.nombre, abierta) {
                 (self.seccion, self.mirado) = (i, None);
                 self.mensaje.clear();
             }
-            y += 46.0;
+            y += ENTRE_SECCIONES;
             // La de las auxiliares, solo si se usan.
             let avanzadas = self.config.armas_avanzadas;
             let vale = |j: usize| avanzadas || seccion.paginas[j].nombre != "Slowdown";
@@ -726,7 +778,7 @@ impl Configurador {
                 pintor.rect_filled(l.rect(70.0, y, 3.0, alto), 0.0, raya);
                 let mut x = 86.0;
                 // En lo común a todas las naves, la foto sería siempre la misma.
-                if ["SHIPS", "MECHAS", "ENEMIES", "CAPITAL SHIPS"].contains(&SECCIONES[i].nombre)
+                if CON_FOTOS.contains(&SECCIONES[i].nombre)
                     && let Some(foto) = pagina.foto.and_then(|p| self.foto(p))
                 {
                     let margen = if alto > 30.0 { 4.0 } else { 2.0 };
@@ -989,7 +1041,7 @@ impl Configurador {
             "nave" => return self.foto_de_nave(self.config.nave),
             "ortoedros" | "lanzacohetes" | "tanques" | "ligeros" | "bipedos" | "acorazados"
             | "corbetas" => String::new(),
-            p if ["capital-", "nave-", "caza-"]
+            p if ["capital-", "nave-", "caza-", "corbeta-"]
                 .iter()
                 .any(|c| p.starts_with(c)) =>
             {
@@ -1022,7 +1074,10 @@ impl Configurador {
         }
         let ajustes = pagina.ajustes;
         let mirado = ajustes.iter().find(|a| Some(a.nombre) == self.mirado);
-        let ajuste = mirado.unwrap_or(&ajustes[0]);
+        // Sin nada señalado, la primera fila de la pestaña que se ve.
+        let ajuste = mirado
+            .or_else(|| self.filas(pagina).first().map(|f| f.1))
+            .unwrap_or(&ajustes[0]);
         let (titulo, detalles) = match self.de_la_armeria(pagina) {
             Some((titulo, lineas)) => (titulo, lineas.into_iter().map(|l| (l, SUAVE)).collect()),
             None => (t(ajuste.titulo).to_owned(), self.detalles(ajuste, fijados)),
@@ -1576,7 +1631,7 @@ mod tests {
         for seccion in SECCIONES.iter().filter(|s| s.paginas.len() > 1) {
             let (alto, hueco) = juntas(seccion.paginas.len());
             let suyas = seccion.paginas.len() as f32 * (alto + hueco);
-            let acaba = 88.0 + 46.0 * SECCIONES.len() as f32 + suyas + 6.0;
+            let acaba = 88.0 + ENTRE_SECCIONES * SECCIONES.len() as f32 + suyas + 6.0;
             assert!(acaba < 708.0, "{}: {acaba}", seccion.nombre);
         }
     }

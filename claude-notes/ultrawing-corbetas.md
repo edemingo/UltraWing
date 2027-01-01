@@ -1,6 +1,6 @@
 ---
 name: ultrawing-corbetas
-description: UltraWing v1.51.0 - dos corbetas de escolta por nave capital, ocho modelos calcados de corbeta_003.jpg; decisiones propias y cómo capturarlas
+description: UltraWing v1.55.0 - configuración propia de cada corbeta; dos corbetas de escolta por nave capital, ocho modelos calcados de corbeta_003.jpg; decisiones propias y cómo capturarlas
 metadata:
   type: project
 ---
@@ -23,3 +23,12 @@ Pidió (2026-12-31) dos corbetas, una a cada lado de la nave capital: quietas ha
 - `corbetas.rs`: `esquivar` (se ven venir, cada una a su derecha y una por encima) y `separar`, el tope que garantiza que nunca se tocan; `turnarse` alterna 8 s de frente y 9 de perfil, una al revés que la otra; `apuntar`, las torretas.
 - Decisiones mías, contadas al terminar: las cúpulas disparan también de frente; daño 1 por andanada de torreta, cada 2 s; la torreta se pierde con la placa en la que va; pestaña Turrets en SETUP.
 - Capturas: `torr/manual.sh` y `torr/hoja.sh`, copiados en `claude-notes/herramientas/corbetas/` con el visor nuevo.
+
+**v1.55.0: cada corbeta con su configuración y sección propia en el menú (2027-01-01).** Pidió láminas de cada corbeta por los seis lados con su nombre, «para afinar los diseños» (esperar sus correcciones, no cambiarlos sin que lo diga), y armas, número de cañones, escudo y vida por separado, en «Corbetas Enemigas».
+
+- Láminas: `RecursosExternos/Modelos_enemigos/corbetas/vistas_del_juego/` (no va al repositorio); las hace `vistas.sh`.
+- `corbetas::Ajustes` es lo de todas y `Propios` lo de cada una (`cada`, `de(modelo)`); en el fichero, `vida-anvil`, `canones-moray`... Los nombres de antes valen para las ocho, y `corbetas_al_dia` convierte los ficheros viejos.
+- Cañones 0–4, lanzaderas 0–2, torretas 0–4 y cúpulas 0–2: lo que llevan los modelos. Más, sería cambiar el diseño, con aprobación. Los que se quitan no se ven: van en mallas aparte (`modelos::armas`, `casco`).
+- El daño de los cañones del morro es el de los cuatro juntos: con menos, la parte que toca.
+- El menú lateral de SETUP tiene 8 secciones de 40 de alto: otra más no cabe con GENERAL abierta (702 de 708).
+- Capturas: `menus.sh` (todas las de SETUP) y `menos.sh`, en `claude-notes/herramientas/corbetas/`.

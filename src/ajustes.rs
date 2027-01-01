@@ -89,38 +89,26 @@ pub fn pestana_de_nave(nombre: &str) -> usize {
     }
 }
 
-/// La de la página de las corbetas: lo que hacen, lo que aguantan con sus colores, sus armas o sus torretas.
+/// La de la página de una corbeta: lo que aguanta con sus colores, sus armas o sus torretas.
 pub fn pestana_de_corbeta(nombre: &str) -> usize {
     let empieza = |que: &&str| nombre.starts_with(que);
     let suyos = [
         "vida-",
         "blindaje-",
-        "escudo-corbetas",
+        "escudo-",
+        "tamano-",
+        "velocidad-",
         "explosion-",
         "trozos-",
         "color-",
     ];
-    let vuelo = [
-        "corbetas",
-        "activar-",
-        "despiertan-",
-        "modelo-",
-        "altura-",
-        "encima-",
-        "distancia-",
-        "separacion-",
-        "tamano-",
-        "velocidad-corbetas",
-        "tiempo-",
-    ];
-    if nombre.contains("torretas") {
-        3
-    } else if suyos.iter().any(empieza) {
-        1
-    } else if vuelo.iter().any(empieza) {
-        0
-    } else {
+    let armas = ["escudo-cohetes", "velocidad-cohetes", "velocidad-disparos"];
+    if nombre.contains("torretas-") || nombre.starts_with("cupulas-") {
         2
+    } else if armas.iter().any(empieza) || !suyos.iter().any(empieza) {
+        1
+    } else {
+        0
     }
 }
 
@@ -683,6 +671,292 @@ macro_rules! caza {
                     ATACANTES,
                 ]
             ),
+        }
+    };
+}
+
+/// La página de una corbeta: su nombre, y como acaban los de sus parámetros.
+macro_rules! corbeta {
+    ($nombre:literal, $clave:literal) => {
+        Pagina {
+            nombre: $nombre,
+            foto: Some(concat!("corbeta-", $clave)),
+            ajustes: &[
+                    barra(
+                        (
+                            concat!("vida-", $clave),
+                            "Life",
+                            "points",
+                            "Damage they take once the shield is down.",
+                        ),
+                        [1.0, 1000.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("blindaje-", $clave),
+                            "Armour",
+                            "% of the damage",
+                            "The share of every hit that their armour stops.",
+                        ),
+                        [0.0, 90.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            concat!("escudo-", $clave),
+                            "Shield",
+                            "points",
+                            "Only your shield breaker wears it down. Until it falls, nothing else hurts them.",
+                        ),
+                        [0.0, 1000.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            concat!("tamano-", $clave),
+                            "Size",
+                            "times your ship",
+                            "How many times bigger than your ships they are.",
+                        ),
+                        [2.0, 20.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            concat!("velocidad-", $clave),
+                            "Flight speed",
+                            "cells/s",
+                            "How fast they fly.",
+                        ),
+                        [1.0, 20.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            concat!("explosion-", $clave),
+                            "Corvette blast",
+                            "times a mecha",
+                            "How much bigger the explosion of a corvette is than the one of a mecha.",
+                        ),
+                        [1.0, 30.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("trozos-", $clave),
+                            "Corvette debris",
+                            "pieces",
+                            "Pieces that fly off when a corvette explodes. The fewer there are, the bigger they get.",
+                        ),
+                        [0.0, 200.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            concat!("alcance-", $clave),
+                            "Attack range",
+                            "cells",
+                            "How far away from you they start shooting.",
+                        ),
+                        [20.0, 200.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            concat!("correccion-", $clave),
+                            "Aim ahead",
+                            "%",
+                            "How much of what you are about to do they count on. For the rockets too.",
+                        ),
+                        [0.0, 100.0],
+                        5.0,
+                    ),
+                    barra(
+                        (
+                            concat!("canones-", $clave),
+                            "Nose guns",
+                            "guns",
+                            "How many of the four guns on the nose it carries. They all fire at once.",
+                        ),
+                        [0.0, 4.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("dano-", $clave),
+                            "Cannon damage",
+                            "points",
+                            "What the four front cannons do together, if you have no shield left.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("dano-rompescudos-", $clave),
+                            "Cannons against shields",
+                            "points",
+                            "What the four of them take from your shield while it lasts.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("cadencia-", $clave),
+                            "Cannon rate",
+                            "shots/s",
+                            "Volleys of the four cannons in a second.",
+                        ),
+                        [0.1, 10.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            concat!("velocidad-disparos-", $clave),
+                            "Shot speed",
+                            "cells/s",
+                            "How fast the shots of their cannons fly.",
+                        ),
+                        [5.0, 60.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("lanzaderas-", $clave),
+                            "Rocket launchers",
+                            "launchers",
+                            "How many of the two launchers on its back it carries.",
+                        ),
+                        [0.0, 2.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("cohetes-", $clave),
+                            "Rockets per launcher",
+                            "rockets",
+                            "Rockets each of its two launchers fires in a row. At 0 they carry none.",
+                        ),
+                        [0.0, 6.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("dano-cohetes-", $clave),
+                            "Rocket damage",
+                            "points",
+                            "What each rocket does, if you have no shield left.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("escudo-cohetes-", $clave),
+                            "Rockets against shields",
+                            "points",
+                            "What each rocket takes from your shield.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("ritmo-cohetes-", $clave),
+                            "Time between rockets",
+                            "seconds",
+                            "The time between two rockets of the same launcher.",
+                        ),
+                        [0.05, 2.0],
+                        0.05,
+                    ),
+                    barra(
+                        (
+                            concat!("recarga-cohetes-", $clave),
+                            "Launcher reload",
+                            "seconds",
+                            "The time an empty launcher needs to fill up.",
+                        ),
+                        [0.5, 60.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            concat!("velocidad-cohetes-", $clave),
+                            "Rocket speed",
+                            "cells/s",
+                            "How fast their rockets fly.",
+                        ),
+                        [2.0, 40.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("torretas-", $clave),
+                            "Side turrets",
+                            "turrets",
+                            "How many of the four turrets on its sides it carries, with two guns each. First the front ones.",
+                        ),
+                        [0.0, 4.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("cupulas-", $clave),
+                            "Domes",
+                            "turrets",
+                            "The turrets with three guns in the middle of the ship: with one, only the upper one.",
+                        ),
+                        [0.0, 2.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("dano-torretas-", $clave),
+                            "Turret damage",
+                            "",
+                            "What all the guns of one turret do together, if you have no shield left.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("escudo-torretas-", $clave),
+                            "Turrets against shields",
+                            "",
+                            "What they take together from your shield while it lasts.",
+                        ),
+                        [0.0, 50.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            concat!("cadencia-torretas-", $clave),
+                            "Turret rate",
+                            "shots/s",
+                            "Volleys of each turret in a second.",
+                        ),
+                        [0.1, 10.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            concat!("giro-torretas-", $clave),
+                            "Turret turning",
+                            "degrees/s",
+                            "How fast they turn to follow you.",
+                        ),
+                        [10.0, 360.0],
+                        10.0,
+                    ),
+                    color(concat!("color-", $clave), "Hull colour"),
+                    color(concat!("color-adorno-", $clave), "Stripe colour"),
+                    color(concat!("color-disparos-", $clave), "Shot colour"),
+                    color(concat!("color-motores-", $clave), "Engine colour"),
+            ],
         }
     };
 }
@@ -2891,8 +3165,13 @@ pub const SECCIONES: &[Seccion] = &[
                     color("color-hangares", "Door colour"),
                 ],
             },
+        ],
+    },
+    Seccion {
+        nombre: "ENEMY CORVETTES",
+        paginas: &[
             Pagina {
-                nombre: "Corvettes",
+                nombre: "All corvettes",
                 foto: Some("corbetas"),
                 ajustes: &[
                     con(
@@ -2981,26 +3260,6 @@ pub const SECCIONES: &[Seccion] = &[
                         [1.0, 60.0],
                         1.0,
                     ),
-                    barra(
-                        (
-                            "tamano-corbetas",
-                            "Size",
-                            "times your ship",
-                            "How many times bigger than your ships they are.",
-                        ),
-                        [2.0, 20.0],
-                        0.5,
-                    ),
-                    barra(
-                        (
-                            "velocidad-corbetas",
-                            "Flight speed",
-                            "cells/s",
-                            "How fast they fly.",
-                        ),
-                        [1.0, 20.0],
-                        0.5,
-                    ),
                     con(
                         (
                             "cara-a-cara-corbetas",
@@ -3009,176 +3268,6 @@ pub const SECCIONES: &[Seccion] = &[
                             "They only shoot when you have them in front of you, like the other enemies.",
                         ),
                         Control::Interruptor,
-                    ),
-                    barra(
-                        (
-                            "vida-corbetas",
-                            "Life",
-                            "points",
-                            "Damage they take once the shield is down.",
-                        ),
-                        [1.0, 1000.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "blindaje-corbetas",
-                            "Armour",
-                            "% of the damage",
-                            "The share of every hit that their armour stops.",
-                        ),
-                        [0.0, 90.0],
-                        5.0,
-                    ),
-                    barra(
-                        (
-                            "escudo-corbetas",
-                            "Shield",
-                            "points",
-                            "Only your shield breaker wears it down. Until it falls, nothing else hurts them.",
-                        ),
-                        [0.0, 1000.0],
-                        10.0,
-                    ),
-                    barra(
-                        (
-                            "explosion-corbetas",
-                            "Corvette blast",
-                            "times a mecha",
-                            "How much bigger the explosion of a corvette is than the one of a mecha.",
-                        ),
-                        [1.0, 30.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "trozos-corbetas",
-                            "Corvette debris",
-                            "pieces",
-                            "Pieces that fly off when a corvette explodes. The fewer there are, the bigger they get.",
-                        ),
-                        [0.0, 200.0],
-                        5.0,
-                    ),
-                    barra(
-                        (
-                            "alcance-corbetas",
-                            "Attack range",
-                            "cells",
-                            "How far away from you they start shooting.",
-                        ),
-                        [20.0, 200.0],
-                        5.0,
-                    ),
-                    barra(
-                        (
-                            "dano-corbetas",
-                            "Cannon damage",
-                            "points",
-                            "What the four front cannons do together, if you have no shield left.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "dano-rompescudos-corbetas",
-                            "Cannons against shields",
-                            "points",
-                            "What the four of them take from your shield while it lasts.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "cadencia-corbetas",
-                            "Cannon rate",
-                            "shots/s",
-                            "Volleys of the four cannons in a second.",
-                        ),
-                        [0.1, 10.0],
-                        0.1,
-                    ),
-                    barra(
-                        (
-                            "velocidad-disparos-corbetas",
-                            "Shot speed",
-                            "cells/s",
-                            "How fast the shots of their cannons fly.",
-                        ),
-                        [5.0, 60.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "correccion-corbetas",
-                            "Aim ahead",
-                            "%",
-                            "How much of what you are about to do they count on. For the rockets too.",
-                        ),
-                        [0.0, 100.0],
-                        5.0,
-                    ),
-                    barra(
-                        (
-                            "cohetes-corbetas",
-                            "Rockets per launcher",
-                            "rockets",
-                            "Rockets each of its two launchers fires in a row. At 0 they carry none.",
-                        ),
-                        [0.0, 6.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "dano-cohetes-corbetas",
-                            "Rocket damage",
-                            "points",
-                            "What each rocket does, if you have no shield left.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "escudo-cohetes-corbetas",
-                            "Rockets against shields",
-                            "points",
-                            "What each rocket takes from your shield.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "ritmo-cohetes-corbetas",
-                            "Time between rockets",
-                            "seconds",
-                            "The time between two rockets of the same launcher.",
-                        ),
-                        [0.05, 2.0],
-                        0.05,
-                    ),
-                    barra(
-                        (
-                            "recarga-cohetes-corbetas",
-                            "Launcher reload",
-                            "seconds",
-                            "The time an empty launcher needs to fill up.",
-                        ),
-                        [0.5, 60.0],
-                        0.5,
-                    ),
-                    barra(
-                        (
-                            "velocidad-cohetes-corbetas",
-                            "Rocket speed",
-                            "cells/s",
-                            "How fast their rockets fly.",
-                        ),
-                        [2.0, 40.0],
-                        1.0,
                     ),
                     barra(
                         (
@@ -3200,61 +3289,16 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.0, 60.0],
                         1.0,
                     ),
-                    con(
-                        (
-                            "torretas-corbetas",
-                            "Corvette turrets",
-                            "",
-                            "Two on each side with two guns, and one with three above and another below. They follow you on their own.",
-                        ),
-                        Control::Interruptor,
-                    ),
-                    barra(
-                        (
-                            "dano-torretas-corbetas",
-                            "Turret damage",
-                            "",
-                            "What all the guns of one turret do together, if you have no shield left.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "escudo-torretas-corbetas",
-                            "Turrets against shields",
-                            "",
-                            "What they take together from your shield while it lasts.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
-                    ),
-                    barra(
-                        (
-                            "cadencia-torretas-corbetas",
-                            "Turret rate",
-                            "shots/s",
-                            "Volleys of each turret in a second.",
-                        ),
-                        [0.1, 10.0],
-                        0.1,
-                    ),
-                    barra(
-                        (
-                            "giro-torretas-corbetas",
-                            "Turret turning",
-                            "degrees/s",
-                            "How fast they turn to follow you.",
-                        ),
-                        [10.0, 360.0],
-                        10.0,
-                    ),
-                    color("color-corbetas", "Hull colour"),
-                    color("color-adorno-corbetas", "Stripe colour"),
-                    color("color-disparos-corbetas", "Shot colour"),
-                    color("color-motores-corbetas", "Engine colour"),
                 ],
             },
+            corbeta!("Anvil", "anvil"),
+            corbeta!("Cyclops", "cyclops"),
+            corbeta!("Moray", "moray"),
+            corbeta!("Sentinel", "sentinel"),
+            corbeta!("Mastiff", "mastiff"),
+            corbeta!("Javelin", "javelin"),
+            corbeta!("Barracuda", "barracuda"),
+            corbeta!("Nautilus", "nautilus"),
         ],
     },
     Seccion {
@@ -3386,13 +3430,13 @@ mod tests {
             });
             let filas = match pagina.foto {
                 // Por pestañas.
-                Some("corbetas") => {
+                Some(foto) if foto.starts_with("corbeta-") => {
                     let en = |cual| {
                         let suyos = (pagina.ajustes.iter())
                             .filter(|a| pestana_de_corbeta(a.nombre) == cual);
                         suyos.count() + 2
                     };
-                    (0..4).map(en).max().unwrap()
+                    (0..3).map(en).max().unwrap()
                 }
                 _ => pagina.ajustes.len(),
             };

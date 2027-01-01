@@ -706,7 +706,7 @@ Con [el laberinto](#el-laberinto) no los hay. Se ajustan en [SETUP](#la-pantalla
 
 A cada lado de la nave capital vuela una corbeta de escolta, pegada al borde y dieciséis veces más grande que tus naves. Hay ocho modelos: Anvil,
 Cyclops, Moray, Sentinel, Mastiff, Javelin, Barracuda y Nautilus, de izquierda a derecha y de arriba abajo. En cada nivel salen
-dos distintos, al azar.
+dos distintos, al azar. Cada modelo tiene [su propia configuración](#cada-corbeta-a-tu-gusto); lo que sigue es lo que traen de serie.
 
 ![Una corbeta, quieta en su sitio de escolta](capturas/corbetas-escolta.jpg)
 
@@ -744,14 +744,38 @@ dos distintos, al azar.
 ![Al cruzarse, una pasa por encima de la otra](capturas/corbetas-cruce.jpg)
 
 Una vez activas, arriba a la izquierda se ve cuántas quedan, y encima de cada una, su escudo y su vida. Solo las hay si se puede
-[volar alrededor de la nave](#volar-alrededor-de-la-nave). Todo se ajusta en [SETUP](#la-pantalla-setup) › ENEMIES › **Corvettes**, que tiene cuatro
-pestañas: **Behaviour**, **Defence and colours**, **Weapons** y **Turrets**. Se quitan con **Escort corvettes** o con `corbetas = 0`:
+[volar alrededor de la nave](#volar-alrededor-de-la-nave).
 
-![La página de las corbetas en SETUP](capturas/setup-corbetas.jpg)
+#### Cada corbeta a tu gusto
 
-En **Turrets** se ajustan las torretas, y con **Corvette turrets** se quitan:
+En [SETUP](#la-pantalla-setup) tienen su sección, **ENEMY CORVETTES**. La primera página, **All corvettes**, es lo que vale para todas: cuándo
+atacan, qué modelo sale a cada lado, a qué distancia y altura se ponen, y cuánto tiempo van de frente y de perfil. Se quitan
+con **Escort corvettes** o con `corbetas = 0`:
 
-![La pestaña de las torretas](capturas/setup-corbetas-torretas.jpg)
+![La página de todas las corbetas en SETUP](capturas/setup-corbetas.jpg)
+
+Debajo hay una página para cada modelo, y lo que se cambia en una no toca a las demás. Tiene tres pestañas. En **Defence and
+colours** van su vida, su blindaje, su escudo, su tamaño, su velocidad, su explosión y sus cuatro colores:
+
+![La página de la Moray, con su defensa y sus colores](capturas/setup-corbeta.jpg)
+
+En **Weapons**, el alcance, la puntería, los cañones y los cohetes. **Nose guns** son los cañones que lleva en el morro, de 0 a 4, y
+**Rocket launchers**, las lanzaderas, de 0 a 2:
+
+![Las armas de la Moray](capturas/setup-corbeta-armas.jpg)
+
+Y en **Turrets**, las torretas: **Side turrets** son las de los costados, de 0 a 4, y **Domes**, las cúpulas, de 0 a 2:
+
+![Las torretas de la Moray](capturas/setup-corbetas-torretas.jpg)
+
+Las armas que le quites tampoco se ven en la nave. Con dos cañones o dos torretas, queda una a cada lado:
+
+![La misma Nautilus con todas sus armas y con dos cañones, una lanzadera, dos torretas y sin cúpulas](capturas/corbeta-menos-armas.jpg)
+
+El daño de los cañones del morro (**Cannon damage**) es el de los cuatro juntos: con dos, hacen la mitad.
+
+En el [fichero de configuración](#configuración), los de cada una acaban en su nombre: `vida-anvil`, `canones-moray`, `escudo-nautilus`… Los de las
+versiones anteriores, como `vida-corbetas`, siguen valiendo y cambian las ocho a la vez.
 
 ### El laberinto
 
@@ -1782,7 +1806,7 @@ También valen al arrancar: `cargo run -- --godMode 1 --noReload 1`.
 
 ![La pantalla SETUP, con los parámetros de los mechas](capturas/setup.jpg)
 
-Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene siete secciones:
+Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene ocho secciones:
 
 | Sección | Qué se cambia |
 |---|---|
@@ -1790,7 +1814,8 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas), con todo lo suyo en tres pestañas. **Weapons**: las armas de sus huecos, los números de cada una, la recarga, y si cada cañón hace el daño entero. **Defence**: vida, blindaje, escudo y su regeneración, vidas, protección de la salida, choques y curación. **Flight and colours**: velocidad, [turbo](#el-turbo), estela y [sus colores](#los-colores-de-una-nave) |
 | MECHAS | Una página para [cada mecha de los que manejas](#los-parámetros-de-un-mecha), con las mismas tres pestañas, y su altura de salto |
-| ENEMIES | Aerodeslizadores, mechas, mechas ligeros, tanques bípedos, bípedos pesados, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen y [las corbetas](#las-corbetas) |
+| ENEMIES | Aerodeslizadores, mechas, mechas ligeros, tanques bípedos, bípedos pesados, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
+| ENEMY CORVETTES | Las [corbetas](#las-corbetas): una página para lo de todas y [una para cada modelo](#cada-corbeta-a-tu-gusto), con tres pestañas. **Defence and colours**: vida, blindaje, escudo, tamaño, velocidad, explosión y colores. **Weapons**: alcance, puntería, cañones del morro y cohetes. **Turrets**: cuántas lleva, su daño y su ritmo |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |
 | LEVELS | La nave capital y los enemigos de [cada nivel](#cambiar-cada-nivel) |
 
@@ -1933,25 +1958,24 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `altura-corbetas` | Lo más que suben al atacar, en tanto por ciento de la mayor altura a la que se puede volar, de 20 a 100 | 90 |
 | `distancia-corbetas`, `encima-corbetas` | A cuántos huecos por delante de ti se ponen, de 5 a 80, y a cuántos por encima, de 2 a 80 | 32 y 10 |
 | `separacion-corbetas` | Los huecos que hay de ellas al borde de la nave capital mientras escoltan, de 1 a 60 | 2 |
-| `tamano-corbetas` | Las veces que son mayores que tus naves, de 2 a 20 | 16 |
-| `velocidad-corbetas` | Huecos por segundo, de 1 a 20 | 9 |
 | `cara-a-cara-corbetas` | Con 1, solo disparan si las tienes de frente | 0 |
-| `vida-corbetas`, `blindaje-corbetas`, `escudo-corbetas` | El daño que aguantan, de 1 a 1000; la parte que para su blindaje, de 0 a 90 %; y sus puntos de escudo, de 0 a 1000 | 100, 50 y 50 |
-| `explosion-corbetas`, `trozos-corbetas` | Las veces que su explosión es mayor que la de un mecha, de 1 a 30, y los trozos que saltan, de 0 a 200 | 14 y 50 |
-| `alcance-corbetas` | Desde cuántos huecos disparan, de 20 a 200 | 90 |
-| `dano-corbetas`, `dano-rompescudos-corbetas` | Lo que hacen juntos los cuatro cañones, y lo que quitan a tu escudo, de 0 a 50 | 3 |
-| `cadencia-corbetas`, `velocidad-disparos-corbetas` | Andanadas por segundo, de 0,1 a 10, y huecos por segundo de los disparos, de 5 a 60 | 0,6 y 24 |
-| `correccion-corbetas` | Cuánto se adelantan a lo que vas a hacer, de 0 a 100 % | 80 |
-| `cohetes-corbetas` | Los cohetes de cada lanzadera, de 0 a 6 | 4 |
-| `dano-cohetes-corbetas`, `escudo-cohetes-corbetas` | El daño de cada cohete y lo que quita a tu escudo, de 0 a 50 | 1 |
-| `ritmo-cohetes-corbetas`, `recarga-cohetes-corbetas` | Los segundos entre dos cohetes, de 0,05 a 2, y los que tarda en recargarse una lanzadera, de 0,5 a 60 | 0,25 y 5 |
-| `velocidad-cohetes-corbetas` | Huecos por segundo, de 2 a 40 | 15 |
 | `tiempo-frente-corbetas`, `tiempo-costado-corbetas` | Los segundos que atacan de frente y los que lo hacen de perfil, por turnos, de 0 a 60. Con 0 de perfil, siempre de frente | 8 y 9 |
-| `torretas-corbetas` | Si llevan sus seis torretas | 1 |
-| `dano-torretas-corbetas`, `escudo-torretas-corbetas` | Lo que hacen juntos los cañones de una torreta, y lo que quitan a tu escudo, de 0 a 50 | 1 |
-| `cadencia-torretas-corbetas`, `giro-torretas-corbetas` | Andanadas por segundo de cada torreta, de 0,1 a 10, y los grados por segundo que gira, de 10 a 360 | 0,5 y 90 |
-| `color-corbetas`, `color-adorno-corbetas` | El casco y sus franjas | F4F6F8 y F0A030 |
-| `color-disparos-corbetas`, `color-motores-corbetas` | Sus disparos y sus motores | FF8A1E y FF9A3C |
+| `vida-anvil`, `blindaje-anvil`, `escudo-anvil` | De cada corbeta, con su nombre al final: `-anvil`, `-cyclops`, `-moray`, `-sentinel`, `-mastiff`, `-javelin`, `-barracuda` o `-nautilus`. El daño que aguanta, de 1 a 1000; la parte que para su blindaje, de 0 a 90 %; y sus puntos de escudo, de 0 a 1000 | 100, 50 y 50 |
+| `tamano-anvil`, `velocidad-anvil` | Las veces que es mayor que tus naves, de 2 a 20, y los huecos por segundo a los que vuela, de 1 a 20 | 16 y 9 |
+| `explosion-anvil`, `trozos-anvil` | Las veces que su explosión es mayor que la de un mecha, de 1 a 30, y los trozos que saltan, de 0 a 200 | 14 y 50 |
+| `alcance-anvil`, `correccion-anvil` | Desde cuántos huecos dispara, de 20 a 200, y cuánto se adelanta a lo que vas a hacer, de 0 a 100 % | 90 y 80 |
+| `canones-anvil` | Los cañones que lleva en el morro, de 0 a 4 | 4 |
+| `dano-anvil`, `dano-rompescudos-anvil` | Lo que hacen los cuatro juntos, y lo que quitan a tu escudo, de 0 a 50. Con menos cañones, la parte que les toca | 3 |
+| `cadencia-anvil`, `velocidad-disparos-anvil` | Andanadas por segundo, de 0,1 a 10, y huecos por segundo de los disparos, también los de las torretas, de 5 a 60 | 0,6 y 24 |
+| `lanzaderas-anvil`, `cohetes-anvil` | Las lanzaderas que lleva, de 0 a 2, y los cohetes de cada una, de 0 a 6 | 2 y 4 |
+| `dano-cohetes-anvil`, `escudo-cohetes-anvil` | El daño de cada cohete y lo que quita a tu escudo, de 0 a 50 | 1 |
+| `ritmo-cohetes-anvil`, `recarga-cohetes-anvil` | Los segundos entre dos cohetes, de 0,05 a 2, y los que tarda en recargarse una lanzadera, de 0,5 a 60 | 0,25 y 5 |
+| `velocidad-cohetes-anvil` | Huecos por segundo, de 2 a 40 | 15 |
+| `torretas-anvil`, `cupulas-anvil` | Las torretas de los costados, de 0 a 4, y las cúpulas del centro, de 0 a 2 | 4 y 2 |
+| `dano-torretas-anvil`, `escudo-torretas-anvil` | Lo que hacen juntos los cañones de una torreta, y lo que quitan a tu escudo, de 0 a 50 | 1 |
+| `cadencia-torretas-anvil`, `giro-torretas-anvil` | Andanadas por segundo de cada torreta, de 0,1 a 10, y los grados por segundo que gira, de 10 a 360 | 0,5 y 90 |
+| `color-anvil`, `color-adorno-anvil` | El casco y sus franjas | F4F6F8 y F0A030 |
+| `color-disparos-anvil`, `color-motores-anvil` | Sus disparos y sus motores | FF8A1E y FF9A3C |
 | `cazas-fuera` | De cada cien cazas, los que van por fuera de la cubierta | 50 |
 | `flota` | Si se ven a lo lejos las naves de los demás niveles | 1 |
 | `distancia-flota` | A cuántos metros están, de 500 a 10000 | 2000 |

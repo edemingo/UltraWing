@@ -15,7 +15,7 @@ use crate::freno::Freno;
 use crate::mates::*;
 use crate::nave::{TAMANO, direccion};
 use crate::tablero::Tablero;
-use modelos::{MODELOS, Modelo, TORRETAS};
+use modelos::{CANONES, CUPULAS, LANZADERAS, LATERALES, MODELOS, Modelo, TORRETAS};
 use std::f32::consts::{PI, TAU};
 use std::sync::OnceLock;
 use torretas::{Mueve, Soporte};
@@ -52,7 +52,7 @@ const INERCIA: f32 = 1.4;
 /// Y en los que se para si tiene delante algo más alto.
 const FRENAZO: f32 = 0.3;
 
-/// Todo lo que se puede cambiar de ellas.
+/// Lo que se puede cambiar de ellas: lo de todas y lo de cada una.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Ajustes {
     pub hay: bool,
@@ -62,46 +62,81 @@ pub struct Ajustes {
     pub despiertan: bool,
     /// La de cada lado; sin ninguna, al azar.
     pub modelos: [Option<Modelo>; 2],
-    /// La altura a la que cazan, en tanto por ciento de la mayor a la que se puede volar, y las veces que son mayores
-    /// que las naves del jugador.
+    /// La altura a la que cazan, en tanto por ciento de la mayor a la que se puede volar.
     pub altura: f32,
-    pub tamano: f32,
-    pub velocidad: f32,
     /// Los huecos que hay de ellas al borde de la nave capital cuando escoltan y, cuando atacan, a los que se ponen por
     /// delante del jugador y por encima de él, sin pasar de su altura.
     pub separacion: f32,
     pub distancia: f32,
     pub encima: f32,
-    pub alcance: f32,
     /// Si solo atacan de frente a frente, como los demás.
     pub cara_a_cara: bool,
+    /// Los segundos que atacan de frente y los que lo hacen de perfil, cada vez. Con 0, nunca de perfil.
+    pub de_frente: f32,
+    pub de_perfil: f32,
+    /// En el orden de `MODELOS`.
+    pub cada: [Propios; 8],
+}
+
+impl Ajustes {
+    pub fn de(&self, modelo: Modelo) -> &Propios {
+        &self.cada[modelo as usize]
+    }
+}
+
+impl Default for Ajustes {
+    fn default() -> Self {
+        Self {
+            hay: true,
+            activar: 60.0,
+            despiertan: true,
+            modelos: [None; 2],
+            altura: 90.0,
+            separacion: 2.0,
+            distancia: 32.0,
+            encima: 10.0,
+            cara_a_cara: false,
+            de_frente: 8.0,
+            de_perfil: 9.0,
+            cada: [Propios::default(); 8],
+        }
+    }
+}
+
+/// Lo que es de cada modelo.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Propios {
+    /// Las veces que es mayor que las naves del jugador.
+    pub tamano: f32,
+    pub velocidad: f32,
     pub vida: usize,
     pub blindaje: f32,
     pub escudo: usize,
     pub explosion: f32,
     pub trozos: usize,
-    /// El daño de los cuatro cañones juntos, lo que quitan a un escudo, las veces que disparan por segundo y lo que
-    /// corren sus disparos.
+    /// Desde dónde dispara, y lo que se adelanta a lo que va a hacer el jugador, en tanto por ciento.
+    pub alcance: f32,
+    pub correccion: f32,
+    /// Los cañones del morro; el daño de los cuatro juntos, del que cada uno hace su parte, y lo que quitan a un escudo;
+    /// las veces que disparan por segundo y lo que corren sus disparos.
+    pub canones: usize,
     pub dano: usize,
     pub rompe: usize,
     pub cadencia: f32,
     pub rapidez: f32,
-    /// Lo que se adelantan a lo que va a hacer el jugador, en tanto por ciento.
-    pub correccion: f32,
-    /// Los cohetes de cada salva, el daño de cada uno y lo que quita a un escudo, los segundos entre dos y los que tarda
-    /// una lanzadera en recargarse, y lo que corren.
+    /// Las lanzaderas; los cohetes de cada salva, el daño de cada uno y lo que quita a un escudo, los segundos entre dos
+    /// y los que tarda una lanzadera en recargarse, y lo que corren.
+    pub lanzaderas: usize,
     pub cohetes: usize,
     pub dano_cohetes: usize,
     pub rompe_cohetes: usize,
     pub ritmo: f32,
     pub recarga: f32,
     pub rapidez_cohetes: f32,
-    /// Los segundos que atacan de frente y los que lo hacen de perfil, cada vez. Con 0, nunca de perfil.
-    pub de_frente: f32,
-    pub de_perfil: f32,
-    /// Si llevan torretas; el daño de una andanada de cada una, lo que quita a un escudo y las que disparan por segundo,
-    /// y los grados por segundo que giran.
-    pub torretas: bool,
+    /// Las torretas de los costados y las cúpulas; el daño de una andanada de cada una, lo que quita a un escudo y las
+    /// que disparan por segundo, y los grados por segundo que giran.
+    pub torretas: usize,
+    pub cupulas: usize,
     pub dano_torretas: usize,
     pub rompe_torretas: usize,
     pub cadencia_torretas: f32,
@@ -113,40 +148,32 @@ pub struct Ajustes {
     pub color_motores: u32,
 }
 
-impl Default for Ajustes {
+impl Default for Propios {
     fn default() -> Self {
         Self {
-            hay: true,
-            activar: 60.0,
-            despiertan: true,
-            modelos: [None; 2],
-            altura: 90.0,
             tamano: 16.0,
             velocidad: 9.0,
-            separacion: 2.0,
-            distancia: 32.0,
-            encima: 10.0,
-            alcance: 90.0,
-            cara_a_cara: false,
             vida: 100,
             blindaje: 50.0,
             escudo: 50,
             explosion: 14.0,
             trozos: 50,
+            alcance: 90.0,
+            correccion: 80.0,
+            canones: CANONES,
             dano: 3,
             rompe: 3,
             cadencia: 0.6,
             rapidez: 24.0,
-            correccion: 80.0,
+            lanzaderas: LANZADERAS,
             cohetes: 4,
             dano_cohetes: 1,
             rompe_cohetes: 1,
             ritmo: 0.25,
             recarga: 5.0,
             rapidez_cohetes: 15.0,
-            de_frente: 8.0,
-            de_perfil: 9.0,
-            torretas: true,
+            torretas: LATERALES,
+            cupulas: CUPULAS,
             dano_torretas: 1,
             rompe_torretas: 1,
             cadencia_torretas: 0.5,
@@ -155,6 +182,17 @@ impl Default for Ajustes {
             color_adorno: 0xF0A030,
             color_disparos: 0xFF8A1E,
             color_motores: 0xFF9A3C,
+        }
+    }
+}
+
+impl Propios {
+    /// Si lleva una de las torretas, en el orden de `Modelo::soportes`. Con pocas, primero las de delante, una a cada
+    /// lado, y la cúpula de arriba.
+    fn lleva_torreta(&self, cual: usize) -> bool {
+        match cual {
+            0..LATERALES => [0, 2, 1, 3][cual] < self.torretas,
+            _ => cual - LATERALES < self.cupulas,
         }
     }
 }
@@ -304,6 +342,7 @@ struct Pasada {
 /// Lo que una sabe de la otra para no echársele encima.
 #[derive(Clone, Copy)]
 pub struct Vecina {
+    escala: f32,
     centro: V3,
     velocidad: V3,
 }
@@ -333,17 +372,18 @@ pub fn escoltas(ajustes: &Ajustes, tablero: &Tablero, azar: &mut Azar) -> Vec<Co
     };
     let mut modelos = MODELOS;
     azar.barajar(&mut modelos);
-    let escala = TAMANO * ajustes.tamano;
     // Hacia la mitad de la cubierta: se ven desde ella.
     let z = tablero.filas as f32 * 0.5;
-    let y = SOBRE_LA_CUBIERTA + 0.35 * escala;
-    let alturas = [y - 0.5 * escala, y + 0.5 * escala];
-    let costados = (fuera.chapa).costados([z - 1.2 * escala, z + 1.2 * escala], alturas);
     let [[izquierda, derecha], _, _] = fuera.limites();
     (0..2)
         .map(|i| {
             let lado = [-1.0, 1.0][i];
             let modelo = ajustes.modelos[i].unwrap_or(modelos[i]);
+            let suyo = ajustes.de(modelo);
+            let escala = TAMANO * suyo.tamano;
+            let y = SOBRE_LA_CUBIERTA + 0.35 * escala;
+            let alturas = [y - 0.5 * escala, y + 0.5 * escala];
+            let costados = (fuera.chapa).costados([z - 1.2 * escala, z + 1.2 * escala], alturas);
             let x = costados[i] + lado * (ajustes.separacion + bulto(modelo).medio() * escala);
             Corbeta {
                 modelo,
@@ -355,15 +395,15 @@ pub fn escoltas(ajustes: &Ajustes, tablero: &Tablero, azar: &mut Azar) -> Vec<Co
                 alabeo: 0.0,
                 velocidad: [0.0; 3],
                 ronda: 0.0,
-                vida: ajustes.vida,
+                vida: suyo.vida,
                 mella: 0.0,
-                escudo: ajustes.escudo,
+                escudo: suyo.escudo,
                 tocado: f32::INFINITY,
                 heridas: Heridas::default(),
                 activa: false,
                 freno: Freno::default(),
                 espera: 1.0,
-                cargas: [(ajustes.cohetes, 0.0); 2],
+                cargas: [(suyo.cohetes, 0.0); 2],
                 turno: 0,
                 siguiente: 0.0,
                 salva: (0.0, 0.0),
@@ -473,6 +513,7 @@ impl Corbeta {
 
     pub fn vecina(&self) -> Vecina {
         Vecina {
+            escala: self.escala,
             centro: self.centro,
             velocidad: self.velocidad,
         }
@@ -481,21 +522,21 @@ impl Corbeta {
     /// Las torretas, con los ángulos a los que apunta cada una.
     pub fn torretas(
         &self,
-        ajustes: &Ajustes,
+        suyo: &Propios,
     ) -> impl Iterator<Item = (usize, &'static Soporte, [f32; 2])> {
         let suyas = self.modelo.soportes().iter().enumerate();
         suyas
-            .filter(|_| ajustes.torretas)
+            .filter(|(i, _)| suyo.lleva_torreta(*i))
             .map(|(i, s)| (i, s, self.torretas[i].0))
     }
 
     /// Las que aún disparan: las demás se quedan quietas donde están.
     fn torretas_sanas(
         &self,
-        ajustes: &Ajustes,
+        suyo: &Propios,
     ) -> impl Iterator<Item = (usize, &'static Soporte, [f32; 2])> {
-        self.torretas(ajustes)
-            .filter(|(_, s, _)| self.conserva(s.placa, ajustes.vida))
+        self.torretas(suyo)
+            .filter(|(_, s, _)| self.conserva(s.placa, suyo.vida))
     }
 
     /// Las bocas de una torreta.
@@ -544,9 +585,17 @@ impl Corbeta {
         por([0.33, 0.3, 1.0], self.escala)
     }
 
-    /// Las bocas de sus cañones.
-    pub fn bocas(&self) -> [V3; 4] {
-        self.modelo.canones().map(|p| self.en(p))
+    /// Las bocas de los cañones que lleva. Si son pocos, primero dos iguales, uno a cada lado.
+    pub fn bocas(&self, suyo: &Propios) -> Vec<V3> {
+        let todas = self.modelo.canones();
+        let suyas = [0, 2, 1, 3].into_iter().take(suyo.canones);
+        suyas.map(|i| self.en(todas[i])).collect()
+    }
+
+    /// Dónde están las lanzaderas que lleva: la de la derecha y la de la izquierda.
+    pub fn lanzaderas(&self, suyo: &Propios) -> impl Iterator<Item = V3> {
+        let suyas = self.modelo.lanzaderas().into_iter().take(suyo.lanzaderas);
+        suyas.map(|p| self.en(p))
     }
 
     /// Si sigue sana una de sus placas, con la torreta que lleve: se van perdiendo con la vida, y la suya deja de disparar.
@@ -558,8 +607,8 @@ impl Corbeta {
     }
 
     /// Lo que empujan sus motores, de 0 a 1.
-    pub fn empuje(&self, ajustes: &Ajustes) -> f32 {
-        (largo(self.velocidad) / ajustes.velocidad.max(0.1)).min(1.0)
+    pub fn empuje(&self, suyo: &Propios) -> f32 {
+        (largo(self.velocidad) / suyo.velocidad.max(0.1)).min(1.0)
     }
 
     /// El blindaje para una parte del daño. Devuelve si sigue entera.
@@ -583,6 +632,7 @@ impl Corbeta {
         otra: Option<Vecina>,
     ) -> Tiros {
         let a = &config.corbetas;
+        let suyo = a.de(self.modelo);
         self.tocado += segundos;
         if !self.activa {
             // Quieta a su lado: solo se mece un poco.
@@ -592,7 +642,7 @@ impl Corbeta {
         for (carga, falta) in self.cargas.iter_mut().filter(|c| c.1 > 0.0) {
             *falta -= segundos;
             if *falta <= 0.0 {
-                *carga = a.cohetes;
+                *carga = suyo.cohetes;
             }
         }
         self.espera = (self.espera - segundos).max(0.0);
@@ -642,7 +692,7 @@ impl Corbeta {
             false => 0.0,
         };
         let pasa = suma(hasta, por(acerca, cuando));
-        let margen = ESQUIVA * self.escala;
+        let margen = ESQUIVA * (self.escala + otra.escala) / 2.0;
         let apuro = |lejos: f32| (1.0 - lejos / margen).clamp(0.0, 1.0);
         let (luego, ahora) = (apuro(largo(pasa)), apuro(largo(hasta)));
         if luego.max(ahora) <= 0.0 {
@@ -676,8 +726,9 @@ impl Corbeta {
         otra: Option<Vecina>,
     ) {
         let techo = altura(a, tablero);
+        let rapida = a.de(self.modelo).velocidad;
         if let Some(pasada) = &mut self.perfil {
-            let paso = DE_PASADA * a.velocidad / a.distancia * segundos;
+            let paso = DE_PASADA * rapida / a.distancia * segundos;
             let va = pasada.va_por + pasada.sentido * paso;
             pasada.va_por = va.clamp(BARRIDO[0], BARRIDO[1]);
         }
@@ -726,11 +777,11 @@ impl Corbeta {
         }
         // Frena al llegar.
         let lejos = largo(falta);
-        let quiere = por(unitario(falta), a.velocidad * (lejos / 5.0).min(1.0));
+        let quiere = por(unitario(falta), rapida * (lejos / 5.0).min(1.0));
         let mut quiere = if lejos < 0.01 { [0.0; 3] } else { quiere };
         // Si está baja, primero sube: no se aparta hacia un edificio.
         if let Some(otra) = otra.filter(|_| !self.baja()) {
-            quiere = self.esquivar(quiere, a.velocidad, otra);
+            quiere = self.esquivar(quiere, rapida, otra);
             // Ni más abajo de la cuenta.
             quiere[1] = quiere[1].max(((salva - self.centro[1]) * 2.0).min(0.0));
         }
@@ -818,9 +869,10 @@ impl Corbeta {
         jugador: Option<Jugador>,
     ) -> [bool; TORRETAS] {
         let mut tiros = [false; TORRETAS];
-        let suyas: Vec<_> = self.torretas_sanas(a).collect();
+        let suyo = a.de(self.modelo);
+        let suyas: Vec<_> = self.torretas_sanas(suyo).collect();
         let (giro, al_reves) = (self.giro(), self.giro().al_reves());
-        let tope = a.giro_torretas.to_radians() * segundos;
+        let tope = suyo.giro_torretas.to_radians() * segundos;
         for (i, soporte, [gira, alza]) in suyas {
             let espera = &mut self.torretas[i].1;
             *espera = (*espera - segundos).max(0.0);
@@ -828,7 +880,7 @@ impl Corbeta {
             let (giros, [baja, sube]) = soporte.clase.topes();
             let sitio = self.en(soporte.sitio);
             let hacia_el = jugador.map(|j| {
-                let blanco = j.donde_girara(sitio, a.rapidez, a.correccion / 100.0);
+                let blanco = j.donde_girara(sitio, suyo.rapidez, suyo.correccion / 100.0);
                 al_reves.girar(resta(blanco, sitio))
             });
             let [x, y] = hacia_el.map_or([0.0; 2], |h| soporte.angulos(h));
@@ -850,7 +902,7 @@ impl Corbeta {
                 !a.cara_a_cara || dentro_del_cono(j.frente, por(mira, -1.0), j.frentes[0]);
             if lista
                 && me_mira
-                && largo(mira) < a.alcance
+                && largo(mira) < suyo.alcance
                 && largo(resta(canon, unitario(h))) < AFINA
                 && se_ven(
                     tablero,
@@ -858,7 +910,7 @@ impl Corbeta {
                     j.centro,
                 )
             {
-                self.torretas[i].1 = 1.0 / a.cadencia_torretas;
+                self.torretas[i].1 = 1.0 / suyo.cadencia_torretas;
                 tiros[i] = true;
             }
         }
@@ -866,25 +918,26 @@ impl Corbeta {
     }
 
     fn disparar(&mut self, a: &Ajustes, tablero: &Tablero, j: Jugador) -> Tiros {
+        let suyo = a.de(self.modelo);
         let mut tiros = Tiros::default();
         let mira = resta(j.centro, self.centro);
         let me_mira = !a.cara_a_cara || dentro_del_cono(j.frente, por(mira, -1.0), j.frentes[0]);
         let puede = me_mira
-            && largo(mira) < a.alcance
+            && largo(mira) < suyo.alcance
             && dentro_del_cono(self.frente(), mira, PUNTERIA)
             && se_ven(tablero, self.centro, j.centro);
         if !puede {
             return tiros;
         }
-        if self.espera == 0.0 {
-            self.espera = 1.0 / a.cadencia;
+        if self.espera == 0.0 && suyo.canones > 0 {
+            self.espera = 1.0 / suyo.cadencia;
             tiros.canones = true;
         }
-        if self.siguiente > 0.0 || a.cohetes == 0 {
+        if self.siguiente > 0.0 || suyo.cohetes == 0 || suyo.lanzaderas == 0 {
             return tiros;
         }
         if self.cargas[self.turno].1 > 0.0 {
-            self.turno = 1 - self.turno;
+            self.turno = (self.turno + 1) % suyo.lanzaderas;
         }
         let (carga, falta) = &mut self.cargas[self.turno];
         if *falta > 0.0 {
@@ -893,9 +946,9 @@ impl Corbeta {
         // Cada uno por su tubo.
         let tubo = (*carga - 1) % TUBOS;
         *carga -= 1;
-        self.siguiente = a.ritmo;
+        self.siguiente = suyo.ritmo;
         if *carga == 0 {
-            *falta = a.recarga;
+            *falta = suyo.recarga;
         }
         let [x, y, z] = self.modelo.lanzaderas()[self.turno];
         let sale = [
