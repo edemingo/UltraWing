@@ -1,272 +1,450 @@
-//! Las piezas de una torre de cohetes: cuatro patas con un aro, la cabina con su visor y las dos cabezas en cuña con sus
-//! tubos. Como las de la otra: trozos convexos de caras planas, cada uno unido a un hueso. Miran hacia +z.
+//! Las piezas de una torre de cohetes: la plataforma de ocho lados, la mesa que gira con sus dos pilares y, entre ellos, la
+//! caja de los tubos, que sube y baja. Como las de la otra: miran hacia +z y se miden desde el eje de la caja.
 
-use super::cohetes::{LADO, TUBOS, tubo as sitio_de_tubo};
+use super::cohetes::{FILAS, MEDIOS, TUBOS, Z, tubo};
 use super::piezas::{
-    BASE, CABINA, Obra, Pieza, Tono, caja, de_frente, entre, ochavada, perfil, prisma, regular,
+    BASE, CABINA, CANONES, HUNDIDA, Obra, P2, Pieza, Tono, bola, caja, loft, ocho, placa, rodillo,
+    torno,
 };
-use crate::cohetes::RADIO;
+use super::{EJE_DE_COHETES, RADIO_DE_COHETES};
 use crate::mates::*;
-use crate::mecha::piezas::{Poligonos, unir};
 use std::f32::consts::PI;
 use std::sync::OnceLock;
 
-/// Los huesos, además de la base y la cabina. El origen de una cabeza está en el eje de las dos.
-pub const CABEZAS: [usize; 2] = [2, 3];
-pub const HUESOS: usize = 4;
+/// Del centro a la cara de dentro de cada pilar, donde se apoyan en la mesa y lo gruesos que son.
+const PILAR: f32 = 0.8;
+const PIE: f32 = -1.75;
+const GORDO: f32 = 0.46;
 
 /// Todas, una sola vez.
 pub fn piezas() -> &'static [Pieza] {
     static PIEZAS: OnceLock<Vec<Pieza>> = OnceLock::new();
     PIEZAS.get_or_init(|| {
-        let mut obra = Obra::default();
-        base(&mut obra);
-        cabina(&mut obra);
-        for (cual, lado) in [1.0, -1.0].into_iter().enumerate() {
-            cabeza(&mut obra, cual, lado);
-        }
-        obra.piezas()
+        let mut obra = Obra {
+            hueso: BASE,
+            ..Obra::default()
+        };
+        plataforma(&mut obra);
+        obra.hueso = CABINA;
+        pilares(&mut obra);
+        obra.hueso = CANONES;
+        lanzadera(&mut obra);
+        obra.piezas
     })
 }
 
-/// Un corte de una pata: a qué distancia y altura, la mitad de su ancho y la de su grueso.
-fn corte(rumbo: f32, [lejos, y, ancho, grueso]: [f32; 4]) -> Vec<V3> {
-    let (s, c) = rumbo.sin_cos();
-    [(-1.0, -1.0), (1.0, -1.0), (0.8, 1.0), (-0.8, 1.0)]
-        .map(|(a, b)| {
-            [
-                s * lejos + c * ancho * a,
-                y + grueso * b,
-                c * lejos - s * ancho * a,
-            ]
-        })
-        .to_vec()
-}
-
-fn base(obra: &mut Obra) {
-    obra.pon(BASE, Tono::Oscuro, prisma([0.3, 0.62], [1.2, 1.25]));
-    obra.pon(BASE, Tono::Negro, prisma([0.62, 0.72], [1.05, 1.05]));
-    for i in 0..4 {
-        let rumbo = PI / 4.0 + i as f32 * PI / 2.0;
-        let tramos = [
-            [0.95, 0.46, 0.42, 0.16],
-            [1.5, 0.44, 0.4, 0.15],
-            [2.0, 0.2, 0.3, 0.09],
-            [2.2, 0.1, 0.28, 0.05],
-        ];
-        let tonos = [Tono::Cuerpo, Tono::Claro, Tono::Oscuro];
-        for (par, tono) in tramos.windows(2).zip(tonos) {
-            obra.pon(BASE, tono, unir(corte(rumbo, par[0]), corte(rumbo, par[1])));
-        }
-        // El pie, que se mete en el casco: ni es plano del todo, ni el borde de la cubierta está a su altura.
-        let (s, c) = rumbo.sin_cos();
-        let pie = |y: f32, parte: f32| -> Vec<V3> {
-            [(-1.0, 1.0), (1.0, 0.7), (1.0, -0.7), (-1.0, -1.0)]
-                .map(|(largo, ancho)| {
-                    let (l, a) = (2.3 + 0.3 * largo * parte, 0.42 * ancho * parte);
-                    [s * l + c * a, y, c * l - s * a]
-                })
-                .to_vec()
-        };
-        obra.pon(BASE, Tono::Claro, unir(pie(-1.15, 1.0), pie(0.13, 0.85)));
-    }
-}
-
-fn cabina(obra: &mut Obra) {
-    let mut pon = |tono, trozo| obra.pon(CABINA, tono, trozo);
-    pon(Tono::Cuerpo, prisma([0.72, 0.88], [1.15, 1.15]));
-    let cuello = ochavada([-0.4, 0.4], [0.86, 1.75], [-0.85, 0.5], 0.12);
-    pon(Tono::Oscuro, cuello);
-    // El morro, con su visor.
-    let detras = de_frente([0.34, 0.95], [0.3, 1.7], [0.48; 2]);
-    let delante = de_frente([0.24, 1.05], [0.2, 1.4], [0.85, 0.72]);
-    pon(Tono::Cuerpo, unir(detras, delante));
-    let visor = |z: f32| de_frente([0.15, 1.16], [0.13, 1.3], [z, z - 0.04]);
-    pon(Tono::Luz, unir(visor(0.8), visor(0.85)));
-    let arriba = ochavada([-0.44, 0.44], [1.62, 1.95], [-1.0, 0.15], 0.1);
-    pon(Tono::Cuerpo, arriba);
-    pon(
-        Tono::Claro,
-        caja([-0.28, 0.28], [1.92, 2.0], [-0.85, 0.0], 0.0),
-    );
-    // El eje de las cabezas.
-    let en = |x: f32| -> Vec<V3> {
-        [[0.0, 0.14], [0.14, 0.0], [0.0, -0.14], [-0.14, 0.0]]
-            .map(|[y, z]| [x, 1.5 + y, z])
-            .to_vec()
+/// La caja de los tubos: el cuello liso de delante, las costillas de los costados y la bandeja de debajo.
+fn lanzadera(obra: &mut Obra) {
+    let [a, b] = MEDIOS;
+    let [z0, z1] = Z;
+    let zc = z1 - 0.3 * (z1 - z0);
+    // El corte: arriba, las esquinas muy cortadas; abajo, poco.
+    let sec = |z: f32, k: f32| -> Vec<V3> {
+        let (a, b) = (a * k, b * k);
+        let c = 0.42 * a.min(b);
+        let d = 0.16 * a.min(b);
+        vec![
+            [-a + d, -b, z],
+            [a - d, -b, z],
+            [a, -b + d, z],
+            [a, b - 1.25 * c, z],
+            [a - c, b, z],
+            [-a + c, b, z],
+            [-a, b - 1.25 * c, z],
+            [-a, -b + d, z],
+        ]
     };
-    pon(Tono::Negro, unir(en(-0.62), en(0.62)));
-}
-
-/// Una caja de pie con las esquinas cortadas: la mitad de lo que mide y dónde está.
-fn octogono([ancho, alto]: [f32; 2], corta: f32, z: f32) -> Vec<V3> {
-    let (w, h, c) = (ancho, alto, corta);
-    [
-        [-w + c, -h],
-        [w - c, -h],
-        [w, -h + c],
-        [w, h - c],
-        [w - c, h],
-        [-w + c, h],
-        [-w, h - c],
-        [-w, -h + c],
-    ]
-    .map(|[x, y]| [x, y, z])
-    .to_vec()
-}
-
-/// Un tubo o un cohete, alrededor de un sitio de la boca.
-fn redondo([x, y]: [f32; 2], [z0, z1]: [f32; 2], [r0, r1]: [f32; 2]) -> Poligonos {
-    let en = |z: f32, r: f32| -> Vec<V3> {
-        let borde = regular(8, 0.0, r).into_iter();
-        borde.map(|[a, _, b]| [x + a, y + b, z]).collect()
-    };
-    unir(en(z0, r0), en(z1, r1))
-}
-
-/// Una de las dos: el cuerpo en cuña, el marco de la boca y los tubos, cada uno con su cohete.
-fn cabeza(obra: &mut Obra, cual: usize, lado: f32) {
-    const ANCHO: f32 = 0.86;
-    const ALTO: f32 = 0.44;
-    const CORTA: f32 = 0.13;
-    const Z: [f32; 2] = [-1.3, 1.05];
-    let hueso = CABEZAS[cual];
-    let desde = obra.cuantas();
-    let mide = |k: f32| [ANCHO * k, ALTO * k];
-    let largo = Z[1] - Z[0];
-    let codo = Z[0] + 0.45 * largo;
-    let mut pon = |tono, trozo| obra.pon(hueso, tono, trozo);
-    let cola = octogono([0.72 * ANCHO, 0.7 * ALTO], 0.7 * CORTA, Z[0]);
-    pon(Tono::Cuerpo, unir(cola, octogono(mide(1.0), CORTA, codo)));
-    pon(
+    obra.pon(loft(
         Tono::Cuerpo,
-        unir(
-            octogono(mide(1.0), CORTA, codo),
-            octogono(mide(1.0), CORTA, Z[1] - 0.2),
-        ),
-    );
-    pon(
-        Tono::Oscuro,
-        unir(
-            octogono(mide(0.97), CORTA, Z[1] - 0.2),
-            octogono(mide(0.97), CORTA, Z[1] - 0.08),
-        ),
-    );
-    // El marco de la boca, hueco.
-    let [w, h] = mide(1.07);
-    let fuera = |z: f32| octogono([w, h], 1.1 * CORTA, z);
-    let dentro = |z: f32| octogono([w - 0.12, h - 0.12], 0.88 * CORTA, z);
-    let marco = [Z[1] - 0.24, Z[1] + 0.06].map(|z| (fuera(z), dentro(z)));
-    for i in 0..8 {
-        let j = (i + 1) % 8;
-        let en = |k: usize| {
-            let (f, d) = &marco[k];
-            vec![d[i], f[i], f[j], d[j]]
-        };
-        pon(Tono::Claro, unir(en(0), en(1)));
-    }
-    // Las planchas del costado y del techo, y la franja.
-    let costado = caja(
-        entre(lado * (ANCHO - 0.03), lado * (ANCHO + 0.04)),
-        [-0.1 * ALTO, 0.55 * ALTO],
-        [Z[0] + 0.5 * largo, Z[1] - 0.42],
-        0.0,
-    );
-    pon(Tono::Claro, costado);
-    pon(
+        &[
+            sec(zc, 0.97),
+            sec(zc + 0.05, 1.0),
+            sec(z1 - 0.03, 1.0),
+            sec(z1, 0.975),
+        ],
+        true,
+        false,
+        &[],
+    ));
+    obra.pon(loft(
+        Tono::Cuerpo,
+        &[sec(z0, 0.82), sec(z0 + 0.12, 0.9), sec(zc, 0.9)],
+        true,
+        false,
+        &[],
+    ));
+    // La cara de los tubos, y los cohetes que asoman.
+    obra.pon(loft(
         Tono::Claro,
-        caja(
-            [-0.5 * ANCHO, 0.5 * ANCHO],
-            [0.9 * ALTO, ALTO + 0.03],
-            [codo, Z[1] - 0.45],
-            0.0,
-        ),
-    );
-    pon(
-        Tono::Franja,
-        caja(
-            [-0.34 * ANCHO, 0.34 * ANCHO],
-            [0.9 * ALTO, ALTO + 0.05],
-            [Z[1] - 0.42, Z[1] - 0.33],
-            0.0,
-        ),
-    );
-    let franja = [[0.62, -0.42], [0.5, -0.42], [0.1, 0.42], [0.22, 0.42]];
-    pon(
-        Tono::Franja,
-        perfil(&franja, [lado * (ANCHO - 0.02), lado * (ANCHO + 0.03)], 0.0),
-    );
-    // Las toberas de detrás.
-    for x in [-0.3, 0.3] {
-        for y in [-0.28, 0.28] {
-            let sitio = [x * ANCHO, y * ALTO];
-            let tobera = redondo(sitio, [Z[0] - 0.09, Z[0] + 0.02], [0.1375, 0.1125]);
-            obra.fina(hueso, Tono::Negro, tobera);
-        }
-    }
-    let fondo = Z[1] - 0.07;
-    for tubo in 0..TUBOS {
-        let sitio = sitio_de_tubo(tubo);
-        obra.pon(
-            hueso,
+        &[sec(z1 - 0.01, 0.93), sec(z1 + 0.012, 0.92)],
+        true,
+        false,
+        &[],
+    ));
+    let r = 0.33 * (2.0 * b * 0.86 / FILAS.len() as f32);
+    for cual in 0..TUBOS {
+        let sitio = tubo(cual);
+        obra.pon(bola(
+            Tono::Cuerpo,
+            sitio,
+            12,
+            &[
+                [z1, r * 1.16],
+                [z1 + 0.02, r * 1.16],
+                [z1 + 0.02, r],
+                [z1 + 0.014, r],
+            ],
+            &[],
+        ));
+        obra.pon(bola(
             Tono::Negro,
-            redondo(sitio, [fondo - 0.02, fondo + 0.012], [0.13; 2]),
-        );
+            sitio,
+            12,
+            &[[z1, r], [z1 + 0.0205, r]],
+            &[],
+        ));
         // El cohete, que se ve mientras no ha salido.
         let desde = obra.cuantas();
-        // Asoma la cabeza, con su aro.
-        let tramos = [
-            (Tono::Blanco, [0.0, 0.19], [1.0, 1.0]),
-            (Tono::Carga, [0.1, 0.12], [1.03, 1.03]),
-            (Tono::Blanco, [0.19, 0.213], [1.0, 0.87]),
-            (Tono::Blanco, [0.213, 0.236], [0.87, 0.3]),
-        ];
-        for (tono, z, radios) in tramos {
-            let tramo = redondo(sitio, z.map(|z| fondo + z), radios.map(|r| r * RADIO));
-            obra.pon(hueso, tono, tramo);
+        obra.fino(bola(
+            Tono::Cuerpo,
+            sitio,
+            10,
+            &[
+                [z1, 0.042],
+                [z1 + 0.05, 0.042],
+                [z1 + 0.075, 0.03],
+                [z1 + 0.085, 0.01],
+            ],
+            &[],
+        ));
+        obra.fino(bola(
+            Tono::Naranja,
+            sitio,
+            10,
+            &[[z1 + 0.026, 0.044], [z1 + 0.036, 0.044]],
+            &[],
+        ));
+        for pieza in &mut obra.piezas[desde..] {
+            pieza.cohete = Some(cual);
         }
-        obra.es_cohete(desde, cual * TUBOS + tubo);
     }
-    // Cada una, a su lado.
-    obra.correr(desde, lado * LADO);
+    for s in [1.0f32, -1.0] {
+        // El costado de costillas: el fondo oscuro y la rejilla encima.
+        let (y0, y1) = (-0.72 * b, b - 0.66 * a.min(b));
+        let (c0, c1) = (z0 + 0.2, zc - 0.03);
+        let x = s * 0.9 * a;
+        obra.pon(caja(
+            Tono::Diente,
+            [x - s * 0.02, x + s * 0.008],
+            [y0, y1],
+            [c0, c1],
+        ));
+        for k in 0..6 {
+            let z = c0 + (c1 - c0 - 0.03) * k as f32 / 5.0;
+            obra.pon(caja(
+                Tono::Claro,
+                [x, x + s * 0.1 * a],
+                [y0, y1],
+                [z, z + 0.03],
+            ));
+        }
+        for k in 0..6 {
+            let y = y0 + (y1 - y0 - 0.03) * k as f32 / 5.0;
+            obra.pon(caja(
+                Tono::Claro,
+                [x, x + s * 0.08 * a],
+                [y, y + 0.03],
+                [c0, c1],
+            ));
+        }
+        // Los enganches del borde de delante, y el tubo de abajo.
+        for y in [0.42 * b, -0.35 * b] {
+            obra.pon(caja(
+                Tono::Acero,
+                [s * a * 0.98, s * (a + 0.05)],
+                [y - 0.025, y + 0.025],
+                [z1 - 0.12, z1 + 0.03],
+            ));
+            obra.fino(caja(
+                Tono::Diente,
+                [s * a * 0.98, s * (a + 0.075)],
+                [y - 0.05, y + 0.05],
+                [z1 - 0.07, z1 - 0.03],
+            ));
+        }
+        obra.pon(bola(
+            Tono::Claro,
+            [s * 0.86 * a, -b - 0.01],
+            12,
+            &[
+                [z0 + 0.25, 0.03],
+                [z0 + 0.28, 0.055],
+                [z1 - 0.42, 0.055],
+                [z1 - 0.38, 0.03],
+            ],
+            &[],
+        ));
+    }
+    // La bandeja, con sus ranuras.
+    obra.pon(loft(
+        Tono::Claro,
+        &[
+            ocho(
+                [-0.72 * a, 0.72 * a],
+                [-b - 0.16, -b + 0.02],
+                0.04,
+                z0 + 0.1,
+            ),
+            ocho(
+                [-0.72 * a, 0.72 * a],
+                [-b - 0.16, -b + 0.02],
+                0.04,
+                z1 - 0.5,
+            ),
+            ocho([-0.6 * a, 0.6 * a], [-b - 0.05, -b + 0.02], 0.02, z1 - 0.12),
+        ],
+        true,
+        false,
+        &[],
+    ));
+    for k in 0..4 {
+        let x = (k as f32 - 1.5) * 0.3 * a;
+        obra.fino(caja(
+            Tono::Negro,
+            [x - 0.03 * a, x + 0.03 * a],
+            [-b - 0.166, -b - 0.15],
+            [z0 + 0.3, z1 - 0.62],
+        ));
+    }
+    for (x, y) in [(-0.4, 0.4), (0.4, 0.4), (-0.4, -0.35), (0.4, -0.35)] {
+        obra.fino(bola(
+            Tono::Acero,
+            [x * a, y * b],
+            14,
+            &[[z0 - 0.06, 0.13 * a], [z0 + 0.02, 0.16 * a]],
+            &[],
+        ));
+    }
+}
+
+/// Una placa atornillada del costado de un pilar, con su asa.
+fn tapa(obra: &mut Obra, x: f32, s: f32, z: P2, y: P2) {
+    obra.pon(placa(Tono::Claro, x, s * 0.022, z, y, 0.025));
+    let (zm, ym) = ((z[0] + z[1]) / 2.0, (y[0] + y[1]) / 2.0);
+    obra.fino(caja(
+        Tono::Diente,
+        [x, x + s * 0.045],
+        [ym - 0.06, ym + 0.06],
+        [zm - 0.02, zm + 0.02],
+    ));
+    for zz in [z[0] + 0.03, zm, z[1] - 0.03] {
+        for yy in [y[0] + 0.03, y[1] - 0.03] {
+            obra.fino(caja(
+                Tono::Acero,
+                [x, x + s * 0.032],
+                [yy - 0.009, yy + 0.009],
+                [zz - 0.009, zz + 0.009],
+            ));
+        }
+    }
+}
+
+/// Los dos pilares, entre los que sube y baja la caja, y la mesa que gira.
+fn pilares(obra: &mut Obra) {
+    let (x, pie, g) = (PILAR, PIE, GORDO);
+    for s in [1.0f32, -1.0] {
+        let sec = |y: f32, z0: f32, z1: f32, e: f32, c: f32| -> Vec<V3> {
+            let (a, b) = (x + g / 2.0 - e / 2.0, x + g / 2.0 + e / 2.0);
+            vec![
+                [s * a, y, z0],
+                [s * (b - c), y, z0],
+                [s * b, y, z0 + c],
+                [s * b, y, z1 - c],
+                [s * (b - c), y, z1],
+                [s * a, y, z1],
+            ]
+        };
+        let h = -pie;
+        obra.pon(loft(
+            Tono::Cuerpo,
+            &[
+                sec(pie, -0.5, 0.5, g, 0.1),
+                sec(pie + 0.3 * h, -0.62, 0.6, g, 0.13),
+                sec(-0.05 * h, -0.56, 0.5, g, 0.13),
+                sec(0.28, -0.42, 0.36, g, 0.12),
+                sec(0.38, -0.34, 0.3, g * 0.9, 0.1),
+            ],
+            true,
+            false,
+            &[],
+        ));
+        // La falda, más ancha.
+        obra.pon(loft(
+            Tono::Gris,
+            &[
+                sec(pie, -0.56, 0.68, g + 0.05, 0.14),
+                sec(pie + 0.3 * h, -0.67, 0.58, g + 0.06, 0.16),
+            ],
+            true,
+            false,
+            &[],
+        ));
+        let f = x + g;
+        tapa(obra, s * f, s, [-0.26, 0.2], [-0.16, 0.22]);
+        tapa(obra, s * f, s, [-0.16, 0.12], [-0.2 - 0.3 * h, -0.26]);
+        tapa(
+            obra,
+            s * f,
+            s,
+            [-0.16, 0.12],
+            [pie + 0.38 * h, pie + 0.52 * h],
+        );
+        tapa(
+            obra,
+            s * (f + 0.03),
+            s,
+            [-0.16, 0.14],
+            [pie + 0.05 * h, pie + 0.25 * h],
+        );
+        // Las orejas de delante, y el muñón por dentro.
+        for y in [pie + 0.12 * h, pie + 0.45 * h] {
+            obra.pon(rodillo(
+                Tono::Claro,
+                [[s * (x + 0.1), y, 0.66], [s * (x + 0.24), y, 0.66]],
+                14,
+                &[[0.0, 0.07], [1.0, 0.07]],
+            ));
+            obra.pon(caja(
+                Tono::Claro,
+                [s * (x + 0.12), s * (x + 0.22)],
+                [y - 0.06, y + 0.06],
+                [0.45, 0.66],
+            ));
+            obra.fino(rodillo(
+                Tono::Negro,
+                [[s * (x + 0.09), y, 0.66], [s * (x + 0.25), y, 0.66]],
+                10,
+                &[[0.0, 0.03], [1.0, 0.03]],
+            ));
+        }
+        obra.pon(rodillo(
+            Tono::Acero,
+            [[s * (x - 0.1), 0.0, 0.0], [s * (x + 0.03), 0.0, 0.0]],
+            20,
+            &[[0.0, 0.16], [1.0, 0.2]],
+        ));
+    }
+    let r = x + g + 0.22;
+    obra.pon(torno(
+        Tono::Cuerpo,
+        56,
+        &[
+            [r + 0.1, pie - 0.2],
+            [r + 0.1, pie - 0.1],
+            [r, pie - 0.08],
+            [r, pie],
+            [r - 0.04, pie + 0.02],
+        ],
+        false,
+    ));
+}
+
+/// La plataforma de ocho lados, con las bridas oscuras de las esquinas.
+fn plataforma(obra: &mut Obra) {
+    let (r, y0, y1) = (RADIO_DE_COHETES, -EJE_DE_COHETES, PIE - 0.18);
+    obra.pon(torno(
+        Tono::Cuerpo,
+        8,
+        &[
+            [r + 0.1, y0 - HUNDIDA],
+            [r + 0.1, y0 + 0.5 * (y1 - y0)],
+            [r, y1],
+        ],
+        false,
+    ));
+    for i in 0..4 {
+        let g = PI / 4.0 + i as f32 * PI / 2.0;
+        let d = obra.cuantas();
+        let z = 0.93 * r;
+        obra.pon(caja(
+            Tono::Claro,
+            [-0.42, 0.42],
+            [y0, y1 + 0.06],
+            [z - 0.2, z + 0.16],
+        ));
+        for k in 0..9 {
+            let x = -0.36 + 0.09 * k as f32;
+            obra.pon(rodillo(
+                Tono::Diente,
+                [
+                    [x - 0.028, y1 - 0.06, z + 0.12],
+                    [x + 0.028, y1 - 0.06, z + 0.12],
+                ],
+                14,
+                &[[0.0, 0.15], [1.0, 0.15]],
+            ));
+        }
+        obra.pon(caja(
+            Tono::Acero,
+            [-0.5, 0.5],
+            [y1 + 0.02, y1 + 0.1],
+            [z - 0.14, z - 0.02],
+        ));
+        for x in [-0.3, 0.0, 0.3] {
+            obra.fino(caja(
+                Tono::Diente,
+                [x - 0.05, x + 0.05],
+                [y1 + 0.05, y1 + 0.15],
+                [z - 0.12, z + 0.06],
+            ));
+        }
+        obra.gira(d, g);
+    }
+    for i in 0..4 {
+        let g = i as f32 * PI / 2.0;
+        let d = obra.cuantas();
+        for x in [-0.3, -0.1, 0.1, 0.3] {
+            obra.fino(torno(
+                Tono::Acero,
+                8,
+                &[[0.03, y1 - 0.01], [0.03, y1 + 0.02]],
+                false,
+            ));
+            let k = obra.cuantas() - 1;
+            obra.corre(k, |[a, b, e]| [a + x, b, e + 0.86 * r]);
+        }
+        obra.gira(d, g);
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::cohetes::{BOCA, MEDIOS};
-    use super::super::{Medidas, piezas::Pieza as P};
+    use super::super::cohetes::BOCA;
+    use super::super::piezas::tests::{mide, son_macizas};
     use super::*;
 
     #[test]
     fn las_piezas_son_macizas_y_miran_hacia_fuera() {
-        for (i, pieza) in piezas().iter().enumerate() {
-            let volumen: f32 = (pieza.triangulos.iter())
-                .map(|([a, b, c], _)| escalar(*a, vectorial(*b, *c)) / 6.0)
-                .sum();
-            assert!(volumen > 1e-6, "{i} {:?} {volumen}", pieza.tono);
-        }
-        let total: usize = piezas().iter().map(|p| p.triangulos.len()).sum();
-        assert!((1500..4500).contains(&total), "{total}");
+        let total = son_macizas(piezas());
+        assert!((5000..13000).contains(&total), "{total}");
     }
 
     #[test]
-    fn cada_cabeza_lleva_sus_diez_cohetes_y_mide_lo_que_dice() {
-        let suyas = |hueso: usize| piezas().iter().filter(move |p| p.hueso == hueso);
-        for (cual, hueso) in CABEZAS.into_iter().enumerate() {
-            let mut cohetes: Vec<_> = suyas(hueso).filter_map(|p| p.cohete).collect();
-            cohetes.dedup();
-            let quiero: Vec<_> = (0..TUBOS).map(|t| cual * TUBOS + t).collect();
-            assert_eq!(cohetes, quiero);
-            let puntos = |p: &P| -> Vec<V3> { p.triangulos.iter().flat_map(|(t, _)| *t).collect() };
-            let lado = if cual == 0 { LADO } else { -LADO };
-            for [x, y, z] in suyas(hueso).flat_map(puntos) {
-                assert!((x - lado).abs() < MEDIOS[0] + 0.01 && y.abs() < MEDIOS[1] + 0.03);
-                assert!(z < BOCA + 0.2 && z > -MEDIOS[2] - 0.25);
-            }
-        }
-        let alto = (suyas(CABINA).flat_map(|p| &p.triangulos))
-            .flat_map(|(t, _)| t.map(|v| v[1]))
-            .fold(0.0, f32::max);
-        assert!((alto - 2.0).abs() < 0.01 && alto > Medidas::COHETES.eje);
+    fn la_caja_lleva_un_cohete_en_cada_tubo_y_cabe_entre_los_pilares() {
+        let mut cohetes: Vec<_> = piezas().iter().filter_map(|p| p.cohete).collect();
+        cohetes.dedup();
+        assert_eq!(cohetes, (0..TUBOS).collect::<Vec<_>>());
+        let [abajo, arriba] = mide(piezas(), CANONES);
+        assert!(arriba[0] < PILAR && abajo[0] > -PILAR, "{arriba:?}");
+        assert!((arriba[2] - BOCA).abs() < 0.1 && (abajo[2] - Z[0]).abs() < 0.1);
+        // Mire adonde mire, no toca la mesa.
+        let lejos = (piezas().iter().filter(|p| p.hueso == CANONES))
+            .flat_map(|p| &p.triangulos)
+            .flat_map(|t| t.0)
+            .fold(0.0, |m: f32, [_, y, z]| m.max(y.hypot(z)));
+        assert!(lejos < -PIE, "{lejos}");
+        let [abajo, arriba] = mide(piezas(), BASE);
+        assert!((abajo[1] + EJE_DE_COHETES + HUNDIDA).abs() < 0.01);
+        assert!((arriba[0] - RADIO_DE_COHETES).abs() < 0.2, "{arriba:?}");
     }
 }

@@ -652,13 +652,13 @@ unos bultos alrededor. Son de su misma chapa y del mismo color, y siempre están
 
 ![Los tres estilos: línea, ventanal y línea con corte](capturas/ventanas.jpg)
 
-Las ventanas de los edificios y de las Torres son líneas de luz, igual que las luces de los costados de las naves capitales. Las hay de tres estilos:
+Las ventanas de los edificios son líneas de luz, igual que las luces de los costados de las naves capitales. Las hay de tres estilos:
 
 - **Line:** una línea fina que da la vuelta entera.
 - **Glass:** una banda ancha de cristal con el filo encendido.
 - **Broken line:** una línea larga que dobla la esquina, un corte y un trazo corto.
 
-De serie van mezclados: los edificios se turnan, cada Torre lleva siempre el suyo, y cada nave, uno en sus costados: línea la Daga,
+De serie van mezclados: los edificios se turnan, y cada nave, uno en sus costados: línea la Daga,
 ventanal el Martillo y la Lanza, y línea con corte el Tridente. La Manta solo tiene las de sus edificios. Se cambian en
 [SETUP](#la-pantalla-setup), en GENERAL › Space:
 
@@ -667,11 +667,9 @@ ventanal el Martillo y la Lanza, y línea con corte el Tridente. La Manta solo t
 | **Windows** | `ventanas` | `Mezcladas`, o un estilo para todas: `Continua`, `Ventanal` o `Corte` | `Mezcladas` |
 | **Window line width** | `grosor-ventanas` | Lo gruesa que es la línea, en tanto por ciento, de 25 a 200 | 100 |
 | **Lower windows** | `color-ventanas` | El color de las del cuerpo de abajo de los edificios, y el de las luces del Martillo | `FFB84D` |
-| **Upper windows and Towers** | `color-ventanas-altas` | El de las del cuerpo de arriba y las Torres, y el de las luces de la Daga y del Tridente | `59D9FF` |
+| **Upper windows** | `color-ventanas-altas` | El de las del cuerpo de arriba, y el de las luces de la Daga y del Tridente | `59D9FF` |
 
 ![La página GENERAL › Space de SETUP](capturas/setup-espacio.jpg)
-
-Al quedarse sin cañones, las de una Torre se apagan.
 
 ### Los hangares
 
@@ -1014,7 +1012,7 @@ SETUP › SHIPS. Los disparos que caben, también.
   direcciones con el modelo Cuña. La de la Claw le quita 5 placas a cada enemigo que alcance, y todas rompen
   las dianas. Las construcciones protegen de ella, y a tu nave no le hace nada.
 - Con las de 5 de daño, y ya sin escudo, una bomba elimina a un aerodeslizador o a un mecha ligero; dos, a un mecha o a un tanque bípedo; tres, a un caza; y seis, a un bípedo pesado. En una Torre cuenta como 5 impactos,
-  y a sus cañones, a un punto estratégico o a una luz del puente les quita 5 puntos.
+  y a sus cañones, a un punto estratégico o a una luz del puente les quita 5 puntos. A una Torre le da en la base si cae al lado, y en los cañones si estalla junto a ellos.
 
 ### El disparo contra los escudos
 
@@ -1110,8 +1108,8 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 | Tanque bípedo | Gris claro | Como el mecha | 12 | 4 | 5 | −50 % | 4 el cañón, y 1 cada disparo de la ráfaga |
 | Bípedo pesado | Gris azulado | Como el mecha, sin trepar ni saltar | 25 | 6 | 13 | −68 % | 6 el cañón, y 1 cada disparo de la ráfaga |
 | Caza | Blanco y naranja, rojo o amarillo, según el modelo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
-| Torre | Gris azulado | Por toda la nave, de pie sobre el casco | 10 | 14 | 43, y sus cañones, 5 | No se mueve | 2 |
-| Torre de cohetes | Verde oliva | Por toda la nave, de pie sobre el casco | 5 | 10 | 21, y cada lanzadera, 3 | No se mueve | 1 cada cohete |
+| Torre | Blanco | Por toda la nave, de pie sobre el casco | 10 | 14 | 43, y sus cañones, 5 | No se mueve | 2 |
+| Torre de cohetes | Blanco | Por toda la nave, de pie sobre el casco | 5 | 10 | 21, y su lanzadera, 5 | No se mueve | 1 cada cohete |
 
 - La velocidad es respecto a la de base, 5 huecos por segundo (`velocidad-enemigos`), que es lo que vuela la Arrow:
   la misma sea cual sea tu nave. El daño es la vida que quita cada disparo, sin contar el blindaje.
@@ -1473,13 +1471,14 @@ dispárale cuando se aparte para alejarse.
 
 ![Una Torre apunta a la nave desde el borde de la cubierta](capturas/torre.jpg)
 
-Miden algo más de 6 huecos de alto. La base es un prisma de 20 caras, de pie sobre la chapa de la nave, y encima gira
-una cabina con dos cañones, uno a cada lado. Salen siempre, en todos los
+Son blancas, bajas y anchas: poco más de 3 huecos de alto y 5 de ancho. Del centro de un plato pegado a la chapa sale una
+cabina que gira, con un ojo lleno de lentes y dos aletas detrás, y a cada lado lleva un cañón largo de raíles, con sus dientes a la vista. Salen siempre, en todos los
 niveles y mapas: diez en la cubierta, cinco en cada borde, a la misma distancia unas de otras (`ortoedros`, de 0 a 10). En la configuración se llaman `ortoedros`.
 
 Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen derechas del casco hacia fuera. Son iguales en todo lo demás.
 
-- **Cómo se mueve:** está quieta. Solo gira la cabina, y suben y bajan los cañones.
+- **Cómo se mueve:** está quieta. Solo gira la cabina, y suben y bajan los cañones. No bajan tanto como para dar en el plato, pero si estás pegado al
+  suelo te dispara igual.
 - **Cómo ataca:** con los dos cañones a la vez, que te apuntan: se ve a quién mira, y las bocas se encienden según se acerca el
   disparo. Dispara cada 1,2 segundos (`espera-ortoedros`) dos proyectiles, que salen uno por cada cañón y se juntan en
   ti. Sin tu escudo, entre los dos quitan 2 puntos (`dano-ortoedros`): uno cada uno. Lo que le quitan a tu escudo
@@ -1494,10 +1493,10 @@ Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen
   sus 14 caras aguanta 42, y cae con uno más. Cuenta uno por cada 2 puntos de daño: el Blaster de la Harpoon vale por dos,
   y el Cannon de la Arrow, por 10.
 - **Sus cañones** tienen su propia vida, la misma para los dos, cuando ya no hay escudo: 10 puntos (`vida-canones`), 5 disparos del Blaster de la Arrow o uno del Cannon. Cuenta
-  también la cabina en la que giran. Sin ellos, la cabina queda partida, la Torre se apaga y sigue en pie, pero ya no te ve ni dispara, y en el radar se
+  también la cabina en la que giran. Sin ellos, la cabina queda partida y quemada, y la Torre sigue en pie, pero ya no te ve ni dispara, y en el radar se
   queda gris oscuro.
 - **Sin los cañones cuenta como enemigo abatido.** No hace falta derribar lo demás: tirarlo es solo por gusto. Tampoco la de cohetes, sin
-  sus dos lanzaderas.
+  su lanzadera.
 - **Al romperse** revientan según lo que miden: los cañones, con una explosión 4 veces mayor que la de un mecha y 12
   trozos (`explosion-canones` y `trozos-canones`); la Torre entera, 9 veces mayor y con 30 trozos más grandes
   (`explosion-torres` y `trozos-torres`). No te hacen daño.
@@ -1508,19 +1507,19 @@ Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen
 
 | Los dos proyectiles, camino de la nave | Una Torre a la que le han roto los cañones |
 | --- | --- |
-| ![Una Torre dispara a la vez por sus dos cañones](capturas/torre-disparo.jpg) | ![Una Torre sin cañones, con la cabina partida y apagada](capturas/torre-rota.jpg) |
+| ![Una Torre dispara a la vez por sus dos cañones](capturas/torre-disparo.jpg) | ![Una Torre sin cañones, con la cabina partida y quemada](capturas/torre-rota.jpg) |
 
 **Cómo vencerla:** gástale el escudo con el botón derecho y dispárale a los cañones: es mucho más rápido que derribarla, y no hace falta más. Acércate por detrás de
 una construcción, y rómpeselos a las que vigilan el punto estratégico que vas a atacar.
 
 ### Torres de cohetes
 
-![Una torre de cohetes vacía una de sus dos lanzaderas](capturas/cohetes.jpg)
+![Una torre de cohetes vacía la mitad de arriba de sus tubos](capturas/cohetes.jpg)
 
-Son más bajas y ligeras que las otras: sin base, con cuatro patas, y una cabina entre dos lanzaderas de diez tubos. Hay seis en la
-cubierta, en los bordes y entre las Torres, y otras seis por los costados y la panza.
+Son blancas, como las otras, y de su misma altura. Encima de una plataforma de ocho lados giran dos pilares, y entre ellos sube y baja la
+lanzadera: una caja con 21 tubos. Hay seis en la cubierta, en los bordes y entre las Torres, y otras seis por los costados y la panza.
 
-- **Cómo ataca:** lanza con una sola lanzadera a la vez. Suelta sus diez cohetes seguidos, y después le toca a la otra. Cada una
+- **Cómo ataca:** suelta diez cohetes seguidos con la mitad de arriba de los tubos, y después otros diez con la de abajo. Cada mitad
   tarda 3 segundos en recargarse, y mientras tanto se le ven los tubos vacíos. Si te pierde con una salva a medias, al segundo la
   repone.
 - **Los cohetes no te siguen:** van rectos, y más despacio que los rayos: 11 huecos por segundo en vez de 18. Pero la torre
@@ -1534,15 +1533,15 @@ cubierta, en los bordes y entre las Torres, y otras seis por los costados y la p
 - **Hasta dónde ve:** 24 huecos, y lanza a 22: un 20 % menos que las Torres. Cuando la dejas atrás aún te lanza durante medio segundo.
 - **Gira entera:** no tiene frente. Le basta con que tú la tengas delante, vengas por donde vengas.
 - **Cuánto aguanta:** la mitad que una Torre. Sin el escudo, que es de 5 puntos, cae con 21 disparos normales.
-- **Sus lanzaderas** se rompen por separado, con 5 puntos de daño cada una: 3 disparos del Blaster de la Arrow. Con una rota sigue con la otra. Sin
-  ninguna se apaga, y se queda en pie sin hacer nada.
+- **Su lanzadera** se rompe entera, con 10 puntos de daño: 5 disparos del Blaster de la Arrow o uno del Cannon. Sin ella quedan en pie los dos pilares, y
+  ya no hace nada.
 
-| Los cohetes, camino de la nave | Una dañada, y sin una de las lanzaderas |
+| Los cohetes, camino de la nave | Una dañada, y ya sin la lanzadera |
 | --- | --- |
-| ![Una salva de cohetes sale hacia la nave](capturas/cohetes-salva.jpg) | ![Una torre de cohetes con grietas y una sola lanzadera](capturas/cohetes-rota.jpg) |
+| ![Una salva de cohetes sale hacia la nave](capturas/cohetes-salva.jpg) | ![Una torre de cohetes con grietas y sin la lanzadera](capturas/cohetes-rota.jpg) |
 
-**Cómo vencerla:** cambia de rumbo cuando veas salir la salva, porque los cohetes van adonde ibas, o derriba los que vengan hacia ti. Con una lanzadera rota ya
-solo dispara la mitad.
+**Cómo vencerla:** cambia de rumbo cuando veas salir la salva, porque los cohetes van adonde ibas, o derriba los que vengan hacia ti. Y dispárale a la
+lanzadera: sin ella no hace falta derribar lo demás.
 
 Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 
@@ -1555,9 +1554,9 @@ Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 | **Sight** | `vision-lanzacohetes` | Los huecos a los que te ve | 1 a 100 | 24 |
 | **Firing range** | `alcance-lanzacohetes` | Los huecos a los que lanza | 1 a 100 | 22 |
 | **Parting shots** | `atras-lanzacohetes` | Los segundos que aún te lanza cuando la dejas atrás | 0 a 5 | 0,5 |
-| **Rockets per salvo** | `cohetes-salva` | Los cohetes que suelta una lanzadera antes de recargarse | 1 a 10 | 10 |
+| **Rockets per salvo** | `cohetes-salva` | Los cohetes que suelta cada mitad de los tubos antes de recargarse | 1 a 10 | 10 |
 | **Time between rockets** | `ritmo-cohetes` | Los segundos entre dos cohetes de una salva | 0,05 a 2 | 0,12 |
-| **Reload time** | `espera-lanzacohetes` | Los segundos que tarda en recargarse cada lanzadera | 0,2 a 60 | 3 |
+| **Reload time** | `espera-lanzacohetes` | Los segundos que tarda en recargarse cada mitad | 0,2 a 60 | 3 |
 | **Rocket speed** | `velocidad-cohetes` | Los huecos por segundo de un cohete | 3 a 30 | 11 |
 | **Aim correction** | `correccion-cohetes` | Lo que corrige el tiro, de cada cien. Con 0 apunta adonde estás | 0 a 100 | 100 |
 | **Shooting them down** | `derribo-cohetes` | A cuántos huecos de un cohete tiene que pasar un disparo tuyo para derribarlo. También los de las corbetas. Con 0 no se pueden derribar | 0 a 1 | 0,3 |
@@ -1565,10 +1564,10 @@ Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 | **Shield damage** | `dano-rompescudos-lanzacohetes` | Lo que le quita a tu escudo | 1 a 50 | 1 |
 | **Shield** | `escudo-lanzacohetes` | Los puntos de su escudo | 0 a 200 | 5 |
 | **Toughness** | `dureza-lanzacohetes` | Los impactos que aguanta cada placa | 1 a 50 | 2 |
-| **Launcher life** | `vida-cabezas` | El daño que aguanta cada lanzadera | 1 a 500 | 5 |
+| **Launcher life** | `vida-caja` | El daño que aguanta la lanzadera | 1 a 500 | 10 |
 | **Tower blast** y **Tower debris** | `explosion-lanzacohetes` y `trozos-lanzacohetes` | Su explosión, en veces la de un mecha, y los trozos que saltan | 1 a 30, y 0 a 200 | 6 y 20 |
-| **Launcher blast** y **Launcher debris** | `explosion-cabezas` y `trozos-cabezas` | Lo mismo, de una lanzadera | 1 a 30, y 0 a 200 | 3 y 10 |
-| **Colour** | `color-lanzacohetes` | Su color | | `8F9C58` |
+| **Launcher blast** y **Launcher debris** | `explosion-caja` y `trozos-caja` | Lo mismo, de la lanzadera | 1 a 30, y 0 a 200 | 3 y 10 |
+| **Colour** | `color-lanzacohetes` | Su color | | `F2F5F7` |
 
 ### Qué ven y cómo reaccionan
 
@@ -1834,6 +1833,8 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
 - **Si es de la 1.32.0 o anterior**, las Torres pasan a ver un 50 % más lejos de lo que tuvieras puesto, y a disparar a un
   40 % más. Quien tenía 20 huecos se queda con 30 y 28, y quien tenía 25, con 38 y 35. Las torres de cohetes,
   que son nuevas, salen con un 20 % menos que ellas: 24 y 22, o 30 y 28.
+- **Si es de la 1.52.0 o anterior**, la lanzadera de las torres de cohetes, que ahora es una sola, aguanta lo que tuvieras puesto para las dos juntas.
+  Las Torres y las de cohetes pasan a ser blancas si seguían con su color de serie; si les habías puesto otro, se queda.
 - **Si es de la 1.33.0 o anterior**, los mechas ligeros, que son nuevos, ven un 30 % más lejos que los mechas que tuvieras puestos:
   si los tuyos veían 14 huecos, 18,2. Sus armas empiezan con el mismo daño que las de ellos, y de ahí hacen el 60 %.
 - **Si es de la 1.23.0 o anterior**, cinco naves cambian de nombre: Flecha es ahora Arrow; Garra, Claw; Bastión, Gunner; Arpón,
@@ -1875,7 +1876,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `color-motores-enemigos` | El de los mechas al saltar, y el de los cazas que no tengan rojo ni el casco ni los disparos | `FF2A12` |
 | `color-motores-rojos` | El de los aerodeslizadores y el de los enemigos que son de color rojo. Si le cambias el color a uno, pasa solo de este al otro | `2F7BFF` |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
-| `ventanas`, `grosor-ventanas`, `color-ventanas` y `color-ventanas-altas` | [Las ventanas](#las-ventanas) de los edificios y las Torres, y las luces de los costados | `Mezcladas`, 100, `FFB84D` y `59D9FF` |
+| `ventanas`, `grosor-ventanas`, `color-ventanas` y `color-ventanas-altas` | [Las ventanas](#las-ventanas) de los edificios, y las luces de los costados | `Mezcladas`, 100, `FFB84D` y `59D9FF` |
 | `giro-turbinas` | Las vueltas por minuto de las turbinas de la Daga y del Tridente, de 0 a 120 | 20 |
 | `color-turbinas` | El color de lo que arde dentro de ellas | `FF2A12` |
 | `fuego-turbinas` | Lo que brilla ese fuego, de 0 (apagado) a 100 | 100 |

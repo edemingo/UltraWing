@@ -16,7 +16,7 @@ use crate::mates::{Azar, V3, por};
 use crate::nave::{Modelo, TODOS};
 use crate::tablero::Cuadro;
 use crate::torre::PUESTOS;
-use crate::torre::cohetes::TUBOS;
+use crate::torre::cohetes::SALVA;
 use crate::ventanas::{ESTILOS, Estilo, MEZCLADAS, Ventanas};
 use crate::viaje::{DE_LOS_MECHAS, ESCENAS, Escena};
 use std::fmt::Display;
@@ -299,8 +299,8 @@ pub struct Cohetes {
     pub atras: f32,
     /// Las que hay por el casco, además de las de la cubierta.
     pub fuera: usize,
-    /// El daño que aguanta cada una de sus dos cabezas.
-    pub vida_cabezas: usize,
+    /// El daño que aguanta la caja de los tubos.
+    pub vida_caja: usize,
     /// Los cohetes de una salva, y los segundos entre dos de ellos.
     pub salva: usize,
     pub ritmo: f32,
@@ -314,8 +314,8 @@ pub struct Cohetes {
     /// Las veces que son mayores que la de un mecha sus explosiones, y los trozos que saltan.
     pub explosion: f32,
     pub trozos: usize,
-    pub explosion_cabezas: f32,
-    pub trozos_cabezas: usize,
+    pub explosion_caja: f32,
+    pub trozos_caja: usize,
 }
 
 /// Los mechas que no son los de siempre.
@@ -679,16 +679,16 @@ impl Default for Config {
                 alcance: 22.0,
                 atras: 0.5,
                 fuera: 6,
-                vida_cabezas: 5,
-                salva: TUBOS,
+                vida_caja: 10,
+                salva: SALVA,
                 ritmo: 0.12,
                 velocidad: 11.0,
                 correccion: 100.0,
                 margen: 0.3,
                 explosion: 6.0,
                 trozos: 20,
-                explosion_cabezas: 3.0,
-                trozos_cabezas: 10,
+                explosion_caja: 3.0,
+                trozos_caja: 10,
             },
             nave: Modelo::Arrow,
             fichas: TODOS.map(Ficha::de_fabrica),
@@ -700,8 +700,8 @@ impl Default for Config {
                     Tipo::Aerodeslizador => (12, 55.0, 1, 0x3D8BFF),
                     Tipo::Mecha => (12, 52.0, 1, 0xDCDEE4),
                     Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
-                    Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
-                    Tipo::Lanzacohetes => (6, 30.0, 1, 0x8F9C58),
+                    Tipo::Ortoedro => (10, 30.0, 2, 0xF2F5F7),
+                    Tipo::Lanzacohetes => (6, 30.0, 1, 0xF2F5F7),
                     Tipo::Ligero => (6, 10.0, 1, 0xDCDEE4),
                     Tipo::Bipedo => (4, 50.0, 2, 0xA9ADB1),
                     Tipo::Acorazado => (2, 68.0, 3, 0x9CA6B5),
@@ -1137,18 +1137,16 @@ impl Config {
             "alcance-lanzacohetes" => self.cohetes.alcance = numero(nombre, valor, 1.0..=100.0)?,
             "atras-lanzacohetes" => self.cohetes.atras = numero(nombre, valor, 0.0..=5.0)?,
             "lanzacohetes-fuera" => self.cohetes.fuera = numero(nombre, valor, 0..=20)?,
-            "vida-cabezas" => self.cohetes.vida_cabezas = numero(nombre, valor, 1..=500)?,
-            "cohetes-salva" => self.cohetes.salva = numero(nombre, valor, 1..=TUBOS)?,
+            "vida-caja" => self.cohetes.vida_caja = numero(nombre, valor, 1..=500)?,
+            "cohetes-salva" => self.cohetes.salva = numero(nombre, valor, 1..=SALVA)?,
             "ritmo-cohetes" => self.cohetes.ritmo = numero(nombre, valor, 0.05..=2.0)?,
             "velocidad-cohetes" => self.cohetes.velocidad = numero(nombre, valor, 3.0..=30.0)?,
             "correccion-cohetes" => self.cohetes.correccion = numero(nombre, valor, 0.0..=100.0)?,
             "derribo-cohetes" => self.cohetes.margen = numero(nombre, valor, 0.0..=1.0)?,
             "explosion-lanzacohetes" => self.cohetes.explosion = numero(nombre, valor, 1.0..=30.0)?,
             "trozos-lanzacohetes" => self.cohetes.trozos = numero(nombre, valor, 0..=200)?,
-            "explosion-cabezas" => {
-                self.cohetes.explosion_cabezas = numero(nombre, valor, 1.0..=30.0)?
-            }
-            "trozos-cabezas" => self.cohetes.trozos_cabezas = numero(nombre, valor, 0..=200)?,
+            "explosion-caja" => self.cohetes.explosion_caja = numero(nombre, valor, 1.0..=30.0)?,
+            "trozos-caja" => self.cohetes.trozos_caja = numero(nombre, valor, 0..=200)?,
             "nave" => {
                 self.nave = match Modelo::de_antes(valor) {
                     Some(nave) => nave,
@@ -1380,7 +1378,7 @@ impl Config {
             "alcance-lanzacohetes" => self.cohetes.alcance.to_string(),
             "atras-lanzacohetes" => self.cohetes.atras.to_string(),
             "lanzacohetes-fuera" => self.cohetes.fuera.to_string(),
-            "vida-cabezas" => self.cohetes.vida_cabezas.to_string(),
+            "vida-caja" => self.cohetes.vida_caja.to_string(),
             "cohetes-salva" => self.cohetes.salva.to_string(),
             "ritmo-cohetes" => self.cohetes.ritmo.to_string(),
             "velocidad-cohetes" => self.cohetes.velocidad.to_string(),
@@ -1388,8 +1386,8 @@ impl Config {
             "derribo-cohetes" => self.cohetes.margen.to_string(),
             "explosion-lanzacohetes" => self.cohetes.explosion.to_string(),
             "trozos-lanzacohetes" => self.cohetes.trozos.to_string(),
-            "explosion-cabezas" => self.cohetes.explosion_cabezas.to_string(),
-            "trozos-cabezas" => self.cohetes.trozos_cabezas.to_string(),
+            "explosion-caja" => self.cohetes.explosion_caja.to_string(),
+            "trozos-caja" => self.cohetes.trozos_caja.to_string(),
             "altura-tuneles" => self.altura_tuneles.to_string(),
             "radar" => self.radar.to_string(),
             "atacantes" => self.atacantes.to_string(),
@@ -1851,6 +1849,7 @@ pub fn al_dia(texto: &str) -> Option<String> {
         ligeros_al_dia,
         cazas_al_dia,
         flota_al_dia,
+        cajas_al_dia,
     ];
     pasos.into_iter().fold(None, |nuevo, paso| {
         paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
@@ -2020,6 +2019,47 @@ fn flota_al_dia(texto: &str) -> Option<String> {
     Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
         escribir_en_mapa(&texto, nombre, Some(valor))
     }))
+}
+
+/// Los de cuando una torre de cohetes tenía dos lanzaderas y cada una aguantaba lo suyo, y cómo se llaman ahora.
+const DE_LAS_DOS: [(&str, &str); 3] = [
+    ("vida-cabezas", "vida-caja"),
+    ("explosion-cabezas", "explosion-caja"),
+    ("trozos-cabezas", "trozos-caja"),
+];
+
+/// Lo de cuando las torres de cohetes tenían dos lanzaderas: la caja de ahora aguanta lo de las dos. Y los colores que
+/// traían de fábrica las dos clases de torres; los que se hubieran elegido se quedan.
+fn cajas_al_dia(texto: &str) -> Option<String> {
+    let mut cambia = false;
+    let lineas: Vec<String> = (texto.lines())
+        .map(|linea| {
+            let nueva = (!linea.trim_start().starts_with('#'))
+                .then(|| linea.split_once('='))
+                .flatten()
+                .and_then(|(nombre, valor)| {
+                    let (nombre, valor) = (nombre.trim(), valor.split(" #").next()?.trim());
+                    if let Some((_, ahora)) = DE_LAS_DOS.iter().find(|(n, _)| *n == nombre) {
+                        let doble = valor.parse().ok().filter(|_| *ahora == "vida-caja");
+                        let valor = doble.map(|n: usize| (2 * n).min(500).to_string());
+                        let valor = valor.unwrap_or_else(|| {
+                            (linea.split_once('=').map_or("", |(_, v)| v.trim())).to_owned()
+                        });
+                        return Some(format!("{ahora} = {valor}"));
+                    }
+                    let era = match nombre {
+                        "color-ortoedros" => "a0a0be",
+                        "color-lanzacohetes" => "8f9c58",
+                        _ => return None,
+                    };
+                    (llano(valor).trim_start_matches('#') == era)
+                        .then(|| format!("{nombre} = F2F5F7"))
+                });
+            cambia |= nueva.is_some();
+            nueva.unwrap_or_else(|| linea.to_owned())
+        })
+        .collect();
+    cambia.then(|| lineas.join("\n") + "\n")
 }
 
 /// Lo que decía el fichero de la persecución y del empuje, que iban juntos, y lo que queda.
@@ -3298,6 +3338,29 @@ mod tests {
     }
 
     #[test]
+    fn las_torres_de_dos_lanzaderas_pasan_a_tener_una_caja_que_aguanta_lo_de_las_dos() {
+        let vieja = "vida-cabezas = 7 # cada una\nexplosion-cabezas = 4\ntrozos-cabezas = 9\n\
+                     color-ortoedros = A0A0BE\ncolor-lanzacohetes = gris\n";
+        let nueva = al_dia(vieja).unwrap();
+        assert_eq!((al_dia(&nueva), linea_mala(&nueva)), (None, None));
+        let c = leer(&nueva, "", &[]).unwrap();
+        let suyo = &c.cohetes;
+        assert_eq!(
+            (suyo.vida_caja, suyo.explosion_caja, suyo.trozos_caja),
+            (14, 4.0, 9)
+        );
+        // Los colores de fábrica pasan a ser los de ahora; los elegidos se quedan.
+        let de = |tipo: Tipo| c.clases[tipo as usize].color;
+        assert_eq!(
+            [de(Tipo::Ortoedro), de(Tipo::Lanzacohetes)],
+            [0xF2F5F7, 0x9A9DA6]
+        );
+        // Como mucho, lo que cabe.
+        let nueva = al_dia("vida-cabezas = 400\n").unwrap();
+        assert_eq!(leer(&nueva, "", &[]).unwrap().cohetes.vida_caja, 500);
+    }
+
+    #[test]
     fn las_torres_de_antes_ven_y_disparan_mas_lejos_que_lo_que_tenian() {
         for (veia, ve, dispara, suyos) in [
             ("20", 30.0, 28.0, [24.0, 22.0]),
@@ -3306,7 +3369,9 @@ mod tests {
         ] {
             let vieja: String = (DE_LA_1_42.lines())
                 .filter(|l| !l.starts_with("alcance-ortoedros") && !l.starts_with("atras-"))
-                .filter(|l| !l.contains("cohetes") && !l.contains("-cabezas"))
+                .filter(|l| {
+                    !l.contains("cohetes") && !l.contains("-cabezas") && !l.contains("-caja")
+                })
                 .map(|l| match l.starts_with("vision-ortoedros") {
                     true => format!("vision-ortoedros = {veia}\n"),
                     false => format!("{l}\n"),

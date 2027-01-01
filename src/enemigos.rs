@@ -16,7 +16,7 @@ use crate::solido::{Forma, Solido};
 use crate::sonido::Sonido;
 use crate::tablero::{CUERPO, PEGADO, Tablero};
 use crate::torre::cohetes::Lanzadera;
-use crate::torre::{Medidas, Torre};
+use crate::torre::{self, Medidas, Torre};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tipo {
@@ -667,17 +667,25 @@ impl Enemigo {
     /// Un ortoedro: el puesto que ocupa y cuántos hay.
     pub fn torre(puesto: [usize; 2], config: &Config, tablero: &Tablero) -> Self {
         let (torre, sitio) = Torre::new(puesto, tablero);
-        Self::con_torre(torre, sitio, None, config)
+        let apoyo = torre::apoyo(tablero, sitio, torre.medidas().radio);
+        Self::con_torre(torre, sitio, None, config).a_la_altura(apoyo)
     }
 
     /// Una de cohetes de la cubierta, y una de las del casco.
     pub fn lanzacohetes(puesto: [usize; 2], config: &Config, tablero: &Tablero) -> Self {
         let (torre, sitio) = Torre::de_cohetes(puesto, config.torres_de_cubierta(), tablero);
-        Self::con_cohetes(torre, sitio, None, config)
+        let apoyo = torre::apoyo(tablero, sitio, Medidas::COHETES.radio);
+        Self::con_cohetes(torre, sitio, None, config).a_la_altura(apoyo)
     }
 
     pub fn lanzacohetes_del_casco(cual: usize, marco: Marco, config: &Config) -> Self {
         Self::con_cohetes(Torre::mirando(cual % 2 == 1), [0.0; 2], Some(marco), config)
+    }
+
+    /// De pie en algo que sobresale de la cubierta.
+    fn a_la_altura(mut self, apoyo: f32) -> Self {
+        self.cuerpo.pies = apoyo;
+        self
     }
 
     fn con_cohetes(
@@ -688,7 +696,7 @@ impl Enemigo {
     ) -> Self {
         let tipo = Tipo::Lanzacohetes;
         let lanzadera = Lanzadera::new(config);
-        let canon = lanzadera.vida();
+        let canon = lanzadera.vida;
         torre.lanzadera = Some(lanzadera);
         Self {
             cuerpo: Cuerpo::vigilante(
@@ -836,30 +844,18 @@ impl Enemigo {
         self.tipo.vigila() && self.canon == 0
     }
 
-    /// Le dan en los cañones. Devuelve si se le han roto.
+    /// Le dan en los cañones, o en la caja de los cohetes. Devuelve si se le han roto.
     pub fn danar_canon(&mut self, dano: usize) -> bool {
         self.canon = self.canon.saturating_sub(dano);
+        if let Some(l) = (self.cuerpo.torre.as_mut()).and_then(|t| t.lanzadera.as_mut()) {
+            l.vida = self.canon;
+        }
         let roto = self.canon == 0;
         if roto {
             self.olvidar();
             (self.ve, self.turno, self.de_frente) = (false, false, false);
         }
         roto
-    }
-
-    /// Le dan en una de las cabezas de los cohetes. Devuelve si se le ha roto.
-    pub fn danar_cabeza(&mut self, cual: usize, dano: usize) -> bool {
-        let torre = self.cuerpo.torre.as_mut();
-        let Some(lanzadera) = torre.and_then(|t| t.lanzadera.as_mut()) else {
-            return false;
-        };
-        let suya = &mut lanzadera.cabezas[cual];
-        let quita = dano.min(suya.vida);
-        suya.vida -= quita;
-        let rota = suya.vida == 0;
-        // Con la última ya no hace nada.
-        self.danar_canon(quita);
-        rota
     }
 
     /// Lo que quita un cohete, y los puntos que gasta si da en un escudo.
@@ -871,7 +867,7 @@ impl Enemigo {
         self.rompe
     }
 
-    /// Hacia dónde tiene que lanzar ahora un cohete para darle: lo que recorre desde la boca de la cabeza que lanza.
+    /// Hacia dónde tiene que lanzar ahora un cohete para darle: lo que recorre desde la boca de la caja.
     pub fn tiro_de_cohete(&self, jugador: Jugador) -> Option<V3> {
         let (_, lanzadera) = self.cuerpo.lanzadera()?;
         let boca = self.cuerpo.boca();

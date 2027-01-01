@@ -136,7 +136,7 @@ pub fn de_combate(nombre: &str) -> bool {
         "rafaga-",
         "ritmo-rafaga-",
         "atacantes",
-        // De los cazas, y de los cañones y las cabezas de las torres.
+        // De los cazas, y de los cañones y las cajas de las torres.
         "vida-",
         "blindaje-",
         "regeneracion-",
@@ -1667,7 +1667,7 @@ pub const SECCIONES: &[Seccion] = &[
                         5.0,
                     ),
                     color("color-ventanas", "Lower windows"),
-                    color("color-ventanas-altas", "Upper windows and Towers"),
+                    color("color-ventanas-altas", "Upper windows"),
                     barra(
                         (
                             "estrellas",
@@ -2601,10 +2601,10 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     barra(
                         (
-                            "vida-cabezas",
+                            "vida-caja",
                             "Launcher life",
-                            "points, each",
-                            "Damage each of its two launchers takes before breaking. With one broken, it goes on with the other.",
+                            "points",
+                            "Damage its box of tubes takes before breaking. Without it, the tower can't fire any more.",
                         ),
                         [1.0, 500.0],
                         1.0,
@@ -2623,8 +2623,8 @@ pub const SECCIONES: &[Seccion] = &[
                         (
                             "cohetes-salva",
                             "Rockets per salvo",
-                            "each launcher",
-                            "How many a launcher fires in a row before it reloads. Then it is the turn of the other one.",
+                            "each half",
+                            "How many it fires in a row with the top half of its tubes. Then it is the turn of the bottom half, while the other one reloads.",
                         ),
                         [1.0, 10.0],
                         1.0,
@@ -2644,7 +2644,7 @@ pub const SECCIONES: &[Seccion] = &[
                             "espera-lanzacohetes",
                             "Reload time",
                             "seconds",
-                            "How long each launcher needs to reload once it is empty.",
+                            "How long each half of the tubes needs to reload once it is empty.",
                         ),
                         [0.2, 60.0],
                         0.2,
@@ -2766,17 +2766,17 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     barra(
                         (
-                            "explosion-cabezas",
+                            "explosion-caja",
                             "Launcher blast",
                             "times a mecha",
-                            "How much bigger the explosion of one of its launchers is than the one of a mecha.",
+                            "How much bigger the explosion of its launcher is than the one of a mecha.",
                         ),
                         [1.0, 30.0],
                         1.0,
                     ),
                     barra(
                         (
-                            "trozos-cabezas",
+                            "trozos-caja",
                             "Launcher debris",
                             "pieces",
                             "Pieces that fly off when a launcher breaks. The fewer there are, the bigger they get.",

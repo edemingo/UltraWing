@@ -5,7 +5,7 @@ use crate::mates::*;
 use crate::mecha::{self, Mecha, Talle};
 use crate::solido::Solido;
 use crate::torre::cohetes::Lanzadera;
-use crate::torre::{CABEZA, CANON, Torre};
+use crate::torre::{CANON, Torre};
 
 /// Altura del salto, en huecos, y segundos que dura.
 const ALTURA_SALTO: f32 = 0.6;
@@ -212,8 +212,8 @@ impl Cuerpo {
         if let Some(mecha) = &self.mecha {
             return self.llevar(mecha.boca());
         }
-        if let Some((torre, lanzadera)) = self.lanzadera() {
-            return self.desde_el_eje(torre.boca_de_cabeza(lanzadera.turno));
+        if let Some((torre, _)) = self.lanzadera() {
+            return self.desde_el_eje(torre.boca_de_la_caja());
         }
         let canon = self.torre.as_ref().map_or([0.0; 3], Torre::canon);
         self.desde_el_eje(por(canon, CANON))
@@ -227,7 +227,7 @@ impl Cuerpo {
         }
     }
 
-    /// Las cabezas de una torre de cohetes.
+    /// Lo que lanza una torre de cohetes.
     pub fn lanzadera(&self) -> Option<(&Torre, &Lanzadera)> {
         let torre = self.torre.as_ref()?;
         Some((torre, torre.lanzadera.as_ref()?))
@@ -236,12 +236,6 @@ impl Cuerpo {
     /// Un punto de una torre que se mide desde el eje de lo que apunta, donde está de verdad.
     pub fn desde_el_eje(&self, punto: V3) -> V3 {
         suma(self.cabeza(), self.marco.map_or(punto, |m| m.hacia(punto)))
-    }
-
-    /// La cabeza en pie de una torre de cohetes que hay en un punto.
-    pub fn cabeza_en(&self, punto: V3, margen: f32) -> Option<usize> {
-        let d = resta(self.traer(punto), self.cabeza_suya());
-        self.torre.as_ref()?.cabeza_en(d, margen)
     }
 
     /// Las de los dos cañones de una torre. La de antes queda entre ellas.
@@ -271,26 +265,26 @@ impl Cuerpo {
         // La base es redonda.
         let ([radio, medio, _], [x, y, z]) =
             (torre.medios(), resta(self.traer(punto), self.centro_suyo()));
-        let cabina = || {
+        let encima = || {
             let d = resta(self.traer(punto), self.cabeza_suya());
-            torre.lanzadera.is_some() && torre.toca_cabina(d, margen)
+            torre.toca_tambor(d, margen) || torre.toca_pilares(d, margen)
         };
         (x.hypot(z) < radio + margen && y.abs() < medio + margen)
             || self.toca_canon(punto, margen)
-            || cabina()
+            || encima()
     }
 
-    /// Si algo que está en un punto toca los cañones de una torre, o la cabina en la que giran. En una de cohetes, una de
-    /// las cabezas que le quedan.
+    /// Si algo que está en un punto toca los cañones de una torre, o la cabina en la que giran. En una de cohetes, la
+    /// caja, si no se le ha roto.
     pub fn toca_canon(&self, punto: V3, margen: f32) -> bool {
         let Some(torre) = &self.torre else {
             return false;
         };
-        if torre.lanzadera.is_some() {
-            return self.cabeza_en(punto, margen).is_some();
-        }
         let d = resta(self.traer(punto), self.cabeza_suya());
-        torre.toca_canones(d, margen) || (0..3).all(|i| d[i].abs() < CABEZA[i] + margen)
+        match torre.lanzadera {
+            Some(_) => torre.toca_caja(d, margen),
+            None => torre.toca_canones(d, margen) || torre.toca_cabeza(d, margen),
+        }
     }
 
     /// Pierde la cara que recibe un impacto: viene de una dirección y le ha dado en un punto.
