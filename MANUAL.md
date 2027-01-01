@@ -396,7 +396,8 @@ das la vuelta a la nave.
 | ![Por dentro del cañón de la Lanza, con uno de sus puntos](capturas/fuera-lanza.jpg) | ![Un punto estratégico de la panza, de cerca](capturas/fuera-punto.jpg) |
 
 - **El casco es macizo:** la nave resbala por él, y de frente choca como contra una pared. También para los disparos y
-  las bombas, y tapa a los enemigos y a ti.
+  las bombas, y tapa a los enemigos y a ti. Donde asoma por encima de los bordes de la cubierta, como en la Martillo, la nave
+  tampoco lo atraviesa.
 - **Por los huecos se pasa:** entre los cascos del Tridente, por debajo de sus brazos, o por dentro de los aros del
   cañón de la Lanza.
 - **Hasta dónde:** 40 huecos más allá de la nave, por todos los lados (`margen-vuelo`, de 10 a 100). Cerca del límite

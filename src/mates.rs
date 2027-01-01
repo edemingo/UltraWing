@@ -140,6 +140,12 @@ impl Azar {
         Self(RandomState::new().hash_one(0) | 1)
     }
 
+    /// Uno que siempre da lo mismo.
+    #[cfg(test)]
+    pub fn de(semilla: u64) -> Self {
+        Self(semilla.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
+    }
+
     /// Un número de 0 a `hasta`, sin incluirlo.
     pub fn menor(&mut self, hasta: usize) -> usize {
         self.0 ^= self.0 << 13;

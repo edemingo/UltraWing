@@ -329,6 +329,7 @@ impl Nave {
         let (mut sitio, mut golpe) = (desde, None);
         self.toca = None;
         for _ in 0..veces as usize {
+            let antes = sitio;
             // Cada eje por su lado: contra una pared, resbala a lo largo de ella.
             for eje in 0..3 {
                 let mut nuevo = sitio;
@@ -367,12 +368,26 @@ impl Nave {
                     golpe = Some(fuera);
                 }
             }
+            // En un rincón, una cara la echa contra la otra: ahí no entra.
+            if tablero.en_el_casco(sitio) && !tablero.en_el_casco(antes) {
+                sitio = antes;
+                let vuelve = por(unitario(total), -1.0);
+                (self.toca, golpe) = (Some(vuelve), Some(vuelve));
+                break;
+            }
         }
         self.velocidad = por(resta(sitio, desde), 1.0 / segundos.max(1e-4));
         let golpe = golpe.filter(|_| self.aturdida == 0.0);
         if let Some(normal) = golpe {
             self.aturdida = ATURDIDA;
-            self.apartar(por(normal, REBOTE));
+            // Si por ahí tampoco cabe, se vuelve por donde venía.
+            let cabe = !choca(suma(sitio, por(normal, PASO)));
+            let hacia = if cabe {
+                normal
+            } else {
+                por(unitario(total), -1.0)
+            };
+            self.apartar(por(hacia, REBOTE));
         }
         (sitio, golpe)
     }

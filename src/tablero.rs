@@ -90,6 +90,8 @@ const BORDE: f32 = 4.0;
 
 /// Lo que se puede hundir una bola en la cubierta antes de que la eche fuera: así pasa por su borde sin engancharse.
 const HUNDIRSE: f32 = 0.02;
+/// A lo que se queda del casco, como poco, el centro de lo que vuela.
+const PEGADA: f32 = 0.35;
 
 /// Las veces que tiene que ser más larga que ancha una cubierta para que sea la de una nave, y los huecos
 /// que hay desde la proa hasta la salida.
@@ -815,12 +817,6 @@ impl Tablero {
     /// Hacia dónde hay que apartar una bola que se ha metido en el casco, y cuánto.
     pub fn sale(&self, punto: V3, radio: f32) -> Option<(V3, f32)> {
         let f = self.fuera.as_ref()?;
-        let [x, y, z] = punto;
-        // Encima de la cubierta, lejos del borde, no hay casco.
-        let lejos = |n: f32, total: usize| n >= radio && n <= total as f32 - radio;
-        if y >= radio && lejos(x, self.columnas) && lejos(z, self.filas) {
-            return None;
-        }
         let nudo = |n: &V3| {
             let hasta = resta(punto, *n);
             let mete = objetivos::RADIO + radio - largo(hasta);
@@ -829,9 +825,17 @@ impl Tablero {
         if let Some(sale) = f.nudos.iter().find_map(nudo) {
             return Some(sale);
         }
+        // También encima de la cubierta: hay naves con el casco más alto que ella por los bordes.
         let toca = f.chapa.roza(punto, radio)?;
         let hasta = resta(punto, toca);
         Some((unitario(hasta), radio - largo(hasta)))
+    }
+
+    /// Si un punto está dentro del casco o casi pegado a él, también donde asoma por encima de la cubierta.
+    pub fn en_el_casco(&self, punto: V3) -> bool {
+        self.fuera
+            .as_ref()
+            .is_some_and(|f| f.chapa.dentro(punto) || f.chapa.roza(punto, PEGADA).is_some())
     }
 
     /// Los cuadros que toca un círculo que está dentro del tablero, y lo lejos que están de su centro.

@@ -6859,6 +6859,49 @@ mod tests {
     }
 
     #[test]
+    fn rasante_por_los_bordes_de_la_cubierta_ni_se_mete_en_el_casco_ni_se_atasca() {
+        for (n, capital) in CAPITALES.into_iter().enumerate() {
+            let medidas = [20, 80];
+            let mut m = alrededor_de(capital, medidas);
+            m.enemigos.clear();
+            // Siempre las mismas vueltas: por ellas pasan los bordes en los que el casco asoma más alto que la cubierta.
+            let mut azar = Azar::de(n as u64 + 1);
+            let mut ordenes = Ordenes::default();
+            let mut parada = 0;
+            for i in 0..30_000 {
+                if i % 1500 == 0 {
+                    let en = loop {
+                        let [x, y, z] = [0; 3].map(|_| azar.parte());
+                        let p = [20.0 * x, 1.0 + 4.0 * y, 80.0 * z];
+                        if !m.tablero.choca_bola(p, 1.0) {
+                            break p;
+                        }
+                    };
+                    llevar(&mut m, en);
+                }
+                if i % 200 == 0 {
+                    let borde = if azar.menor(2) == 0 { 3.0 } else { 17.0 };
+                    let [x, y, z] = [0; 3].map(|_| azar.parte());
+                    let meta = [borde + 8.0 * (x - 0.5), 2.5 * y, 80.0 * z];
+                    let [rumbo, alza] = crate::caza::angulos(resta(meta, m.centro()));
+                    (ordenes.frente, ordenes.alza) = (rumbo, alza.clamp(-1.25, 1.25));
+                    ordenes.mover = [azar.menor(3) as f32 - 1.0, azar.menor(2) as f32];
+                    ordenes.turbo = azar.menor(3) == 0;
+                }
+                let antes = m.centro();
+                m.volar(DT, &ordenes);
+                let yo = m.centro();
+                assert!(!m.tablero.en_el_casco(yo), "{capital:?} {i} {yo:?}");
+                assert!(!m.tablero.choca(yo), "{capital:?} {i} {yo:?}");
+                let lejos = m.tablero.al_limite(yo).unwrap() > 1.0;
+                let quieta = largo(resta(yo, antes)) < 0.05 * m.velocidad * DT;
+                parada = if quieta && lejos { parada + 1 } else { 0 };
+                assert!(parada < 200, "{capital:?} {i} atascada en {yo:?}");
+            }
+        }
+    }
+
+    #[test]
     fn sin_vuelo_libre_no_se_sale_de_la_cubierta_ni_hay_nada_fuera() {
         let mut config = Config {
             vuelo_libre: false,
