@@ -1,4 +1,4 @@
-//! Con lo que se hacen los tanques bípedos: se dibujan de pie, +x a su derecha y +z hacia delante, y luego se llevan a su hueso.
+//! Con lo que se hacen el mecha y los tanques bípedos: se dibujan de pie, +x a su derecha y +z hacia delante, y luego se llevan a su hueso.
 use super::piezas::*;
 use super::{Hueso, Talle};
 use crate::mates::*;
@@ -231,12 +231,23 @@ pub struct Obra<'a> {
 
 impl<'a> Obra<'a> {
     pub fn new(talle: &Talle, retoque: Retoque<'a>) -> Self {
+        let cadera = super::CENTRO / talle.tamano;
+        Self::con_huesos(talle.en_reposo(), cadera, talle.tamano, retoque)
+    }
+
+    /// Con los huesos en otra postura, la que tiene el dibujo.
+    pub fn con_huesos(
+        huesos: [Hueso; HUESOS],
+        cadera: f32,
+        tamano: f32,
+        retoque: Retoque<'a>,
+    ) -> Self {
         Self {
             piezas: Vec::new(),
             retoque,
-            huesos: talle.en_reposo(),
-            cadera: super::CENTRO / talle.tamano,
-            tamano: talle.tamano,
+            huesos,
+            cadera,
+            tamano,
         }
     }
 

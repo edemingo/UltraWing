@@ -405,7 +405,7 @@ das la vuelta a la nave.
   [construcciones](#las-construcciones-de-la-nave), doce [Torres](#torres), seis [de cohetes](#torres-de-cohetes) y la mitad de los enemigos del nivel, de
   todos los tipos. Los mechas, los mechas ligeros y los tanques bípedos andan por los costados y la panza, de pie sobre el casco.
 
-![Un mecha y dos Torres, de pie en la panza de la Daga](capturas/fuera-mecha.jpg)
+![Un mecha, de pie en la panza de la Daga, apunta a la nave](capturas/fuera-mecha.jpg)
 
 Todo se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Around the ship:
 
@@ -979,7 +979,7 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 | Enemigo | Color | Por dónde va | Escudo | Placas | Disparos para eliminarlo | Velocidad | Daño |
 |---|---|---|---|---|---|---|---|
 | Aerodeslizador | Amarillo, la Cobra; rojo, la Libélula | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
-| Mecha | Naranja | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
+| Mecha | Blanco y rojo | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
 | Mecha ligero | Arena | Como el mecha | 5 | 4 | 3 | −10 % | 0,6, y frena |
 | Tanque bípedo | Gris claro | Como el mecha | 12 | 4 | 5 | −50 % | 4 el cañón, y 1 cada disparo de la ráfaga |
 | Bípedo pesado | Gris azulado | Como el mecha, sin trepar ni saltar | 25 | 6 | 13 | −68 % | 6 el cañón, y 1 cada disparo de la ráfaga |
@@ -1110,13 +1110,17 @@ ráfaga: cinco disparos al escudo y tres a la nave. Al que escapa hay que ir a b
 
 ![Un mecha por un lado, por detrás y por el otro lado](capturas/mechas.jpg)
 
-Un robot de combate de 1,6 huecos de alto, con dos piernas, dos manos y un cañón largo sobre el hombro. Es macizo, como
-los demás enemigos y tus naves.
+Un robot de combate de 1,6 huecos de alto, blanco, con el casco, el pecho, los hombros y las tobilleras rojos. En la mano izquierda lleva
+un arma pesada casi tan larga como él, que es con la que dispara, y sobre el hombro derecho, un lanzador que va de adorno. Es macizo,
+como los demás enemigos y tus naves.
+
+- **Cómo lleva el arma:** si no ve a nadie, le cuelga con la boca hacia el suelo. Cuando te ve, la levanta y te apunta: así se sabe
+  desde lejos si te ha visto. Para trepar se la echa a la espalda.
 
 - **Cómo se mueve:** anda sin descanso por una zona de 6 huecos a la redonda (`zona-tanques`). Si te alejas de él o se
   aleja de ti, no te da la espalda: anda hacia atrás.
 - **Por el casco:** la mitad anda por los costados y la panza (`tanques-fuera`), con los pies en el casco. Cada uno tiene su trozo, y si te ve se acerca sin salir de él. Ahí ni trepan ni saltan.
-- **Trepa** por las construcciones de la cubierta hasta lo alto, agarrándose con las manos. Lo hace sobre todo si vuelas por encima de él.
+- **Trepa** por las construcciones de la cubierta hasta lo alto, agarrándose con las dos manos. Lo hace sobre todo si vuelas por encima de él.
 - **Salta** con los propulsores de la espalda: por la cubierta, a una construcción baja, de una a otra o de vuelta
   abajo. Hasta 7 huecos de lejos y 3 hacia arriba. Antes se agacha un momento.
 - **Cómo ataca:** gira el torso hacia ti sin dejar de andar, y también dispara desde las construcciones y en pleno salto. Trepando,
@@ -1124,7 +1128,7 @@ los demás enemigos y tus naves.
 
 ![Salta con los propulsores, trepa, llega a lo alto y anda por allí](capturas/mecha-trepa.jpg)
 
-**Su cañón usa tres municiones,** la que más le conviene en cada momento. La boca se enciende un poco antes de
+**Su arma usa tres municiones,** la que más le conviene en cada momento. La boca se enciende un poco antes de
 disparar, con el color de la que va a salir:
 
 | Boca | Cuándo la usa | Qué te hace |
@@ -1135,7 +1139,7 @@ disparar, con el color de la que va a salir:
 
 ![Un mecha a punto de disparar a tu escudo: la boca, en rosa](capturas/mecha.jpg)
 
-- **Sus puntos débiles:** mientras trepa no puede defenderse, y por detrás y por los lados no puede dispararte. El cañón
+- **Sus puntos débiles:** mientras trepa no puede defenderse, y por detrás y por los lados no puede dispararte. El arma
   no sube hasta la vertical, así que no alcanza a quien tiene justo encima.
 - **Si le disparas:** no se esconde ni te persigue, pero queda en alerta y te ve desde más lejos.
 
@@ -1147,6 +1151,7 @@ que eran antes: así siguen valiendo los mapas y las configuraciones que ya ten�
 
 | Parámetro | Qué es | Límites | De serie |
 |---|---|---|---|
+| `color-tanques` | El de la coraza. Lo rojo, lo dorado y lo oscuro no cambian | Un nombre o seis cifras | `DCDEE4` |
 | `zona-tanques` | Los huecos a la redonda de su zona | 1 a 20 | 6 |
 | `trepa-tanques` | Los huecos por segundo a los que trepa. Con 0 no trepa | 0 a 8 | 2,4 |
 | `salto-tanques` | Hasta dónde llegan sus saltos, en huecos. Con menos de 2 no salta | 0 a 15 | 7 |
@@ -1706,6 +1711,8 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
   tuvieras, enciende **Advanced weapons** en SETUP › GENERAL › Game.
 - **Si es de la 1.16.0**, cuando las naves llevaban hasta cinco armas, cada una pasa a tener las tres de serie. Los números que
   hubieras cambiado se quedan.
+- **Si es de la 1.47.0 o anterior**, los mechas, que eran naranjas, tienen diseño nuevo, pero con el color que tuvieras guardado. Para verlos
+  blancos, pulsa **Default colours** en SETUP › ENEMIES › Mechas.
 - El sello evita accidentes, no trampas: no es una contraseña. Los mapas y `serie.conf` siguen siendo texto, para que
   cualquiera pueda hacer niveles.
 

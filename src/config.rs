@@ -692,7 +692,7 @@ impl Default for Config {
             clases: TIPOS.map(|tipo| {
                 let (cuantos, lentitud, dano, color) = match tipo {
                     Tipo::Aerodeslizador => (12, 55.0, 1, 0x3D8BFF),
-                    Tipo::Mecha => (12, 52.0, 1, 0xFF8A2B),
+                    Tipo::Mecha => (12, 52.0, 1, 0xDCDEE4),
                     Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
                     Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
                     Tipo::Lanzacohetes => (6, 30.0, 1, 0x8F9C58),
@@ -1970,7 +1970,15 @@ fn flota_al_dia(texto: &str) -> Option<String> {
         .map(|l| format!("{l}\n"))
         .collect();
     let ellas = &DE_FABRICA[DE_FABRICA.find(DE_LAS_NAVES)?..];
-    let nuevo = format!("{}\n\n{ellas}{sueltas}", parrafos.join("\n\n").trim_end());
+    let mut nuevo = format!("{}\n\n{ellas}{sueltas}", parrafos.join("\n\n").trim_end());
+    // El naranja que traía de fábrica el mecha de antes.
+    if en_mapa(&nuevo, "color-tanques").is_some_and(|v| llano(v) == "ff8a2b") {
+        nuevo = escribir_en_mapa(
+            &nuevo,
+            "color-tanques",
+            serie.valor("color-tanques").as_deref(),
+        );
+    }
     let cambios = crate::ajustes::cambios(&Config::default(), &config);
     Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
         escribir_en_mapa(&texto, nombre, Some(valor))

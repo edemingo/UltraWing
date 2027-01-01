@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.48.0 PUBLICADA (2027-01-01), nada a medias: el mecha naranja es ahora un robot blanco y rojo con el arma en la mano.** Todo en [[ultrawing-mecha-arma-en-la-mano]].
+
 **v1.47.0 PUBLICADA (2027-01-01), nada a medias: dos mechas nuevos, el tanque bípedo y el bípedo pesado.** Todo en [[ultrawing-tanques-bipedos]].
 
 **v1.46.0 PUBLICADA (2026-12-31), nada a medias: la Falcon nueva, de su foto.** Todo en [[ultrawing-naves-1-43]].

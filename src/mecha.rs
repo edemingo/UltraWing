@@ -9,6 +9,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 pub mod acorazado;
 pub mod bipedo;
 pub mod ligero;
+pub mod pesado;
 pub mod piezas;
 mod taller;
 
@@ -20,8 +21,6 @@ const TAMANO: f32 = 0.9;
 pub const CENTRO: f32 = 0.95 * TAMANO;
 /// Lo que mide de lado a lado.
 pub const ANCHO: f32 = 1.12;
-/// Los largos del brazo y del antebrazo con la mano del pesado.
-const BRAZOS: [f32; 2] = [0.37 * TAMANO, 0.52 * TAMANO];
 
 /// Los mechas que hay.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -37,7 +36,7 @@ pub enum Hechura {
 impl Hechura {
     /// Las piezas de cada uno, en el mismo orden.
     pub const PIEZAS: [fn() -> &'static [Pieza]; 4] = [
-        piezas::piezas,
+        pesado::piezas,
         ligero::piezas,
         bipedo::piezas,
         acorazado::piezas,
@@ -90,29 +89,26 @@ pub struct Talle {
 pub static PESADO: Talle = Talle {
     hechura: Hechura::Pesado,
     tono: 1.0,
-    tamano: TAMANO,
-    medios: [0.5, 0.82, 0.38],
-    pierna: [0.47 * TAMANO, 0.47 * TAMANO],
-    tobillo: 0.11 * TAMANO,
-    cadera: 0.27 * TAMANO,
-    paso: 0.29 * TAMANO,
+    tamano: pesado::TAMANO,
+    medios: [0.42, 0.84, 0.36],
+    pierna: pesado::PATA,
+    tobillo: pesado::SUELA,
+    cadera: pesado::LADOS[0],
+    paso: pesado::LADOS[1],
     delante: 0.0,
     dobla: [0.16, 0.0, -1.0],
     reves: false,
     giros: [5.0, 4.0],
     prisa: 0.2,
-    agacha: 0.34 * TAMANO,
+    agacha: 0.3,
     // Al que tiene justo encima no le llega.
     baja: -0.75,
-    torso: 0.2,
-    eje_del_canon: EJE_DEL_CANON,
-    antena: BASE_DE_ANTENA,
-    boca: BOCA,
+    torso: pesado::TORSO_SOBRE_LA_CADERA,
+    eje_del_canon: pesado::EN_RISTRE,
+    antena: pesado::CABEZA,
+    boca: pesado::BOCA,
     rafaga: None,
-    tobera: [
-        [TOBERAS[1], BOCA_DE_TOBERA[0], BOCA_DE_TOBERA[1]],
-        [0.0, -1.0, 0.25],
-    ],
+    tobera: [pesado::TOBERA, [0.0, -1.0, 0.25]],
 };
 
 /// Las rodillas, hacia atrás; sin manos: trepa solo con las patas.
@@ -236,6 +232,8 @@ pub const A_LA_PARED: f32 = 0.6;
 /// Lo que se tuerce el torso como mucho, y lo que sube el cañón.
 const TORCER: f32 = 2.5;
 const SUBE: f32 = 1.35;
+/// Lo que baja el arma quien la lleva en la mano, cuando no apunta a nadie.
+const COLGANDO: f32 = -1.2;
 /// Lo que se puede desviar para disparar.
 const PUNTERIA: f32 = 0.04;
 /// Lo que mide de lado a lado a lo que apunta, más o menos.
@@ -500,6 +498,9 @@ pub struct Mecha {
     morro: f32,
     se_acerca: bool,
     vaiven: [f32; 2],
+    /// Del que lleva el arma en la mano: cuánto la levanta para apuntar, y cuánto se la echa a la espalda para trepar.
+    en_ristre: f32,
+    a_la_espalda: f32,
     /// El color de la munición que está a punto de disparar.
     pub carga: Option<u32>,
     /// La fuerza de los propulsores, de 0 a 1.
@@ -541,6 +542,8 @@ impl Mecha {
             morro: 0.0,
             se_acerca: false,
             vaiven: [0.0; 2],
+            en_ristre: 0.0,
+            a_la_espalda: 0.0,
             carga: None,
             chorro: 0.0,
             ruidos: Vec::new(),
@@ -601,7 +604,12 @@ impl Mecha {
         let blanco = blanco.filter(|_| !trepa);
         let hacia = blanco.map(|b| resta(b, self.huesos[CANON].1));
         // Al trepar lo levanta, para no dar con él en la pared.
-        let reposo = if trepa { 1.3 } else { 0.05 };
+        let reposo = match self.talle.hechura {
+            _ if trepa => 1.3,
+            // Mientras no ve a nadie lleva el arma colgando.
+            Hechura::Pesado => COLGANDO,
+            _ => 0.05,
+        };
         let (quiere, alza) = hacia.map_or((self.rumbo, reposo), |[x, y, z]| {
             (x.atan2(-z), y.atan2(x.hypot(z)))
         });
@@ -611,7 +619,8 @@ impl Mecha {
         let hasta = recortar(quiere - self.rumbo).clamp(-TORCER, TORCER);
         let ahora = torcido + (hasta - torcido).clamp(-tope, tope);
         self.torso = recortar(self.rumbo + ahora.clamp(-TORCER, TORCER));
-        self.alza += (alza.clamp(self.talle.baja, SUBE) - self.alza).clamp(-tope, tope);
+        let baja = blanco.map_or(reposo, |_| self.talle.baja);
+        self.alza += (alza.clamp(baja, SUBE) - self.alza).clamp(-tope, tope);
         let desvio = recortar(quiere - self.torso).abs() * alza.cos();
         // De cerca lo ve más grande.
         let vale = hacia.map_or(0.0, |v| (BLANCO / largo(v).max(0.3)).clamp(PUNTERIA, 0.5));
@@ -681,6 +690,7 @@ impl Mecha {
             let en = mezcla(antes, ahora, i as f32 / trozos);
             self.un_trozo(segundos / trozos, en);
         }
+        self.se_acerca = false;
     }
 
     /// De pie en un sitio, quieto.
@@ -734,7 +744,6 @@ impl Mecha {
                 _ => 0.0,
             };
             self.morro += (morro - self.morro) * arrimo(8.0, segundos);
-            self.se_acerca = false;
         }
         (self.hunde).avanzar(segundos, [190.0, 19.0], hacia, 0.0);
         self.inclina += (inclina - self.inclina) * arrimo(9.0, segundos);
@@ -1032,13 +1041,26 @@ impl Mecha {
         let hueso = (torso, en(&self.huesos[PELVIS], [0.0, talle.torso, 0.0]));
         self.huesos[TORSO] = hueso;
         // El cañón apunta de verdad adonde tiene que apuntar, se incline lo que se incline el cuerpo.
-        let canon = Ejes::rumbo(self.torso).con(Ejes::alza(self.alza + 0.4 * self.cabeceo.0));
-        let eje = en(&hueso, talle.eje_del_canon);
+        let sitio = self.sitio_del_arma(segundos);
+        // Colgada, la boca va hacia fuera: así no le da en las piernas.
+        let abre = match talle.hechura {
+            Hechura::Pesado => -0.32 * (1.0 - self.en_ristre),
+            _ => 0.0,
+        };
+        let canon = Ejes::rumbo(self.torso)
+            .con(Ejes::ladeo(abre))
+            .con(Ejes::alza(self.alza + 0.4 * self.cabeceo.0));
+        let eje = en(&hueso, sitio);
         self.huesos[CANON] = (canon, eje);
-        let culata = if self.disparo < 0.035 {
-            0.26 * self.disparo / 0.035
+        let retrocede = if talle.hechura == Hechura::Pesado {
+            0.12
         } else {
-            0.26 * (-self.disparo / 0.2).exp()
+            0.26
+        };
+        let culata = if self.disparo < 0.035 {
+            retrocede * self.disparo / 0.035
+        } else {
+            retrocede * (-self.disparo / 0.2).exp()
         };
         let atras = en(&(canon, eje), [0.0, 0.0, culata]);
         self.huesos[TUBO] = (canon, atras);
@@ -1047,7 +1069,14 @@ impl Mecha {
         let cimbreo = torso
             .con(Ejes::alza(0.35 * self.antena[0].0))
             .con(Ejes::ladeo(0.35 * self.antena[1].0));
-        self.huesos[ANTENA] = (cimbreo, en(&hueso, talle.antena));
+        // La del mecha es la cabeza, que mira adonde apunta.
+        let antena = match talle.hechura {
+            Hechura::Pesado => torso.con(Ejes::alza(
+                (0.6 * self.alza).clamp(-0.3, 0.45) * self.en_ristre,
+            )),
+            _ => cimbreo,
+        };
+        self.huesos[ANTENA] = (antena, en(&hueso, talle.antena));
         match talle.hechura {
             Hechura::Pesado => {}
             Hechura::Ligero => return self.brazos_con_canones(segundos, giro, pelvis),
@@ -1061,6 +1090,7 @@ impl Mecha {
         };
         let llano = Ejes::rumbo(self.torso);
         for (i, s) in [1.0, -1.0].into_iter().enumerate() {
+            let espejo = |[x, y, z]: V3| [s * x, y, z];
             if sueltas {
                 let hacia = match self.modo {
                     Modo::Carga(_) => [s * 0.68, 0.0, 0.32],
@@ -1075,20 +1105,28 @@ impl Mecha {
                 let mano = &mut self.manos[i];
                 mano.suelto = mezcla(mano.suelto, hacia, arrimo(13.0, segundos));
                 mano.punto = suma(pelvis, llano.llevar(por(mano.suelto, TAMANO)));
+                if i == 1 {
+                    // La izquierda no suelta el arma, si no la lleva a la espalda.
+                    let agarre = en(&(canon, eje), pesado::AGARRE);
+                    mano.punto = mezcla(agarre, mano.punto, self.a_la_espalda);
+                }
                 (mano.parte, mano.cabeceo) = (1.0, 0.0);
             } else {
                 let mano = &mut self.manos[i];
                 mano.suelto = por(llano.traer(resta(mano.punto, pelvis)), 1.0 / TAMANO);
             }
-            let hombro = en(&hueso, [s * 0.45, 0.26, 0.05]);
+            let hombro = en(&hueso, espejo(pesado::EN_EL_HOMBRO));
             let hacia = torso.llevar([s * 0.55, -0.25, 0.8]);
             // Al alzarla no la pasa pegada al hombro, que el codo daría un latigazo: por delante.
             let brazo = resta(self.manos[i].punto, hombro);
-            let aparta = 0.5 * (-escalar(brazo, brazo) / 0.09).exp();
+            // La del arma no se aparta, o no llegaría a la empuñadura.
+            let suelta = if i == 1 { self.a_la_espalda } else { 1.0 };
+            let aparta = 0.5 * suelta * (-escalar(brazo, brazo) / 0.09).exp();
             let brazo = suma(brazo, torso.llevar([0.4 * s * aparta, 0.0, -aparta]));
             let hacia = self.dobleces[2 + i].seguir(giro.traer(brazo), giro.traer(hacia), tope);
             let hacia = giro.llevar(hacia);
-            let ([brazo, ante], _) = doblar(hombro, suma(hombro, brazo), BRAZOS, hacia, false);
+            let ([brazo, ante], _) =
+                doblar(hombro, suma(hombro, brazo), pesado::BRAZOS, hacia, true);
             let sube = escalar(torso.llevar([0.0, 1.0, 0.0]), brazo.0.0[1])
                 .clamp(-1.0, 1.0)
                 .acos();
@@ -1097,6 +1135,25 @@ impl Mecha {
             self.huesos[BRAZO + i] = brazo;
             self.huesos[ANTEBRAZO + i] = ante;
         }
+    }
+
+    /// El eje del cañón, desde donde empieza el torso. El de quien lleva el arma en la mano cambia: cuelga, apunta o va a la
+    /// espalda.
+    fn sitio_del_arma(&mut self, segundos: f32) -> V3 {
+        if self.talle.hechura != Hechura::Pesado {
+            return self.talle.eje_del_canon;
+        }
+        let trepa = match self.modo {
+            Modo::Trepa(_) => true,
+            Modo::Corona(_, t, _) => t < 0.55,
+            _ => self.se_acerca,
+        };
+        let apunta = self.apunta.is_some() || trepa;
+        let pasa = arrimo(9.0, segundos);
+        self.en_ristre += (apunta as u8 as f32 - self.en_ristre) * pasa;
+        self.a_la_espalda += (trepa as u8 as f32 - self.a_la_espalda) * pasa;
+        let delante = mezcla(pesado::COLGADA, pesado::EN_RISTRE, self.en_ristre);
+        mezcla(delante, pesado::A_LA_ESPALDA, self.a_la_espalda)
     }
 
     /// Los tanques no tienen: todo va con el torso.
@@ -1146,7 +1203,7 @@ impl Mecha {
 /// Dónde cuelga una mano desde la cadera, según lo adelantado que vaya el pie contrario.
 fn mano_en_reposo(s: f32, delante: f32) -> V3 {
     let d = delante.clamp(-0.5, 0.5);
-    [s * 0.55, -0.12 + 0.12 * d.abs(), -0.14 - 0.6 * d]
+    [s * 0.5, -0.1 + 0.12 * d.abs(), -0.1 - 0.5 * d]
 }
 
 /// Un punto de una pieza, donde está.
@@ -1263,5 +1320,69 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn el_mecha_no_suelta_su_arma_y_dispara_por_la_punta() {
+        let mut mecha = Mecha::new(&PESADO, 0.0);
+        let punta = |mecha: &Mecha| {
+            let hueso = &mecha.huesos[TUBO];
+            (pesado::piezas().iter())
+                .filter(|p| p.hueso == TUBO)
+                .flat_map(|p| p.triangulos.iter().flat_map(|t| t.0))
+                .min_by(|a, b| a[2].total_cmp(&b[2]))
+                .map(|p| llevar(hueso, [0.0, 0.0, p[2]], pesado::TAMANO))
+                .unwrap()
+        };
+        let puno = |mecha: &Mecha, i: usize| {
+            llevar(
+                &mecha.huesos[ANTEBRAZO + i],
+                [0.0, -pesado::BRAZOS[1], 0.0],
+                1.0,
+            )
+        };
+        // Quieto, apuntando al frente, arriba, abajo y a los lados, y otra vez quieto.
+        let blancos = [
+            None,
+            Some([0.5, 0.8, -8.0]),
+            Some([3.0, 9.0, -4.0]),
+            Some([-5.0, -2.0, -4.0]),
+            Some([6.0, 1.0, 5.0]),
+            None,
+        ];
+        for blanco in blancos {
+            for _ in 0..180 {
+                mecha.apuntar(blanco, TROZO);
+                mecha.animar(TROZO, [0.0; 2], 0.0);
+            }
+            let agarre = llevar(&mecha.huesos[CANON], pesado::AGARRE, pesado::TAMANO);
+            let lejos = largo(resta(puno(&mecha, 1), agarre));
+            assert!(lejos < 0.05, "{blanco:?}: la mano, a {lejos}");
+            let lejos = largo(resta(punta(&mecha), mecha.boca()));
+            assert!(lejos < 0.02, "{blanco:?}: la boca, a {lejos}");
+            // Nada por debajo del suelo, tampoco el arma colgando.
+            for pieza in pesado::piezas() {
+                for p in pieza.triangulos.iter().flat_map(|t| t.0) {
+                    let [_, y, _] = llevar(&mecha.huesos[pieza.hueso], p, pesado::TAMANO);
+                    assert!(y > -0.03, "{blanco:?}: {} a {y}", pieza.hueso);
+                }
+            }
+        }
+        // Al trepar se la echa a la espalda y se agarra con las dos manos.
+        mecha.cambiar(Modo::Trepa(Pared {
+            punto: [0.0, -A_LA_PARED],
+            normal: [0.0, 1.0],
+            alto: 9.0,
+        }));
+        for i in 0..120 {
+            mecha.levantar_canon(TROZO);
+            mecha.animar(TROZO, [0.0; 2], TROZO * i as f32);
+        }
+        let pelvis = mecha.huesos[PELVIS].1;
+        for i in 0..2 {
+            let mano = puno(&mecha, i);
+            assert!(mano[2] < -0.3 && mano[1] > pelvis[1], "{mano:?}");
+        }
+        assert!(mecha.huesos[CANON].1[2] > 0.15);
     }
 }
