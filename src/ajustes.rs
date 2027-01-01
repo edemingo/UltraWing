@@ -145,6 +145,7 @@ pub fn de_combate(nombre: &str) -> bool {
         "ritmo-cohetes",
         "velocidad-cohetes",
         "correccion-cohetes",
+        "derribo-cohetes",
     ];
     suyos.iter().any(empieza) || arma_de(nombre).is_some()
 }
@@ -366,7 +367,7 @@ const NAVE_CAPITAL: Ajuste = con(
 /// Los modelos de una corbeta.
 const CORBETAS: Control = Control::Lista(&[
     ("Azar", "Random"),
-    ("Rampart", "Rampart"),
+    ("Anvil", "Anvil"),
     ("Cyclops", "Cyclops"),
     ("Moray", "Moray"),
     ("Sentinel", "Sentinel"),
@@ -2670,6 +2671,16 @@ pub const SECCIONES: &[Seccion] = &[
                     ),
                     barra(
                         (
+                            "derribo-cohetes",
+                            "Shooting them down",
+                            "cells",
+                            "How close to a rocket one of your shots has to pass to bring it down. The corvettes' too. With 0 they can't be shot down.",
+                        ),
+                        [0.0, 1.0],
+                        0.05,
+                    ),
+                    barra(
+                        (
                             "dano-lanzacohetes",
                             "Damage",
                             "per rocket",
@@ -3322,6 +3333,20 @@ mod tests {
     use super::*;
 
     const DE_SERIE: &str = include_str!("../ultrawing.conf");
+
+    #[test]
+    fn todo_lo_que_se_puede_elegir_en_una_lista_lo_entiende_la_configuracion() {
+        for ajuste in todos() {
+            let Control::Lista(nombres) = &ajuste.control else {
+                continue;
+            };
+            for (escrito, _) in *nombres {
+                let mut config = Config::default();
+                assert_eq!(config.aplicar(ajuste.nombre, escrito), Ok(()));
+                assert_eq!(valor(&config, ajuste.nombre), *escrito, "{}", ajuste.nombre);
+            }
+        }
+    }
 
     #[test]
     fn las_filas_de_cada_pagina_no_llegan_a_los_botones() {

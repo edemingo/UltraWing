@@ -308,6 +308,9 @@ pub struct Cohetes {
     pub velocidad: f32,
     /// Lo que se adelantan a lo que va a hacer el jugador, en tanto por ciento.
     pub correccion: f32,
+    /// Los huecos a los que tiene que pasar de un cohete un disparo del jugador para derribarlo. También los de las
+    /// corbetas. Con 0 no se pueden derribar.
+    pub margen: f32,
     /// Las veces que son mayores que la de un mecha sus explosiones, y los trozos que saltan.
     pub explosion: f32,
     pub trozos: usize,
@@ -681,6 +684,7 @@ impl Default for Config {
                 ritmo: 0.12,
                 velocidad: 11.0,
                 correccion: 100.0,
+                margen: 0.3,
                 explosion: 6.0,
                 trozos: 20,
                 explosion_cabezas: 3.0,
@@ -1138,6 +1142,7 @@ impl Config {
             "ritmo-cohetes" => self.cohetes.ritmo = numero(nombre, valor, 0.05..=2.0)?,
             "velocidad-cohetes" => self.cohetes.velocidad = numero(nombre, valor, 3.0..=30.0)?,
             "correccion-cohetes" => self.cohetes.correccion = numero(nombre, valor, 0.0..=100.0)?,
+            "derribo-cohetes" => self.cohetes.margen = numero(nombre, valor, 0.0..=1.0)?,
             "explosion-lanzacohetes" => self.cohetes.explosion = numero(nombre, valor, 1.0..=30.0)?,
             "trozos-lanzacohetes" => self.cohetes.trozos = numero(nombre, valor, 0..=200)?,
             "explosion-cabezas" => {
@@ -1380,6 +1385,7 @@ impl Config {
             "ritmo-cohetes" => self.cohetes.ritmo.to_string(),
             "velocidad-cohetes" => self.cohetes.velocidad.to_string(),
             "correccion-cohetes" => self.cohetes.correccion.to_string(),
+            "derribo-cohetes" => self.cohetes.margen.to_string(),
             "explosion-lanzacohetes" => self.cohetes.explosion.to_string(),
             "trozos-lanzacohetes" => self.cohetes.trozos.to_string(),
             "explosion-cabezas" => self.cohetes.explosion_cabezas.to_string(),

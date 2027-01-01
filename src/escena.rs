@@ -7,6 +7,7 @@ use crate::casco::{self, Casco, Plano};
 use crate::caza::TAMANO as TAMANO_DEL_CAZA;
 use crate::caza::piezas::Pieza as PiezaDeCaza;
 use crate::caza::{self, dagger};
+use crate::cohetes;
 use crate::config::Config;
 use crate::corbetas;
 use crate::cuerpo::Cuerpo;
@@ -1246,25 +1247,20 @@ fn tramos_de_bomba(e: &Explosion) -> Vec<Tramo> {
 fn malla_bombas(malla: &mut Malla, mundo: &Mundo) {
     let premio = Premio::Arma(Arma::Bombas);
     for b in &mundo.bombas {
-        let [x, y, z] = b.velocidad;
-        let giro = Giro::new([1.0, 0.0, 0.0], y.atan2(x.hypot(z)))
-            .luego(Giro::new([0.0, 1.0, 0.0], (-x).atan2(-z)));
+        let giro = hacia(b.velocidad);
         let color = rgb(b.rompe.unwrap_or(COLOR_BOMBAS));
         poner_premio(malla, premio, color, b.sitio, giro);
     }
 }
 
-/// Los misiles y los cohetes, de punta hacia donde van: un tubo con la ojiva delante y cuatro aletas detrás.
+/// Los misiles del jugador, de punta hacia donde van: un tubo con la ojiva delante y cuatro aletas detrás.
 fn malla_misiles(malla: &mut Malla, mundo: &Mundo) {
     const LADOS: usize = 8;
     const RADIO: f32 = 0.055;
     const CLARO: V3 = [0.82, 0.84, 0.88];
-    for d in mundo.disparos.iter().filter(|d| d.misil || d.cohete) {
-        let mide = if d.cohete { COMO_MISIL } else { 1.0 };
-        let [x, y, z] = d.rumbo;
-        let giro = Giro::new([1.0, 0.0, 0.0], y.atan2(x.hypot(z)))
-            .luego(Giro::new([0.0, 1.0, 0.0], (-x).atan2(-z)));
-        let en = |v: V3| suma(d.sitio, giro.girar(por(v, mide)));
+    for d in mundo.disparos.iter().filter(|d| d.misil) {
+        let giro = hacia(d.rumbo);
+        let en = |v: V3| suma(d.sitio, giro.girar(v));
         let aro = |i: usize, z: f32, radio: f32| {
             let (s, c) = (i as f32 * TAU / LADOS as f32).sin_cos();
             en([radio * c, radio * s, z])
@@ -1292,9 +1288,6 @@ fn malla_misiles(malla: &mut Malla, mundo: &Mundo) {
         }
     }
 }
-
-/// Las veces que un cohete de una torre es mayor que un misil.
-const COMO_MISIL: f32 = 1.7;
 
 /// La cola y la punta de un disparo, y su ancho respecto a los demás.
 fn aguja(d: &Disparo, largo: f32) -> ([V3; 2], f32) {
@@ -1992,6 +1985,37 @@ fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> V
         .collect()
 }
 
+/// Los cohetes que vuelan y se ven.
+fn estampas_de_cohetes(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<EstampaDeNave> {
+    let cual = caza::MODELOS.len()
+        + aerodeslizador::MODELOS.len()
+        + MODELOS.len()
+        + corbetas::modelos::MODELOS.len()
+        + corbetas::torretas::partes().len();
+    let tonos = cohetes::tonos();
+    (mundo.disparos.iter())
+        .filter(|d| d.cohete && camara.puede_ver(aspecto, &mundo.tablero, d.sitio, ABULTA))
+        .map(|d| EstampaDeNave {
+            cual,
+            postura: postura(hacia(d.rumbo), 1.0, d.sitio),
+            tonos,
+            vivas: [1.0; disenos::PLACAS],
+            cerca: true,
+            filo: Filo {
+                color: [0.2, 0.21, 0.24],
+                ancho: 0.0012,
+                luz: 0.6,
+            },
+        })
+        .collect()
+}
+
+/// El giro de lo que va de punta hacia un rumbo.
+fn hacia([x, y, z]: V3) -> Giro {
+    Giro::new([1.0, 0.0, 0.0], y.atan2(x.hypot(z)))
+        .luego(Giro::new([0.0, 1.0, 0.0], (-x).atan2(-z)))
+}
+
 fn filo_de(ficha: &Ficha) -> Filo {
     Filo {
         color: rgb(ficha.color_aristas),
@@ -2200,8 +2224,8 @@ impl EstampaDeTorre {
                 DeLaTorre::Blanco => ([0.95; 3], 0.0),
                 // Sin los cañones, se apaga entera.
                 DeLaTorre::Carga | DeLaTorre::Luz | DeLaTorre::Cristal if rota => ([0.08; 3], 0.0),
-                // La punta de los cohetes, y el visor.
-                DeLaTorre::Carga if lanzadera.is_some() => ([0.95, 0.24, 0.12], 0.0),
+                // El aro de los cohetes, y el visor.
+                DeLaTorre::Carga if lanzadera.is_some() => ([0.9, 0.4, 0.1], 0.0),
                 DeLaTorre::Luz if lanzadera.is_some() => ([1.0, 0.3, 0.14], 2.0),
                 DeLaTorre::Carga => (carga, 2.0),
                 DeLaTorre::Luz => (ventana, 2.0),
@@ -2518,6 +2542,13 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
             fuegos.halo(camara, e.cuerpo.boca(), 0.3, rgb(carga), -1.3);
         }
     }
+    for d in mundo.disparos.iter().filter(|d| d.cohete) {
+        // La de los cazas, a la medida de su tubo.
+        let en = |atras: f32| suma(d.sitio, por(d.rumbo, -cohetes::MEDIO - atras));
+        fuegos.halo(camara, en(0.02), 0.1, cohetes::LLAMA, -1.3);
+        let cola = en(0.65f32.min(d.recorrido));
+        fuegos.estela(camara, cola, en(-0.01), 0.055, cohetes::LLAMA, -1.8);
+    }
     for e in &mundo.enemigos {
         // El resplandor se vería a través de los muros, y los delataría.
         let armada = e.tipo.vigila() && !e.desarmada();
@@ -2559,20 +2590,6 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     }
     for d in &mundo.disparos {
         if d.cohete {
-            // La llama, y un humo más espeso que el de los misiles.
-            let atras = |lejos: f32| suma(d.sitio, por(d.rumbo, -lejos));
-            malla.halo(camara, atras(0.5), 0.36, [1.0, 0.72, 0.25], 1.0);
-            let punta = atras(0.45 + 0.9f32.min(d.recorrido));
-            malla.estela(camara, punta, atras(0.42), 0.13, [1.0, 0.6, 0.2], 1.5);
-            for i in 0..6 {
-                let lejos = 1.1 + 0.38 * i as f32;
-                if lejos > d.recorrido {
-                    break;
-                }
-                let resto = 1.0 - i as f32 / 6.0;
-                let radio = 0.2 + 0.06 * i as f32;
-                malla.halo(camara, atras(lejos), radio, [0.55, 0.55, 0.58], 0.4 * resto);
-            }
             continue;
         }
         if d.misil {
@@ -3462,7 +3479,7 @@ impl Escena {
         let suyas = MODELOS.map(|m| (m.piezas(), true)).into_iter();
         let suyas = suyas.chain(corbetas::modelos::MODELOS.map(|m| (m.piezas(), true)));
         let torretas = corbetas::torretas::partes().iter().map(|p| (&p[..], true));
-        let suyas = suyas.chain(torretas);
+        let suyas = suyas.chain(torretas).chain([(cohetes::piezas(), true)]);
         for (piezas, medidas) in enemigas.map(|p| (p, false)).chain(suyas) {
             let (piezas, detalles) = malla_de_la_nave(piezas, medidas);
             let mut malla = Buffer::new(gl)?;
@@ -3682,6 +3699,7 @@ impl Escena {
                 .collect(),
             naves: (estampas_de_naves(mundo, camara, zona.aspect_ratio()).into_iter())
                 .chain(estampas_de_corbetas(mundo, &self.corbetas, camara.ojo))
+                .chain(estampas_de_cohetes(mundo, camara, zona.aspect_ratio()))
                 .chain(estampa_del_jugador(mundo, &self.ficha))
                 .collect(),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio()),

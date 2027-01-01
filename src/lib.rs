@@ -8,6 +8,7 @@ mod capitales;
 mod casco;
 mod caza;
 mod chapa;
+mod cohetes;
 mod config;
 mod configurador;
 mod construcciones;

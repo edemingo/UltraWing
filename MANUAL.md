@@ -727,7 +727,7 @@ dos distintos, al azar.
 - **Cuatro cañones delanteros,** que disparan a la vez a donde vas a estar. Si llevas escudo, le quitan 3 puntos entre los cuatro,
   con disparos rosas. Si no, 3 de vida, con disparos naranjas.
 - **Dos lanzaderas de cohetes** en el lomo, de cuatro cohetes cada una. Lanza una y luego la otra, y tardan 5 segundos en recargarse.
-  Van rectos, como los de las [torres de cohetes](#torres-de-cohetes), y cada uno quita 1.
+  Van rectos, como los de las [torres de cohetes](#torres-de-cohetes), y cada uno quita 1. También se derriban de un disparo.
 - **Seis torretas** que giran y te siguen por su cuenta: dos en cada costado, con dos cañones cada una, y dos cúpulas de tres
   cañones en el centro, una en el lomo y otra en la panza. Las de los costados no llegan a apuntar hacia delante: son las que usan de
   perfil. Cada una dispara una vez cada 2 segundos y quita 1 entre todos sus cañones, de escudo o de vida. Cuando se quema la
@@ -1526,6 +1526,10 @@ cubierta, en los bordes y entre las Torres, y otras seis por los costados y la p
 - **Los cohetes no te siguen:** van rectos, y más despacio que los rayos: 11 huecos por segundo en vez de 18. Pero la torre
   calcula por dónde vas a pasar, contando tu velocidad y también cómo estás girando, y los lanza ahí. Salen en paralelo,
   cada uno de su tubo, así que de una salva te dan unos cuantos y no todos.
+- **Cómo son:** un tubo blanco, largo y estrecho, con la cabeza redonda, un aro naranja y detrás la misma llama que los cazas. Se les ven
+  las cabezas en los tubos mientras no salen.
+- **Se pueden derribar:** un disparo cualquiera, también el más flojo, acaba con un cohete: revienta en el aire, sin hacerte nada, y el
+  disparo se gasta. Basta con que pase a menos de 0,3 huecos de él (`derribo-cohetes`).
 - **Qué quitan:** cada cohete, 1 punto. Del escudo, si lo tienes en pie; si no, de la vida.
 - **Hasta dónde ve:** 24 huecos, y lanza a 22: un 20 % menos que las Torres. Cuando la dejas atrás aún te lanza durante medio segundo.
 - **Gira entera:** no tiene frente. Le basta con que tú la tengas delante, vengas por donde vengas.
@@ -1537,7 +1541,7 @@ cubierta, en los bordes y entre las Torres, y otras seis por los costados y la p
 | --- | --- |
 | ![Una salva de cohetes sale hacia la nave](capturas/cohetes-salva.jpg) | ![Una torre de cohetes con grietas y una sola lanzadera](capturas/cohetes-rota.jpg) |
 
-**Cómo vencerla:** cambia de rumbo cuando veas salir la salva, porque los cohetes van adonde ibas. Con una lanzadera rota ya
+**Cómo vencerla:** cambia de rumbo cuando veas salir la salva, porque los cohetes van adonde ibas, o derriba los que vengan hacia ti. Con una lanzadera rota ya
 solo dispara la mitad.
 
 Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
@@ -1556,6 +1560,7 @@ Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 | **Reload time** | `espera-lanzacohetes` | Los segundos que tarda en recargarse cada lanzadera | 0,2 a 60 | 3 |
 | **Rocket speed** | `velocidad-cohetes` | Los huecos por segundo de un cohete | 3 a 30 | 11 |
 | **Aim correction** | `correccion-cohetes` | Lo que corrige el tiro, de cada cien. Con 0 apunta adonde estás | 0 a 100 | 100 |
+| **Shooting them down** | `derribo-cohetes` | A cuántos huecos de un cohete tiene que pasar un disparo tuyo para derribarlo. También los de las corbetas. Con 0 no se pueden derribar | 0 a 1 | 0,3 |
 | **Damage** | `dano-lanzacohetes` | La vida que quita cada cohete, sin tu escudo | 0 a 20 | 1 |
 | **Shield damage** | `dano-rompescudos-lanzacohetes` | Lo que le quita a tu escudo | 1 a 50 | 1 |
 | **Shield** | `escudo-lanzacohetes` | Los puntos de su escudo | 0 a 200 | 5 |

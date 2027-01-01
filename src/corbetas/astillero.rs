@@ -389,7 +389,7 @@ impl Astillero {
             ];
             t.push(tubo(SOMBRA, p, 8, &[[z - 0.008, 0.016], [z, 0.016]]));
             t.push(tubo(
-                ROJO,
+                BLANCO,
                 p,
                 8,
                 &[[z - 0.012, 0.0085], [z - 0.004, 0.0085]],

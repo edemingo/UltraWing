@@ -5,6 +5,7 @@ use super::cohetes::{LADO, TUBOS, tubo as sitio_de_tubo};
 use super::piezas::{
     BASE, CABINA, Obra, Pieza, Tono, caja, de_frente, entre, ochavada, perfil, prisma, regular,
 };
+use crate::cohetes::RADIO;
 use crate::mates::*;
 use crate::mecha::piezas::{Poligonos, unir};
 use std::f32::consts::PI;
@@ -213,21 +214,17 @@ fn cabeza(obra: &mut Obra, cual: usize, lado: f32) {
         );
         // El cohete, que se ve mientras no ha salido.
         let desde = obra.cuantas();
-        obra.fina(
-            hueso,
-            Tono::Blanco,
-            redondo(sitio, [fondo - 0.02, fondo + 0.02], [0.125; 2]),
-        );
-        obra.pon(
-            hueso,
-            Tono::Carga,
-            redondo(sitio, [fondo + 0.02, fondo + 0.17], [0.125, 0.09]),
-        );
-        obra.pon(
-            hueso,
-            Tono::Carga,
-            redondo(sitio, [fondo + 0.17, fondo + 0.28], [0.09, 0.022]),
-        );
+        // Asoma la cabeza, con su aro.
+        let tramos = [
+            (Tono::Blanco, [0.0, 0.19], [1.0, 1.0]),
+            (Tono::Carga, [0.1, 0.12], [1.03, 1.03]),
+            (Tono::Blanco, [0.19, 0.213], [1.0, 0.87]),
+            (Tono::Blanco, [0.213, 0.236], [0.87, 0.3]),
+        ];
+        for (tono, z, radios) in tramos {
+            let tramo = redondo(sitio, z.map(|z| fondo + z), radios.map(|r| r * RADIO));
+            obra.pon(hueso, tono, tramo);
+        }
         obra.es_cohete(desde, cual * TUBOS + tubo);
     }
     // Cada una, a su lado.
@@ -249,7 +246,7 @@ mod tests {
             assert!(volumen > 1e-6, "{i} {:?} {volumen}", pieza.tono);
         }
         let total: usize = piezas().iter().map(|p| p.triangulos.len()).sum();
-        assert!((1500..4000).contains(&total), "{total}");
+        assert!((1500..4500).contains(&total), "{total}");
     }
 
     #[test]

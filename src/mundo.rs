@@ -3,6 +3,7 @@
 use crate::armas::{AUXILIARES, Arma, Arsenal, Auxiliar, Ayuda, PREMIOS, Premio, UN_DISPARO};
 use crate::casco::{self, Plano};
 use crate::caza::{Modelo as ModeloDeCaza, alrededor, reparto};
+use crate::cohetes;
 use crate::config::{Clase, Config};
 use crate::construcciones::Lleva;
 use crate::corbetas::{self, Corbeta};
@@ -2466,6 +2467,7 @@ impl Mundo {
     fn mover_disparos(&mut self, segundos: f32) {
         let (columnas, filas) = (self.tablero.columnas, self.tablero.filas);
         let mut disparos = std::mem::take(&mut self.disparos);
+        self.derribar_cohetes(&mut disparos, segundos);
         disparos.retain_mut(|d| {
             d.vida -= segundos;
             let pasos = (d.rapidez * segundos / PASO).ceil().max(1.0) as usize;
@@ -2489,6 +2491,46 @@ impl Mundo {
         // Volver a empezar puede haber dejado alguno nuevo.
         disparos.append(&mut self.disparos);
         self.disparos = disparos;
+    }
+
+    /// Un disparo cualquiera del jugador que se cruza con un cohete lo derriba, y se acaba en él.
+    fn derribar_cohetes(&mut self, disparos: &mut Vec<Disparo>, segundos: f32) {
+        // Lo que avanzan uno hacia el otro entre dos miradas.
+        const TRECHO: f32 = 0.1;
+        let margen = self.config.cohetes.margen;
+        if margen <= 0.0 || !disparos.iter().any(|d| d.cohete) {
+            return;
+        }
+        let (mut cohetes, mut otros): (Vec<_>, Vec<_>) =
+            std::mem::take(disparos).into_iter().partition(|d| d.cohete);
+        otros.retain(|d| {
+            if d.dano.is_some() {
+                return true;
+            }
+            let cae = cohetes.iter().position(|c| {
+                let avanza = |d: &Disparo| por(d.rumbo, d.rapidez * segundos);
+                let (suyo, mio) = (avanza(c), avanza(d));
+                let acerca = largo(resta(mio, suyo));
+                if largo(resta(d.sitio, c.sitio)) > acerca + cohetes::MEDIO + margen {
+                    return false;
+                }
+                let pasos = (acerca / TRECHO).ceil().max(1.0) as usize;
+                (0..=pasos).any(|i| {
+                    let k = i as f32 / pasos as f32;
+                    let [yo, el] = [(d.sitio, mio), (c.sitio, suyo)]
+                        .map(|(sitio, va)| suma(sitio, por(va, k)));
+                    // A través de un muro, no.
+                    cohetes::lejos(yo, el, c.rumbo) < margen && se_ven(&self.tablero, d.sitio, el)
+                })
+            });
+            if let Some(i) = cae {
+                let sitio = cohetes.swap_remove(i).sitio;
+                self.estallar_cohete(sitio);
+            }
+            cae.is_none()
+        });
+        otros.append(&mut cohetes);
+        *disparos = otros;
     }
 
     /// Los enemigos por los que pasa cerca un disparo del jugador reaccionan como si les diera,
@@ -2656,7 +2698,7 @@ impl Mundo {
         true
     }
 
-    /// Un cohete que da en algo: una explosión pequeña, solo a la vista.
+    /// Un cohete que da en algo, o que derriban: una explosión pequeña, solo a la vista.
     fn estallar_cohete(&mut self, sitio: V3) {
         self.destello(sitio, FUEGO, 0.9);
         self.particulas(sitio, [0.0; 3], FUEGO, 8);
@@ -7372,6 +7414,71 @@ mod tests {
         }
         pasar(&mut m, 2.0, Ordenes::default());
         assert!(m.vida < vida && m.barrera < 1.0);
+    }
+
+    #[test]
+    fn un_disparo_cualquiera_derriba_un_cohete() {
+        // Los que vienen de frente, y uno que se cruza.
+        for (rumbo, lado, margen, cae) in [
+            ([1.0, 0.0, 0.0], 0.0, 0.3, true),
+            ([1.0, 0.0, 0.0], 0.25, 0.3, true),
+            ([1.0, 0.0, 0.0], 0.45, 0.3, false),
+            ([1.0, 0.0, 0.0], 0.0, 0.0, false),
+            ([0.0, 0.0, 1.0], 0.0, 0.3, true),
+        ] {
+            for de_corbeta in [false, true] {
+                let mut m = con_cohetes(20.0, |_| ());
+                m.config.cohetes.margen = margen;
+                m.enemigos.clear();
+                m.corbetas.clear();
+                let yo = [20.0, 3.0, 30.5];
+                m.cuerpo.poner(yo);
+                let vida = m.vida;
+                let cruce = [14.0, 3.0, 30.5 + lado];
+                // A los mismos segundos del cruce los dos.
+                let mira = Mira {
+                    ojo: yo,
+                    rayo: [-1.0, 0.0, 0.0],
+                    hasta: 30.0,
+                };
+                let mio = Disparo::que_entra(yo, &mira, 0);
+                let tarda = 6.0 / mio.rapidez;
+                let desde = suma(cruce, por(rumbo, -11.0 * tarda));
+                let mut suyo = Disparo::enemigo(desde, cruce, FUEGO, 1);
+                (suyo.cohete, suyo.rapidez) = (true, 11.0);
+                suyo.tamano = if de_corbeta { 1.4 } else { 1.0 };
+                m.disparos = vec![mio, suyo];
+                let pasa = (1.3 * tarda / DT) as usize;
+                for _ in 0..pasa {
+                    m.mover_disparos(DT);
+                }
+                let quedan = m.disparos.iter().filter(|d| d.cohete).count();
+                assert_eq!(quedan == 0, cae, "{rumbo:?} {lado} {margen}");
+                if cae {
+                    // El disparo se queda en él, y a quien dispara no le pasa nada.
+                    assert!(m.disparos.is_empty() && m.vida == vida);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn un_cohete_no_se_derriba_a_traves_de_un_muro() {
+        for (mapa, cae) in [("", true), ("2,1-5", false)] {
+            let mut m = con_torres(mapa, 5, 0, [4.5, 2.5]);
+            let [yo, el] = [[2.6, 0.5, 2.5], [1.4, 0.5, 2.5]];
+            assert_eq!(se_ven(&m.tablero, yo, el), cae, "{mapa}");
+            let mira = Mira {
+                ojo: yo,
+                rayo: [-1.0, 0.0, 0.0],
+                hasta: 30.0,
+            };
+            let mut suyo = Disparo::enemigo(el, yo, FUEGO, 1);
+            suyo.cohete = true;
+            let mut disparos = vec![Disparo::que_entra(yo, &mira, 0), suyo];
+            m.derribar_cohetes(&mut disparos, 0.02);
+            assert_eq!(disparos.is_empty(), cae, "{mapa}");
+        }
     }
 
     #[test]

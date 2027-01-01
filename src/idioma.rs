@@ -663,6 +663,8 @@ const TEXTOS: &[(&str, &str)] = &[
     ("Reload time", "Tiempo de recarga"),
     ("How long each launcher needs to reload once it is empty.", "Lo que tarda cada lanzadera en recargarse cuando se queda vacía."),
     ("Rocket speed", "Velocidad de los cohetes"),
+    ("Shooting them down", "Derribar los cohetes"),
+    ("How close to a rocket one of your shots has to pass to bring it down. The corvettes' too. With 0 they can't be shot down.", "A cuánto de un cohete tiene que pasar un disparo tuyo para derribarlo. También los de las corbetas. Con 0 no se pueden derribar."),
     ("They fly straight and don't follow you. Laser shots fly at 18.", "Van rectos y no te siguen. Los disparos láser van a 18."),
     ("Aim correction", "Corrección de tiro"),
     ("How well they aim where you are going to be, turns included. At 0 % they aim where you are.", "Lo bien que apuntan adonde vas a estar, contando tus giros. Con 0 % apuntan adonde estás."),
