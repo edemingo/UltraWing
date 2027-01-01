@@ -530,23 +530,6 @@ impl Astillero {
         );
     }
 
-    /// Las palas que se ven dentro de un motor, y su pareja.
-    pub fn turbina(&mut self, [x, y, z]: V3, r: f32) {
-        let mut t = vec![
-            tubo(NEGRO, [x, y], 20, &[[z, r], [z + 0.02, r]]),
-            tubo(SOMBRA, [x, y], 12, &[[z - 0.05, r * 0.1], [z, r * 0.3]]),
-        ];
-        for i in 0..12 {
-            let (s, c) = (i as f32 * std::f32::consts::TAU / 12.0).sin_cos();
-            let (a, b) = (
-                [x + r * 0.25 * c, y + r * 0.25 * s, z - 0.01],
-                [x + r * 0.95 * c, y + r * 0.95 * s, z - 0.004],
-            );
-            t.push(barra(MAQUINA, a, b, 0.007));
-        }
-        self.poner(true, true, t);
-    }
-
     /// Una rejilla que tapa un morro plano: su altura y sus medios.
     pub fn frente_oscuro(&mut self, [y, w, alto]: V3, z: f32, semilla: usize) {
         self.cajas(&[(

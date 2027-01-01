@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.55.1 PUBLICADA (2027-01-02), nada a medias: la corbeta Barracuda, más baja, con la cabina pequeña y sin motores laterales.** Todo en [[ultrawing-corbetas]].
+
 **v1.55.0 PUBLICADA (2027-01-01), nada a medias: cada corbeta con su configuración, en la sección ENEMY CORVETTES de SETUP.** Todo en [[ultrawing-corbetas]].
 
 **v1.54.0 PUBLICADA (2027-01-01), nada a medias: los daños se ven con chispas y humo, del color que se elija.** Todo en [[ultrawing-danos]].

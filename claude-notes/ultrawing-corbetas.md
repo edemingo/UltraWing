@@ -32,3 +32,5 @@ Pidió (2026-12-31) dos corbetas, una a cada lado de la nave capital: quietas ha
 - El daño de los cañones del morro es el de los cuatro juntos: con menos, la parte que toca.
 - El menú lateral de SETUP tiene 8 secciones de 40 de alto: otra más no cabe con GENERAL abierta (702 de 708).
 - Capturas: `menus.sh` (todas las de SETUP) y `menos.sh`, en `claude-notes/herramientas/corbetas/`.
+
+**v1.55.1: la Barracuda, afinada (2027-01-02).** Con las láminas delante pidió: la cabina un 70 % más pequeña, sin los motores de los costados y un 30 % más baja. Se hizo tal cual (cabina al 30 % de largo y ancho; altura total con las cúpulas, 30 % menos). Decisiones mías, contadas: las torretas de atrás, que iban sobre los motores, pasan al casco; las lanzaderas, delante de la cúpula. Dijo que **en esa tarea** no hacía falta aprobar el diseño; no vale para las siguientes. Puede pedir retoques de otras corbetas.
