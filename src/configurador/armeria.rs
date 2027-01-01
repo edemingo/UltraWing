@@ -25,6 +25,7 @@ impl Dueno {
     fn principales(self) -> usize {
         match self {
             Self::Nave(_) => HUECOS,
+            Self::Enemigo(tipo) if tipo.con_rafaga() => 2,
             _ => 1,
         }
     }
@@ -90,7 +91,10 @@ impl Dueno {
         }
         let arma = match self {
             Self::Nave(nave) => config.fichas[nave as usize].principales[hueco],
-            Self::Enemigo(tipo) => config.clases[tipo as usize].principal,
+            Self::Enemigo(tipo) => {
+                let suyas = &config.clases[tipo as usize];
+                [suyas.principal, suyas.segunda][hueco]
+            }
             Self::Caza(modelo) => config.cazas[modelo as usize].clase.principal,
         };
         arma.map(Pieza::Principal)
@@ -147,7 +151,7 @@ impl Pieza {
         }
     }
 
-    /// Lo que hace en la de un caza, que tiene su propio ritmo.
+    /// Lo que hace en la de un caza o de un tanque bípedo, que tienen su propio ritmo.
     fn para_que_un_caza(self) -> &'static str {
         match self {
             Self::Principal(Arma::Rapida) => "Small, quick shots.",
@@ -292,6 +296,15 @@ impl Configurador {
                     && ["espera-", "atacantes"]
                         .iter()
                         .any(|n| ajuste.nombre.starts_with(n));
+                // Los de la ráfaga de un tanque, con la suya.
+                let de_rafaga = (ajuste.nombre.contains("rafaga-"))
+                    .then(|| elegida.is_some() && self.hueco == 1);
+                if let Some(se_ve) = de_rafaga {
+                    return se_ve.then(|| {
+                        abajo += 1;
+                        (DEL_ARMA + (abajo - 1) as f32 * super::ALTO, ajuste)
+                    });
+                }
                 if arma.is_none() && !ritmo {
                     arriba += 1;
                     return Some((fila(arriba - 1) + baja, ajuste));
@@ -332,7 +345,13 @@ impl Configurador {
                 format!("{} · {}", t("Main weapons"), crate::juego::TECLA_ARMAS),
                 format!("{} · {}", t("Auxiliaries"), crate::juego::TECLA_AUXILIARES),
             ],
-            _ => ["Main weapon", "Auxiliaries"].map(|n| t(n).to_owned()),
+            _ => {
+                let suya = match dueno.principales() {
+                    1 => "Main weapon",
+                    _ => "Main weapon and burst",
+                };
+                [suya, "Auxiliaries"].map(|n| t(n).to_owned())
+            }
         };
         l.escribe(ui, (290.0, 241.0), 14.0, Color32::WHITE, &principales);
         if dueno.con_auxiliares(&self.config) {
@@ -380,7 +399,8 @@ impl Configurador {
         let tecla = match (dueno, auxiliar) {
             // El orden en el que se van pasando.
             (Dueno::Nave(_), auxiliar) => (auxiliar.unwrap_or(hueco) + 1).to_string(),
-            (_, None) => String::new(),
+            (_, None) if dueno.principales() == 1 => String::new(),
+            (_, None) => t(["Main", "Burst"][hueco]).to_owned(),
             (_, Some(i)) => t(["First", "Second"][i]).to_owned(),
         };
         let nombre = pieza.map_or(t("Empty slot"), |p| t(p.nombre()));
@@ -592,7 +612,7 @@ impl Configurador {
                 let huecos = self.config.fichas[nave as usize].principales;
                 self.poner_armas(nave, hueco, fichas::colocar(huecos, hueco, arma));
             }
-            (Pieza::Principal(arma), _) => self.poner_principal(dueno, Some(arma)),
+            (Pieza::Principal(arma), _) => self.poner_principal(dueno, hueco, Some(arma)),
         }
     }
 
@@ -609,7 +629,7 @@ impl Configurador {
                 huecos[hueco] = None;
                 self.poner_armas(nave, hueco, huecos);
             }
-            _ => self.poner_principal(dueno, None),
+            _ => self.poner_principal(dueno, hueco, None),
         }
     }
 
@@ -622,11 +642,13 @@ impl Configurador {
         self.elegir_hueco(hueco);
     }
 
-    fn poner_principal(&mut self, dueno: Dueno, arma: Option<Arma>) {
+    fn poner_principal(&mut self, dueno: Dueno, hueco: usize, arma: Option<Arma>) {
         if let Some(clase) = dueno.clase(&mut self.config) {
-            clase.principal = arma;
+            // La misma no va en los dos.
+            let suyas = fichas::colocar_o_quitar([clase.principal, clase.segunda], hueco, arma);
+            [clase.principal, clase.segunda] = suyas;
         }
-        self.elegir_hueco(0);
+        self.elegir_hueco(hueco);
     }
 
     fn elegir_hueco(&mut self, hueco: usize) {
@@ -670,6 +692,7 @@ impl Configurador {
             _ => {
                 let para_que = match dueno {
                     Dueno::Caza(_) => Pieza::para_que_un_caza,
+                    Dueno::Enemigo(tipo) if tipo.con_rafaga() => Pieza::para_que_un_caza,
                     _ => Pieza::para_que_un_enemigo,
                 };
                 lineas.extend(pieza.map(|p| t(para_que(p)).to_owned()));

@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.47.0 PUBLICADA (2027-01-01), nada a medias: dos mechas nuevos, el tanque bípedo y el bípedo pesado.** Todo en [[ultrawing-tanques-bipedos]].
+
 **v1.46.0 PUBLICADA (2026-12-31), nada a medias: la Falcon nueva, de su foto.** Todo en [[ultrawing-naves-1-43]].
 
 **v1.45.1 PUBLICADA (2026-12-31), nada a medias: dos corbetas de escolta por nave capital, 16 veces la nave del jugador.** Todo en [[ultrawing-corbetas]].

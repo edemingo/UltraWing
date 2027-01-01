@@ -37,24 +37,24 @@ El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con e
 
 ## Enemigos
 
-| Nivel | Aerodeslizadores | Mechas | Mechas ligeros | Cazas | Torres | Torres de cohetes | Total |
-|---|---|---|---|---|---|---|---|
-| 1 | 14 | 24 | 6 | 6 | 10 | 6 | 66 |
-| 2 | 14 | 26 | 6 | 6 | 10 | 6 | 68 |
-| 3 | 14 | 28 | 6 | 8 | 10 | 6 | 72 |
-| 4 | 16 | 28 | 6 | 8 | 10 | 6 | 74 |
-| 5 | 16 | 32 | 6 | 8 | 10 | 6 | 78 |
-| 6 | 18 | 30 | 6 | 12 | 10 | 6 | 82 |
-| 7 | 18 | 30 | 6 | 14 | 10 | 6 | 84 |
-| 8 | 18 | 32 | 6 | 18 | 10 | 6 | 90 |
-| 9 | 20 | 30 | 6 | 24 | 10 | 6 | 96 |
-| 10 | 20 | 32 | 6 | 30 | 10 | 6 | 104 |
-| 11 | 24 | 32 | 6 | 32 | 10 | 6 | 110 |
+| Nivel | Aerodeslizadores | Mechas | Mechas ligeros | Tanques bípedos | Bípedos pesados | Cazas | Torres | Torres de cohetes | Total |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 14 | 24 | 6 | 4 | 2 | 6 | 10 | 6 | 72 |
+| 2 | 14 | 26 | 6 | 4 | 2 | 6 | 10 | 6 | 74 |
+| 3 | 14 | 28 | 6 | 4 | 2 | 8 | 10 | 6 | 78 |
+| 4 | 16 | 28 | 6 | 4 | 2 | 8 | 10 | 6 | 80 |
+| 5 | 16 | 32 | 6 | 4 | 2 | 8 | 10 | 6 | 84 |
+| 6 | 18 | 30 | 6 | 4 | 2 | 12 | 10 | 6 | 88 |
+| 7 | 18 | 30 | 6 | 4 | 2 | 14 | 10 | 6 | 90 |
+| 8 | 18 | 32 | 6 | 4 | 2 | 18 | 10 | 6 | 96 |
+| 9 | 20 | 30 | 6 | 4 | 2 | 24 | 10 | 6 | 102 |
+| 10 | 20 | 32 | 6 | 4 | 2 | 30 | 10 | 6 | 110 |
+| 11 | 24 | 32 | 6 | 4 | 2 | 32 | 10 | 6 | 116 |
 
-La mitad de los aerodeslizadores, los mechas, los mechas ligeros y los cazas va por fuera de la cubierta, por los costados y la panza.
+La mitad de los aerodeslizadores, los mechas, los mechas ligeros, los tanques bípedos y los cazas va por fuera de la cubierta, por los costados y la panza.
 
-Los mechas ligeros son 6 en todos los niveles: tampoco los dicen los mapas, sino la configuración (`ligeros`). Un mapa puede poner los
-suyos en SETUP › LEVELS.
+Los mechas ligeros son 6 en todos los niveles, los tanques bípedos, 4, y los bípedos pesados, 2: tampoco los dicen los mapas, sino la
+configuración (`ligeros`, `bipedos` y `acorazados`). Un mapa puede poner los suyos en SETUP › LEVELS.
 
 Las Torres salen siempre: son 10 en la cubierta de todos los niveles, y otras 12 por los costados y la panza que no están en
 la tabla (`torres-fuera`). No las dicen los mapas, sino la
@@ -68,6 +68,8 @@ Todos llevan además un escudo de 10 puntos, y las torres de cohetes de 5, que h
 |---|---|---|---|---|
 | Aerodeslizador | Amarillo o rojo, según el modelo | 3 | 1 | Vuela a cualquier altura, hasta el techo del juego, y se para en el aire a apuntarte. Patrulla y persigue. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas. Si le disparas, huye y se esconde |
 | Mecha | Naranja | 4 | 1 | Un robot que patrulla sin parar una zona, trepa por las construcciones y salta de una a otra, o anda por los costados y la panza. Primero gasta tu escudo, después te frena, y cuando ya vas lento quita placas: la boca del cañón lo avisa con su color. Trepando no dispara. No alcanza a quien tiene justo encima |
+| Tanque bípedo | Gris claro | 5 | 2 el cañón, 1 la ráfaga | Una torreta con un cañón enorme sobre dos patas de pájaro. Dispara una vez con el cañón y después una ráfaga de 4 por otra boca, y con el rompescudos mientras tienes el escudo. Anda a la mitad de velocidad que los demás, y también trepa y salta |
+| Bípedo pesado | Gris azulado | 13 | 3 el cañón, 1 la ráfaga | Lo mismo, entre dos escudos largos: más lento, aguanta y pega más, y su ráfaga es de 6. Ni trepa ni salta |
 | Caza | Rojo | 7 | 2 | Vuela alrededor de lo que defiende. Si te ve te persigue y te dispara, y al llegar cerca se aparta y vuelve a empezar. Gira más despacio que tu nave. Si le disparas sin que te vea, va a buscarte |
 | Torre | Gris azulado | 43 | 2 | Una torre enorme, quieta: hay cinco en cada borde de la cubierta, y otras por los costados y la panza. Cada 1,2 segundos dispara a quien tiene delante. Con 5 disparos se le rompe el cañón y deja de hacerlo |
 | Torre de cohetes | Verde oliva | 21 | 1 cada cohete | Baja, con cuatro patas y dos lanzaderas de diez cohetes. Lanza con una y después con la otra, y cada una se recarga en 3 segundos. Los cohetes van rectos y despacio, pero hacia donde vas a estar. Con 3 disparos se le rompe una lanzadera |

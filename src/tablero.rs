@@ -1682,9 +1682,9 @@ mod tests {
                 let clases = config.clases.each_ref().map(|c| c.cuantos);
                 let cuantos = clases.iter().sum();
                 // La ficha de los niveles dice los mismos.
-                let [a, b, c, f, g, h] = clases;
+                let [a, b, c, f, g, h, p, q] = clases;
                 let fila = format!(
-                    "| {} | {a} | {b} | {h} | {c} | {f} | {g} | {cuantos} |",
+                    "| {} | {a} | {b} | {h} | {p} | {q} | {c} | {f} | {g} | {cuantos} |",
                     i + 1
                 );
                 assert!(ficha.contains(&fila), "{fila}");

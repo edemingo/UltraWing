@@ -757,7 +757,7 @@ impl Mundo {
                 _ => config.de_mecha(tipo).fuera,
             };
             let hay_fuera = match tipo {
-                Tipo::Mecha | Tipo::Ligero => tablero.fuera.is_some(),
+                _ if tipo.es_mecha() => tablero.fuera.is_some(),
                 _ => !(de_fuera.is_empty() && rondas.is_empty()),
             };
             let mut todos = multiplicados(clase);
@@ -1996,7 +1996,9 @@ impl Mundo {
             }
             let frenado = self.config.freno == 0.0 || self.freno.tiempos().is_some();
             let con_escudo = self.barrera >= 1.0;
-            let va = e.va_a_disparar(con_escudo, frenado);
+            // De una ráfaga no avisa.
+            let va = (e.va_a_disparar(con_escudo, frenado))
+                .filter(|t| !(e.de_la_rafaga() && matches!(t, Tiro::Dano(..))));
             if let Some(mecha) = &mut e.cuerpo.mecha {
                 mecha.carga = va.map(|tiro| match tiro {
                     Tiro::Dano(..) => COLOR_DANO,
@@ -2004,7 +2006,7 @@ impl Mundo {
                     Tiro::Frena => self.config.ficha().color_ralentizador,
                 });
                 let ruidos = std::mem::take(&mut mecha.ruidos);
-                let tono = if mecha.talle.ligero { 1.45 } else { 1.0 };
+                let tono = mecha.talle.tono;
                 self.ruidos_de_mecha(&ruidos, e.cuerpo.suelo(), tono);
             }
             if let (true, Some(jugador), Tipo::Lanzacohetes) = (dispara, jugador, e.tipo) {
@@ -2015,7 +2017,12 @@ impl Mundo {
                 if let Some(a) = &mut e.aerodeslizador {
                     a.cambiar_de_canon();
                 }
-                let mut boca = e.boca();
+                let dano = |t| matches!(t, Some(Tiro::Dano(..)));
+                let rafaga = e.de_la_rafaga() && dano(e.le_conviene(con_escudo, frenado));
+                let mut boca = match rafaga {
+                    true => e.cuerpo.boca_de_rafaga(),
+                    false => e.boca(),
+                };
                 let centro = e.cuerpo.centro();
                 let pasa = largo(resta(jugador.centro, centro)) < largo(resta(boca, centro));
                 if pasa || self.tablero.choca(boca) {
@@ -2059,8 +2066,15 @@ impl Mundo {
                         self.destello(suma(*sale, por(caza.frente(), 0.6)), e.color, 0.5);
                     }
                     if let Some(mecha) = &mut e.cuerpo.mecha {
-                        mecha.retroceder();
-                        disparo.tamano = if mecha.talle.ligero { 1.0 } else { 1.3 };
+                        // El cañón solo retrocede con lo suyo.
+                        if !rafaga {
+                            mecha.retroceder();
+                        }
+                        disparo.tamano = match e.tipo {
+                            Tipo::Ligero => 1.0,
+                            Tipo::Acorazado => 1.5,
+                            _ => 1.3,
+                        };
                         self.destello(*sale, color, 0.7);
                     }
                     if let Tiro::Dano(Arma::Tridente, dano) = tiro {
@@ -2100,7 +2114,13 @@ impl Mundo {
                     Tiro::Rompe(_) => Sonido::RompescudosEnemigo,
                     Tiro::Frena => Sonido::RalentizadorEnemigo,
                 };
-                let tono = if e.tipo == Tipo::Ligero { 1.3 } else { 1.0 };
+                let tono = match e.tipo {
+                    _ if rafaga => 1.6,
+                    Tipo::Ligero => 1.3,
+                    Tipo::Bipedo => 0.8,
+                    Tipo::Acorazado => 0.65,
+                    _ => 1.0,
+                };
                 self.suena(sonido, boca, tono);
             }
         }
@@ -3366,11 +3386,11 @@ mod tests {
         Config {
             trepa_tanques: 0.0,
             salto_tanques: 0.0,
-            ligeros: crate::config::DeMecha {
+            otros_mechas: (Config::default().otros_mechas).map(|m| crate::config::DeMecha {
                 trepa: 0.0,
                 salto: 0.0,
-                ..Config::default().ligeros
-            },
+                ..m
+            }),
             ..Config::default().sin_escudos()
         }
     }
@@ -3384,7 +3404,7 @@ mod tests {
         config
     }
 
-    const MECHAS: [Tipo; 2] = [Tipo::Mecha, Tipo::Ligero];
+    const MECHAS: [Tipo; 4] = [Tipo::Mecha, Tipo::Ligero, Tipo::Bipedo, Tipo::Acorazado];
 
     /// Un mundo de 11 x 11 con un mecha que trepa y salta.
     fn con_mecha(tipo: Tipo, mapa: &str, sitio: [f32; 2]) -> Mundo {
@@ -3556,6 +3576,19 @@ mod tests {
             m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.config.ficha().dano);
             pasar(&mut m, 1.0, Ordenes::default());
             assert_eq!(m.fin(), Some(Final::Victoria));
+        }
+    }
+
+    #[test]
+    fn los_tanques_bipedos_aguantan_lo_que_dice_el_menu() {
+        for (tipo, tiros) in [(Tipo::Bipedo, 5), (Tipo::Acorazado, 13)] {
+            let mut m = con_enemigo("", tipo, [5.5, 2.5]);
+            assert_eq!(tipo.aguanta(crate::caza::Modelo::Dagger, &m.config), tiros);
+            for _ in 0..tiros {
+                assert_eq!(m.enemigos.len(), 1);
+                m.herir_enemigo(0, [0.0, 0.0, 1.0], [0.0; 3], m.config.ficha().dano);
+            }
+            assert!(m.enemigos.is_empty(), "{tipo:?}");
         }
     }
 
@@ -3735,13 +3768,13 @@ mod tests {
             config.cazas_fuera,
             config.aerodeslizadores_fuera,
             config.mechas_fuera,
-            config.ligeros.fuera,
-        ) = (0.0, 0.0, 0.0, 0.0);
+        ) = (0.0, 0.0, 0.0);
+        config.otros_mechas.iter_mut().for_each(|m| m.fuera = 0.0);
         let tablero = Tablero::new(&config, Some("")).unwrap();
         let mut m = Mundo::new(&config, tablero);
         let moviles = |m: &Mundo| m.enemigos.iter().filter(|e| !e.tipo.vigila()).count();
         let guardias = |m: &Mundo| m.enemigos.iter().filter(|e| e.guardia.is_some()).count();
-        assert_eq!(moviles(&m), 34);
+        assert_eq!(moviles(&m), 40);
         assert!(guardias(&m) >= 25, "{}", guardias(&m));
         // Sin ver a nadie, siguen cerca de lo suyo.
         m.config.sin_dano = true;
@@ -3776,7 +3809,7 @@ mod tests {
         let tablero = Tablero::new(&config, Some("")).unwrap();
         let mut m = Mundo::new(&config, tablero);
         // Los de la configuración, y las del casco: doce Torres y seis de cohetes.
-        assert_eq!((m.enemigos.len(), m.dianas.len()), (68, 5));
+        assert_eq!((m.enemigos.len(), m.dianas.len()), (74, 5));
         m.config.sin_dano = true;
         while !m.enemigos.is_empty() {
             pasar(&mut m, 1.0, Ordenes::default());
@@ -5132,15 +5165,25 @@ mod tests {
                 .count();
             m.sucesos.clear();
         }
-        assert!(anda > 600 && bien * 10 > anda * 6, "{bien} de {anda}");
+        assert!(
+            anda > 600 && bien * 10 > anda * 6,
+            "{tipo:?} {bien} de {anda}"
+        );
         alza.sort_by(f32::total_cmp);
         // El que pisa solo levanta un poco el talón, y pocas veces.
         let suela = alza[0];
         let casi = if tipo == Tipo::Ligero { 0.06 } else { 0.04 };
         assert!(alza[1080] < suela + casi && alza[1199] < suela + 0.13);
-        // Al ligero, que corre más, alguna vez se le va un poco.
-        let tope = if tipo == Tipo::Ligero { 0.12 } else { 0.05 };
-        assert!(quietos > 980 && resbala < tope, "{quietos} {resbala}");
+        // Al ligero, que corre más, alguna vez se le va un poco, y al bípedo, que tiene las patas cortas, casi nada.
+        let tope = match tipo {
+            Tipo::Ligero => 0.12,
+            Tipo::Bipedo => 0.07,
+            _ => 0.05,
+        };
+        assert!(
+            quietos > 980 && resbala < tope,
+            "{tipo:?} {quietos} {resbala}"
+        );
         // Entre dos y seis pasos por segundo; el ligero, hasta siete.
         let muchos = if tipo == Tipo::Ligero { 140 } else { 120 };
         assert!((40..=muchos).contains(&pasos), "{pasos}");
@@ -5187,10 +5230,56 @@ mod tests {
     }
 
     #[test]
+    fn los_tanques_bipedos_alternan_el_canon_con_la_rafaga_y_gastan_el_escudo() {
+        for tipo in [Tipo::Bipedo, Tipo::Acorazado] {
+            let config = solo_anda();
+            let suya = &config.clases[tipo as usize];
+            let (tiros, espera, ritmo) = (suya.rafaga, suya.espera, suya.ritmo);
+            let mut m = mundo("");
+            m.config = m.config.clone().con_ficha(|f| f.escudo = 10);
+            m.enemigos = vec![Enemigo::new(tipo, [5.5, 1.5], &config)];
+            m.total_enemigos = 1;
+            m.config.sin_dano = true;
+            // Cuándo sale cada uno, lo que hace, y si sale por la boca de la ráfaga.
+            let mut salen: Vec<(f32, Option<usize>, usize, bool)> = Vec::new();
+            for i in 0..(40.0 / DT) as usize {
+                // Hasta el segundo 15 tiene el escudo.
+                let r = i as f32 * DT;
+                m.barrera = if r < 15.0 { 10.0 } else { 0.0 };
+                // Lejos: si lo tuviera pegado, le daría en cuanto saliera.
+                m.cuerpo.poner([5.5, 5.0, 9.5]);
+                m.disparos.clear();
+                m.avanzar(DT, &Ordenes::default());
+                let c = &m.enemigos[0].cuerpo;
+                for d in &m.disparos {
+                    let [a, b] = [c.boca_de_rafaga(), c.boca()].map(|p| largo(resta(d.sitio, p)));
+                    salen.push((r, d.dano, d.rompe, a < b));
+                }
+            }
+            let corte = salen.partition_point(|s| s.0 < 15.0);
+            let (con, sin) = salen.split_at(corte);
+            assert!(con.len() > 2 && con.iter().all(|s| s.2 > 0), "{con:?}");
+            assert!(sin.len() > 2 * tiros && sin.iter().all(|s| s.2 == 0));
+            let [_, rapida, _, canon] = suya.danos;
+            for (i, s) in sin.iter().enumerate() {
+                let de_rafaga = i % (tiros + 1) > 0;
+                let dano = if de_rafaga { rapida } else { canon };
+                assert_eq!((s.1, s.3), (Some(dano), de_rafaga), "{tipo:?} {i}");
+                if i > 0 {
+                    let pasa = s.0 - sin[i - 1].0;
+                    let toca = if i % (tiros + 1) > 1 { ritmo } else { espera };
+                    assert!(pasa > toca - 0.02, "{tipo:?} {i} {pasa}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn el_mecha_trepa_hasta_la_azotea_y_mientras_no_dispara() {
         trepa_sin_disparar(Tipo::Mecha, 2.0..6.0);
         // El ligero, bastante más deprisa.
         trepa_sin_disparar(Tipo::Ligero, 1.0..3.6);
+        trepa_sin_disparar(Tipo::Bipedo, 2.0..7.0);
     }
 
     fn trepa_sin_disparar(tipo: Tipo, tarda: std::ops::Range<f32>) {
@@ -5226,6 +5315,7 @@ mod tests {
     fn el_mecha_salta_y_cae_de_pie_donde_cabe() {
         salta_y_cae_de_pie(Tipo::Mecha, 2.0..7.5);
         salta_y_cae_de_pie(Tipo::Ligero, 2.0..9.5);
+        salta_y_cae_de_pie(Tipo::Bipedo, 2.0..7.5);
     }
 
     fn salta_y_cae_de_pie(tipo: Tipo, salta: std::ops::Range<f32>) {
@@ -5261,12 +5351,13 @@ mod tests {
     #[test]
     fn el_mecha_ligero_es_mas_rapido_ve_mas_lejos_y_hace_menos_dano() {
         let c = Config::default();
-        let [pesado, ligero] = MECHAS.map(|t| &c.clases[t as usize]);
+        let dos = [Tipo::Mecha, Tipo::Ligero];
+        let [pesado, ligero] = dos.map(|t| &c.clases[t as usize]);
         assert!(ligero.lentitud < pesado.lentitud - 30.0);
         assert!((ligero.vision - 1.3 * pesado.vision).abs() < 1e-3);
         // El mismo disparo hace un 40 % menos, a la vida y al escudo, y se nota aunque el daño sea entero.
         for barrera in [0.0, 50.0] {
-            let quita = MECHAS.map(|tipo| {
+            let quita = dos.map(|tipo| {
                 let mut m = mundo("");
                 let e = Enemigo::new(tipo, [5.5, 2.5], &c);
                 (m.vida, m.barrera, m.escudo) = (50, barrera, 0.0);
@@ -5513,6 +5604,8 @@ mod tests {
         for clase in &mut config.clases {
             clase.cuantos = 3;
         }
+        config.clases[Tipo::Bipedo as usize].cuantos = 0;
+        config.clases[Tipo::Acorazado as usize].cuantos = 0;
         config.clases[Tipo::Ortoedro as usize].cuantos = 0;
         config.clases[Tipo::Lanzacohetes as usize].cuantos = 0;
         let tablero = Tablero::new(&config, None).unwrap();
@@ -7104,6 +7197,8 @@ mod tests {
                 (Tipo::Caza, 3),
                 (Tipo::Mecha, 6),
                 (Tipo::Ligero, 3),
+                (Tipo::Bipedo, 2),
+                (Tipo::Acorazado, 1),
             ] {
                 let suyos = m.enemigos.iter().filter(|e| e.tipo == tipo);
                 let fuera = suyos.filter(|e| e.fuera.is_some() || e.cuerpo.marco.is_some());
@@ -7437,6 +7532,8 @@ mod tests {
             (Tipo::Aerodeslizador, 0),
             (Tipo::Mecha, 1),
             (Tipo::Ligero, 1),
+            (Tipo::Bipedo, 1),
+            (Tipo::Acorazado, 1),
         ] {
             let mut m = con_hangares();
             m.enemigos.clear();

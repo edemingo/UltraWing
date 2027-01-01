@@ -558,6 +558,21 @@ pub fn colocar<T: Copy + PartialEq, const N: usize>(
     huecos
 }
 
+/// Lo mismo, o lo deja vacío si no hay nada que poner.
+pub fn colocar_o_quitar<T: Copy + PartialEq, const N: usize>(
+    mut huecos: [Option<T>; N],
+    hueco: usize,
+    que: Option<T>,
+) -> [Option<T>; N] {
+    match que {
+        Some(que) => colocar(huecos, hueco, que),
+        None => {
+            huecos[hueco] = None;
+            huecos
+        }
+    }
+}
+
 /// Los golpes por los que cuenta un daño en lo que solo cuenta golpes: uno normal vale por uno.
 pub fn golpes(dano: usize) -> usize {
     (dano / 2).max(1)

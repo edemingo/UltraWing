@@ -24,14 +24,14 @@ El tamaño va en huecos. Los edificios y los muros de los mapas solo salen con e
 
 ## Enemigos
 
-| Nivel | Aerodeslizadores | Mechas | Mechas ligeros | Cazas | Torres | Torres de cohetes | Total |
-|---|---|---|---|---|---|---|---|
-| 1 | 16 | 26 | 6 | 14 | 10 | 6 | 78 |
-| 2 | 16 | 26 | 6 | 18 | 10 | 6 | 82 |
-| 3 | 16 | 26 | 6 | 22 | 10 | 6 | 86 |
-| 4 | 18 | 26 | 6 | 26 | 10 | 6 | 92 |
-| 5 | 18 | 26 | 6 | 32 | 10 | 6 | 98 |
-| 6 | 20 | 30 | 6 | 38 | 10 | 6 | 110 |
+| Nivel | Aerodeslizadores | Mechas | Mechas ligeros | Tanques bípedos | Bípedos pesados | Cazas | Torres | Torres de cohetes | Total |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 16 | 26 | 6 | 4 | 2 | 14 | 10 | 6 | 84 |
+| 2 | 16 | 26 | 6 | 4 | 2 | 18 | 10 | 6 | 88 |
+| 3 | 16 | 26 | 6 | 4 | 2 | 22 | 10 | 6 | 92 |
+| 4 | 18 | 26 | 6 | 4 | 2 | 26 | 10 | 6 | 98 |
+| 5 | 18 | 26 | 6 | 4 | 2 | 32 | 10 | 6 | 104 |
+| 6 | 20 | 30 | 6 | 4 | 2 | 38 | 10 | 6 | 116 |
 
 Qué hace cada uno está en la [ficha de los niveles por defecto](../default/README.md#enemigos). Una
 prueba comprueba que esta tabla coincide con los mapas: si se cambian los enemigos en ellos, hay que

@@ -207,7 +207,9 @@ mod tests {
     #[test]
     fn pierde_las_caras_de_una_en_una_empezando_por_la_que_recibe() {
         let cazas = (caza::MODELOS.iter()).map(|m| (caza::forma(*m), 12));
-        let mechas = [(mecha::forma(false), 6), (mecha::forma(true), 4)];
+        use mecha::Hechura::*;
+        let mechas = [(Pesado, 6), (Ligero, 4), (Bipedo, 4), (Acorazado, 6)]
+            .map(|(hechura, caras)| (mecha::forma(hechura), caras));
         let aerodeslizadores =
             (aerodeslizador::MODELOS.iter()).map(|m| (aerodeslizador::forma(*m), 4));
         let todas = cazas.chain(mechas).chain(aerodeslizadores);

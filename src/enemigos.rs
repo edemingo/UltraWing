@@ -27,15 +27,21 @@ pub enum Tipo {
     Lanzacohetes,
     /// El mecha ligero: corre más, ve más lejos y hace menos daño.
     Ligero,
+    /// Los dos tanques bípedos, que alternan el cañón con una ráfaga: uno anda sobre patas de pájaro, y el otro, más lento, va
+    /// entre dos escudos.
+    Bipedo,
+    Acorazado,
 }
 
-pub const TIPOS: [Tipo; 6] = [
+pub const TIPOS: [Tipo; 8] = [
     Tipo::Aerodeslizador,
     Tipo::Mecha,
     Tipo::Caza,
     Tipo::Ortoedro,
     Tipo::Lanzacohetes,
     Tipo::Ligero,
+    Tipo::Bipedo,
+    Tipo::Acorazado,
 ];
 
 impl Tipo {
@@ -48,6 +54,8 @@ impl Tipo {
             Self::Ortoedro => "ortoedros",
             Self::Lanzacohetes => "lanzacohetes",
             Self::Ligero => "ligeros",
+            Self::Bipedo => "bipedos",
+            Self::Acorazado => "acorazados",
         }
     }
 
@@ -58,7 +66,9 @@ impl Tipo {
                 aerodeslizador::forma(config.modelo_aerodeslizadores),
                 aerodeslizador::TAMANO,
             ),
-            Self::Mecha | Self::Ligero => (mecha::forma(self == Self::Ligero), 1.0),
+            Self::Mecha | Self::Ligero | Self::Bipedo | Self::Acorazado => {
+                (mecha::forma(self.talle().hechura), 1.0)
+            }
             Self::Caza => (caza::forma(modelo), caza::TAMANO),
             Self::Ortoedro => (de_pie(&Medidas::CANONES, 3), 1.0),
             Self::Lanzacohetes => (de_pie(&Medidas::COHETES, 2), 1.0),
@@ -70,7 +80,8 @@ impl Tipo {
     pub fn largo(self) -> f32 {
         match self {
             Self::Aerodeslizador => 2.0 * aerodeslizador::TAMANO,
-            Self::Mecha | Self::Ligero => mecha::ANCHO,
+            Self::Mecha | Self::Ligero | Self::Bipedo => mecha::ANCHO,
+            Self::Acorazado => 1.4,
             Self::Caza => 2.0 * caza::TAMANO,
             Self::Ortoedro | Self::Lanzacohetes => 2.0,
         }
@@ -109,6 +120,8 @@ impl Tipo {
             Self::Aerodeslizador => 1.3,
             Self::Mecha => 1.0,
             Self::Ligero => 1.4,
+            Self::Bipedo => 0.9,
+            Self::Acorazado => 0.7,
             Self::Caza => 0.78,
             Self::Ortoedro => 0.55,
             Self::Lanzacohetes => 0.7,
@@ -119,7 +132,7 @@ impl Tipo {
     pub fn tiro(self) -> Sonido {
         match self {
             Self::Aerodeslizador => Sonido::TiroAerodeslizador,
-            Self::Mecha | Self::Ligero => Sonido::TiroMecha,
+            Self::Mecha | Self::Ligero | Self::Bipedo | Self::Acorazado => Sonido::TiroMecha,
             Self::Caza => Sonido::TiroCaza,
             Self::Ortoedro => Sonido::TiroTorre,
             Self::Lanzacohetes => Sonido::TiroCohete,
@@ -130,7 +143,9 @@ impl Tipo {
     pub fn zumbido(self) -> Option<Sonido> {
         match self {
             Self::Aerodeslizador => Some(Sonido::Levita),
-            Self::Mecha | Self::Ligero | Self::Lanzacohetes => None,
+            Self::Mecha | Self::Ligero | Self::Bipedo | Self::Acorazado | Self::Lanzacohetes => {
+                None
+            }
             Self::Ortoedro => Some(Sonido::LevitaOrtoedro),
             Self::Caza => Some(Sonido::PasaCaza),
         }
@@ -138,13 +153,26 @@ impl Tipo {
 
     /// Los que andan, trepan y saltan.
     pub fn es_mecha(self) -> bool {
-        matches!(self, Self::Mecha | Self::Ligero)
+        let mechas = [Self::Mecha, Self::Ligero, Self::Bipedo, Self::Acorazado];
+        mechas.contains(&self)
+    }
+
+    /// Los que llevan dos armas que hacen daño, y disparan una vez con una y una ráfaga con la otra.
+    pub fn con_rafaga(self) -> bool {
+        matches!(self, Self::Bipedo | Self::Acorazado)
+    }
+
+    /// Los que hacen de verdad solo una parte del daño de sus armas, la que se diga.
+    pub fn con_fuerza(self) -> bool {
+        self == Self::Ligero || self.con_rafaga()
     }
 
     /// Las medidas de un mecha.
     fn talle(self) -> &'static mecha::Talle {
         match self {
             Self::Ligero => &mecha::LIGERO,
+            Self::Bipedo => &mecha::BIPEDO,
+            Self::Acorazado => &mecha::ACORAZADO,
             _ => &mecha::PESADO,
         }
     }
@@ -306,6 +334,16 @@ pub enum Tiro {
     Frena,
 }
 
+/// La ráfaga de un tanque: su arma, los disparos que tiene y los segundos entre dos de ellos; y los que le quedan de esta, si
+/// le toca.
+#[derive(Clone, Copy, Debug)]
+struct Rafaga {
+    arma: Arma,
+    disparos: usize,
+    ritmo: f32,
+    quedan: usize,
+}
+
 pub struct Enemigo {
     pub tipo: Tipo,
     pub cuerpo: Cuerpo,
@@ -318,6 +356,8 @@ pub struct Enemigo {
     auxiliares: Auxiliares,
     danos: [usize; 4],
     rompe: usize,
+    /// Si alterna con una ráfaga, la suya.
+    rafaga: Option<Rafaga>,
     /// La parte de ese daño que hace de verdad, a la vida y al escudo.
     pub fuerza: f32,
     /// Los puntos que le quedan de escudo y los que tenía, y los segundos desde el último impacto en él.
@@ -490,7 +530,7 @@ impl Enemigo {
         Self {
             tipo,
             cuerpo: match tipo {
-                Tipo::Mecha | Tipo::Ligero => {
+                Tipo::Mecha | Tipo::Ligero | Tipo::Bipedo | Tipo::Acorazado => {
                     Cuerpo::mecha(tipo.solido(config, modelo), tipo.talle(), sitio)
                 }
                 // En el suelo no cabe: al empezar a volar busca una altura.
@@ -512,6 +552,12 @@ impl Enemigo {
             principal: clase.principal,
             auxiliares: clase.auxiliares,
             danos: clase.danos,
+            rafaga: (clase.segunda.filter(|_| tipo.con_rafaga())).map(|arma| Rafaga {
+                arma,
+                disparos: clase.rafaga,
+                ritmo: clase.ritmo,
+                quedan: 0,
+            }),
             rompe: clase.rompe,
             fuerza: clase.fuerza / 100.0,
             escudo: clase.escudo,
@@ -683,7 +729,9 @@ impl Enemigo {
     /// rompescudos; sin él, primero lo frena y después cambia al arma que hace daño.
     pub fn elegir(&mut self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
         let tiro = self.le_conviene(con_escudo, frenado);
-        if let Some(Tiro::Dano(arma, _)) = tiro
+        if self.tipo.con_rafaga() {
+            self.alternar(tiro);
+        } else if let Some(Tiro::Dano(arma, _)) = tiro
             && self.caza.is_none()
         {
             // El ritmo es el suyo, menos el de las dos que van por su cuenta. El de un caza es el que dice su ficha.
@@ -696,13 +744,41 @@ impl Enemigo {
         tiro
     }
 
+    /// Después de un disparo del cañón va la ráfaga, y después de ella, otra vez el cañón. La que se corta, porque tiene que
+    /// gastarte el escudo o frenarte, se pierde.
+    fn alternar(&mut self, tiro: Option<Tiro>) {
+        let sin_canon = self.principal.is_none();
+        let Some(rafaga) = &mut self.rafaga else {
+            return;
+        };
+        match tiro {
+            Some(Tiro::Dano(..)) if rafaga.quedan > 0 || sin_canon => {
+                if rafaga.quedan == 0 {
+                    rafaga.quedan = rafaga.disparos;
+                }
+                rafaga.quedan -= 1;
+                if rafaga.quedan > 0 {
+                    self.espera = rafaga.ritmo;
+                }
+            }
+            Some(Tiro::Dano(..)) => rafaga.quedan = rafaga.disparos,
+            _ => rafaga.quedan = 0,
+        }
+    }
+
+    /// Si lo que va a disparar es de la ráfaga: sale por su propia boca.
+    pub fn de_la_rafaga(&self) -> bool {
+        (self.rafaga).is_some_and(|r| r.quedan > 0 || self.principal.is_none())
+    }
+
     /// Lo que va a disparar ahora mismo un mecha: se enciende en la boca un poco antes.
     pub fn va_a_disparar(&self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
         let ya = self.turno && self.puede_atacar() && self.espera < AVISO;
         self.le_conviene(con_escudo, frenado).filter(|_| ya)
     }
 
-    fn le_conviene(&self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
+    /// Con qué dispararía ahora.
+    pub fn le_conviene(&self, con_escudo: bool, frenado: bool) -> Option<Tiro> {
         let lleva = |cual| self.auxiliares.contains(&Some(cual));
         if con_escudo && lleva(Auxiliar::Rompescudos) {
             return Some(Tiro::Rompe(self.rompe));
@@ -710,7 +786,8 @@ impl Enemigo {
         if lleva(Auxiliar::Ralentizador) && !frenado && !con_escudo {
             return Some(Tiro::Frena);
         }
-        let arma = self.principal?;
+        let rafaga = self.rafaga.filter(|_| self.de_la_rafaga());
+        let arma = rafaga.map(|r| r.arma).or(self.principal)?;
         Some(Tiro::Dano(arma, self.danos[arma as usize]))
     }
 
@@ -839,7 +916,8 @@ impl Enemigo {
         let radio = match self.tipo {
             Tipo::Aerodeslizador => aerodeslizador::BLANCO,
             Tipo::Caza => caza::BLANCO,
-            Tipo::Mecha | Tipo::Ligero => 0.95,
+            Tipo::Mecha | Tipo::Ligero | Tipo::Bipedo => 0.95,
+            Tipo::Acorazado => 1.05,
             Tipo::Ortoedro => 1.3,
             Tipo::Lanzacohetes => 2.2,
         };

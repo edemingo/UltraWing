@@ -19,8 +19,8 @@ use crate::hangares::{Brillo, Hangar};
 use crate::huella::Ventana;
 use crate::mates::*;
 use crate::mecha::{
-    self, Mecha,
-    piezas::{Pieza as PiezaDeMecha, Tono as DelMecha, piezas as piezas_del_mecha},
+    self, Hechura, Mecha,
+    piezas::{Pieza as PiezaDeMecha, Tono as DelMecha},
 };
 use crate::mundo::{self, ALTURA_DIANA, Disparo, Explosion, Mira, Mundo, RADIO, RADIO_DIANA};
 use crate::nave::{ENDEREZA, MODELOS, TAMANO, ladeo_de};
@@ -1827,10 +1827,11 @@ struct Estampa {
     vivas: [f32; PLACAS],
     /// De lejos, sin los detalles, que no se distinguen.
     cerca: bool,
-    ligero: bool,
+    hechura: Hechura,
+    filo: Filo,
 }
 
-const TONOS: usize = 6;
+const TONOS: usize = mecha::piezas::TONOS;
 const PLACAS: usize = 6;
 // Los que caben en el shader.
 const _: () = assert!(mecha::piezas::HUESOS == 19);
@@ -1838,7 +1839,11 @@ const _: () = assert!(mecha::piezas::HUESOS == 19);
 impl Estampa {
     fn new(mecha: &Mecha, cuerpo: &Cuerpo, color: V3, brillo: f32, cerca: bool) -> Self {
         let brillo = brillo.min(1.0);
-        let ligero = mecha.talle.ligero;
+        let hechura = mecha.talle.hechura;
+        let ligero = hechura == Hechura::Ligero;
+        let tanque = matches!(hechura, Hechura::Bipedo | Hechura::Acorazado);
+        // Con aristas oscuras se ven más apagados que los otros.
+        let color = if tanque { por(color, 1.22) } else { color };
         let mut tonos = [0.0; 4 * TONOS];
         for (suyos, tono) in tonos.chunks_exact_mut(4).zip([
             DelMecha::Blindaje,
@@ -1847,8 +1852,19 @@ impl Estampa {
             DelMecha::Canon,
             DelMecha::Boca,
             DelMecha::Luz,
+            DelMecha::Adorno,
+            DelMecha::Ojo,
         ]) {
             let ([r, g, b], brillo) = match tono {
+                // Los tanques, de chapa lisa, con lo mecánico más oscuro. El pesado lleva franjas naranjas y pilotos verdes.
+                DelMecha::Claro if tanque => (suma(por(color, 0.4), [0.5; 3]), brillo),
+                DelMecha::Oscuro if hechura == Hechura::Bipedo => {
+                    (suma(por(color, 0.5), [0.04; 3]), brillo)
+                }
+                DelMecha::Oscuro if tanque => (suma(por(color, 0.15), [0.13; 3]), brillo),
+                DelMecha::Canon if tanque => ([0.11, 0.12, 0.14], 0.9),
+                DelMecha::Boca if tanque && mecha.carga.is_none() => ([0.17, 0.18, 0.2], 0.9),
+                DelMecha::Luz if tanque => ([0.42, 0.88, 0.54], 1.4),
                 // El ligero es de un solo color, en tres tonos; lo demás son sus agujeros.
                 DelMecha::Claro if ligero => (suma(por(color, 0.95), [0.08; 3]), brillo),
                 DelMecha::Blindaje if ligero => (suma(por(color, 0.7), [0.02; 3]), brillo),
@@ -1863,6 +1879,8 @@ impl Estampa {
                 DelMecha::Canon => (COLOR_CANON, 0.9),
                 DelMecha::Boca => (mecha.carga).map_or((COLOR_CANON, 0.9), |c| (rgb(c), 1.3)),
                 DelMecha::Luz => ([1.0, 0.93, 0.68], 1.4),
+                DelMecha::Adorno => ([0.94, 0.5, 0.29], 0.95),
+                DelMecha::Ojo => ([0.96, 0.17, 0.13], 1.3),
             };
             suyos.copy_from_slice(&[r, g, b, brillo]);
         }
@@ -1874,7 +1892,12 @@ impl Estampa {
             tonos,
             vivas: std::array::from_fn(|i| cuerpo.solido.conserva(i) as u8 as f32),
             cerca,
-            ligero,
+            hechura,
+            filo: if tanque {
+                DE_LOS_TANQUES
+            } else {
+                DE_LOS_ENEMIGOS
+            },
         }
     }
 }
@@ -1903,6 +1926,13 @@ const DE_LOS_ENEMIGOS: Filo = Filo {
     color: [0.0; 3],
     ancho: -1.0,
     luz: 0.0,
+};
+
+/// Las oscuras de los tanques bípedos, como las de un dibujo.
+const DE_LOS_TANQUES: Filo = Filo {
+    color: [0.14, 0.15, 0.17],
+    ancho: 0.0022,
+    luz: 0.9,
 };
 
 /// La postura de algo que está en un sitio, girado y con un tamaño.
@@ -3020,12 +3050,8 @@ struct Pintor {
     /// Las naves lejanas, y sus filos.
     flota: [Buffer; 2],
     huella: glow::Texture,
-    /// Las piezas de un mecha, y el vértice en el que empiezan los detalles.
-    mecha: Buffer,
-    /// Las del ligero, igual.
-    ligero: Buffer,
-    detalles_de_ligero: i32,
-    detalles: i32,
+    /// Las piezas de cada mecha, en el orden de `Hechura`, y el vértice en el que empiezan los detalles.
+    mechas: Vec<(Buffer, i32)>,
     /// Las de los cazas, igual, en el orden de sus modelos, y detrás las de los aerodeslizadores.
     naves: Vec<(Buffer, i32)>,
     /// Lo mismo, de una torre, con las ventanas de cada estilo, y las que hay que cargar si cambian.
@@ -3212,16 +3238,13 @@ impl Pintor {
                 gl.uniform_4_f32(donde[3].as_ref(), r, g, b, f.ancho);
                 gl.uniform_1_f32(donde[4].as_ref(), f.luz);
             };
-            filo(DE_LOS_ENEMIGOS);
             for m in &imagen.mechas {
+                filo(m.filo);
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &m.huesos);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &m.tonos);
                 gl.uniform_1_f32_slice(donde[2].as_ref(), &m.vivas);
-                let (malla, detalles) = match m.ligero {
-                    true => (&self.ligero, self.detalles_de_ligero),
-                    false => (&self.mecha, self.detalles),
-                };
-                let cuantos = if m.cerca { malla.vertices } else { detalles };
+                let (malla, detalles) = &self.mechas[m.hechura as usize];
+                let cuantos = if m.cerca { malla.vertices } else { *detalles };
                 malla.dibujar_solo(gl, cuantos);
             }
             for d in &imagen.naves {
@@ -3332,12 +3355,13 @@ impl Escena {
     ) -> Result<Self, String> {
         let (config, tablero) = &niveles[nivel];
         let flota = Flota::new(niveles, nivel);
-        let (piezas, detalles) = malla_del_mecha(piezas_del_mecha());
-        let mut mecha = Buffer::new(gl)?;
-        mecha.cargar(gl, &piezas);
-        let (piezas, detalles_de_ligero) = malla_del_mecha(mecha::ligero::piezas());
-        let mut ligero = Buffer::new(gl)?;
-        ligero.cargar(gl, &piezas);
+        let mut mechas = Vec::new();
+        for piezas in Hechura::PIEZAS {
+            let (piezas, detalles) = malla_del_mecha(piezas());
+            let mut malla = Buffer::new(gl)?;
+            malla.cargar(gl, &piezas);
+            mechas.push((malla, detalles));
+        }
         let mut naves = Vec::new();
         let aerodeslizadores = aerodeslizador::MODELOS.map(|m| m.piezas());
         let enemigas = (caza::MODELOS.map(|m| m.piezas()).into_iter()).chain(aerodeslizadores);
@@ -3370,10 +3394,7 @@ impl Escena {
             rota_nueva: None,
             // SAFETY: el contexto está activo.
             huella: unsafe { gl.create_texture()? },
-            mecha,
-            detalles,
-            ligero,
-            detalles_de_ligero,
+            mechas,
             naves,
             torres: [
                 (Buffer::new(gl)?, 0),

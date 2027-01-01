@@ -92,7 +92,7 @@ impl Eleccion {
 /// vida de los puntos y de las luces.
 #[derive(Clone, Copy, Debug)]
 pub struct DelNivel {
-    clases: [(usize, f32); 6],
+    clases: [(usize, f32); TIPOS.len()],
     vida_puntos: usize,
     vida_luces: usize,
 }
@@ -123,8 +123,14 @@ pub struct Clase {
     /// quita su rompescudos.
     pub danos: [usize; 4],
     pub rompe: usize,
-    /// El tanto por ciento de ese daño que hace de verdad, a la vida y al escudo. Solo se cambia en los mechas ligeros.
+    /// El tanto por ciento de ese daño que hace de verdad, a la vida y al escudo. Solo se cambia en los mechas ligeros y en los
+    /// tanques bípedos.
     pub fuerza: f32,
+    /// De los tanques bípedos: el arma de la ráfaga que va entre dos disparos de la principal, los disparos que tiene y los
+    /// segundos entre uno y otro.
+    pub segunda: Option<Arma>,
+    pub rafaga: usize,
+    pub ritmo: f32,
     /// Los puntos que aguanta su escudo.
     pub escudo: usize,
     pub color: u32,
@@ -187,6 +193,9 @@ fn cazas_de_fabrica() -> [DeCaza; 3] {
                 danos: [dano, 1, 1, 5],
                 rompe: 2,
                 fuerza: 100.0,
+                segunda: None,
+                rafaga: 1,
+                ritmo: 0.15,
                 escudo,
                 color: 0xFF3B30,
                 multiplicador: 100.0,
@@ -306,6 +315,9 @@ pub struct Cohetes {
     pub trozos_cabezas: usize,
 }
 
+/// Los mechas que no son los de siempre.
+const OTROS_MECHAS: [Tipo; 3] = [Tipo::Ligero, Tipo::Bipedo, Tipo::Acorazado];
+
 /// Cómo se mueve un mecha, y cuántos andan por el casco.
 #[derive(Clone, Copy, Debug)]
 pub struct DeMecha {
@@ -321,11 +333,47 @@ pub struct DeMecha {
     pub maniobra: f32,
 }
 
+impl DeMecha {
+    fn valor(&self, que: &str) -> Option<f32> {
+        Some(match que {
+            "fuera" => self.fuera,
+            "zona" => self.zona,
+            "trepa" => self.trepa,
+            "salto" => self.salto,
+            "alto-salto" => self.alto_salto,
+            "maniobra" => self.maniobra,
+            _ => return None,
+        })
+    }
+
+    fn aplicar(&mut self, que: &str, nombre: &str, valor: &str) -> Result<bool, String> {
+        let (suyo, limites) = match que {
+            "fuera" => (&mut self.fuera, 0.0..=100.0),
+            "zona" => (&mut self.zona, 1.0..=20.0),
+            "trepa" => (&mut self.trepa, 0.0..=8.0),
+            "salto" => (&mut self.salto, 0.0..=15.0),
+            "alto-salto" => (&mut self.alto_salto, 0.0..=10.0),
+            "maniobra" => (&mut self.maniobra, 1.0..=60.0),
+            _ => return Ok(false),
+        };
+        *suyo = numero(nombre, valor, limites)?;
+        Ok(true)
+    }
+}
+
+/// De qué habla un parámetro de un mecha: "trepa", "fuera"... El nombre va delante en el último.
+fn de_un_mecha(nombre: &str, tipo: Tipo) -> Option<&str> {
+    let suyo = tipo.nombre();
+    let delante = || nombre.strip_prefix(suyo)?.strip_prefix('-');
+    let detras = || nombre.strip_suffix(suyo)?.strip_suffix('-');
+    delante().or_else(detras)
+}
+
 /// Lo que se puede cambiar de cada nave capital. Lo que no se dice es lo que diga el nivel.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Rasgos {
     /// Los enemigos de cada tipo que la defienden.
-    pub cuantos: [Option<usize>; 6],
+    pub cuantos: [Option<usize>; TIPOS.len()],
     /// El daño que aguantan cada punto estratégico y cada luz del puente.
     pub vida_puntos: Option<usize>,
     pub vida_luces: Option<usize>,
@@ -490,7 +538,7 @@ pub struct Config {
     pub atras_ortoedros: f32,
     pub cohetes: Cohetes,
     /// Por tipo de enemigo, en el orden de `TIPOS`.
-    pub clases: [Clase; 6],
+    pub clases: [Clase; TIPOS.len()],
     /// Trucos: no recibir daño, y no gastar la barra de ningún arma.
     pub sin_dano: bool,
     pub sin_gasto: bool,
@@ -516,8 +564,8 @@ pub struct Config {
     pub salto_tanques: f32,
     pub alto_salto_tanques: f32,
     pub maniobra_tanques: f32,
-    /// Lo mismo, de los ligeros.
-    pub ligeros: DeMecha,
+    /// Lo mismo, de los demás, en el orden de `OTROS_MECHAS`.
+    pub otros_mechas: [DeMecha; OTROS_MECHAS.len()],
     /// Los cuerpos que dejan los enemigos entre ellos, y con la nave. Con 0 solo procuran no tocarse.
     pub separacion_enemigos: f32,
 }
@@ -649,27 +697,48 @@ impl Default for Config {
                     Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
                     Tipo::Lanzacohetes => (6, 30.0, 1, 0x8F9C58),
                     Tipo::Ligero => (6, 10.0, 1, 0xDBBD85),
+                    Tipo::Bipedo => (4, 50.0, 2, 0xA9ADB1),
+                    Tipo::Acorazado => (2, 68.0, 3, 0x9CA6B5),
                 };
                 Clase {
                     cuantos,
                     lentitud,
-                    principal: Some(Arma::Normal),
+                    principal: Some(match tipo.con_rafaga() {
+                        true => Arma::Canon,
+                        false => Arma::Normal,
+                    }),
                     auxiliares: [
                         Some(Auxiliar::Rompescudos),
-                        (tipo.frena() || tipo.es_mecha()).then_some(Auxiliar::Ralentizador),
+                        (tipo.frena() || tipo.es_mecha() && !tipo.con_rafaga())
+                            .then_some(Auxiliar::Ralentizador),
                     ],
-                    danos: [dano, 1, 1, 5],
-                    rompe: if tipo == Tipo::Lanzacohetes { 1 } else { 2 },
+                    danos: match tipo {
+                        Tipo::Bipedo => [dano, 1, 2, 4],
+                        Tipo::Acorazado => [dano, 1, 3, 6],
+                        _ => [dano, 1, 1, 5],
+                    },
+                    rompe: match tipo {
+                        Tipo::Lanzacohetes => 1,
+                        Tipo::Bipedo => 3,
+                        Tipo::Acorazado => 4,
+                        _ => 2,
+                    },
+                    segunda: tipo.con_rafaga().then_some(Arma::Rapida),
+                    rafaga: if tipo == Tipo::Acorazado { 6 } else { 4 },
+                    ritmo: 0.15,
                     fuerza: if tipo == Tipo::Ligero { 60.0 } else { 100.0 },
                     escudo: match tipo {
                         Tipo::Lanzacohetes | Tipo::Ligero => 5,
+                        Tipo::Bipedo => 12,
+                        Tipo::Acorazado => 25,
                         _ => 10,
                     },
                     color,
                     multiplicador: 100.0,
                     dureza: match tipo {
                         Tipo::Ortoedro => 3,
-                        Tipo::Lanzacohetes => 2,
+                        Tipo::Lanzacohetes | Tipo::Bipedo => 2,
+                        Tipo::Acorazado => 4,
                         _ => 1,
                     },
                     vision: match tipo {
@@ -677,9 +746,15 @@ impl Default for Config {
                         Tipo::Lanzacohetes => 24.0,
                         // Un 30 % más que el pesado.
                         Tipo::Ligero => 15.6,
+                        Tipo::Bipedo => 16.0,
+                        Tipo::Acorazado => 18.0,
                         _ => 12.0,
                     },
-                    espera: if tipo == Tipo::Ortoedro { 1.2 } else { 3.0 },
+                    espera: match tipo {
+                        Tipo::Ortoedro => 1.2,
+                        Tipo::Acorazado => 4.0,
+                        _ => 3.0,
+                    },
                 }
             }),
             sin_dano: false,
@@ -697,14 +772,33 @@ impl Default for Config {
             salto_tanques: 7.0,
             alto_salto_tanques: 3.0,
             maniobra_tanques: 4.0,
-            ligeros: DeMecha {
-                fuera: 50.0,
-                zona: 9.0,
-                trepa: 3.6,
-                salto: 9.0,
-                alto_salto: 4.0,
-                maniobra: 3.0,
-            },
+            otros_mechas: [
+                DeMecha {
+                    fuera: 50.0,
+                    zona: 9.0,
+                    trepa: 3.6,
+                    salto: 9.0,
+                    alto_salto: 4.0,
+                    maniobra: 3.0,
+                },
+                DeMecha {
+                    fuera: 50.0,
+                    zona: 7.0,
+                    trepa: 2.0,
+                    salto: 6.0,
+                    alto_salto: 3.0,
+                    maniobra: 6.0,
+                },
+                // Con lo que pesa, ni trepa ni salta.
+                DeMecha {
+                    fuera: 50.0,
+                    zona: 5.0,
+                    trepa: 0.0,
+                    salto: 0.0,
+                    alto_salto: 0.0,
+                    maniobra: 6.0,
+                },
+            ],
             separacion_enemigos: 3.0,
         }
     }
@@ -780,11 +874,11 @@ impl Config {
         }
     }
 
-    /// Lo de cada mecha: el pesado o el ligero.
+    /// Lo de cada mecha.
     pub fn de_mecha(&self, tipo: Tipo) -> DeMecha {
-        match tipo {
-            Tipo::Ligero => self.ligeros,
-            _ => DeMecha {
+        match OTROS_MECHAS.iter().position(|t| *t == tipo) {
+            Some(cual) => self.otros_mechas[cual],
+            None => DeMecha {
                 fuera: self.mechas_fuera,
                 zona: self.zona_tanques,
                 trepa: self.trepa_tanques,
@@ -951,7 +1045,6 @@ impl Config {
                 self.aerodeslizadores_fuera = numero(nombre, valor, 0.0..=100.0)?;
             }
             "tanques-fuera" => self.mechas_fuera = numero(nombre, valor, 0.0..=100.0)?,
-            "ligeros-fuera" => self.ligeros.fuera = numero(nombre, valor, 0.0..=100.0)?,
             "vida-puntos" => self.vida_puntos = numero(nombre, valor, 1..=500)?,
             "vida-luces" => self.vida_luces = numero(nombre, valor, 1..=500)?,
             "nave-capital" => {
@@ -1090,16 +1183,12 @@ impl Config {
             "maniobra-tanques" => {
                 self.maniobra_tanques = numero(nombre, valor, 1.0..=60.0)?;
             }
-            "zona-ligeros" => self.ligeros.zona = numero(nombre, valor, 1.0..=20.0)?,
-            "trepa-ligeros" => self.ligeros.trepa = numero(nombre, valor, 0.0..=8.0)?,
-            "salto-ligeros" => self.ligeros.salto = numero(nombre, valor, 0.0..=15.0)?,
-            "alto-salto-ligeros" => self.ligeros.alto_salto = numero(nombre, valor, 0.0..=10.0)?,
-            "maniobra-ligeros" => self.ligeros.maniobra = numero(nombre, valor, 1.0..=60.0)?,
             "separacion-enemigos" => self.separacion_enemigos = numero(nombre, valor, 0.0..=6.0)?,
             _ => {
                 if !self.aplicar_ficha(nombre, valor)?
                     && !self.aplicar_rasgo(nombre, valor)?
                     && !self.aplicar_caza(nombre, valor)?
+                    && !self.aplicar_mecha(nombre, valor)?
                 {
                     return self.aplicar_clase(nombre, valor);
                 }
@@ -1207,7 +1296,6 @@ impl Config {
             "cazas-fuera" => self.cazas_fuera.to_string(),
             "helicopteros-fuera" => self.aerodeslizadores_fuera.to_string(),
             "tanques-fuera" => self.mechas_fuera.to_string(),
-            "ligeros-fuera" => self.ligeros.fuera.to_string(),
             "vida-puntos" => self.vida_puntos.to_string(),
             "vida-luces" => self.vida_luces.to_string(),
             "nave-capital" => self.nave_capital.nombre().to_owned(),
@@ -1278,11 +1366,6 @@ impl Config {
             "salto-tanques" => self.salto_tanques.to_string(),
             "alto-salto-tanques" => self.alto_salto_tanques.to_string(),
             "maniobra-tanques" => self.maniobra_tanques.to_string(),
-            "zona-ligeros" => self.ligeros.zona.to_string(),
-            "trepa-ligeros" => self.ligeros.trepa.to_string(),
-            "salto-ligeros" => self.ligeros.salto.to_string(),
-            "alto-salto-ligeros" => self.ligeros.alto_salto.to_string(),
-            "maniobra-ligeros" => self.ligeros.maniobra.to_string(),
             "separacion-enemigos" => self.separacion_enemigos.to_string(),
             "nave" => self.nave.nombre().to_owned(),
             "modelo-helicopteros" => self.modelo_aerodeslizadores.nombre().to_owned(),
@@ -1293,6 +1376,7 @@ impl Config {
                     .valor_de_ficha(nombre)
                     .or_else(|| self.valor_de_rasgo(nombre))
                     .or_else(|| self.valor_de_caza(nombre))
+                    .or_else(|| self.valor_de_mecha(nombre))
                     .or_else(|| self.valor_de_clase(nombre));
             }
         })
@@ -1469,6 +1553,23 @@ impl Config {
         Ok(true)
     }
 
+    /// Lo que se mueve cada uno de los otros mechas: "trepa-ligeros", "bipedos-fuera"...
+    fn valor_de_mecha(&self, nombre: &str) -> Option<String> {
+        (self.otros_mechas.iter().zip(OTROS_MECHAS))
+            .find_map(|(mecha, tipo)| mecha.valor(de_un_mecha(nombre, tipo)?))
+            .map(|n| n.to_string())
+    }
+
+    /// Dice si es uno de ellos.
+    fn aplicar_mecha(&mut self, nombre: &str, valor: &str) -> Result<bool, String> {
+        for (mecha, tipo) in self.otros_mechas.iter_mut().zip(OTROS_MECHAS) {
+            if let Some(que) = de_un_mecha(nombre, tipo) {
+                return mecha.aplicar(que, nombre, valor);
+            }
+        }
+        Ok(false)
+    }
+
     fn valor_de_clase(&self, nombre: &str) -> Option<String> {
         self.clases.iter().zip(TIPOS).find_map(|(clase, tipo)| {
             let que = nombre.strip_suffix(tipo.nombre())?;
@@ -1478,7 +1579,10 @@ impl Config {
             }
             Some(match que {
                 "" => clase.cuantos.to_string(),
-                "fuerza-" if tipo == Tipo::Ligero => clase.fuerza.to_string(),
+                "fuerza-" if tipo.con_fuerza() => clase.fuerza.to_string(),
+                "arma-rafaga-" if tipo.con_rafaga() => fichas::escribir_principal(clase.segunda),
+                "rafaga-" if tipo.con_rafaga() => clase.rafaga.to_string(),
+                "ritmo-rafaga-" if tipo.con_rafaga() => clase.ritmo.to_string(),
                 "color-" => nombre_de_color(clase.color),
                 "dureza-" => clase.dureza.to_string(),
                 "multiplicador-" if !tipo.vigila() => clase.multiplicador.to_string(),
@@ -1504,8 +1608,17 @@ impl Config {
             }
             match prefijo {
                 "" => clase.cuantos = numero(nombre, valor, 0..=50)?,
-                "fuerza-" if tipo == Tipo::Ligero => {
+                "fuerza-" if tipo.con_fuerza() => {
                     clase.fuerza = numero(nombre, valor, 0.0..=300.0)?;
+                }
+                "arma-rafaga-" if tipo.con_rafaga() => {
+                    clase.segunda = fichas::leer_principal(nombre, valor)?;
+                }
+                "rafaga-" if tipo.con_rafaga() => {
+                    clase.rafaga = numero(nombre, valor, 1..=12)?;
+                }
+                "ritmo-rafaga-" if tipo.con_rafaga() => {
+                    clase.ritmo = numero(nombre, valor, 0.05..=2.0)?;
                 }
                 "color-" => clase.color = color(valor)?,
                 "dureza-" => clase.dureza = numero(nombre, valor, 1..=50)?,

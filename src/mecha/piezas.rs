@@ -20,6 +20,8 @@ pub const BRAZO: usize = 14;
 pub const ANTEBRAZO: usize = 16;
 pub const ANTENA: usize = 18;
 pub const HUESOS: usize = 19;
+/// El de los escudos del pesado: va con el torso, pero no crece con él. Solo cuenta al hacer las piezas.
+pub const ESCUDO: usize = 30;
 
 /// De qué está hecha una pieza: así se elige su color.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -31,7 +33,13 @@ pub enum Tono {
     /// El freno de la boca, que avisa de la munición.
     Boca,
     Luz,
+    /// Las franjas de color y las lentes rojas de los tanques bípedos.
+    Adorno,
+    Ojo,
 }
+
+/// Los tonos que hay.
+pub const TONOS: usize = 8;
 
 /// Un triángulo, y los lados que no son una arista: el i es el de enfrente de la esquina i.
 pub type Triangulo = ([V3; 3], [bool; 3]);

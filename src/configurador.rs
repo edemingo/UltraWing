@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 mod armeria;
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
-const FOTOS: [(&str, &str, &[u8]); 22] = [
+const FOTOS: [(&str, &str, &[u8]); 24] = [
     ("nave-arrow", "", include_bytes!("modelos/arrow.png")),
     ("nave-claw", "", include_bytes!("modelos/claw.png")),
     ("nave-gunner", "", include_bytes!("modelos/gunner.png")),
@@ -43,6 +43,8 @@ const FOTOS: [(&str, &str, &[u8]); 22] = [
     ),
     ("tanques", "", include_bytes!("modelos/mecha.png")),
     ("ligeros", "", include_bytes!("modelos/ligero.png")),
+    ("bipedos", "", include_bytes!("modelos/bipedo.png")),
+    ("acorazados", "", include_bytes!("modelos/acorazado.png")),
     ("caza-dagger", "", include_bytes!("modelos/dagger.png")),
     (
         "caza-red-scorpion",
@@ -199,11 +201,13 @@ struct Mapa {
 }
 
 /// Lo que se cambia de cada mapa: la nave y, por su puesto en `Config::clases`, los enemigos.
-const DE_MAPA: [&str; 5] = [
+const DE_MAPA: [&str; 7] = [
     "nave-capital",
     "helicopteros",
     "tanques",
     "ligeros",
+    "bipedos",
+    "acorazados",
     "cazas",
 ];
 /// Los niveles que caben en una hoja.
@@ -288,7 +292,7 @@ impl Lienzo {
 }
 
 /// Los centros de las columnas de la página de los niveles.
-const COLUMNAS: [f32; 5] = [578.0, 772.0, 904.0, 1036.0, 1168.0];
+const COLUMNAS: [f32; 7] = [540.0, 693.0, 792.0, 891.0, 990.0, 1089.0, 1188.0];
 
 /// Lo que mide una fila.
 const ALTO: f32 = 33.0;
@@ -692,10 +696,11 @@ impl Configurador {
                 continue;
             }
             // Si son muchas, más juntas.
-            let alto = match seccion.paginas.len() {
-                0..=5 => 44.0,
-                6..=7 => 37.0,
-                _ => 28.0,
+            let (alto, hueco) = match seccion.paginas.len() {
+                0..=5 => (44.0, 4.0),
+                6..=7 => (37.0, 4.0),
+                8..=10 => (28.0, 4.0),
+                _ => (24.0, 2.0),
             };
             for (j, pagina) in (seccion.paginas.iter().enumerate()).filter(|(j, _)| vale(*j)) {
                 let sitio = l.rect(70.0, y, 184.0, alto);
@@ -733,7 +738,7 @@ impl Configurador {
                     (self.paginas[i], self.mirado, self.hueco) = (j, None, 0);
                     self.mensaje.clear();
                 }
-                y += alto + 4.0;
+                y += alto + hueco;
             }
             y += 6.0;
         }
@@ -973,7 +978,8 @@ impl Configurador {
     fn foto(&self, parametro: &str) -> Option<&TextureHandle> {
         let modelo = match parametro {
             "nave" => return self.foto_de_nave(self.config.nave),
-            "ortoedros" | "lanzacohetes" | "tanques" | "ligeros" | "corbetas" => String::new(),
+            "ortoedros" | "lanzacohetes" | "tanques" | "ligeros" | "bipedos" | "acorazados"
+            | "corbetas" => String::new(),
             p if ["capital-", "nave-", "caza-"]
                 .iter()
                 .any(|c| p.starts_with(c)) =>
@@ -1081,20 +1087,20 @@ impl Configurador {
         if mapas.is_empty() {
             return;
         }
-        let centrado = |ui: &egui::Ui, x: f32, y: f32, color: Color32, texto: &str| {
-            let sitio = l.punto(x, y);
-            (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, l.letra(15.0), color);
-        };
         l.escribe(ui, (298.0, 100.0), 15.0, SUAVE, t("Level"));
         let titulos = [
             "Capital ship",
             "Hovercraft",
             "Mechas",
             "Light mechas",
+            "Biped tanks",
+            "Heavy bipeds",
             "Fighters",
         ];
         for (x, titulo) in COLUMNAS.into_iter().zip(titulos) {
-            centrado(ui, x, 100.0, SUAVE, t(titulo));
+            let sitio = l.punto(x, 100.0);
+            let letra = l.letra(if x > COLUMNAS[0] { 12.5 } else { 15.0 });
+            (ui.painter()).text(sitio, Align2::CENTER_CENTER, t(titulo), letra, SUAVE);
         }
         let hojas = mapas.len().div_ceil(NIVELES_POR_HOJA);
         self.hoja_de_niveles %= hojas;
@@ -1110,7 +1116,7 @@ impl Configurador {
             ui.painter().rect_filled(raya, 0.0, Color32::from_gray(38));
             let medio = y + ALTO / 2.0;
             let nombre = Path::new(mapa).file_stem().unwrap_or_default();
-            let nombre = recortado(&nombre.to_string_lossy(), 14);
+            let nombre = recortado(&nombre.to_string_lossy(), 12);
             let texto = format!("{}  ·  {nombre}", nivel + 1);
             l.escribe(ui, (298.0, medio), 16.0, Color32::WHITE, &texto);
             self.nivel(ui, l, medio, *nivel, mapa);
@@ -1159,7 +1165,7 @@ impl Configurador {
         let puesto = opciones.iter().position(|o| *o == ahora).unwrap_or(0);
         let x = COLUMNAS[0];
         let id = format!("{} {fichero}", DE_MAPA[0]);
-        for (signo, corre, paso) in [("<", -118.0, opciones.len() - 1), (">", 92.0, 1)] {
+        for (signo, corre, paso) in [("<", -104.0, opciones.len() - 1), (">", 78.0, 1)] {
             let sitio = l.rect(x + corre, medio - 12.5, 26.0, 25.0);
             if pulsador(ui, l, sitio, signo, &id).clicked() {
                 cambio = Some((
@@ -1194,13 +1200,13 @@ impl Configurador {
             let ahora: Option<i32> = en_mapa(&mapa.texto, nombre).and_then(|n| n.parse().ok());
             let mut pasos = 0;
             let id = format!("{nombre} {fichero}");
-            for (signo, corre, paso) in [("-", -58.0, -1), ("+", 32.0, 1)] {
-                let sitio = l.rect(x + corre, medio - 12.5, 26.0, 25.0);
+            for (signo, corre, paso) in [("-", -48.0, -1), ("+", 29.0, 1)] {
+                let sitio = l.rect(x + corre, medio - 12.5, 19.0, 25.0);
                 if pulsador(ui, l, sitio, signo, &id).clicked() {
                     pasos += paso;
                 }
             }
-            if ui.rect_contains_pointer(l.rect(x - 58.0, medio - 16.0, 116.0, 32.0)) {
+            if ui.rect_contains_pointer(l.rect(x - 48.0, medio - 16.0, 96.0, 32.0)) {
                 pasos += vueltas(ui) as i32;
             }
             escribe(

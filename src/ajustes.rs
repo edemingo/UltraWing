@@ -129,6 +129,9 @@ pub fn de_combate(nombre: &str) -> bool {
         "dureza-",
         "fuerza-",
         "espera-",
+        "arma-rafaga-",
+        "rafaga-",
+        "ritmo-rafaga-",
         "atacantes",
         // De los cazas, y de los cañones y las cabezas de las torres.
         "vida-",
@@ -375,6 +378,11 @@ const VIDA_PUNTOS: &str = "The damage each strategic point of this ship can take
 const VIDA_LUCES: &str =
     "The damage each light of its bridge can take. At \"Level\", the same as in GENERAL › Game.";
 
+const ESPERA_DE_TANQUE: &str = "The seconds from one shot of the cannon to the burst, and from the burst to the next shot of the cannon.";
+const RAFAGA: &str = "The weapon it fires in bursts, one between every two shots of the main one.";
+const TIROS_DE_RAFAGA: &str = "The shots of each burst.";
+const RITMO_DE_RAFAGA: &str = "The seconds between two shots of the same burst.";
+
 /// La página de una nave capital: su nombre, y como acaban los de sus parámetros.
 macro_rules! capital {
     ($nombre:literal, $clave:literal) => {
@@ -395,6 +403,16 @@ macro_rules! capital {
                 ),
                 barra(
                     (concat!("ligeros-", $clave), "Light mechas", "", DEFENSA),
+                    [-1.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (concat!("bipedos-", $clave), "Biped tanks", "", DEFENSA),
+                    [-1.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (concat!("acorazados-", $clave), "Heavy bipeds", "", DEFENSA),
                     [-1.0, 50.0],
                     1.0,
                 ),
@@ -1766,6 +1784,26 @@ pub const SECCIONES: &[Seccion] = &[
                         [0.0, 100.0],
                         10.0,
                     ),
+                    barra(
+                        (
+                            "bipedos-fuera",
+                            "Biped tanks on the hull",
+                            "% of the biped tanks",
+                            "How many of the biped tanks of the level walk on the sides and the belly of the ship.",
+                        ),
+                        [0.0, 100.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "acorazados-fuera",
+                            "Heavy bipeds on the hull",
+                            "% of the heavy bipeds",
+                            "How many of the heavy bipeds of the level walk on the sides and the belly of the ship.",
+                        ),
+                        [0.0, 100.0],
+                        10.0,
+                    ),
                     con(
                         (
                             "laberinto",
@@ -2101,6 +2139,249 @@ pub const SECCIONES: &[Seccion] = &[
                         ALERTA,
                         SEPARACION,
                         color("color-ligeros", "Colour"),
+                    ]
+                ),
+            },
+            Pagina {
+                nombre: "Biped tanks",
+                foto: Some("bipedos"),
+                ajustes: combate!(
+                    "bipedos",
+                    [
+                        barra(
+                            ("dureza-bipedos", "Toughness", "", DUREZA),
+                            [1.0, 50.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "fuerza-bipedos",
+                                "Damage strength",
+                                "%",
+                                "How much of the damage of its weapons it really does, to your life and to your shield. At 100, all of it.",
+                            ),
+                            [0.0, 300.0],
+                            5.0,
+                        ),
+                        barra(
+                            (
+                                "espera-bipedos",
+                                "Time between shots",
+                                "seconds",
+                                ESPERA_DE_TANQUE
+                            ),
+                            [0.2, 60.0],
+                            0.2,
+                        ),
+                        con(("arma-rafaga-bipedos", "Burst", "", RAFAGA), Control::Armas,),
+                        barra(
+                            ("rafaga-bipedos", "Shots per burst", "", TIROS_DE_RAFAGA),
+                            [1.0, 12.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "ritmo-rafaga-bipedos",
+                                "Between two of them",
+                                "seconds",
+                                RITMO_DE_RAFAGA
+                            ),
+                            [0.05, 2.0],
+                            0.05,
+                        )
+                    ],
+                    [
+                        barra(
+                            ("multiplicador-bipedos", "Multiplier", "%", MULTIPLICADOR),
+                            [0.0, 300.0],
+                            10.0,
+                        ),
+                        barra(("bipedos", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        rapidez(
+                            ("lentitud-bipedos", "Speed", "% of the base", RAPIDEZ),
+                            90.0,
+                        ),
+                        barra(
+                            (
+                                "zona-bipedos",
+                                "Patrol area",
+                                "cells",
+                                "Each tank patrols this far around the place where it starts.",
+                            ),
+                            [1.0, 20.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "maniobra-bipedos",
+                                "Time between moves",
+                                "seconds",
+                                "How often it climbs a wall or jumps, more or less.",
+                            ),
+                            [1.0, 60.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "trepa-bipedos",
+                                "Climbing speed",
+                                "cells per second",
+                                "How fast it climbs the buildings. While it climbs, it cannot shoot. With 0 it does not climb.",
+                            ),
+                            [0.0, 8.0],
+                            0.2,
+                        ),
+                        barra(
+                            (
+                                "salto-bipedos",
+                                "Jump length",
+                                "cells",
+                                "How far its jumps reach. With less than 2 it does not jump.",
+                            ),
+                            [0.0, 15.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "alto-salto-bipedos",
+                                "Jump height",
+                                "cells",
+                                "How much higher than where it stands it can land.",
+                            ),
+                            [0.0, 10.0],
+                            0.5,
+                        ),
+                        barra(
+                            ("vision-bipedos", "Sight", "cells", VISION),
+                            [1.0, 50.0],
+                            1.0,
+                        ),
+                        ALERTA,
+                        SEPARACION,
+                        color("color-bipedos", "Colour"),
+                    ]
+                ),
+            },
+            Pagina {
+                nombre: "Heavy bipeds",
+                foto: Some("acorazados"),
+                ajustes: combate!(
+                    "acorazados",
+                    [
+                        barra(
+                            ("dureza-acorazados", "Toughness", "", DUREZA),
+                            [1.0, 50.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "fuerza-acorazados",
+                                "Damage strength",
+                                "%",
+                                "How much of the damage of its weapons it really does, to your life and to your shield. At 100, all of it.",
+                            ),
+                            [0.0, 300.0],
+                            5.0,
+                        ),
+                        barra(
+                            (
+                                "espera-acorazados",
+                                "Time between shots",
+                                "seconds",
+                                ESPERA_DE_TANQUE
+                            ),
+                            [0.2, 60.0],
+                            0.2,
+                        ),
+                        con(
+                            ("arma-rafaga-acorazados", "Burst", "", RAFAGA),
+                            Control::Armas,
+                        ),
+                        barra(
+                            ("rafaga-acorazados", "Shots per burst", "", TIROS_DE_RAFAGA),
+                            [1.0, 12.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "ritmo-rafaga-acorazados",
+                                "Between two of them",
+                                "seconds",
+                                RITMO_DE_RAFAGA
+                            ),
+                            [0.05, 2.0],
+                            0.05,
+                        )
+                    ],
+                    [
+                        barra(
+                            ("multiplicador-acorazados", "Multiplier", "%", MULTIPLICADOR),
+                            [0.0, 300.0],
+                            10.0,
+                        ),
+                        barra(("acorazados", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        rapidez(
+                            ("lentitud-acorazados", "Speed", "% of the base", RAPIDEZ),
+                            90.0,
+                        ),
+                        barra(
+                            (
+                                "zona-acorazados",
+                                "Patrol area",
+                                "cells",
+                                "Each tank patrols this far around the place where it starts.",
+                            ),
+                            [1.0, 20.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "maniobra-acorazados",
+                                "Time between moves",
+                                "seconds",
+                                "How often it climbs a wall or jumps, more or less.",
+                            ),
+                            [1.0, 60.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "trepa-acorazados",
+                                "Climbing speed",
+                                "cells per second",
+                                "How fast it climbs the buildings. While it climbs, it cannot shoot. With 0 it does not climb.",
+                            ),
+                            [0.0, 8.0],
+                            0.2,
+                        ),
+                        barra(
+                            (
+                                "salto-acorazados",
+                                "Jump length",
+                                "cells",
+                                "How far its jumps reach. With less than 2 it does not jump.",
+                            ),
+                            [0.0, 15.0],
+                            1.0,
+                        ),
+                        barra(
+                            (
+                                "alto-salto-acorazados",
+                                "Jump height",
+                                "cells",
+                                "How much higher than where it stands it can land.",
+                            ),
+                            [0.0, 10.0],
+                            0.5,
+                        ),
+                        barra(
+                            ("vision-acorazados", "Sight", "cells", VISION),
+                            [1.0, 50.0],
+                            1.0,
+                        ),
+                        ALERTA,
+                        SEPARACION,
+                        color("color-acorazados", "Colour"),
                     ]
                 ),
             },

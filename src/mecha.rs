@@ -6,24 +6,55 @@ use crate::nave::direccion;
 use crate::solido::Forma;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
+pub mod acorazado;
+pub mod bipedo;
 pub mod ligero;
 pub mod piezas;
+mod taller;
 
 use piezas::*;
 
 /// Lo que mide el pesado, en veces el modelo: en pie, 1,6 huecos.
 const TAMANO: f32 = 0.9;
-/// La altura de su centro, que es la de la cadera de pie. La del ligero, igual.
+/// La altura de su centro, que es la de la cadera de pie. La de los demás, igual.
 pub const CENTRO: f32 = 0.95 * TAMANO;
 /// Lo que mide de lado a lado.
 pub const ANCHO: f32 = 1.12;
 /// Los largos del brazo y del antebrazo con la mano del pesado.
 const BRAZOS: [f32; 2] = [0.37 * TAMANO, 0.52 * TAMANO];
 
+/// Los mechas que hay.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Hechura {
+    Pesado,
+    Ligero,
+    /// El tanque bípedo, con patas de pájaro.
+    Bipedo,
+    /// El tanque bípedo pesado, con las rodillas hacia delante.
+    Acorazado,
+}
+
+impl Hechura {
+    /// Las piezas de cada uno, en el mismo orden.
+    pub const PIEZAS: [fn() -> &'static [Pieza]; 4] = [
+        piezas::piezas,
+        ligero::piezas,
+        bipedo::piezas,
+        acorazado::piezas,
+    ];
+
+    /// Los que no se agarran: trepan solo con las patas, con la panza contra la pared.
+    fn sin_manos(self) -> bool {
+        self != Self::Pesado
+    }
+}
+
 /// Lo que distingue a un mecha de otro. Los largos, ya a su tamaño.
 #[derive(Debug)]
 pub struct Talle {
-    pub ligero: bool,
+    pub hechura: Hechura,
+    /// Lo graves o agudos que suenan sus pasos.
+    pub tono: f32,
     /// Lo que mide, en veces su modelo.
     pub tamano: f32,
     /// Desde su centro hasta cada lado, para recibir los disparos.
@@ -35,6 +66,9 @@ pub struct Talle {
     cadera: f32,
     paso: f32,
     delante: f32,
+    /// Hacia dónde se dobla la rodilla de la derecha, y si es hacia atrás, como las de un pájaro.
+    dobla: V3,
+    reves: bool,
     /// Radianes por segundo que giran las piernas y el torso.
     giros: [f32; 2],
     /// Lo que tarda como poco en dar un paso.
@@ -47,12 +81,15 @@ pub struct Talle {
     eje_del_canon: V3,
     antena: V3,
     boca: f32,
+    /// La boca de la ráfaga, desde donde empieza el torso, si tiene otra para ella.
+    rafaga: Option<V3>,
     /// De dónde sale el fuego de los propulsores de la derecha, y hacia dónde.
     tobera: [V3; 2],
 }
 
 pub static PESADO: Talle = Talle {
-    ligero: false,
+    hechura: Hechura::Pesado,
+    tono: 1.0,
     tamano: TAMANO,
     medios: [0.5, 0.82, 0.38],
     pierna: [0.47 * TAMANO, 0.47 * TAMANO],
@@ -60,6 +97,8 @@ pub static PESADO: Talle = Talle {
     cadera: 0.27 * TAMANO,
     paso: 0.29 * TAMANO,
     delante: 0.0,
+    dobla: [0.16, 0.0, -1.0],
+    reves: false,
     giros: [5.0, 4.0],
     prisa: 0.2,
     agacha: 0.34 * TAMANO,
@@ -69,6 +108,7 @@ pub static PESADO: Talle = Talle {
     eje_del_canon: EJE_DEL_CANON,
     antena: BASE_DE_ANTENA,
     boca: BOCA,
+    rafaga: None,
     tobera: [
         [TOBERAS[1], BOCA_DE_TOBERA[0], BOCA_DE_TOBERA[1]],
         [0.0, -1.0, 0.25],
@@ -77,7 +117,8 @@ pub static PESADO: Talle = Talle {
 
 /// Las rodillas, hacia atrás; sin manos: trepa solo con las patas.
 pub static LIGERO: Talle = Talle {
-    ligero: true,
+    hechura: Hechura::Ligero,
+    tono: 1.45,
     tamano: 1.0,
     medios: [0.5, 0.82, 0.5],
     pierna: ligero::PATA,
@@ -85,6 +126,8 @@ pub static LIGERO: Talle = Talle {
     cadera: ligero::LADOS[0],
     paso: ligero::LADOS[1],
     delante: 0.15,
+    dobla: [0.0, 0.0, 1.0],
+    reves: true,
     giros: [7.0, 5.5],
     prisa: 0.15,
     agacha: 0.27,
@@ -93,10 +136,97 @@ pub static LIGERO: Talle = Talle {
     eje_del_canon: ligero::EJE_DEL_CANON,
     antena: ligero::BASE_DE_ANTENA,
     boca: ligero::BOCA,
+    rafaga: None,
     tobera: [ligero::TOBERA, [0.0, -0.8, 0.6]],
 };
 
-/// Lo que levanta el morro el ligero para subir por una pared, y al acercarse a ella.
+pub static BIPEDO: Talle = Talle {
+    hechura: Hechura::Bipedo,
+    tono: 0.9,
+    tamano: 1.0,
+    medios: [0.5, 0.86, 0.46],
+    pierna: bipedo::PATA,
+    tobillo: bipedo::SUELA,
+    cadera: bipedo::LADO,
+    paso: bipedo::LADO,
+    delante: bipedo::DELANTE,
+    dobla: [0.0, 0.0, 1.0],
+    reves: true,
+    giros: [4.6, 3.4],
+    prisa: 0.2,
+    agacha: 0.25,
+    baja: -0.6,
+    torso: bipedo::TORSO_SOBRE_LA_CADERA,
+    eje_del_canon: bipedo::EJE_DEL_CANON,
+    antena: bipedo::BASE_DE_ANTENA,
+    boca: bipedo::BOCA,
+    rafaga: Some(bipedo::RAFAGA),
+    tobera: [bipedo::TOBERA, [0.0, -0.5, 0.8]],
+};
+
+/// Lo que mide el pesado de los dos tanques: su cadera queda a la altura de las demás.
+const DEL_ACORAZADO: f32 = CENTRO / acorazado::ALTO_DE_LA_CADERA;
+
+pub static ACORAZADO: Talle = Talle {
+    hechura: Hechura::Acorazado,
+    tono: 0.7,
+    tamano: DEL_ACORAZADO,
+    medios: [0.68, 0.86, 0.55],
+    pierna: [
+        acorazado::PATA[0] * DEL_ACORAZADO,
+        acorazado::PATA[1] * DEL_ACORAZADO,
+    ],
+    tobillo: acorazado::SUELA * DEL_ACORAZADO,
+    cadera: acorazado::LADOS[0] * DEL_ACORAZADO,
+    paso: acorazado::LADOS[1] * DEL_ACORAZADO,
+    delante: acorazado::DELANTE * DEL_ACORAZADO,
+    dobla: acorazado::DOBLA,
+    reves: false,
+    giros: [3.8, 2.8],
+    prisa: 0.26,
+    agacha: 0.25,
+    baja: -0.6,
+    torso: acorazado::TORSO_SOBRE_LA_CADERA,
+    eje_del_canon: acorazado::EJE_DEL_CANON,
+    antena: acorazado::BASE_DE_ANTENA,
+    boca: acorazado::BOCA,
+    rafaga: Some(acorazado::RAFAGA),
+    tobera: [acorazado::TOBERA, [0.0, -0.5, 0.8]],
+};
+
+impl Talle {
+    /// Dónde está cada hueso de pie y quieto, desde el centro de la cadera: los de las patas, los del torso y los del cañón.
+    fn en_reposo(&self) -> [Hueso; HUESOS] {
+        let recto = Ejes::rumbo(0.0);
+        let torso = [0.0, self.torso * self.tamano, 0.0];
+        let en = |p: V3| suma(torso, por(p, self.tamano));
+        let mut huesos = [(recto, torso); HUESOS];
+        huesos[PELVIS] = (recto, [0.0; 3]);
+        huesos[ANTENA] = (recto, en(self.antena));
+        for hueso in [CANON, TUBO] {
+            huesos[hueso] = (recto, en(self.eje_del_canon));
+        }
+        for (i, s) in [1.0, -1.0].into_iter().enumerate() {
+            let cadera = [s * self.cadera, 0.0, 0.0];
+            let pie = [s * self.paso, self.tobillo - CENTRO, -self.delante];
+            let [x, y, z] = self.dobla;
+            let ([muslo, tibia], tobillo) =
+                doblar(cadera, pie, self.pierna, [s * x, y, z], self.reves);
+            huesos[FALDON + i] = (Ejes::alza(faldon(resta(tibia.1, cadera))), cadera);
+            huesos[MUSLO + i] = muslo;
+            huesos[TIBIA + i] = tibia;
+            huesos[PIE + i] = (recto, tobillo);
+        }
+        huesos
+    }
+}
+
+/// Lo que se abre el faldón, que sigue al muslo solo a medias.
+fn faldon([_, y, z]: V3) -> f32 {
+    0.55 * (-z).atan2(-y)
+}
+
+/// Lo que levanta el morro el que no tiene manos para subir por una pared, y al acercarse a ella.
 const MORRO_ARRIBA: f32 = 1.25;
 const SE_ACERCA: f32 = 0.7;
 /// La parte de su velocidad que no pierde el ligero ni al dar media vuelta.
@@ -155,12 +285,15 @@ impl Ejes {
 /// Un hueso: cómo está girado y dónde empieza.
 pub type Hueso = (Ejes, V3);
 
+/// Lo que se estiran como mucho los dos huesos, y desde cuánto antes se va frenando.
+const ESTIRADA: f32 = 0.997;
+const SUAVE: f32 = 0.055;
+
 /// De una cadera a un pie, o de un hombro a una mano: los dos huesos, doblados hacia un lado. Si no llega, se
 /// estira hasta donde puede, y cerca de ese punto se va frenando para no dar un tirón. `reves` es que se dobla
 /// hacia atrás: la bisagra va al contrario.
 fn doblar(desde: V3, hasta: V3, [a, b]: [f32; 2], hacia: V3, reves: bool) -> ([Hueso; 2], V3) {
-    const SUAVE: f32 = 0.055;
-    let tope = (a + b) * 0.997;
+    let tope = (a + b) * ESTIRADA;
     let d = resta(hasta, desde);
     let mut lejos = largo(d);
     if lejos > tope - SUAVE {
@@ -363,7 +496,7 @@ pub struct Mecha {
     antena: [Muelle; 2],
     /// Segundos desde el último disparo: el cañón retrocede.
     disparo: f32,
-    /// Del ligero: lo que levanta el morro para subir por una pared, si va hacia ella, y lo que echa atrás cada brazo.
+    /// Del que no tiene manos: lo que levanta el morro para subir por una pared, si va hacia ella, y lo que echa atrás cada brazo.
     morro: f32,
     se_acerca: bool,
     vaiven: [f32; 2],
@@ -374,6 +507,7 @@ pub struct Mecha {
     pub ruidos: Vec<Ruido>,
     huesos: [Hueso; HUESOS],
     boca: V3,
+    boca_de_rafaga: V3,
 }
 
 impl Mecha {
@@ -412,6 +546,7 @@ impl Mecha {
             ruidos: Vec::new(),
             huesos: [(Ejes::rumbo(rumbo), [0.0; 3]); HUESOS],
             boca: [0.0; 3],
+            boca_de_rafaga: [0.0; 3],
         }
     }
 
@@ -444,7 +579,7 @@ impl Mecha {
     /// La parte de su velocidad a la que puede ir hacia un lado: el ligero, que corre, frena al doblar hasta que mira
     /// hacia allí.
     pub fn al_doblar(&self, [dx, dz]: [f32; 2]) -> f32 {
-        if !self.talle.ligero {
+        if self.talle.hechura != Hechura::Ligero {
             return 1.0;
         }
         let espalda = if self.de_espaldas { PI } else { 0.0 };
@@ -492,6 +627,11 @@ impl Mecha {
     /// La boca del cañón.
     pub fn boca(&self) -> V3 {
         self.boca
+    }
+
+    /// Por donde sale la ráfaga: la del cañón, si no tiene otra.
+    pub fn boca_de_rafaga(&self) -> V3 {
+        self.boca_de_rafaga
     }
 
     /// Acaba de disparar.
@@ -580,12 +720,12 @@ impl Mecha {
             // Empuja al salir, y otra vez para no caer a plomo.
             Modo::Aire(t) if !(0.4..0.68).contains(&t) => (0.0, -0.16, 1.0),
             Modo::Aire(_) => (0.0, -0.16, 0.0),
-            // El ligero se ayuda con los propulsores.
-            Modo::Trepa(_) if self.talle.ligero => (0.0, 0.0, 0.55),
+            // El que no tiene manos se ayuda con los propulsores.
+            Modo::Trepa(_) if self.talle.hechura.sin_manos() => (0.0, 0.0, 0.55),
             Modo::Trepa(_) => (0.0, 0.03, 0.0),
             Modo::Corona(_, t, _) => (0.0, -0.28 * (PI * t).sin(), 0.0),
         };
-        if self.talle.ligero {
+        if self.talle.hechura.sin_manos() {
             // Por la pared va con el morro hacia arriba y la panza contra ella.
             let morro = match self.modo {
                 Modo::Trepa(_) => MORRO_ARRIBA,
@@ -622,7 +762,9 @@ impl Mecha {
             } else if matches!(self.modo, Modo::Suelo | Modo::Carga(_)) {
                 let cadera = suma(base, giro.llevar([s * self.talle.cadera, 0.0, 0.0]));
                 let [dx, _, dz] = resta(pie.punto, cadera);
-                let llega = 0.95 * (self.talle.pierna[0] + self.talle.pierna[1]);
+                // Con las patas cortas, sin llegar a lo que ya se frena: si no, se le iría el pie.
+                let pata = self.talle.pierna[0] + self.talle.pierna[1];
+                let llega = (0.95 * pata).min(ESTIRADA * pata - 1.3 * SUAVE);
                 let tope = (llega * llega - dx * dx - dz * dz).max(0.04).sqrt();
                 baja = baja.min(pie.punto[1] + tope - base[1]);
             }
@@ -636,7 +778,7 @@ impl Mecha {
     fn mover_pies(&mut self, segundos: f32, ahora: V3, base: V3) {
         let giro = Ejes::rumbo(self.rumbo);
         let Talle {
-            ligero,
+            hechura,
             tamano,
             tobillo,
             paso,
@@ -688,11 +830,12 @@ impl Mecha {
                 }
             }
             Modo::Aire(t) => {
-                let sueltos = if ligero {
+                let sueltos = if hechura.sin_manos() {
+                    let x = paso / tamano;
                     match t {
-                        ..0.12 => [([0.25, -0.86, 0.1], -0.6), ([-0.25, -0.86, 0.2], -0.7)],
-                        ..0.7 => [([0.25, -0.52, -0.25], -0.2), ([-0.25, -0.62, 0.2], -0.7)],
-                        _ => [([0.25, -0.72, -0.28], 0.1), ([-0.25, -0.72, -0.04], 0.0)],
+                        ..0.12 => [([x, -0.86, 0.1], -0.6), ([-x, -0.86, 0.2], -0.7)],
+                        ..0.7 => [([x, -0.52, -0.25], -0.2), ([-x, -0.62, 0.2], -0.7)],
+                        _ => [([x, -0.72, -0.28], 0.1), ([-x, -0.72, -0.04], 0.0)],
                     }
                 } else if t < 0.12 {
                     [([0.27, -0.88, 0.04], -0.6), ([-0.29, -0.88, 0.16], -0.7)]
@@ -762,7 +905,7 @@ impl Mecha {
             }
         };
         let pie = |s: f32, mas: f32| {
-            if self.talle.ligero {
+            if self.talle.hechura.sin_manos() {
                 // Debajo de él, que va tumbado contra la pared; en lo alto, hasta el borde.
                 let y = (base[1] + mas * TAMANO).min(pared.alto - 0.08);
                 return en(s * self.talle.paso, self.talle.tobillo, y);
@@ -800,7 +943,7 @@ impl Mecha {
             if !a.quieto() {
                 let hasta = pie(signo(i), adelanto(a));
                 a.rumbo = self.rumbo;
-                let abre = match self.talle.ligero {
+                let abre = match self.talle.hechura.sin_manos() {
                     // Hacia fuera: si pasara junto a la cadera, la pata no se podría doblar tanto.
                     true => por(lado, signo(i) * 0.24),
                     false => alza(0.13),
@@ -862,18 +1005,14 @@ impl Mecha {
         for (i, s) in [1.0, -1.0].into_iter().enumerate() {
             let cadera = suma(pelvis, cuerpo.llevar([s * talle.cadera, 0.0, 0.0]));
             let pie = self.pies[i];
-            let hacia = match talle.ligero {
-                true => cuerpo.llevar([0.0, 0.0, 1.0]),
-                false => cuerpo.llevar([s * 0.16, 0.0, -1.0]),
-            };
+            let [x, y, z] = talle.dobla;
+            let hacia = cuerpo.llevar([s * x, y, z]);
             let pierna = resta(pie.punto, cadera);
             let hacia = self.dobleces[i].seguir(giro.traer(pierna), giro.traer(hacia), tope);
             let hacia = giro.llevar(hacia);
             let ([muslo, tibia], tobillo) =
-                doblar(cadera, pie.punto, talle.pierna, hacia, talle.ligero);
-            // El faldón sigue al muslo solo a medias.
-            let [_, y, z] = cuerpo.traer(resta(tibia.1, cadera));
-            let abre = 0.55 * (-z).atan2(-y);
+                doblar(cadera, pie.punto, talle.pierna, hacia, talle.reves);
+            let abre = faldon(cuerpo.traer(resta(tibia.1, cadera)));
             self.huesos[FALDON + i] = (cuerpo.con(Ejes::alza(abre)), cadera);
             self.huesos[MUSLO + i] = muslo;
             self.huesos[TIBIA + i] = tibia;
@@ -882,7 +1021,7 @@ impl Mecha {
         }
         // El torso, que gira como una torreta.
         let mut echado = 0.45 * self.inclina + self.cabeceo.0;
-        if talle.ligero {
+        if talle.hechura == Hechura::Ligero {
             // Sin cuello: para mirar arriba o abajo ladea el cuerpo entero, un poco.
             let mira = self.alza * (1.0 - self.morro / MORRO_ARRIBA).max(0.0);
             echado += (0.35 * mira).clamp(-0.3, 0.35) - 0.05;
@@ -904,13 +1043,15 @@ impl Mecha {
         let atras = en(&(canon, eje), [0.0, 0.0, culata]);
         self.huesos[TUBO] = (canon, atras);
         self.boca = en(&(canon, eje), [0.0, 0.0, talle.boca]);
+        self.boca_de_rafaga = talle.rafaga.map_or(self.boca, |p| en(&hueso, p));
         let cimbreo = torso
             .con(Ejes::alza(0.35 * self.antena[0].0))
             .con(Ejes::ladeo(0.35 * self.antena[1].0));
         self.huesos[ANTENA] = (cimbreo, en(&hueso, talle.antena));
-        if talle.ligero {
-            self.brazos_con_canones(segundos, giro, pelvis);
-            return;
+        match talle.hechura {
+            Hechura::Pesado => {}
+            Hechura::Ligero => return self.brazos_con_canones(segundos, giro, pelvis),
+            Hechura::Bipedo | Hechura::Acorazado => return self.sin_brazos(),
         }
         // Los brazos: agarrados o sueltos.
         let sueltas = match self.modo {
@@ -955,6 +1096,20 @@ impl Mecha {
             self.huesos[HOMBRERA + i] = (torso.con(Ejes::ladeo(abre)), hombro);
             self.huesos[BRAZO + i] = brazo;
             self.huesos[ANTEBRAZO + i] = ante;
+        }
+    }
+
+    /// Los tanques no tienen: todo va con el torso.
+    fn sin_brazos(&mut self) {
+        let hueso = self.huesos[TORSO];
+        for (i, s) in [1.0, -1.0].into_iter().enumerate() {
+            for brazo in [HOMBRERA, BRAZO, ANTEBRAZO] {
+                self.huesos[brazo + i] = hueso;
+            }
+            if !matches!(self.modo, Modo::Trepa(_)) {
+                let punto = suma(hueso.1, hueso.0.llevar([0.45 * s, 0.1, 0.0]));
+                (self.manos[i].punto, self.manos[i].parte) = (punto, 1.0);
+            }
         }
     }
 
@@ -1018,8 +1173,8 @@ pub fn matriz((Ejes([x, y, z]), sitio): &Hueso, tamano: f32) -> [f32; 16] {
     m
 }
 
-/// Las placas que pierde, seis el pesado y cuatro el ligero, cada una donde está con el mecha de pie: lo que se ve lo llevan los huesos.
-pub fn forma(ligero: bool) -> Forma {
+/// Las placas que pierde, cuatro o seis, cada una donde está con el mecha de pie: lo que se ve lo llevan los huesos.
+pub fn forma(hechura: Hechura) -> Forma {
     let placa = |centro: V3, normal: V3| {
         let u = unitario(vectorial(normal, [0.3, 0.2, 1.0]));
         let v = vectorial(normal, u);
@@ -1032,20 +1187,81 @@ pub fn forma(ligero: bool) -> Forma {
         ];
         (vec![borde], normal)
     };
-    if ligero {
-        return Forma::de_placas(vec![
+    Forma::de_placas(match hechura {
+        Hechura::Ligero => vec![
             placa([0.0, 0.2, -0.55], [0.0, 0.2, -0.98]),
             placa([0.45, 0.3, 0.1], [0.98, 0.2, 0.0]),
             placa([-0.45, 0.3, 0.1], [-0.98, 0.2, 0.0]),
             placa([0.0, 0.35, 0.5], [0.0, 0.3, 0.95]),
-        ]);
+        ],
+        Hechura::Bipedo => vec![
+            placa([0.0, 0.25, -0.3], [0.0, 0.2, -0.98]),
+            placa([0.42, 0.3, 0.1], [0.98, 0.2, 0.0]),
+            placa([-0.42, 0.3, 0.1], [-0.98, 0.2, 0.0]),
+            placa([0.0, -0.4, 0.15], [0.0, -0.6, 0.8]),
+        ],
+        Hechura::Acorazado => vec![
+            placa([0.0, 0.3, -0.45], [0.0, 0.2, -0.98]),
+            placa([0.68, 0.35, 0.15], [0.98, 0.2, 0.0]),
+            placa([-0.68, 0.35, 0.15], [-0.98, 0.2, 0.0]),
+            placa([0.0, 0.5, 0.65], [0.0, 0.4, 0.9]),
+            placa([0.46, -0.4, 0.0], [0.5, -0.8, 0.0]),
+            placa([-0.46, -0.4, 0.0], [-0.5, -0.8, 0.0]),
+        ],
+        Hechura::Pesado => vec![
+            placa([0.0, 0.35, -0.35], [0.0, 0.2, -0.98]),
+            placa([0.5, 0.3, 0.0], [0.98, 0.2, 0.0]),
+            placa([0.0, 0.45, 0.42], [0.0, 0.2, 0.98]),
+            placa([-0.5, 0.3, 0.0], [-0.98, 0.2, 0.0]),
+            placa([0.0, -0.4, 0.0], [0.0, -1.0, 0.0]),
+            placa([0.0, 0.65, 0.0], [0.0, 1.0, 0.0]),
+        ],
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn las_piezas_de_los_tanques_bipedos_encajan_en_sus_huesos() {
+        for (talle, todas, placas) in [
+            (&BIPEDO, bipedo::piezas(), 4),
+            (&ACORAZADO, acorazado::piezas(), 6),
+        ] {
+            let cual = talle.hechura;
+            let (mut total, mut de_lejos) = (0, 0);
+            let (mut vistas, mut suelo, mut punta) = ([false; 6], 0f32, 0f32);
+            let huesos = talle.en_reposo();
+            for pieza in todas {
+                let hay = pieza.triangulos.len();
+                total += hay;
+                de_lejos += if pieza.fina { 0 } else { hay };
+                assert!(pieza.hueso < HUESOS && pieza.placa < placas);
+                vistas[pieza.placa] = true;
+                let (ejes, sitio) = &huesos[pieza.hueso];
+                for p in pieza.triangulos.iter().flat_map(|t| t.0) {
+                    assert!(p.iter().all(|n| n.is_finite()));
+                    let [_, y, _] = suma(*sitio, ejes.llevar(por(p, talle.tamano)));
+                    suelo = suelo.min(y);
+                    if pieza.hueso == TUBO {
+                        punta = punta.min(p[2]);
+                    }
+                }
+            }
+            assert!(total < 17_000 && de_lejos < 11_000, "{total} {de_lejos}");
+            assert!(vistas[..placas].iter().all(|v| *v), "{cual:?}");
+            // Pisa el suelo, y el disparo sale por la punta.
+            assert!((suelo + CENTRO).abs() < 0.02, "{cual:?} {suelo}");
+            assert!((punta - talle.boca).abs() < 0.03, "{cual:?} {punta}");
+            // De pie, las patas llegan justo: los largos son los de las piezas.
+            for i in 0..2 {
+                let [muslo, tibia, pie] = [MUSLO, TIBIA, PIE].map(|h| huesos[h + i].1);
+                let mide = [largo(resta(tibia, muslo)), largo(resta(pie, tibia))];
+                for (mide, dice) in mide.into_iter().zip(talle.pierna) {
+                    assert!((mide - dice).abs() < 2e-3, "{cual:?} {mide} {dice}");
+                }
+            }
+        }
     }
-    Forma::de_placas(vec![
-        placa([0.0, 0.35, -0.35], [0.0, 0.2, -0.98]),
-        placa([0.5, 0.3, 0.0], [0.98, 0.2, 0.0]),
-        placa([0.0, 0.45, 0.42], [0.0, 0.2, 0.98]),
-        placa([-0.5, 0.3, 0.0], [-0.98, 0.2, 0.0]),
-        placa([0.0, -0.4, 0.0], [0.0, -1.0, 0.0]),
-        placa([0.0, 0.65, 0.0], [0.0, 1.0, 0.0]),
-    ])
 }

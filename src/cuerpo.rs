@@ -219,6 +219,14 @@ impl Cuerpo {
         self.desde_el_eje(por(canon, CANON))
     }
 
+    /// La de la ráfaga de un tanque, que es otra.
+    pub fn boca_de_rafaga(&self) -> V3 {
+        match &self.mecha {
+            Some(mecha) => self.llevar(mecha.boca_de_rafaga()),
+            None => self.boca(),
+        }
+    }
+
     /// Las cabezas de una torre de cohetes.
     pub fn lanzadera(&self) -> Option<(&Torre, &Lanzadera)> {
         let torre = self.torre.as_ref()?;

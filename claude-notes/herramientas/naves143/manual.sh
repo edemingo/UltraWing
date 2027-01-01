@@ -7,9 +7,9 @@ import sys;a,p,n=float(sys.argv[1]),float(sys.argv[2]),int(sys.argv[3])
 print(''.join(f'{a+i*p:.2f} foto {i:02d};' for i in range(n)))" $1 $2 $3; }
 E0="c:794:576 c:148:448"; EN="$E0 c:148:245"; NA="$E0 c:148:200"
 for g in "$@"; do case $g in
-1) (f setup "$(clics $EN c:170:318 m:1000:560 f:a)" $I; f setup-armas "$(clics $EN c:170:286 c:605:76 m:1000:560 f:a)" $I; f setup-ligeros "$(clics $EN c:170:350 c:605:76 m:1000:560 f:a)" $I
-    f setup-cohetes "$(clics $EN c:170:510 c:605:76 m:1000:560 f:a)" $I; f setup-hangares "$(clics $EN c:170:542 m:1000:560 f:a)" $I; f setup-cazas "$(clics $EN c:170:414 m:1000:560 f:a)" $I) &
-   (f setup-cazas-armas "$(clics $EN c:170:414 c:605:76 m:1000:560 f:a)" $I; f setup-alrededor "$(clics c:794:576 c:148:398 m:450:80 f:a)" $I; f idioma "$(clics c:794:576 c:148:357 c:886:87 m:1000:400 f:a)" $ES
+1) (f setup "$(clics $EN c:170:310 m:1000:560 f:a)" $I; f setup-armas "$(clics $EN c:170:284 c:605:76 m:1000:560 f:a)" $I; f setup-ligeros "$(clics $EN c:170:336 c:605:76 m:1000:560 f:a)" $I
+    f setup-cohetes "$(clics $EN c:170:518 c:605:76 m:1000:560 f:a)" $I; f setup-hangares "$(clics $EN c:170:544 m:1000:560 f:a)" $I; f setup-cazas "$(clics $EN c:170:440 m:1000:560 f:a)" $I) &
+   (f setup-cazas-armas "$(clics $EN c:170:440 c:605:76 m:1000:560 f:a)" $I; f setup-alrededor "$(clics c:794:576 c:148:398 m:450:80 f:a)" $I; f idioma "$(clics c:794:576 c:148:357 c:886:87 m:1000:400 f:a)" $ES
     f niveles "$(clics $E0 c:148:337 m:1000:640 f:a)" $I; f setup-juego "$(clics c:794:576 c:148:193 m:450:80 f:a)" $I) & wait;;
 2) (f setup-nave "$(clics $NA c:170:287 m:1000:560 f:a)" $I; HANGAR=1 f hangar "$(clics c:332:576 c:460:160 m:700:300 f:a)" $I
     f setup-colores "$(clics $NA c:170:287 c:760:76 c:672:281 c:698:314 m:1000:560 f:a)" $I) &
