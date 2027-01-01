@@ -980,7 +980,7 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 |---|---|---|---|---|---|---|---|
 | Aerodeslizador | Amarillo, la Cobra; rojo, la Libélula | Por el aire, a cualquier altura | 10 | 4 | 3 | −55 %; al huir, −25 % | 1, y frena |
 | Mecha | Blanco y rojo | Por la cubierta y sus construcciones, los costados y la panza | 10 | 6 | 4 | −52 % | 1, y frena |
-| Mecha ligero | Arena | Como el mecha | 5 | 4 | 3 | −10 % | 0,6, y frena |
+| Mecha ligero | Blanco y rojo | Como el mecha | 5 | 4 | 3 | −10 % | 0,6, y frena |
 | Tanque bípedo | Gris claro | Como el mecha | 12 | 4 | 5 | −50 % | 4 el cañón, y 1 cada disparo de la ráfaga |
 | Bípedo pesado | Gris azulado | Como el mecha, sin trepar ni saltar | 25 | 6 | 13 | −68 % | 6 el cañón, y 1 cada disparo de la ráfaga |
 | Caza | Blanco y naranja, rojo o amarillo, según el modelo | Por el aire | 10 | 12 | 7 | −52 %; al perseguir, −10 % | 2 |
@@ -1162,8 +1162,9 @@ que eran antes: así siguen valiendo los mapas y las configuraciones que ya ten�
 
 ![Un mecha ligero por un lado, por detrás y por el otro lado](capturas/mechas-ligeros.jpg)
 
-Más pequeño de cuerpo que el otro y siempre agachado, con las rodillas hacia atrás, dos cañones cortos por brazos y uno muy largo en el
-techo, que es con el que dispara. De un solo color, con el visor amarillo. Son 6 en cada nivel, además de los otros mechas, y la mitad anda por el casco.
+Un andador de dos patas, con las rodillas hacia atrás y sin brazos: la cabina en cuña, un cañón largo a cada lado, dos cajas de visores
+en el techo, un disco detrás y un depósito en cada costado. Dispara por turnos, una vez con cada cañón. Lleva los mismos colores que el otro:
+blanco, con planchas rojas, lo mecánico oscuro y algo dorado por dentro. Son 6 en cada nivel, además de los otros mechas, y la mitad anda por el casco.
 
 Hace lo mismo que [el mecha](#mechas), con estas diferencias:
 
@@ -1200,7 +1201,7 @@ acaban en `-ligeros`:
 | `trepa-ligeros` | Los huecos por segundo a los que trepa. Con 0 no trepa | 0 a 8 | 3,6 |
 | `salto-ligeros` y `alto-salto-ligeros` | Hasta dónde llegan sus saltos y lo que puede subir, en huecos | 0 a 15, y 0 a 10 | 9 y 4 |
 | `maniobra-ligeros` | Los segundos, más o menos, entre una maniobra y la siguiente | 1 a 60 | 3 |
-| `color-ligeros` | Su color, del que salen los tres tonos | Un color | `DBBD85` |
+| `color-ligeros` | El color de sus planchas. Las rojas, lo mecánico y lo dorado no cambian | Un color | `DCDEE4` |
 
 ### Tanques bípedos
 
@@ -1713,6 +1714,7 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
   hubieras cambiado se quedan.
 - **Si es de la 1.47.0 o anterior**, los mechas, que eran naranjas, tienen diseño nuevo, pero con el color que tuvieras guardado. Para verlos
   blancos, pulsa **Default colours** en SETUP › ENEMIES › Mechas.
+- **Si es de la 1.48.0 o anterior**, lo mismo con los mechas ligeros, que eran de color arena: **Default colours**, en SETUP › ENEMIES › Light mechas.
 - El sello evita accidentes, no trampas: no es una contraseña. Los mapas y `serie.conf` siguen siendo texto, para que
   cualquiera pueda hacer niveles.
 

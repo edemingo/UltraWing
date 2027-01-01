@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.49.0 PUBLICADA (2027-01-01), nada a medias: el mecha ligero, nuevo, con dos cañones y los colores del grande.** Todo en [[ultrawing-mecha-ligero-dos-canones]].
+
 **v1.48.0 PUBLICADA (2027-01-01), nada a medias: el mecha naranja es ahora un robot blanco y rojo con el arma en la mano.** Todo en [[ultrawing-mecha-arma-en-la-mano]].
 
 **v1.47.0 PUBLICADA (2027-01-01), nada a medias: dos mechas nuevos, el tanque bípedo y el bípedo pesado.** Todo en [[ultrawing-tanques-bipedos]].

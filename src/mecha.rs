@@ -115,13 +115,13 @@ pub static PESADO: Talle = Talle {
 pub static LIGERO: Talle = Talle {
     hechura: Hechura::Ligero,
     tono: 1.45,
-    tamano: 1.0,
+    tamano: ligero::TAMANO,
     medios: [0.5, 0.82, 0.5],
     pierna: ligero::PATA,
     tobillo: ligero::SUELA,
     cadera: ligero::LADOS[0],
     paso: ligero::LADOS[1],
-    delante: 0.15,
+    delante: 0.03,
     dobla: [0.0, 0.0, 1.0],
     reves: true,
     giros: [7.0, 5.5],
@@ -494,10 +494,11 @@ pub struct Mecha {
     antena: [Muelle; 2],
     /// Segundos desde el último disparo: el cañón retrocede.
     disparo: f32,
-    /// Del que no tiene manos: lo que levanta el morro para subir por una pared, si va hacia ella, y lo que echa atrás cada brazo.
+    /// Del que no tiene manos: lo que levanta el morro para subir por una pared, si va hacia ella.
     morro: f32,
     se_acerca: bool,
-    vaiven: [f32; 2],
+    /// Del que lleva un cañón a cada lado: por cuál va a salir el disparo siguiente.
+    por_cual: usize,
     /// Del que lleva el arma en la mano: cuánto la levanta para apuntar, y cuánto se la echa a la espalda para trepar.
     en_ristre: f32,
     a_la_espalda: f32,
@@ -541,7 +542,7 @@ impl Mecha {
             disparo: f32::INFINITY,
             morro: 0.0,
             se_acerca: false,
-            vaiven: [0.0; 2],
+            por_cual: 0,
             en_ristre: 0.0,
             a_la_espalda: 0.0,
             carga: None,
@@ -646,6 +647,7 @@ impl Mecha {
     /// Acaba de disparar.
     pub fn retroceder(&mut self) {
         self.disparo = 0.0;
+        self.por_cual = 1 - self.por_cual;
         self.cabeceo.1 += 1.5;
         self.antena[0].1 -= 4.0;
     }
@@ -1079,7 +1081,7 @@ impl Mecha {
         self.huesos[ANTENA] = (antena, en(&hueso, talle.antena));
         match talle.hechura {
             Hechura::Pesado => {}
-            Hechura::Ligero => return self.brazos_con_canones(segundos, giro, pelvis),
+            Hechura::Ligero => return self.canones_a_los_lados(culata),
             Hechura::Bipedo | Hechura::Acorazado => return self.sin_brazos(),
         }
         // Los brazos: agarrados o sueltos.
@@ -1170,31 +1172,24 @@ impl Mecha {
         }
     }
 
-    /// Los del ligero, que llevan cañones y no se agarran: al andar van con el pie contrario, y apuntan adonde mira.
-    fn brazos_con_canones(&mut self, segundos: f32, giro: Ejes, pelvis: V3) {
-        let hueso = self.huesos[TORSO];
+    /// El ligero lleva uno a cada lado, que suben y bajan a la vez y disparan por turnos: solo retrocede el que acaba de hacerlo.
+    fn canones_a_los_lados(&mut self, culata: f32) {
+        let torso = self.huesos[TORSO];
+        let (canon, eje) = self.huesos[CANON];
+        let tamano = self.talle.tamano;
         for (i, s) in [1.0, -1.0].into_iter().enumerate() {
-            let hacia = match self.modo {
-                Modo::Carga(_) => -0.7,
-                Modo::Aire(t) if t < 0.45 => 0.55,
-                Modo::Aire(_) => 0.2,
-                _ => {
-                    let pie = giro.traer(resta(self.pies[1 - i].punto, pelvis))[2];
-                    (-0.55 * (pie + self.talle.delante)).clamp(-0.35, 0.35)
-                }
-            };
-            self.vaiven[i] += (hacia - self.vaiven[i]) * arrimo(12.0, segundos);
-            let espejo = |[x, y, z]: V3| por([s * x, y, z], self.talle.tamano);
-            let hombro = suma(hueso.1, hueso.0.llevar(espejo(ligero::HOMBRO)));
-            let brazo = hueso.0.con(Ejes::alza(self.vaiven[i]));
-            let codo = suma(hombro, brazo.llevar(espejo(ligero::CODO)));
-            let apunta = 0.45 * self.vaiven[i] + (0.4 * self.alza).clamp(-0.25, 0.3);
-            self.huesos[HOMBRERA + i] = (hueso.0, hombro);
-            self.huesos[BRAZO + i] = (brazo, hombro);
-            self.huesos[ANTEBRAZO + i] = (hueso.0.con(Ejes::alza(apunta)), codo);
+            let atras = if i == self.por_cual { 0.0 } else { culata };
+            let sitio = |z: f32| llevar(&(canon, eje), [s * ligero::AL_LADO, 0.0, z], tamano);
+            self.huesos[HOMBRERA + i] = torso;
+            self.huesos[BRAZO + i] = (canon, sitio(0.0));
+            self.huesos[ANTEBRAZO + i] = (canon, sitio(atras));
+            if i == self.por_cual {
+                self.boca = sitio(self.talle.boca);
+                self.boca_de_rafaga = self.boca;
+            }
             // Por si trepa: de ahí saldrían las manos que no tiene.
             if !matches!(self.modo, Modo::Trepa(_)) {
-                (self.manos[i].punto, self.manos[i].parte) = (codo, 1.0);
+                (self.manos[i].punto, self.manos[i].parte) = (sitio(0.0), 1.0);
             }
         }
     }
@@ -1320,6 +1315,40 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn el_ligero_dispara_por_turnos_por_la_punta_de_sus_dos_canones() {
+        let mut mecha = Mecha::new(&LIGERO, 0.0);
+        let mut bocas = Vec::new();
+        for blanco in [[0.5, 0.8, -8.0], [3.0, 6.0, -4.0], [-5.0, -2.0, 4.0]] {
+            for _ in 0..180 {
+                mecha.apuntar(Some(blanco), TROZO);
+                mecha.animar(TROZO, [0.0; 2], 0.0);
+            }
+            for _ in 0..2 {
+                // Recién disparado uno, el otro está quieto en su sitio: por ahí sale el siguiente.
+                mecha.retroceder();
+                for _ in 0..4 {
+                    mecha.animar(TROZO, [0.0; 2], 0.0);
+                }
+                let punta = [0.0, 0.0, ligero::BOCA];
+                let puntas = [0, 1]
+                    .map(|i| llevar(&mecha.huesos[ANTEBRAZO + i], punta, ligero::TAMANO))
+                    .map(|p| largo(resta(p, mecha.boca())));
+                let cual = (puntas[1] < puntas[0]) as usize;
+                assert!(puntas[cual] < 0.001, "{blanco:?}: {puntas:?}");
+                let atras = [0, 1].map(|i| {
+                    largo(resta(
+                        mecha.huesos[BRAZO + i].1,
+                        mecha.huesos[ANTEBRAZO + i].1,
+                    ))
+                });
+                assert!(atras[cual] < 1e-4 && atras[1 - cual] > 0.05, "{atras:?}");
+                bocas.push(cual);
+            }
+        }
+        assert!(bocas.windows(2).all(|par| par[0] != par[1]), "{bocas:?}");
     }
 
     #[test]

@@ -1840,9 +1840,8 @@ impl Estampa {
     fn new(mecha: &Mecha, cuerpo: &Cuerpo, color: V3, brillo: f32, cerca: bool) -> Self {
         let brillo = brillo.min(1.0);
         let hechura = mecha.talle.hechura;
-        let ligero = hechura == Hechura::Ligero;
         let tanque = matches!(hechura, Hechura::Bipedo | Hechura::Acorazado);
-        let pesado = hechura == Hechura::Pesado;
+        let rojiblanco = matches!(hechura, Hechura::Pesado | Hechura::Ligero);
         // Con aristas oscuras se ven más apagados que los otros.
         let color = if tanque { por(color, 1.22) } else { color };
         let mut tonos = [0.0; 4 * TONOS];
@@ -1867,16 +1866,8 @@ impl Estampa {
                 DelMecha::Canon if tanque => ([0.11, 0.12, 0.14], 0.9),
                 DelMecha::Boca if tanque && mecha.carga.is_none() => ([0.17, 0.18, 0.2], 0.9),
                 DelMecha::Luz if tanque => ([0.42, 0.88, 0.54], 1.4),
-                // El ligero es de un solo color, en tres tonos; lo demás son sus agujeros.
-                DelMecha::Claro if ligero => (suma(por(color, 0.95), [0.08; 3]), brillo),
-                DelMecha::Blindaje if ligero => (suma(por(color, 0.7), [0.02; 3]), brillo),
-                DelMecha::Oscuro if ligero => (suma(por(color, 0.47), [0.03; 3]), brillo),
-                DelMecha::Canon if ligero => ([0.05, 0.055, 0.07], 0.9),
-                DelMecha::Boca if ligero && mecha.carga.is_none() => {
-                    (suma(por(color, 0.47), [0.03; 3]), brillo)
-                }
-                // El grande, del suyo, con el pecho, el casco y las tobilleras rojos, lo mecánico oscuro y algo dorado por dentro.
-                DelMecha::Adorno if pesado => ([0.76, 0.12, 0.16], 0.95),
+                // El grande y el ligero, del suyo, con unas planchas rojas, lo mecánico oscuro y algo dorado por dentro.
+                DelMecha::Adorno if rojiblanco => ([0.76, 0.12, 0.16], 0.95),
                 DelMecha::Blindaje => (color, brillo),
                 DelMecha::Claro => (suma(por(color, 0.7), [0.3; 3]), brillo),
                 DelMecha::Oscuro => ([0.27, 0.24, 0.27], 0.9),
@@ -1901,7 +1892,7 @@ impl Estampa {
             vivas: std::array::from_fn(|i| cuerpo.solido.conserva(i) as u8 as f32),
             cerca,
             hechura,
-            filo: if tanque || pesado {
+            filo: if tanque || rojiblanco {
                 DE_LOS_TANQUES
             } else {
                 DE_LOS_ENEMIGOS
@@ -1936,7 +1927,7 @@ const DE_LOS_ENEMIGOS: Filo = Filo {
     luz: 0.0,
 };
 
-/// Las oscuras del mecha y los tanques bípedos, como las de un dibujo.
+/// Las oscuras de los mechas y los tanques bípedos, como las de un dibujo.
 const DE_LOS_TANQUES: Filo = Filo {
     color: [0.14, 0.15, 0.17],
     ancho: 0.0022,

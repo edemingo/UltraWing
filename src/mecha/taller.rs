@@ -1,4 +1,4 @@
-//! Con lo que se hacen el mecha y los tanques bípedos: se dibujan de pie, +x a su derecha y +z hacia delante, y luego se llevan a su hueso.
+//! Con lo que se hacen los mechas y los tanques bípedos: se dibujan de pie, +x a su derecha y +z hacia delante, y luego se llevan a su hueso.
 use super::piezas::*;
 use super::{Hueso, Talle};
 use crate::mates::*;

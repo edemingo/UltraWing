@@ -696,7 +696,7 @@ impl Default for Config {
                     Tipo::Caza => (4, 52.0, 2, 0xFF3B30),
                     Tipo::Ortoedro => (10, 30.0, 2, 0xA0A0BE),
                     Tipo::Lanzacohetes => (6, 30.0, 1, 0x8F9C58),
-                    Tipo::Ligero => (6, 10.0, 1, 0xDBBD85),
+                    Tipo::Ligero => (6, 10.0, 1, 0xDCDEE4),
                     Tipo::Bipedo => (4, 50.0, 2, 0xA9ADB1),
                     Tipo::Acorazado => (2, 68.0, 3, 0x9CA6B5),
                 };
@@ -1971,13 +1971,11 @@ fn flota_al_dia(texto: &str) -> Option<String> {
         .collect();
     let ellas = &DE_FABRICA[DE_FABRICA.find(DE_LAS_NAVES)?..];
     let mut nuevo = format!("{}\n\n{ellas}{sueltas}", parrafos.join("\n\n").trim_end());
-    // El naranja que traía de fábrica el mecha de antes.
-    if en_mapa(&nuevo, "color-tanques").is_some_and(|v| llano(v) == "ff8a2b") {
-        nuevo = escribir_en_mapa(
-            &nuevo,
-            "color-tanques",
-            serie.valor("color-tanques").as_deref(),
-        );
+    // Los que traían de fábrica los mechas de antes.
+    for (color, antes) in [("color-tanques", "ff8a2b"), ("color-ligeros", "dbbd85")] {
+        if en_mapa(&nuevo, color).is_some_and(|v| llano(v) == antes) {
+            nuevo = escribir_en_mapa(&nuevo, color, serie.valor(color).as_deref());
+        }
     }
     let cambios = crate::ajustes::cambios(&Config::default(), &config);
     Some(cambios.iter().fold(nuevo, |texto, (nombre, valor)| {
