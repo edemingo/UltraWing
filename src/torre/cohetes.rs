@@ -172,11 +172,10 @@ impl Torre {
         let d = resta(punto, self.centro_de_la_caja());
         let suyo = self.ejes().map(|eje| escalar(d, eje).abs());
         let medios = Self::medios_de_la_caja();
-        self.lanzadera.as_ref().is_some_and(|l| l.vida > 0)
-            && (0..3).all(|i| suyo[i] < medios[i] + margen)
+        self.lanzadera.is_some() && (0..3).all(|i| suyo[i] < medios[i] + margen)
     }
 
-    /// Si toca los pilares o la mesa. Entre los dos, por encima de la mesa, está la caja o el hueco que deja.
+    /// Si toca los pilares o la mesa. Entre los dos, por encima de la mesa, está la caja.
     pub fn toca_pilares(&self, punto: V3, margen: f32) -> bool {
         let [lado, _, frente] = self.ejes_de_la_cabina();
         let [x, z] = [lado, frente].map(|eje| escalar(punto, eje).abs());
@@ -253,7 +252,8 @@ mod tests {
         let lado = torre.ejes()[0];
         assert!(!torre.toca_pilares([0.0; 3], 0.1) && torre.toca_pilares(por(lado, 1.0), 0.0));
         assert!(torre.toca_pilares([0.0, -2.0, 0.0], 0.0));
+        // Rota se queda en su sitio.
         torre.lanzadera.as_mut().unwrap().vida = 0;
-        assert!(!torre.toca_caja([0.0; 3], 0.0));
+        assert!(torre.toca_caja([0.0; 3], 0.0));
     }
 }

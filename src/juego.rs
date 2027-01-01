@@ -3185,7 +3185,7 @@ mod tests {
         pulsar(&ctx, &mut j, &PORTADA, 3);
         assert!(j.configurando);
         // Un truco, y el multiplicador de los mechas al 200 %.
-        en_setup(&ctx, &mut j, 149.0, 407.0);
+        en_setup(&ctx, &mut j, 149.0, 439.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 149.0, 291.0);
         en_setup(&ctx, &mut j, 160.0, 350.0);
@@ -3274,7 +3274,7 @@ mod tests {
             |j: &mut Juego, algo: &str| letreros(&ctx, j).iter().any(|(t, _)| t.contains(algo));
         // Un truco sin guardar: se exporta también, con los comentarios.
         pulsar(&ctx, &mut j, &PORTADA, 3);
-        en_setup(&ctx, &mut j, 149.0, 407.0);
+        en_setup(&ctx, &mut j, 149.0, 439.0);
         en_setup(&ctx, &mut j, 864.0, 81.0);
         en_setup(&ctx, &mut j, 1029.0, 670.0);
         en_setup(&ctx, &mut j, 525.0, 657.0);

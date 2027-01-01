@@ -9,6 +9,7 @@ pub mod torretas;
 
 use crate::caza::piezas::Pieza;
 use crate::config::Config;
+use crate::danos::Heridas;
 use crate::enemigos::{Jugador, se_ven};
 use crate::freno::Freno;
 use crate::mates::*;
@@ -274,6 +275,8 @@ pub struct Corbeta {
     pub escudo: usize,
     /// Segundos desde el último impacto.
     pub tocado: f32,
+    /// Los daños que se le ven.
+    pub heridas: Heridas,
     pub activa: bool,
     pub freno: Freno,
     espera: f32,
@@ -356,6 +359,7 @@ pub fn escoltas(ajustes: &Ajustes, tablero: &Tablero, azar: &mut Azar) -> Vec<Co
                 mella: 0.0,
                 escudo: ajustes.escudo,
                 tocado: f32::INFINITY,
+                heridas: Heridas::default(),
                 activa: false,
                 freno: Freno::default(),
                 espera: 1.0,
@@ -474,15 +478,24 @@ impl Corbeta {
         }
     }
 
-    /// Las torretas que conserva, con los ángulos a los que apunta cada una.
+    /// Las torretas, con los ángulos a los que apunta cada una.
     pub fn torretas(
         &self,
         ajustes: &Ajustes,
     ) -> impl Iterator<Item = (usize, &'static Soporte, [f32; 2])> {
         let suyas = self.modelo.soportes().iter().enumerate();
         suyas
-            .filter(|(_, s)| ajustes.torretas && self.conserva(s.placa, ajustes.vida))
+            .filter(|_| ajustes.torretas)
             .map(|(i, s)| (i, s, self.torretas[i].0))
+    }
+
+    /// Las que aún disparan: las demás se quedan quietas donde están.
+    fn torretas_sanas(
+        &self,
+        ajustes: &Ajustes,
+    ) -> impl Iterator<Item = (usize, &'static Soporte, [f32; 2])> {
+        self.torretas(ajustes)
+            .filter(|(_, s, _)| self.conserva(s.placa, ajustes.vida))
     }
 
     /// Las bocas de una torreta.
@@ -536,9 +549,9 @@ impl Corbeta {
         self.modelo.canones().map(|p| self.en(p))
     }
 
-    /// Si conserva una de sus placas: se van perdiendo con la vida.
-    pub fn conserva(&self, placa: usize, entera: usize) -> bool {
-        // La mitad sigue ahí hasta el final, y saltan repartidas.
+    /// Si sigue sana una de sus placas, con la torreta que lleve: se van perdiendo con la vida, y la suya deja de disparar.
+    fn conserva(&self, placa: usize, entera: usize) -> bool {
+        // La mitad aguanta hasta el final, y caen repartidas.
         let orden = (placa * 7 + 3) % crate::disenos::PLACAS;
         let perdidas = 0.5 * (1.0 - self.vida as f32 / entera.max(1) as f32);
         orden as f32 >= perdidas * crate::disenos::PLACAS as f32
@@ -805,7 +818,7 @@ impl Corbeta {
         jugador: Option<Jugador>,
     ) -> [bool; TORRETAS] {
         let mut tiros = [false; TORRETAS];
-        let suyas: Vec<_> = self.torretas(a).collect();
+        let suyas: Vec<_> = self.torretas_sanas(a).collect();
         let (giro, al_reves) = (self.giro(), self.giro().al_reves());
         let tope = a.giro_torretas.to_radians() * segundos;
         for (i, soporte, [gira, alza]) in suyas {

@@ -11,7 +11,7 @@ estratégicos, cuatro en la cubierta y dos en el casco, y después las luces de 
 En la versión para repartir, se abre `UltraWing.AppImage`.
 
 - [Controles](#controles)
-- [La nave](#la-nave): las siete que hay, [sus parámetros](#los-parámetros-de-una-nave) y [sus colores](#los-colores-de-una-nave), vuelo, [el turbo](#el-turbo), choques, [su estado](#el-estado-de-la-nave), vida y placas, y [el escudo](#el-escudo)
+- [La nave](#la-nave): las siete que hay, [sus parámetros](#los-parámetros-de-una-nave) y [sus colores](#los-colores-de-una-nave), vuelo, [el turbo](#el-turbo), choques, [su estado](#el-estado-de-la-nave), [la vida](#vida-y-vidas), y [el escudo](#el-escudo)
 - [Los mechas que manejas](#los-mechas-que-manejas): cuatro que andan por las naves capitales, [con repulsores](#los-repulsores) y [su página de ajustes](#los-parámetros-de-un-mecha)
 - [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
@@ -19,7 +19,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [Niveles](#niveles) y [guardar la partida](#guardar-la-partida)
 - [Ayudas y armas](#ayudas-y-armas), [las barras de las armas](#las-barras-de-las-armas),
   [el disparo contra los escudos](#el-disparo-contra-los-escudos) y [las armas avanzadas](#las-armas-avanzadas)
-- [Enemigos](#enemigos): [aerodeslizadores](#aerodeslizadores), [mechas](#mechas), [mechas ligeros](#mechas-ligeros), [tanques bípedos](#tanques-bípedos), [cazas](#cazas),
+- [Enemigos](#enemigos): [cómo se ven sus daños](#cómo-se-ven-los-daños), [aerodeslizadores](#aerodeslizadores), [mechas](#mechas), [mechas ligeros](#mechas-ligeros), [tanques bípedos](#tanques-bípedos), [cazas](#cazas),
   [Torres](#torres), [torres de cohetes](#torres-de-cohetes), [cómo reaccionan](#qué-ven-y-cómo-reaccionan) y [la distancia que dejan](#la-distancia-entre-las-naves)
 - [Radar](#radar), [mapas](#mapas), [sonido](#sonido), [trucos](#trucos) y
   [configuración](#configuración), con la pantalla SETUP
@@ -168,7 +168,7 @@ acentos: `-arrow`, `-claw`, `-gunner`, `-harpoon`, `-falcon`, `-kross` o `-flatw
 | Parámetro | Qué es | Límites |
 |---|---|---|
 | `velocidad-claw` | Los huecos por segundo que avanza | 1 a 15 |
-| `vida-claw` | El daño que aguanta antes de quedarse sin placas | 1 a 200 |
+| `vida-claw` | El daño que aguanta antes de quedarse sin vida | 1 a 200 |
 | `blindaje-claw` | Lo que para de cada golpe, en tanto por ciento | 0 a 90 |
 | `escudo-claw` | Los puntos que aguanta su [escudo](#el-escudo). Con 0 no lleva | 0 a 200 |
 | `regeneracion-claw` | Los puntos de escudo que recupera por segundo. Con 0, no vuelve hasta la vida siguiente | 0 a 50 |
@@ -302,7 +302,7 @@ Abajo a la izquierda, un círculo enseña cómo va la nave:
 
 | Parte | Qué enseña |
 |---|---|
-| Arriba a la izquierda | La [vida](#vida-placas-y-vidas), en azul, con su tanto por ciento |
+| Arriba a la izquierda | La [vida](#vida-y-vidas), en azul, con su tanto por ciento |
 | Arriba a la derecha | El [escudo](#el-escudo), en celeste, con el suyo. Brilla en blanco al recibir un impacto, y se ve apagado mientras no protege |
 | En medio | El [turbo](#el-turbo) que queda, en verde, con la palabra BOOST: en blanco sobre lo que queda, y en verde sobre lo gastado |
 | Abajo | La energía del arma elegida, de su color y por los dos lados, y su símbolo |
@@ -314,11 +314,10 @@ Abajo a la izquierda, un círculo enseña cómo va la nave:
 - El tamaño de este círculo y el del [radar](#radar) se cambia en [SETUP](#la-pantalla-setup), en GENERAL › Controls, y los colores de
   la vida y del escudo, en GENERAL › Colours. En el fichero son `tamano-circulos`, `color-vida` y `color-escudo`.
 
-### Vida, placas y vidas
+### Vida y vidas
 
 - La que queda se ve abajo a la izquierda, en el [círculo del estado](#el-estado-de-la-nave), en tanto por ciento.
-- Las placas la enseñan. Todas las naves tienen 20, y se pierden en proporción: con la mitad de la vida quedan diez.
-  Cada impacto arranca las del lado que lo recibe, que saltan en pedazos y quedan oscuras.
+- También se nota en la nave: suelta [chispas y humo](#cómo-se-ven-los-daños) donde le han dado, y más cuanta menos vida le queda.
 - El blindaje para una parte de cada golpe: con un 25 %, de 4 puntos de daño llegan 3. Lo que no llega a un punto
   se acumula para el siguiente golpe.
 - Sin vida todavía se aguanta: hace falta un impacto más para eliminarla. Un impacto fuerte nunca elimina si
@@ -376,7 +375,7 @@ Se eligen al pulsar START, con el botón **MECHAS** de arriba. El nivel, el obje
 | **Warden** | 4,5 | 24 | 10 % | 11 | El más ágil y el que más sube, con un fusil y dos lanzadores |
 
 La velocidad va en huecos por segundo, y el salto, en huecos de alto. Todos llevan el mismo [escudo](#el-escudo) que las naves, y se
-[curan](#vida-placas-y-vidas) igual.
+[curan](#vida-y-vidas) igual.
 
 ### Andar
 
@@ -728,13 +727,13 @@ dos distintos, al azar.
   Van rectos, como los de las [torres de cohetes](#torres-de-cohetes), y cada uno quita 1. También se derriban de un disparo.
 - **Seis torretas** que giran y te siguen por su cuenta: dos en cada costado, con dos cañones cada una, y dos cúpulas de tres
   cañones en el centro, una en el lomo y otra en la panza. Las de los costados no llegan a apuntar hacia delante: son las que usan de
-  perfil. Cada una dispara una vez cada 2 segundos y quita 1 entre todos sus cañones, de escudo o de vida. Cuando se quema la
-  placa en la que va una, la torreta se pierde.
+  perfil. Cada una dispara una vez cada 2 segundos y quita 1 entre todos sus cañones, de escudo o de vida. Según pierde
+  vida, algunas se averían: siguen en su sitio, pero ya no disparan.
 - **Disparan desde arriba aunque no las tengas de frente,** al contrario que los demás enemigos. Con **Only face to face**
   (`cara-a-cara-corbetas = 1`) hacen como ellos.
 - **Aguantan mucho:** 50 puntos de escudo, que solo gasta el [rompescudos](#el-disparo-contra-los-escudos); un blindaje que para la mitad de
-  cada impacto; y 100 de vida. Sin el escudo son 100 disparos del Blaster de la Arrow o 10 del Cannon. Según pierden vida se les
-  van quemando las placas. También les hacen efecto las bombas y el ralentizador.
+  cada impacto; y 100 de vida. Sin el escudo son 100 disparos del Blaster de la Arrow o 10 del Cannon. Según pierden vida sueltan más
+  [chispas y humo](#cómo-se-ven-los-daños). También les hacen efecto las bombas y el ralentizador.
 - Si chocas con una, te hace daño.
 - No hace falta derribarlas para superar el nivel.
 
@@ -789,7 +788,7 @@ se apaga en menos de dos segundos: por él se sabe quién acaba de pasar. Tu nav
 
 Hay once, con cada vez más enemigos: de 66 en el primero a 110 en el último. Al superar uno se ve
 [reventar la nave](#la-destrucción-y-el-rumbo-a-la-siguiente), y se pone rumbo al siguiente, con todas las vidas y
-las placas. Las armas recogidas se conservan. Al perder, o con RESTART en la pausa, se repite el nivel con las
+la nave entera. Las armas recogidas se conservan. Al perder, o con RESTART en la pausa, se repite el nivel con las
 armas que se tenían al entrar en él. Después del último se gana la partida, y PLAY AGAIN vuelve al primero,
 con las armas del principio.
 
@@ -1009,7 +1008,7 @@ SETUP › SHIPS. Los disparos que caben, también.
 - La bomba sale hacia delante y con la velocidad de la nave: cuanto más alto y más deprisa se va, más lejos
   cae. También estalla si le da a un enemigo por el camino.
 - La explosión llega a 1,5 veces lo que mide de ancho un mecha con los brazos (`alcance-bombas-claw`...): 1,86 huecos en todas las
-  direcciones con el modelo Cuña. La de la Claw le quita 5 placas a cada enemigo que alcance, y todas rompen
+  direcciones con el modelo Cuña. La de la Claw le quita 5 puntos a cada enemigo que alcance, y todas rompen
   las dianas. Las construcciones protegen de ella, y a tu nave no le hace nada.
 - Con las de 5 de daño, y ya sin escudo, una bomba elimina a un aerodeslizador o a un mecha ligero; dos, a un mecha o a un tanque bípedo; tres, a un caza; y seis, a un bípedo pesado. En una Torre cuenta como 5 impactos,
   y a sus cañones, a un punto estratégico o a una luz del puente les quita 5 puntos. A una Torre le da en la base si cae al lado, y en los cañones si estalla junto a ellos.
@@ -1076,7 +1075,7 @@ Es una de las auxiliares, rosa (`color-rompescudos-claw`...). De serie es la pri
   tres por segundo.
 - Lo que quita, el ritmo y los que caben son [de cada nave](#los-parámetros-de-una-nave).
 - **Lo más rápido** es usarlo a la vez que el Blaster, apretando los dos botones: uno gasta el escudo y,
-  en cuanto cae, el otro ya le está quitando placas.
+  en cuanto cae, el otro ya le está quitando vida.
 
 ### Ralentizador
 
@@ -1090,7 +1089,7 @@ Todas las naves la llevan de serie, y se quita en [su hueco](#los-huecos-de-las-
 - El enemigo se mueve, gira y dispara un 30 % más despacio (`freno-enemigos-claw`...) durante 3,5 segundos
   (`tiempo-freno-enemigos-claw`...). Varios seguidos frenan más, hasta un 70 %, y se pasan de uno en uno. Mientras dura,
   lo rodean unos rayos violetas (`color-ralentizador-claw`...).
-- No quita placas, y pone en alerta al enemigo como cualquier disparo. Las Torres no se mueven, pero apuntan y
+- No quita vida, y pone en alerta al enemigo como cualquier disparo. Las Torres no se mueven, pero apuntan y
   disparan más despacio. A los puntos estratégicos, a las luces y a las dianas no les hace nada.
 
 ## Enemigos
@@ -1114,7 +1113,7 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 - La velocidad es respecto a la de base, 5 huecos por segundo (`velocidad-enemigos`), que es lo que vuela la Arrow:
   la misma sea cual sea tu nave. El daño es la vida que quita cada disparo, sin contar el blindaje.
 - Los disparos para eliminarlos son los que hacen falta cuando ya no tienen escudo, con el Blaster de la Arrow.
-  Gastarlo cuesta antes otros 5 disparos, o 3 si es de 5 puntos, con el botón derecho. Después, cada uno quita 2 placas y, como con tu nave, hace
+  Gastarlo cuesta antes otros 5 disparos, o 3 si es de 5 puntos, con el botón derecho. Después, cada uno quita 2 puntos y, como con tu nave, hace
   falta uno más cuando ya no les quedan. Las torres van aparte.
 - Sin escudo, un disparo del cañón elimina a los cuatro primeros y a los cazas. El bípedo pesado necesita dos.
 - Cuántos hay en cada nivel está en [su ficha](levels/default/README.md). Se cambian en el fichero de cada
@@ -1131,7 +1130,7 @@ la torre de cohetes, y se ven más abajo: [Torres](#torres) y [torres de cohetes
 ### Los escudos y las armas de los enemigos
 
 Todos llevan un escudo de 10 puntos, menos los mechas ligeros y las torres de cohetes, que lo llevan de 5, el tanque bípedo, de 12, el bípedo pesado, de 25, el Red Scorpion, de 16, y el Aguijón, de 6. Encima de cada uno hay dos barras: la celeste enseña lo que le queda de escudo, y la
-amarilla, de vida. La celeste desaparece cuando el escudo cae. Mientras está en pie no pierden placas. No se regenera, salvo que se le ponga a un [caza](#cazas): lo que le quites, quitado está. Solo lo gastan
+amarilla, de vida. La celeste desaparece cuando el escudo cae. Mientras está en pie no pierden vida. No se regenera, salvo que se le ponga a un [caza](#cazas): lo que le quites, quitado está. Solo lo gastan
 [los disparos del botón derecho](#el-disparo-contra-los-escudos).
 
 Cada enemigo tiene un arma principal y hasta dos auxiliares, y cada disparo es de una sola. Elige según cómo vayas:
@@ -1179,6 +1178,31 @@ Las torres de cohetes no llevan más arma que la suya, y en su página están [s
 
 Lo que frena su ralentizador es igual para todos: `freno-helicopteros` y `tiempo-freno`.
 
+### Cómo se ven los daños
+
+![Un caza, un mecha, una Torre y una corbeta con la mayor parte de la vida perdida](capturas/danos.jpg)
+
+Igual en todos: las naves, los mechas, las Torres, las torres de cohetes, las corbetas, y también tu nave o tu mecha. Nadie pierde piezas
+ni se pone negro. Lo que cambia es esto:
+
+- **Chispas** en los sitios en los que les has dado: unas brasas pegadas a la chapa y, de vez en cuando, un fogonazo con chispas hacia todos lados.
+  Van pegadas a la pieza que recibió el disparo, así que se mueven con ella.
+- **Humo** gris claro, que sube de unos pocos de esos sitios, los de más arriba. Si quien lo lleva corre, se va quedando atrás.
+- **Poco a poco:** cuanta menos vida queda, en más sitios. Ni con todo el daño tapan el modelo: las chispas no pasan del 40 % de lo que se
+  ve de él, ni el humo del 20 %.
+- Lo que se cura, como tu nave, deja de soltarlos.
+
+El color de cada cosa, y cuántas hay, se cambian en [SETUP](#la-pantalla-setup), en GENERAL › Damage effects. Es lo mismo para todos:
+
+| Fila | Parámetro | Qué es | De serie |
+|---|---|---|---|
+| **Sparks** | `color-chispas` | El color de las chispas. El centro sale más claro y el borde más vivo, para que se vean también sobre el blanco | `FF7A1A` |
+| **Smoke** | `color-humo` | El color del humo | `A8ADB3` |
+| **Amount of sparks** | `cantidad-chispas` | Cuántas chispas hay, en tanto por ciento, de 0 a 100. Con 0, ninguna | 100 |
+| **Amount of smoke** | `cantidad-humo` | Cuánto humo, igual | 100 |
+
+![La página GENERAL › Damage effects de SETUP](capturas/setup-danos.jpg)
+
 ### Elegir los modelos
 
 Los aerodeslizadores tienen dos modelos, que se comportan igual. Se elige uno en la configuración, o en un mapa para que ese
@@ -1215,7 +1239,7 @@ En SETUP, en ENEMIES › **Hovercraft**, se elige el modelo y se cambian sus col
 - **Cómo ataca:** si te ve, te sigue e iguala tu altura, por mucho que subas. Se queda parado en
   el aire a unos 6 huecos y gira para apuntarte.
 - **Qué hacen sus disparos:** cambia de arma. Primero gasta tu escudo. Cuando ya no lo tienes, te frena, y mientras vas frenado
-  dispara el Blaster, que quita 1 punto (`dano-helicopteros`). El freno no quita placas: te deja un 30 % más lento durante 3,5 segundos (`freno-helicopteros`
+  dispara el Blaster, que quita 1 punto (`dano-helicopteros`). El freno no quita vida: te deja un 30 % más lento durante 3,5 segundos (`freno-helicopteros`
   y `tiempo-freno`). Si te dan más antes de que se te pase, se suman, hasta un 70 %: nunca llegas a pararte. Se
   te va pasando de uno en uno, y mientras tanto te rodea una descarga eléctrica.
 - **Si le disparas:** huye, aunque te esté viendo y aunque el disparo solo le pase cerca. Baja y se esconde
@@ -1414,8 +1438,7 @@ Salen mezclados en todos los niveles, y cada uno tiene su página en SETUP › E
 | Arma, y su daño | Blaster, 2 | Cannon, 5 | Rapid fire, 1 |
 | Tiempo entre disparos | 3 s | 4,5 s | 1,5 s |
 
-Tienen doce placas, y las van perdiendo según la vida que les queda. Cada placa es una parte: la
-cabina, un ala, una pinza, un motor, un cañón... La que se pierde se queda negra. Cuando ya no les queda ninguna, el siguiente
+Según la vida que les queda, sueltan más [chispas y humo](#cómo-se-ven-los-daños). Cuando ya no les queda ninguna, el siguiente
 impacto los destruye.
 
 ![La página del Red Scorpion, con su conducta y sus colores](capturas/setup-cazas.jpg)
@@ -1439,7 +1462,7 @@ Y la pestaña **Defence and weapons**, lo que aguanta y con qué dispara:
 
 | Fila | Parámetro | Qué es | Límites |
 |---|---|---|---|
-| **Life** | `vida-dagger` | El daño que aguanta antes de quedarse sin placas | 1 a 600 |
+| **Life** | `vida-dagger` | El daño que aguanta antes de quedarse sin vida | 1 a 600 |
 | **Armour** | `blindaje-dagger` | Lo que para de cada golpe, en tanto por ciento | 0 a 90 |
 | **Shield** | `escudo-dagger` | Los puntos que aguanta su escudo. Con 0 no lleva | 0 a 200 |
 | **Regeneration** | `regeneracion-dagger` | Los puntos de escudo que recupera por segundo. De serie, 0: no vuelve | 0 a 50 |
@@ -1493,21 +1516,20 @@ Hay otras doce en los costados y la panza (`torres-fuera`, de 0 a 20), que salen
   sus 14 caras aguanta 42, y cae con uno más. Cuenta uno por cada 2 puntos de daño: el Blaster de la Harpoon vale por dos,
   y el Cannon de la Arrow, por 10.
 - **Sus cañones** tienen su propia vida, la misma para los dos, cuando ya no hay escudo: 10 puntos (`vida-canones`), 5 disparos del Blaster de la Arrow o uno del Cannon. Cuenta
-  también la cabina en la que giran. Sin ellos, la cabina queda partida y quemada, y la Torre sigue en pie, pero ya no te ve ni dispara, y en el radar se
+  también la cabina en la que giran. Rotos, se quedan en su sitio, apagados y echando humo: la Torre sigue en pie, pero ya no te ve ni dispara, y en el radar se
   queda gris oscuro.
-- **Sin los cañones cuenta como enemigo abatido.** No hace falta derribar lo demás: tirarlo es solo por gusto. Tampoco la de cohetes, sin
-  su lanzadera.
+- **Sin los cañones cuenta como enemigo abatido.** No hace falta derribar lo demás: tirarlo es solo por gusto. Tampoco la de cohetes, con
+  la lanzadera rota.
 - **Al romperse** revientan según lo que miden: los cañones, con una explosión 4 veces mayor que la de un mecha y 12
   trozos (`explosion-canones` y `trozos-canones`); la Torre entera, 9 veces mayor y con 30 trozos más grandes
   (`explosion-torres` y `trozos-torres`). No te hacen daño.
-- **Cómo se ve su daño:** se agrieta entera. Cuantas más grietas naranjas tiene, y más anchas y brillantes,
-  menos le queda.
+- **Cómo se ve su daño:** con [chispas y humo](#cómo-se-ven-los-daños), como el de todos. Cuantos más sitios los sueltan, menos le queda.
 
-![Una Torre entera, con un cuarto del daño, a la mitad y a punto de caer](capturas/grietas.jpg)
+![Una Torre entera, con un cuarto del daño, a la mitad y a punto de caer](capturas/torre-danos.jpg)
 
 | Los dos proyectiles, camino de la nave | Una Torre a la que le han roto los cañones |
 | --- | --- |
-| ![Una Torre dispara a la vez por sus dos cañones](capturas/torre-disparo.jpg) | ![Una Torre sin cañones, con la cabina partida y quemada](capturas/torre-rota.jpg) |
+| ![Una Torre dispara a la vez por sus dos cañones](capturas/torre-disparo.jpg) | ![Una Torre sin cañones, apagados y echando humo](capturas/torre-rota.jpg) |
 
 **Cómo vencerla:** gástale el escudo con el botón derecho y dispárale a los cañones: es mucho más rápido que derribarla, y no hace falta más. Acércate por detrás de
 una construcción, y rómpeselos a las que vigilan el punto estratégico que vas a atacar.
@@ -1533,15 +1555,15 @@ lanzadera: una caja con 21 tubos. Hay seis en la cubierta, en los bordes y entre
 - **Hasta dónde ve:** 24 huecos, y lanza a 22: un 20 % menos que las Torres. Cuando la dejas atrás aún te lanza durante medio segundo.
 - **Gira entera:** no tiene frente. Le basta con que tú la tengas delante, vengas por donde vengas.
 - **Cuánto aguanta:** la mitad que una Torre. Sin el escudo, que es de 5 puntos, cae con 21 disparos normales.
-- **Su lanzadera** se rompe entera, con 10 puntos de daño: 5 disparos del Blaster de la Arrow o uno del Cannon. Sin ella quedan en pie los dos pilares, y
+- **Su lanzadera** se rompe entera, con 10 puntos de daño: 5 disparos del Blaster de la Arrow o uno del Cannon. Rota, se queda entre los dos pilares, echando humo, y
   ya no hace nada.
 
-| Los cohetes, camino de la nave | Una dañada, y ya sin la lanzadera |
+| Los cohetes, camino de la nave | Una con la lanzadera rota |
 | --- | --- |
-| ![Una salva de cohetes sale hacia la nave](capturas/cohetes-salva.jpg) | ![Una torre de cohetes con grietas y sin la lanzadera](capturas/cohetes-rota.jpg) |
+| ![Una salva de cohetes sale hacia la nave](capturas/cohetes-salva.jpg) | ![Una torre de cohetes con la lanzadera rota, que echa chispas y humo](capturas/cohetes-rota.jpg) |
 
 **Cómo vencerla:** cambia de rumbo cuando veas salir la salva, porque los cohetes van adonde ibas, o derriba los que vengan hacia ti. Y dispárale a la
-lanzadera: sin ella no hace falta derribar lo demás.
+lanzadera: una vez rota, no hace falta derribar lo demás.
 
 Todo se cambia en SETUP › ENEMIES › **Rocket towers**:
 
@@ -1749,7 +1771,7 @@ Se activan en CHEATS, dentro de [SETUP](#la-pantalla-setup). Los que estén acti
 
 | Truco | Qué hace |
 |---|---|
-| `godMode` | Nada te quita escudo, placas ni vidas. Los aerodeslizadores sí te frenan y los choques te apartan |
+| `godMode` | Nada te quita escudo, vida ni vidas. Los aerodeslizadores sí te frenan y los choques te apartan |
 | `noReload` | Disparar no gasta la barra de ningún arma, tampoco la de las auxiliares |
 
 También valen al arrancar: `cargo run -- --godMode 1 --noReload 1`.
@@ -1764,7 +1786,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 
 | Sección | Qué se cambia |
 |---|---|
-| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas, túneles y dianas. **Game**: la nave que sale ya elegida, las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar y ayudas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, las [ventanas](#las-ventanas), la flota y las estrellas. **Ending**: la [escena final](#la-destrucción-y-el-rumbo-a-la-siguiente), la de las naves y la de los mechas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera |
+| GENERAL | **Board**: niveles, tamaño del tablero, edificios, muros, alturas, túneles y dianas. **Game**: la nave que sale ya elegida, las [armas avanzadas](#las-armas-avanzadas), la velocidad de base de los enemigos, el objetivo y la vida de los puntos y las luces, la explosión de los puntos, el frente desde el que te atacan, radar y ayudas. **Controls**: ratón, volumen, cámara, pantalla completa, ventana, y el tamaño del radar y del estado. **Colours**: el de los menús, los de la vida y el escudo, los del laberinto, y el largo y el ancho de los disparos. **Space**: el color de los motores, el color y la turbina de las naves grandes, las [ventanas](#las-ventanas), la flota y las estrellas. **Ending**: la [escena final](#la-destrucción-y-el-rumbo-a-la-siguiente), la de las naves y la de los mechas. **Language · Idioma**: el [idioma](#el-idioma). **Around the ship**: [volar alrededor de la nave capital](#volar-alrededor-de-la-nave) y lo que hay por fuera. **Damage effects**: el color y la cantidad de [las chispas y el humo](#cómo-se-ven-los-daños) |
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas), con todo lo suyo en tres pestañas. **Weapons**: las armas de sus huecos, los números de cada una, la recarga, y si cada cañón hace el daño entero. **Defence**: vida, blindaje, escudo y su regeneración, vidas, protección de la salida, choques y curación. **Flight and colours**: velocidad, [turbo](#el-turbo), estela y [sus colores](#los-colores-de-una-nave) |
 | MECHAS | Una página para [cada mecha de los que manejas](#los-parámetros-de-un-mecha), con las mismas tres pestañas, y su altura de salto |
@@ -1877,6 +1899,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `color-motores-rojos` | El de los aerodeslizadores y el de los enemigos que son de color rojo. Si le cambias el color a uno, pasa solo de este al otro | `2F7BFF` |
 | `color-casco` | El color de la nave que lleva el tablero | `7C8696` |
 | `ventanas`, `grosor-ventanas`, `color-ventanas` y `color-ventanas-altas` | [Las ventanas](#las-ventanas) de los edificios, y las luces de los costados | `Mezcladas`, 100, `FFB84D` y `59D9FF` |
+| `color-chispas`, `color-humo`, `cantidad-chispas` y `cantidad-humo` | [Cómo se ven los daños](#cómo-se-ven-los-daños) de todos | `FF7A1A`, `A8ADB3`, 100 y 100 |
 | `giro-turbinas` | Las vueltas por minuto de las turbinas de la Daga y del Tridente, de 0 a 120 | 20 |
 | `color-turbinas` | El color de lo que arde dentro de ellas | `FF2A12` |
 | `fuego-turbinas` | Lo que brilla ese fuego, de 0 (apagado) a 100 | 100 |

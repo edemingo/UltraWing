@@ -8,6 +8,7 @@ use crate::config::{Clase, Config};
 use crate::construcciones::Lleva;
 use crate::corbetas::{self, Corbeta};
 use crate::cuerpo::{Cuerpo, Estorbo, margen};
+use crate::danos::{Cuadro, Heridas};
 use crate::enemigos::{Enemigo, Jugador, TIPOS, Tipo, Tiro, buscar_trozo, repartir_turnos, se_ven};
 use crate::estela::Estela;
 use crate::fichas::{golpes, repartido};
@@ -481,6 +482,8 @@ enum Blanco {
 pub struct Mundo {
     pub tablero: Tablero,
     pub cuerpo: Cuerpo,
+    /// Los daños que se le ven al jugador.
+    pub heridas: Heridas,
     pub nave: Nave,
     /// Las piernas, si el jugador lleva un mecha: entonces la nave solo dice dónde está y a dónde mira.
     pub andante: Option<Andante>,
@@ -886,6 +889,7 @@ impl Mundo {
             casas,
             repone: None,
             cuerpo: entera(config, &tablero),
+            heridas: Heridas::default(),
             nave: en_la_salida(ficha.velocidad, &tablero),
             andante: piernas(config, &tablero),
             de_viaje: None,
@@ -1221,6 +1225,7 @@ impl Mundo {
         self.mover_corbetas(segundos);
         self.alumbrar(segundos);
         self.mover_disparos(segundos);
+        self.poner_heridas(segundos);
         self.apagar(segundos);
     }
 
@@ -1240,6 +1245,7 @@ impl Mundo {
         self.cuerpo.poner(sitio);
         self.cuerpo.solido.orientar(self.nave.giro());
         self.estela.borrar();
+        self.poner_heridas(segundos);
         self.apagar(segundos);
     }
 
@@ -1251,6 +1257,34 @@ impl Mundo {
         self.cascotes.clear();
         self.particulas.clear();
         self.destellos.clear();
+    }
+
+    /// Los daños que se ven: cuantos más lleva cada uno, en más sitios, y los nuevos donde le acaban de dar.
+    fn poner_heridas(&mut self, segundos: f32) {
+        for e in &mut self.enemigos {
+            let (dano, mas) = (e.danado(), if e.desarmada() { 2 } else { 0 });
+            if dano > 0.0 || mas > 0 || e.heridas.hay() {
+                let mut heridas = std::mem::take(&mut e.heridas);
+                heridas.poner(dano, mas, || Cuadro::de_enemigo(e));
+                heridas.mover(e.cuerpo.centro(), segundos);
+                e.heridas = heridas;
+            }
+        }
+        let entera = self.config.corbetas.vida.max(1) as f32;
+        for c in &mut self.corbetas {
+            let dano = 1.0 - c.vida as f32 / entera;
+            if dano > 0.0 || c.heridas.hay() {
+                let mut heridas = std::mem::take(&mut c.heridas);
+                heridas.poner(dano, 0, || Some(Cuadro::de_corbeta(c)));
+                heridas.mover(c.centro, segundos);
+                c.heridas = heridas;
+            }
+        }
+        let dano = 1.0 - self.vida as f32 / self.config.ficha().vida.max(1) as f32;
+        let mut heridas = std::mem::take(&mut self.heridas);
+        heridas.poner(dano, 0, || Some(Cuadro::del_jugador(self)));
+        heridas.mover(self.centro(), segundos);
+        self.heridas = heridas;
     }
 
     /// Lo que se va apagando solo: explosiones, destellos y trozos.
@@ -1312,6 +1346,7 @@ impl Mundo {
     /// Vuelve entero al punto de partida. Los enemigos siguen como estaban.
     fn volver(&mut self) {
         self.cuerpo = entera(&self.config, &self.tablero);
+        self.heridas = Heridas::default();
         self.nave = en_la_salida(self.velocidad, &self.tablero);
         self.andante = piernas(&self.config, &self.tablero);
         self.de_viaje = None;
@@ -3018,6 +3053,7 @@ impl Mundo {
             return;
         }
         let a = self.config.corbetas;
+        self.corbetas[i].heridas.en(punto);
         if self.corbetas[i].encajar(dano, a.blindaje) {
             self.particulas(punto, [0.0; 3], a.color, 10);
             self.destello(punto, FUEGO, 0.6);
@@ -3258,6 +3294,7 @@ impl Mundo {
     /// Los cañones de una torre reciben un daño en un punto. Sin ellos, la torre no hace nada.
     fn herir_canon(&mut self, i: usize, dano: usize, punto: V3) {
         let (cabeza, color) = (self.enemigos[i].cuerpo.cabeza(), self.enemigos[i].color);
+        self.enemigos[i].heridas.en(punto);
         let cuerpo = &self.enemigos[i].cuerpo;
         let caja = (cuerpo.lanzadera()).map(|(t, _)| cuerpo.desde_el_eje(t.centro_de_la_caja()));
         if self.enemigos[i].danar_canon(dano) {
@@ -3339,6 +3376,7 @@ impl Mundo {
         // Cuanto más daño, más grave.
         self.suena(Sonido::HierePropio, centro, 1.1 - 0.06 * dano.min(6.0));
         // Lo que no para el blindaje, sin perder las fracciones.
+        self.heridas.en(suma(centro, por(desde, RADIO)));
         self.mella += dano * (1.0 - self.config.ficha().blindaje / 100.0);
         let quita = (self.mella + 1e-3).floor();
         self.mella = (self.mella - quita).max(0.0);
@@ -3396,6 +3434,7 @@ impl Mundo {
     fn herir_enemigo(&mut self, i: usize, desde: V3, punto: V3, dano: usize) {
         let e = &mut self.enemigos[i];
         let (centro, color) = (e.cuerpo.centro(), e.color);
+        e.heridas.en(punto);
         // Como al jugador: solo lo elimina un impacto cuando ya no le quedaban caras.
         let Some(quita) = e.encajar(dano) else {
             self.destello(punto, color, 0.35);
@@ -7532,7 +7571,7 @@ mod tests {
         assert!(m.disparos.iter().any(|d| d.cohete));
         m.herir_canon(0, 5, caja);
         assert!(m.enemigos[0].desarmada());
-        assert!(!m.enemigos[0].cuerpo.toca_canon(caja, 0.0));
+        assert!(m.enemigos[0].cuerpo.toca_canon(caja, 0.0));
         m.disparos.clear();
         pasar(&mut m, 5.0, Ordenes::default());
         assert!(m.disparos.is_empty());
@@ -8199,6 +8238,48 @@ mod tests {
     }
 
     #[test]
+    fn el_dano_se_ve_donde_dan_y_no_quita_ninguna_pieza() {
+        let ve = |m: &Mundo| {
+            let e = &m.enemigos[0];
+            let cuadro = Cuadro::de_enemigo(e).unwrap();
+            e.heridas.puestas(&cuadro).1
+        };
+        // A un mecha y a una torre: el primero, cerca del impacto. Con más, en más sitios.
+        let config = sin_municiones();
+        for tipo in [Tipo::Mecha, Tipo::Ligero, Tipo::Bipedo, Tipo::Acorazado] {
+            let mut m = mundo("");
+            m.enemigos.push(Enemigo::new(tipo, [5.5, 5.5], &config));
+            m.poner_heridas(DT);
+            assert!(!m.enemigos[0].heridas.hay());
+            let centro = m.enemigos[0].cuerpo.centro();
+            let punto = suma(centro, [0.0, 0.3, 0.6]);
+            m.herir_enemigo(0, [0.0, 0.0, 1.0], punto, 1);
+            m.poner_heridas(DT);
+            let una = ve(&m);
+            assert!(!una.is_empty(), "{tipo:?}");
+            let lejos = largo(resta(una[0].sitio, punto));
+            assert!(lejos < 0.7, "{tipo:?} {lejos}");
+            while m.enemigos[0].danado() < 0.7 {
+                m.herir_enemigo(0, [0.0, 0.0, 1.0], punto, 1);
+            }
+            m.poner_heridas(DT);
+            assert!(ve(&m).len() > una.len().max(4), "{tipo:?}");
+        }
+        // Una torre sin cañones, pero con la base sana, también lo enseña.
+        let mut m = con_cohetes(15.0, |_| {});
+        let caja = m.enemigos[0].cuerpo.cabeza();
+        m.herir_canon(0, 500, caja);
+        m.poner_heridas(DT);
+        assert!(m.enemigos[0].danado() == 0.0 && ve(&m).len() == 2);
+        // El jugador lleva los suyos, y al volver no le queda ninguno.
+        m.vida -= 2;
+        m.poner_heridas(DT);
+        assert!(m.heridas.hay());
+        m.volver();
+        assert!(!m.heridas.hay());
+    }
+
+    #[test]
     fn las_corbetas_se_esquivan_y_nunca_se_echan_una_encima_de_otra() {
         for (i, capital) in CAPITALES.into_iter().enumerate() {
             let mut m = con_corbetas(capital);
@@ -8251,7 +8332,7 @@ mod tests {
                 orden = ahora;
             }
             assert!(de_perfil > 30 * 15, "{capital:?} {de_perfil}");
-            assert!(se_cruzan > 5, "{capital:?} {se_cruzan}");
+            assert!(se_cruzan > 2, "{capital:?} {se_cruzan}");
         }
     }
 

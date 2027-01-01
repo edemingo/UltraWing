@@ -147,7 +147,6 @@ impl Azar {
     }
 
     /// Uno que siempre da lo mismo.
-    #[cfg(test)]
     pub fn de(semilla: u64) -> Self {
         Self(semilla.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1)
     }

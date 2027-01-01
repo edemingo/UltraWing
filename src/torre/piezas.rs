@@ -17,8 +17,6 @@ pub const HUESOS: usize = 3;
 
 /// Lo que se mete en el casco, que no es plano.
 pub(super) const HUNDIDA: f32 = 1.8;
-/// Por dónde se parte la cabina al romperse los cañones.
-pub const CORTE: f32 = 0.3;
 
 /// De qué está hecha una pieza: así se elige su color.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -901,9 +899,7 @@ pub(super) mod tests {
         assert!((arriba[0] - RADIO_BASE).abs() < 0.06);
         // La cabina, con el tambor por debajo.
         let [abajo, arriba] = mide(piezas(), CABINA);
-        assert!(
-            arriba[1] > CORTE + 0.5 && arriba[1] < CABEZA[1] + super::super::MEDIO_DE_CABEZA + 0.1
-        );
+        assert!(arriba[1] > 0.8 && arriba[1] < CABEZA[1] + super::super::MEDIO_DE_CABEZA + 0.1);
         assert!((arriba[0] - TAMBOR[0]).abs() < 0.1 && abajo[1] > -EJE);
         // Los cañones llegan hasta la boca.
         let [abajo, arriba] = mide(piezas(), CANONES);

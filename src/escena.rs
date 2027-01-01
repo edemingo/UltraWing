@@ -11,7 +11,7 @@ use crate::cohetes;
 use crate::config::Config;
 use crate::corbetas;
 use crate::cuerpo::Cuerpo;
-use crate::disenos;
+use crate::danos::{self, Cuadro, Danos, Herida, Heridas, postura};
 use crate::enemigos::{Enemigo, se_ven};
 use crate::fichas::Ficha;
 use crate::flota::{self, Flota, Postura, Rota, Rotor};
@@ -35,7 +35,7 @@ use crate::viaje::Viaje;
 use eframe::egui::{self, Pos2, Rect, vec2};
 use eframe::egui_glow::{CallbackFn, ShaderVersion};
 use eframe::glow::{self, HasContext};
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 use std::sync::{Arc, Mutex};
 
 /// Grados que se ven en vertical, como poco y como mucho. Con menos, la mira se saldría de la
@@ -1836,12 +1836,11 @@ fn alrededor(rumbo: V3) -> [V3; 2] {
     [u, vectorial(rumbo, u)]
 }
 
-/// Un mecha, listo para dibujar: la postura de sus huesos, los colores de sus piezas y las placas que conserva.
+/// Un mecha, listo para dibujar: la postura de sus huesos, y los colores de sus piezas.
 /// Las piezas están siempre en la tarjeta gráfica: son muchas para llevarlas en cada fotograma.
 struct Estampa {
     huesos: Vec<f32>,
     tonos: [f32; 4 * TONOS],
-    vivas: [f32; PLACAS],
     /// De lejos, sin los detalles, que no se distinguen.
     cerca: bool,
     /// Cuál de las mallas: las de los enemigos, en el orden de `Hechura`, y detrás las de los mechas del jugador.
@@ -1850,9 +1849,8 @@ struct Estampa {
 }
 
 const TONOS: usize = mecha::piezas::TONOS;
-const PLACAS: usize = 6;
 // Los que caben en el shader.
-const _: () = assert!(pilotables::SUS_HUESOS == 20 && pilotables::PLACAS == PLACAS);
+const _: () = assert!(pilotables::SUS_HUESOS == 20);
 
 impl Estampa {
     fn new(mecha: &Mecha, cuerpo: &Cuerpo, color: V3, brillo: f32, cerca: bool) -> Self {
@@ -1907,7 +1905,6 @@ impl Estampa {
                 .flat_map(|hueso| mecha::matriz(&hueso, mecha.talle.tamano))
                 .collect(),
             tonos,
-            vivas: std::array::from_fn(|i| cuerpo.solido.conserva(i) as u8 as f32),
             cerca,
             cual: hechura as usize,
             filo: if tanque || rojiblanco {
@@ -1920,12 +1917,11 @@ impl Estampa {
 }
 
 /// Un caza o un aerodeslizador, listo para dibujar: cuál es, contando los de los cazas y luego los otros, dónde está
-/// y cómo mira, sus colores y las placas que conserva.
+/// y cómo mira, sus colores.
 struct EstampaDeNave {
     cual: usize,
     postura: [f32; 16],
     tonos: [f32; 4 * caza::piezas::TONOS],
-    vivas: [f32; disenos::PLACAS],
     cerca: bool,
     filo: Filo,
 }
@@ -1952,21 +1948,7 @@ const DE_LOS_TANQUES: Filo = Filo {
     luz: 0.9,
 };
 
-/// La postura de algo que está en un sitio, girado y con un tamaño.
-fn postura(giro: Giro, tamano: f32, centro: V3) -> [f32; 16] {
-    let mut postura = [0.0; 16];
-    for (i, eje) in [[1.0, 0.0, 0.0], ARRIBA, [0.0, 0.0, 1.0]]
-        .into_iter()
-        .enumerate()
-    {
-        postura[4 * i..4 * i + 3].copy_from_slice(&por(giro.girar(eje), tamano));
-    }
-    postura[12..15].copy_from_slice(&centro);
-    postura[15] = 1.0;
-    postura
-}
-
-/// Las corbetas que se ven, enteras o casi: son grandes, y sus detalles se distinguen de más lejos.
+/// Las corbetas que se ven: son grandes, y sus detalles se distinguen de más lejos.
 fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> Vec<EstampaDeNave> {
     let las_de_antes = caza::MODELOS.len() + aerodeslizador::MODELOS.len() + MODELOS.len();
     let filo = Filo {
@@ -1987,7 +1969,6 @@ fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> V
                     c.en(soporte.sitio),
                 ),
                 tonos: de_torreta,
-                vivas: [1.0; disenos::PLACAS],
                 cerca,
                 filo,
             })
@@ -2000,7 +1981,6 @@ fn estampas_de_corbetas(mundo: &Mundo, config: &corbetas::Ajustes, ojo: V3) -> V
             tonos: c
                 .modelo
                 .tonos(rgb(config.color), rgb(config.color_adorno), 1.0),
-            vivas: std::array::from_fn(|i| c.conserva(i, config.vida) as u8 as f32),
             cerca: largo(resta(c.centro, ojo)) < DETALLE_DE_CORBETA,
             filo,
         })
@@ -2022,7 +2002,6 @@ fn estampas_de_cohetes(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Esta
             cual,
             postura: postura(hacia(d.rumbo), 1.0, d.sitio),
             tonos,
-            vivas: [1.0; disenos::PLACAS],
             cerca: true,
             filo: Filo {
                 color: [0.2, 0.21, 0.24],
@@ -2057,7 +2036,6 @@ fn estampa_del_mecha(mundo: &Mundo, ficha: &Ficha) -> Option<Estampa> {
             .flat_map(|hueso| mecha::matriz(&mecha::girado(hueso, giro, pies), pilotables::TAMANO))
             .collect(),
         tonos: pilotables::tonos(cual, rgb(ficha.color), mundo.brillo()),
-        vivas: std::array::from_fn(|i| mundo.cuerpo.solido.conserva(i) as u8 as f32),
         cerca: true,
         cual: Hechura::PIEZAS.len() + cual,
         filo: filo_de(ficha),
@@ -2074,7 +2052,6 @@ fn estampa_del_jugador(mundo: &Mundo, ficha: &Ficha) -> Option<EstampaDeNave> {
         cual: caza::MODELOS.len() + aerodeslizador::MODELOS.len() + modelo as usize,
         postura: postura(mundo.nave.giro(), TAMANO, mundo.centro()),
         tonos: modelo.tonos(rgb(ficha.color), mundo.brillo()),
-        vivas: std::array::from_fn(|i| mundo.cuerpo.solido.conserva(i) as u8 as f32),
         cerca: true,
         filo: filo_de(ficha),
     })
@@ -2109,9 +2086,6 @@ fn estampas_de_naves(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Estamp
                 cual,
                 postura: postura(giro, tamano, centro),
                 tonos,
-                vivas: std::array::from_fn(|i| {
-                    (i < caza::piezas::PLACAS && e.cuerpo.solido.conserva(i)) as u8 as f32
-                }),
                 cerca: largo(resta(centro, camara.ojo)) < 2.0 * DETALLE,
                 filo: DE_LOS_ENEMIGOS,
             })
@@ -2181,8 +2155,6 @@ const DE_LAS_TORRES: Filo = Filo {
 struct EstampaDeTorre {
     huesos: [f32; 16 * de_torre::HUESOS],
     tonos: [f32; 4 * de_torre::TONOS],
-    /// Lo agrietada que está, y por dónde se ha partido la cabina.
-    estado: [f32; 2],
     /// De una de cohetes: desde qué tubo le quedan en cada mitad, y los que caben.
     cohetes: Option<[f32; 3]>,
     cerca: bool,
@@ -2190,7 +2162,7 @@ struct EstampaDeTorre {
 
 impl EstampaDeTorre {
     fn new(torre: &Torre, e: &Enemigo, cerca: bool) -> Self {
-        let (cuerpo, color, rota) = (&e.cuerpo, rgb(e.color), e.desarmada());
+        let (color, rota) = (rgb(e.color), e.desarmada());
         let lanzadera = torre.lanzadera.as_ref();
         let tinte = |parte: V3| [0, 1, 2].map(|i| color[i] * parte[i]);
         const ACERO: V3 = [0.4, 0.43, 0.48];
@@ -2225,31 +2197,10 @@ impl EstampaDeTorre {
             };
             suyos.copy_from_slice(&[r, g, b, luz]);
         }
-        let de_pie = [[1.0, 0.0, 0.0], ARRIBA, [0.0, 0.0, 1.0]];
-        // Todas se miden desde el eje.
-        let sitio = cuerpo.cabeza();
-        let posturas = [de_pie, torre.ejes_de_la_cabina(), torre.ejes()];
-        let mut huesos = [0.0; 16 * de_torre::HUESOS];
-        for (i, (m, ejes)) in huesos.chunks_exact_mut(16).zip(posturas).enumerate() {
-            if rota && i == de_torre::CANONES {
-                // Lo roto ya no está: todo en un punto, que no se ve.
-                continue;
-            }
-            for (k, eje) in ejes.into_iter().enumerate() {
-                let eje = cuerpo.marco.map_or(eje, |m| m.hacia(eje));
-                m[4 * k..4 * k + 3].copy_from_slice(&eje);
-            }
-            m[12..15].copy_from_slice(&sitio);
-            m[15] = 1.0;
-        }
-        let corte = match rota && lanzadera.is_none() {
-            true => de_torre::CORTE,
-            false => 1e3,
-        };
+        let huesos = danos::huesos_de_la_torre(torre, e);
         Self {
-            huesos,
+            huesos: std::array::from_fn(|i| huesos[i / 16][i % 16]),
             tonos,
-            estado: [e.danado(), corte],
             cohetes: lanzadera
                 .map(|l| [l.quedan_desde(0), l.quedan_desde(1), l.salva].map(|n| n as f32)),
             cerca,
@@ -2289,9 +2240,7 @@ fn malla_cristal(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Malla {
         }
         if let Some(caza) = &e.caza {
             // De ellos solo es de cristal la burbuja del Dagger, y de lejos no se distingue.
-            let entera =
-                caza.modelo == caza::Modelo::Dagger && e.cuerpo.solido.conserva(dagger::CABINA);
-            if entera && largo(resta(centro, camara.ojo)) < DETALLE {
+            if caza.modelo == caza::Modelo::Dagger && largo(resta(centro, camara.ojo)) < DETALLE {
                 let giro = caza.giro();
                 poner(centro, &|malla| {
                     for (esquinas, _, normales) in dagger::burbuja() {
@@ -2632,6 +2581,180 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     malla
 }
 
+/// Las chispas y el humo de todos los que llevan algún daño y se ven.
+fn malla_danos(mundo: &Mundo, camara: &Camara, aspecto: f32, config: &Danos) -> Malla {
+    let mut malla = Malla::default();
+    let mut poner = |heridas: &Heridas, cuadro: &Cuadro| {
+        let (talla, puestas) = heridas.puestas(cuadro);
+        // Primero el humo, que tapa: las chispas van encima.
+        for h in puestas.iter().filter(|h| h.humea) {
+            poner_humo(
+                &mut malla,
+                camara,
+                h,
+                [talla, mundo.reloj],
+                heridas.velocidad,
+                config,
+            );
+        }
+        for h in &puestas {
+            poner_chispas(&mut malla, camara, h, [talla, mundo.reloj], config);
+        }
+    };
+    let con = mundo.enemigos.iter().filter(|e| e.heridas.hay());
+    for e in con {
+        let medio = suma(e.cuerpo.centro(), por(e.cuerpo.arriba(), 1.0));
+        let se_ve = match e.tipo.vigila() {
+            true => camara.cabe(aspecto, medio, ABULTA_TORRE),
+            false => camara.puede_ver(aspecto, &mundo.tablero, e.cuerpo.centro(), ABULTA),
+        };
+        if let (true, Some(cuadro)) = (se_ve, Cuadro::de_enemigo(e)) {
+            poner(&e.heridas, &cuadro);
+        }
+    }
+    for c in mundo.corbetas.iter().filter(|c| c.heridas.hay()) {
+        if camara.cabe(aspecto, c.centro, 1.6 * c.escala()) {
+            poner(&c.heridas, &Cuadro::de_corbeta(c));
+        }
+    }
+    if mundo.vivo() && mundo.heridas.hay() {
+        poner(&mundo.heridas, &Cuadro::del_jugador(mundo));
+    }
+    malla
+}
+
+/// Cuánto detalle merece algo de cierta talla, según lo lejos que esté: de 0 a 1.
+fn detalle(camara: &Camara, sitio: V3, talla: f32) -> f32 {
+    (18.0 * talla / largo(resta(sitio, camara.ojo)).max(0.1)).clamp(0.2, 1.0)
+}
+
+/// El humo de un daño: unas motas que suben, se abren y se deshacen. Con quien corre, se quedan atrás.
+fn poner_humo(
+    malla: &mut Malla,
+    camara: &Camara,
+    h: &Herida,
+    [talla, reloj]: [f32; 2],
+    velocidad: V3,
+    config: &Danos,
+) {
+    /// Lo que dura una, en segundos.
+    const DURA: f32 = 1.7;
+    const MOTAS: f32 = 14.0;
+    let azar = |cual: u32| suerte(h.semilla.wrapping_mul(7919), cual);
+    let cuantas = (MOTAS * config.humo / 100.0 * detalle(camara, h.sitio, talla)).round();
+    let deprisa = largo(velocidad);
+    let color = rgb(config.color_humo);
+    let mut motas: Vec<(f32, V3)> = (0..cuantas as u32)
+        .map(|i| {
+            let ciclo = reloj / DURA + i as f32 / cuantas + azar(0).abs();
+            let (edad, vez) = (ciclo.fract(), ciclo as u32);
+            let suya = |cual: u32| suerte(h.semilla + vez * 131, 7 * i + cual);
+            let (t, onda) = (edad * DURA, 0.05 * talla * edad);
+            let sube = [
+                0.1 * talla * t + onda * (4.0 * edad + 6.0 * azar(1)).sin(),
+                0.19 * talla * t,
+                0.05 * talla * t,
+            ];
+            let tiembla = [0, 1, 2].map(|i| suya(i) * onda);
+            // El aire lo para enseguida, y no se aleja tanto que se vea suelto.
+            let atras = (deprisa * t * 0.35).min(2.2 * talla * edad);
+            let atras = por(velocidad, -atras / deprisa.max(1e-3));
+            let sale = por(h.normal, talla * (0.03 + 0.1 * edad));
+            let sitio = suma(suma(h.sitio, sale), suma(suma(sube, tiembla), atras));
+            (edad, sitio)
+        })
+        .collect();
+    motas.sort_by(|a, b| b.0.total_cmp(&a.0));
+    for (edad, sitio) in motas {
+        let radio = 1.5 * talla * (0.035 + 0.095 * edad.sqrt());
+        let fuerza = 1.2 * (9.0 * edad).min(1.0) * (1.0 - edad).powf(1.2);
+        // Por debajo de -10, el shader lo deshilacha.
+        malla.mancha(camara, sitio, radio, color, [-10.0 - fuerza, 0.12 * talla]);
+    }
+}
+
+/// Las chispas de un daño: brasas pegadas a la chapa y, de vez en cuando, un fogonazo con chispas hacia todos lados.
+fn poner_chispas(
+    malla: &mut Malla,
+    camara: &Camara,
+    h: &Herida,
+    [talla, reloj]: [f32; 2],
+    config: &Danos,
+) {
+    /// Cada cuánto salta un fogonazo, lo que duran sus chispas y lo que tira de ellas hacia abajo.
+    const CADA: f32 = 0.8;
+    const DURA: f32 = 0.55;
+    const PESO: f32 = 0.7;
+    let parte = config.chispas / 100.0 * detalle(camara, h.sitio, talla);
+    if parte <= 0.0 {
+        return;
+    }
+    let cuantas = |todas: f32| (todas * parte).ceil() as u32;
+    // De lejos no bajan de un par de puntos: si no, dejarían de verse. Pero sin llegar a taparlo.
+    let fina = (0.0016 * largo(resta(h.sitio, camara.ojo))).min(0.022 * talla);
+    // Del que se elige salen el del corazón, más claro, y el de alrededor, más vivo: así se ve también sobre lo blanco.
+    let suyo = rgb(config.color_chispas);
+    let claro = suyo.map(|c| c.powf(0.35));
+    let vivo = suyo.map(|c| c.powf(1.6));
+    let cerca = 0.06 * talla;
+    let sitio = suma(h.sitio, por(h.normal, 0.008 * talla));
+    let lado = unitario(vectorial(h.normal, [0.31, 0.79, 0.53]));
+    let otro = vectorial(h.normal, lado);
+    let llano = |a: f32, b: f32| suma(por(lado, a), por(otro, b));
+    for i in 0..cuantas(20.0) {
+        let suya = |cual: u32| suerte(h.semilla.wrapping_mul(613) + 77, 5 * i + cual);
+        let (sin, cos) = (suya(0) * PI).sin_cos();
+        let lejos = 0.055 * talla * suya(1).abs();
+        let sitio = suma(sitio, llano(cos * lejos, sin * lejos));
+        let arde = 0.55 + 0.45 * (reloj * (5.0 + 4.0 * suya(2)) + 9.0 * suya(3)).sin();
+        let radio = (talla * (0.0075 + 0.004 * suya(4))).max(fina);
+        malla.mancha(camara, sitio, 1.5 * radio, vivo, [-2.2 * arde, cerca]);
+        malla.mancha(camara, sitio, radio, claro, [1.1 * arde, cerca]);
+    }
+    malla.mancha(camara, sitio, 0.09 * talla, vivo, [0.22 * parte, cerca]);
+    let ciclo = reloj / CADA + suerte(h.semilla, 3).abs();
+    let (t, vez) = (ciclo.fract() * CADA, ciclo as u32);
+    let destello = (1.0 - 2.5 * t / DURA).max(0.0);
+    if destello > 0.0 {
+        let radio = 0.1 * talla * destello;
+        malla.mancha(camara, sitio, radio, claro, [1.6 * destello, cerca]);
+    }
+    for i in 0..cuantas(26.0) {
+        let suya = |cual: u32| suerte(h.semilla + vez * 101 + 31, 9 * i + cual);
+        let dura = DURA * (0.75 + 0.25 * suya(4));
+        if t >= dura {
+            continue;
+        }
+        let sale = suma(
+            por(h.normal, 0.75 + 0.25 * suya(2)),
+            llano(suya(0), suya(1)),
+        );
+        let rapida = 0.75 * talla * (0.55 + 0.45 * suya(3));
+        let en = |t: f32| {
+            let t = t.max(0.0);
+            let cae = por(ARRIBA, -0.5 * PESO * talla * t * t);
+            suma(sitio, suma(por(sale, rapida * t), cae))
+        };
+        let (queda, ancho) = (1.0 - 0.7 * t / dura, (0.0065 * talla).max(0.8 * fina));
+        malla.estela(
+            camara,
+            en(t - 0.117),
+            en(t),
+            1.35 * ancho,
+            vivo,
+            -3.0 * queda,
+        );
+        malla.estela(
+            camara,
+            en(t - 0.09),
+            en(t),
+            0.75 * ancho,
+            claro,
+            2.4 * queda,
+        );
+    }
+}
+
 /// Luces que caben en el shader.
 const LUCES: usize = 16;
 
@@ -2644,22 +2767,18 @@ layout(location = 3) in vec3 a_extra;
 uniform mat4 u_matriz;
 uniform highp int u_modo;
 uniform vec3 u_ojo;
-// Un mecha, una torre o un caza: la postura de sus huesos, los colores con su brillo y las placas que conserva.
+// Un mecha, una torre o un caza: la postura de sus huesos y los colores con su brillo. De una
+// de cohetes, desde que tubo le quedan en cada mitad y los que caben.
 uniform mat4 u_huesos[20];
 uniform vec4 u_tonos[9];
-uniform float u_vivas[20];
+uniform vec3 u_tubos;
 // Lo que hay del centro de una arista a su borde, como poco, por hueco de distancia.
 const float ARISTA_LEJOS = 0.0009;
 out vec3 v_sitio;
 out vec3 v_normal;
 out vec4 v_color;
 out vec3 v_extra;
-// De una torre: el punto y la normal como los ve su hueso.
-out vec3 v_suyo;
-out vec3 v_mira;
 void main() {
-    v_suyo = a_sitio;
-    v_mira = a_normal;
     v_sitio = a_sitio;
     v_normal = a_normal;
     v_color = a_color;
@@ -2670,7 +2789,6 @@ void main() {
         v_sitio = (hueso * vec4(a_sitio, 1.0)).xyz;
         v_normal = mat3(hueso) * a_normal;
         v_color = u_tonos[int(a_color.y + 0.5)];
-        if (u_modo == 8 && u_vivas[int(a_color.z + 0.5)] < 0.5) v_color.a += 2.0;
         gl_Position = u_matriz * vec4(v_sitio, 1.0);
         if (u_modo == 3 && a_color.z > 0.5) {
             // Un cohete en su tubo: los que ya han salido no se ven.
@@ -2678,7 +2796,7 @@ void main() {
             int mitad = min(cual / 10, 1);
             // El que sobra va con el ultimo de la segunda mitad.
             float tubo = float(min(cual - 10 * mitad, 9)) + 0.5;
-            if (tubo < u_vivas[mitad] || tubo > u_vivas[2]) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            if (tubo < u_tubos[mitad] || tubo > u_tubos[2]) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         }
         return;
     }
@@ -2714,14 +2832,10 @@ in vec3 v_sitio;
 in vec3 v_normal;
 in vec4 v_color;
 in vec3 v_extra;
-in vec3 v_suyo;
-in vec3 v_mira;
 uniform highp int u_modo;
 // Las aristas de la nave: su color y su ancho, y su luz. Sin ancho, las de los enemigos.
 uniform vec4 u_filo;
 uniform float u_luz_filo;
-// De una torre: lo agrietada que esta, y por donde se ha partido.
-uniform vec2 u_estado;
 uniform vec3 u_ojo;
 // Los cuadritos de la luz del suelo por hueco.
 uniform float u_cuadritos;
@@ -2752,37 +2866,20 @@ vec4 resplandor(highp sampler2D textura, ivec2 desde) {
     return vec4(luz.rgb / max(luz.a, 1e-4), luz.a);
 }
 
-// Las grietas de una torre en un punto de una cara: 1 en la raja, y menos en el resplandor de al lado.
-// Son los limites entre celdas al azar. Con mas dano hay mas, y son mas anchas y brillantes.
-float grieta(vec2 p, float dano) {
-    p += 0.18 * vec2(sin(p.y * 5.0), sin(p.x * 6.0));
-    vec2 celda = floor(p);
-    float cerca = 9.0;
-    float otra = 9.0;
-    float suerte = 0.0;
-    float la_otra = 0.0;
-    for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
-        vec2 c = celda + vec2(i, j);
-        vec2 azar = fract(sin(vec2(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)))) * 43758.5);
-        float d = distance(p, c + azar);
-        if (d < cerca) {
-            otra = cerca;
-            la_otra = suerte;
-            cerca = d;
-            suerte = azar.x;
-        } else if (d < otra) {
-            otra = d;
-            la_otra = azar.x;
-        }
-    }
-    float hasta = otra - cerca;
-    // La misma para los dos lados de cada raja.
-    float media = 0.5 * (suerte + la_otra);
-    float sale = smoothstep(media - 0.08, media + 0.08, 0.15 + 1.1 * dano);
-    float ancho = 0.02 + 0.10 * dano;
-    float raja = 1.0 - smoothstep(ancho * 0.5, ancho + 0.01 + min(fwidth(hasta), 0.2), hasta);
-    float brilla = 0.55 * dano * exp(-hasta * 7.0);
-    return sale * max(raja * (0.75 + 0.25 * dano), brilla);
+// Un ruido suave, para que el humo salga deshilachado.
+float azar(vec3 c) { return fract(sin(dot(c, vec3(127.1, 311.7, 74.7))) * 43758.5); }
+float ruido(vec3 p) {
+    vec3 c = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    vec2 e = vec2(0.0, 1.0);
+    vec4 z = mix(
+        vec4(azar(c), azar(c + e.yxx), azar(c + e.xyx), azar(c + e.yyx)),
+        vec4(azar(c + e.xxy), azar(c + e.yxy), azar(c + e.xyy), azar(c + e.yyy)),
+        f.z
+    );
+    vec2 x = mix(z.xz, z.yw, f.x);
+    return mix(x.x, x.y, f.y);
 }
 
 void main() {
@@ -2790,6 +2887,12 @@ void main() {
         float r = 1.0 - clamp(length(v_extra.xy), 0.0, 1.0);
         // Las luces se suman. Con la fuerza en negativo, tapa lo que tiene detras: guarda su color.
         float tapa = min(max(-v_color.a, 0.0) * r * r, 1.0);
+        if (v_color.a < -9.0) {
+            // El humo.
+            vec3 q = v_sitio * (1.1 / v_extra.z);
+            float hebras = 0.5 * ruido(q) + 0.25 * ruido(q * 2.1 + 7.3) + 0.13 * ruido(q * 4.4 + 2.9);
+            tapa = min((-v_color.a - 10.0) * r * smoothstep(0.28, 0.68, hebras + 0.25 * r), 0.8);
+        }
         f_color = vec4(v_color.rgb * (max(v_color.a, 0.0) * r * r + tapa), tapa);
         return;
     }
@@ -2824,16 +2927,7 @@ void main() {
     vec3 normal = normalize(v_normal);
     vec3 mirada = normalize(u_ojo - v_sitio);
     if (u_modo == 3) {
-        // Una torre: maciza, y se agrieta entera segun el dano. Con los canones rotos, la cabina se parte.
-        float borde = u_estado.y + 0.10 * sin(v_suyo.x * 9.0 + 1.0) * sin(v_suyo.z * 7.0) + 0.06 * sin(v_suyo.x * 23.0 - v_suyo.z * 17.0);
-        if (v_suyo.y > borde) discard;
-        if (!gl_FrontFacing) {
-            // Por dentro de la que se ha partido: hueca, con brasas.
-            float brasa = 0.5 + 0.5 * sin(v_suyo.x * 8.0) * sin(v_suyo.y * 11.0) * sin(v_suyo.z * 9.0);
-            f_color = vec4(mix(vec3(0.03, 0.025, 0.03), vec3(0.75, 0.24, 0.05), brasa * brasa * 0.7), 1.0);
-            return;
-        }
-        float dano = u_estado.x;
+        // Una torre: maciza, con la luz de arriba.
         float alto = 0.5 + 0.5 * dot(normal, normalize(vec3(0.35, 1.0, 0.55)));
         bool encendida = v_color.a > 1.1;
         vec3 color = v_color.rgb * (encendida ? 1.1 : (0.28 + 0.78 * alto) * (0.72 + 0.33 * v_color.a));
@@ -2842,18 +2936,8 @@ void main() {
         float vista = encendida ? 0.0 : 1.0 - smoothstep(u_filo.a, u_filo.a + punto, lado);
         // Si no llega a un punto de ancho, mas tenue en vez de mas gorda.
         vista *= clamp(1.3 - 0.2 * punto / max(u_filo.a, 1e-5), 0.25, 1.0);
-        color = mix(color, u_filo.rgb * (0.55 + 0.45 * alto), 0.85 * vista) * (1.0 - 0.35 * dano);
-        // Lo quemado, junto al corte.
-        color *= mix(0.15, 1.0, smoothstep(0.0, 0.7, u_estado.y - v_suyo.y));
-        vec3 mira = abs(v_mira);
-        vec2 p = mira.y > max(mira.x, mira.z) ? v_suyo.xz : mira.x > mira.z + 0.02 ? v_suyo.zy : v_suyo.xy;
-        // Alrededor de la base, seguidas.
-        float lejos = length(v_suyo.xz);
-        if (lejos > 1.25 && mira.y < 0.7 && dot(v_suyo.xz, v_mira.xz) > 0.8 * lejos * length(v_mira.xz)) {
-            p = vec2(atan(v_suyo.x, v_suyo.z) * 2.3, v_suyo.y);
-        }
-        float raja = grieta(p * 1.5 + 3.7, dano) * step(0.001, dano);
-        f_color = vec4(mix(color, vec3(1.0, 0.45, 0.15), raja), 1.0);
+        color = mix(color, u_filo.rgb * (0.55 + 0.45 * alto), 0.85 * vista);
+        f_color = vec4(color, 1.0);
         return;
     }
     if (u_modo == 1) {
@@ -2861,20 +2945,12 @@ void main() {
         float frontal = abs(dot(normal, mirada));
         float borde = 1.0 - frontal;
         float luz = 0.22 + 0.16 * max(normal.y, 0.0);
-        bool perdida = v_color.a > 1.5;
-        float brillo = perdida ? v_color.a - 2.0 : v_color.a;
+        float brillo = v_color.a;
         vec3 color = v_color.rgb * (luz + brillo * (0.25 + 0.45 * frontal));
         float lado = min(v_extra.x, min(v_extra.y, v_extra.z));
         float arista = 1.0 - smoothstep(0.0, 0.02 + fwidth(lado), lado);
         vec3 claro = mix(v_color.rgb, vec3(1.0), 0.55);
         color = mix(color, claro * (0.4 + 0.6 * brillo), arista * 0.9);
-        if (perdida) {
-            // Una cara perdida queda oscura y se transparenta algo. Las del otro lado no se pintan: se
-            // verian a traves de las que conserva, y parecerian perdidas tambien.
-            vec3 oscuro = mix(v_color.rgb * 0.07, color, 0.6 * arista);
-            f_color = vec4(oscuro, gl_FrontFacing ? 0.6 : 0.0);
-            return;
-        }
         if (!gl_FrontFacing) color *= 0.8;
         // Reflejo de la luz de arriba.
         float reflejo = pow(max(dot(reflect(-mirada, normal), normalize(vec3(0.4, 1.0, 0.3))), 0.0), 24.0);
@@ -2884,8 +2960,7 @@ void main() {
     }
     if (u_modo == 8) {
         // Un mecha: macizo, con la luz de arriba. Lo que brilla mas de la cuenta es una luz.
-        bool perdida = v_color.a > 1.5;
-        float brillo = perdida ? v_color.a - 2.0 : v_color.a;
+        float brillo = v_color.a;
         float alto = 0.5 + 0.5 * dot(normal, normalize(vec3(0.35, 1.0, 0.55)));
         float luz = brillo > 1.1 ? 1.1 : (0.28 + 0.78 * alto) * (0.72 + 0.33 * brillo);
         vec3 color = v_color.rgb * luz;
@@ -2897,8 +2972,7 @@ void main() {
             // Si no llega a un punto de ancho, mas tenue en vez de mas gorda.
             vista *= clamp(1.3 - 0.2 * punto / max(u_filo.a, 1e-5), 0.25, 1.0);
             vec3 suya = u_filo.rgb * (0.55 + 0.45 * alto + max(u_luz_filo - 1.0, 0.0));
-            if (perdida) color = v_color.rgb * 0.07;
-            color = mix(color, suya, (perdida ? 0.35 : 0.85) * min(u_luz_filo, 1.0) * vista);
+            color = mix(color, suya, 0.85 * min(u_luz_filo, 1.0) * vista);
             f_color = vec4(color, 1.0);
             return;
         }
@@ -2906,7 +2980,6 @@ void main() {
         float arista = (1.0 - smoothstep(0.0, 0.012 + punto, lado)) * clamp(1.3 - 5.0 * punto, 0.0, 1.0);
         vec3 claro = mix(v_color.rgb, vec3(1.0), 0.45);
         color = mix(color, claro * (0.55 + 0.4 * min(brillo, 1.0)), 0.75 * arista);
-        if (perdida) color = mix(v_color.rgb * 0.07, color, 0.5 * arista);
         f_color = vec4(color, 1.0);
         return;
     }
@@ -3305,17 +3378,16 @@ impl Pintor {
             modo(8);
             gl.enable(glow::CULL_FACE);
             gl.cull_face(glow::BACK);
-            let donde = ["u_huesos", "u_tonos", "u_vivas", "u_filo", "u_luz_filo"].map(u);
+            let donde = ["u_huesos", "u_tonos", "u_filo", "u_luz_filo"].map(u);
             let filo = |f: Filo| {
                 let [r, g, b] = f.color;
-                gl.uniform_4_f32(donde[3].as_ref(), r, g, b, f.ancho);
-                gl.uniform_1_f32(donde[4].as_ref(), f.luz);
+                gl.uniform_4_f32(donde[2].as_ref(), r, g, b, f.ancho);
+                gl.uniform_1_f32(donde[3].as_ref(), f.luz);
             };
             for m in &imagen.mechas {
                 filo(m.filo);
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &m.huesos);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &m.tonos);
-                gl.uniform_1_f32_slice(donde[2].as_ref(), &m.vivas);
                 let (malla, detalles) = &self.mechas[m.cual];
                 let cuantos = if m.cerca { malla.vertices } else { *detalles };
                 malla.dibujar_solo(gl, cuantos);
@@ -3323,7 +3395,6 @@ impl Pintor {
             for d in &imagen.naves {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &d.postura);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &d.tonos);
-                gl.uniform_1_f32_slice(donde[2].as_ref(), &d.vivas);
                 filo(d.filo);
                 let (malla, detalles) = &self.naves[d.cual];
                 malla.dibujar_solo(gl, if d.cerca { malla.vertices } else { *detalles });
@@ -3331,19 +3402,12 @@ impl Pintor {
 
             modo(3);
             filo(DE_LAS_TORRES);
-            let donde = ["u_huesos", "u_tonos", "u_estado", "u_vivas"].map(u);
+            let donde = ["u_huesos", "u_tonos", "u_tubos"].map(u);
             for t in &imagen.torres {
                 gl.uniform_matrix_4_f32_slice(donde[0].as_ref(), false, &t.huesos);
                 gl.uniform_4_f32_slice(donde[1].as_ref(), &t.tonos);
-                gl.uniform_2_f32_slice(donde[2].as_ref(), &t.estado);
-                // De una partida se ve también lo de dentro.
-                if t.estado[1] < de_torre::CORTE + 1.0 {
-                    gl.disable(glow::CULL_FACE);
-                } else {
-                    gl.enable(glow::CULL_FACE);
-                }
                 if let Some(quedan) = &t.cohetes {
-                    gl.uniform_1_f32_slice(donde[3].as_ref(), quedan);
+                    gl.uniform_3_f32_slice(donde[2].as_ref(), quedan);
                 }
                 let (piezas, detalles) = &self.torres[t.cohetes.is_some() as usize];
                 piezas.dibujar_solo(gl, if t.cerca { piezas.vertices } else { *detalles });
@@ -3399,6 +3463,7 @@ pub struct Escena {
     /// La de la nave del jugador, con sus colores.
     ficha: Ficha,
     corbetas: corbetas::Ajustes,
+    danos: Danos,
     color_dianas: V3,
     color_objetivos: V3,
     luces_de_la_flota: Vec<flota::Luz>,
@@ -3422,6 +3487,7 @@ impl Escena {
     ) -> Result<Self, String> {
         let (config, tablero) = &niveles[nivel];
         let flota = Flota::new(niveles, nivel);
+        danos::preparar();
         let mut mechas = Vec::new();
         let suyos = (MECHAS.iter().filter_map(|m| m.mecha())).map(pilotables::piezas);
         for piezas in Hechura::PIEZAS
@@ -3483,6 +3549,7 @@ impl Escena {
             pintor: Arc::new(Mutex::new(pintor)),
             ficha: *config.ficha(),
             corbetas: config.corbetas,
+            danos: config.danos,
             color_dianas: rgb(config.color_dianas),
             color_objetivos: rgb(config.color_objetivos),
             luces_de_la_flota: flota.luces,
@@ -3511,6 +3578,7 @@ impl Escena {
         pintor.cielo = rgb(config.color_cielo);
         pintor.cuadritos = config.cuadritos as f32;
         self.ficha = *config.ficha();
+        self.danos = config.danos;
         self.color_dianas = rgb(config.color_dianas);
         self.color_objetivos = rgb(config.color_objetivos);
     }
@@ -3571,6 +3639,8 @@ impl Escena {
         let fondo = camara.matriz(aspecto, flota::FONDO);
         let mut fuegos = malla_fuegos(&self.luces_de_la_flota, camara, mundo.reloj);
         let mut luz = malla_luz(mundo, camara, rgb(self.ficha.color), self.color_objetivos);
+        luz.0
+            .extend(malla_danos(mundo, camara, aspecto, &self.danos).0);
         let mut trozos = None;
         // La de debajo gira igual que las otras mientras está entera.
         let mut palas = [(); 2].map(|_| [(); 2].map(|_| Malla::default()));

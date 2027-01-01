@@ -7,6 +7,7 @@ use crate::caza;
 use crate::construcciones::{EN_EL_CASCO, EN_LA_CUBIERTA};
 use crate::corbetas;
 use crate::corbetas::modelos::{MODELOS as MODELOS_DE_CORBETA, Modelo as Corbeta};
+use crate::danos::Danos;
 use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::rgb;
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
@@ -497,6 +498,8 @@ pub struct Config {
     pub color_turbinas: u32,
     pub fuego_turbinas: f32,
     pub ventanas: Ventanas,
+    /// Cómo se ve el daño de todos.
+    pub danos: Danos,
     /// Si al destruir una nave se la ve reventar y se pone rumbo a la siguiente. Si no, hay una cuenta atrás.
     pub secuencia: bool,
     /// Y cuál de las escenas es.
@@ -654,6 +657,7 @@ impl Default for Config {
             color_turbinas: 0xFF2A12,
             fuego_turbinas: 100.0,
             ventanas: Ventanas::default(),
+            danos: Danos::default(),
             secuencia: true,
             escena_final: EscenaFinal::Aleatoria,
             escena_final_mechas: EscenaFinal::Aleatoria,
@@ -1111,6 +1115,10 @@ impl Config {
             "grosor-ventanas" => self.ventanas.grosor = numero(nombre, valor, 25.0..=200.0)?,
             "color-ventanas" => self.ventanas.color = color(valor)?,
             "color-ventanas-altas" => self.ventanas.color_altas = color(valor)?,
+            "color-chispas" => self.danos.color_chispas = color(valor)?,
+            "color-humo" => self.danos.color_humo = color(valor)?,
+            "cantidad-chispas" => self.danos.chispas = numero(nombre, valor, 0.0..=100.0)?,
+            "cantidad-humo" => self.danos.humo = numero(nombre, valor, 0.0..=100.0)?,
             "giro-turbinas" => self.giro_turbinas = numero(nombre, valor, 0.0..=120.0)?,
             "flota" => self.flota = numero(nombre, valor, 0..=1)? == 1,
             "distancia-flota" => {
@@ -1357,6 +1365,10 @@ impl Config {
             "grosor-ventanas" => self.ventanas.grosor.to_string(),
             "color-ventanas" => nombre_de_color(self.ventanas.color),
             "color-ventanas-altas" => nombre_de_color(self.ventanas.color_altas),
+            "color-chispas" => nombre_de_color(self.danos.color_chispas),
+            "color-humo" => nombre_de_color(self.danos.color_humo),
+            "cantidad-chispas" => self.danos.chispas.to_string(),
+            "cantidad-humo" => self.danos.humo.to_string(),
             "flota" => (self.flota as u8).to_string(),
             "distancia-flota" => self.distancia_flota.to_string(),
             "intensidad-aristas" => self.intensidad_aristas.to_string(),

@@ -275,7 +275,7 @@ impl Cuerpo {
     }
 
     /// Si algo que está en un punto toca los cañones de una torre, o la cabina en la que giran. En una de cohetes, la
-    /// caja, si no se le ha roto.
+    /// caja.
     pub fn toca_canon(&self, punto: V3, margen: f32) -> bool {
         let Some(torre) = &self.torre else {
             return false;

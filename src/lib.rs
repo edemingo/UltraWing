@@ -14,6 +14,7 @@ mod configurador;
 mod construcciones;
 mod corbetas;
 mod cuerpo;
+mod danos;
 mod disenos;
 mod enemigos;
 mod escena;

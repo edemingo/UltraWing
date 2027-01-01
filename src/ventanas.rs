@@ -1,4 +1,4 @@
-//! Las ventanas de los edificios y de las Torres, y las luces de los costados de las naves capitales: líneas de luz de tres
+//! Las ventanas de los edificios, y las luces de los costados de las naves capitales: líneas de luz de tres
 //! estilos, que se pueden mezclar.
 
 use crate::escena::rgb;

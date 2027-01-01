@@ -6,6 +6,7 @@ use crate::atencion::{Atencion, DUDA};
 use crate::caza::{self, Caza};
 use crate::config::Config;
 use crate::cuerpo::{Cuerpo, ESCALON, HOLGURA, Obstaculos};
+use crate::danos::Heridas;
 use crate::fichas::{Auxiliares, repartido};
 use crate::freno::Freno;
 use crate::gravedad::ARRIBA;
@@ -369,6 +370,8 @@ pub struct Enemigo {
     /// Si es un caza, lo que le queda de vida.
     casco: Option<Casco>,
     pub tocado: f32,
+    /// Los daños que se le ven.
+    pub heridas: Heridas,
     rapidez: f32,
     /// La que lleva al perseguir volando o al huir.
     carrera: f32,
@@ -566,6 +569,7 @@ impl Enemigo {
             recupera: 0.0,
             casco: suyo.map(|_| Casco::new(modelo, config)),
             tocado: f32::INFINITY,
+            heridas: Heridas::default(),
             rapidez: config.velocidad_enemigos * (1.0 - clase.lentitud / 100.0),
             carrera: {
                 let lentitud = suyo.map_or(config.lentitud_huida, |s| s.persecucion);
@@ -847,6 +851,11 @@ impl Enemigo {
     /// Le dan en los cañones, o en la caja de los cohetes. Devuelve si se le han roto.
     pub fn danar_canon(&mut self, dano: usize) -> bool {
         self.canon = self.canon.saturating_sub(dano);
+        if self.canon == 0 {
+            // Lo roto se queda en su sitio, y es lo que humea.
+            let encima = por(self.cuerpo.arriba(), 1.2);
+            self.heridas.en(suma(self.cuerpo.cabeza(), encima));
+        }
         if let Some(l) = (self.cuerpo.torre.as_mut()).and_then(|t| t.lanzadera.as_mut()) {
             l.vida = self.canon;
         }

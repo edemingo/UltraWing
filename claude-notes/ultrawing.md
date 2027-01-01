@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.54.0 PUBLICADA (2027-01-01), nada a medias: los daños se ven con chispas y humo, del color que se elija.** Todo en [[ultrawing-danos]].
+
 **v1.53.0 PUBLICADA (2027-01-01), nada a medias: las dos torres, calcadas de sus fotos.** Todo en [[ultrawing-torres-calcadas]].
 
 **v1.52.0 PUBLICADA (2027-01-01), nada a medias: cohetes nuevos (Bolt), que se derriban de un disparo.** Todo en [[ultrawing-cohetes-bolt]].

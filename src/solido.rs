@@ -123,6 +123,7 @@ impl Solido {
     }
 
     /// Si conserva una cara.
+    #[cfg(test)]
     pub fn conserva(&self, cara: usize) -> bool {
         self.vivas.get(cara).is_none_or(|v| *v)
     }
