@@ -1,8 +1,8 @@
 # UltraWing: todo lo que se lee en el juego, en español de España.
 #
 # Cada línea es una clave, un signo igual y un texto. Se traduce solo lo que va detrás del igual: la clave se queda como está.
-# Para añadir un idioma, copia este fichero, ponle de nombre el código de ese idioma (en-GB.txt, fr-FR.txt, pt-BR.txt...) y tradúcelo.
-# Sale solo en AJUSTES > GENERAL > Idioma la próxima vez que abras el juego.
+# Para añadir un idioma, expórtalo en AJUSTES > GENERAL > Idioma con el código del nuevo (en-GB, pt-BR...) y traduce ese fichero.
+# Para que el juego lo use, en el mismo sitio, IMPORTAR IDIOMA: lo revisa y lo guarda sellado, en un .dat.
 #
 #   {}    ahí pone el juego un número o un nombre. Tiene que haber los mismos. Para cambiarlos de orden se numeran: {1}, {2}...
 #   \n    un salto de línea.
@@ -72,6 +72,8 @@ avisos.tus-ajustes-estan-ahora = Tus ajustes están ahora en ultrawing.dat: cám
 avisos.el-fichero-de-ajustes-estaba-estropeado = El fichero de ajustes estaba estropeado: estos son los ajustes de fábrica
 avisos.algunos-ajustes-tenian-errores = Algunos ajustes tenían errores: se usan sus valores de fábrica
 avisos.los-niveles-de-tus-ajustes = Los niveles de tus ajustes no se pueden abrir: estos son los de siempre
+avisos.un-idioma-estaba-estropeado = Un fichero de idioma estaba estropeado: ha vuelto la última copia buena
+avisos.un-idioma-se-ha-perdido = Un fichero de idioma estaba estropeado: impórtalo otra vez en AJUSTES
 
 # Durante la partida
 juego.el-juego-no-puede-usar = El juego no puede usar esto: mira la terminal
@@ -161,6 +163,17 @@ setup.este-fichero-no-se-puede = Este fichero no se puede leer: no ha cambiado n
 setup.no-ha-cambiado-nada = No ha cambiado nada. Hay un error en la línea {}: {}
 setup.importado-guardar-lo-conserva = {} importado: GUARDAR lo conserva
 setup.exportado = Exportado a {}
+setup.importar-idioma = IMPORTAR IDIOMA
+setup.exportar-idioma = EXPORTAR IDIOMA
+setup.idioma-importado-faltan = {} importado. Textos sin traducir: {}. GUARDAR lo conserva
+setup.ese-idioma-ya-esta = El idioma de {} ya está: púlsalo otra vez para sustituirlo
+setup.no-es-un-codigo-de-idioma = El nombre tiene que ser un código de idioma, como es-ES, en-GB o pt-BR
+setup.el-idioma-no-esta-en-utf-8 = No ha cambiado nada: hay que guardar el fichero en UTF-8
+setup.el-idioma-no-tiene-textos = No ha cambiado nada: el fichero no tiene ningún texto traducido
+setup.linea-sin-igual = falta el signo igual
+setup.linea-clave-desconocida = el juego no usa esa clave
+setup.linea-clave-repetida = esa clave ya estaba más arriba
+setup.linea-con-otros-huecos = faltan o sobran llaves de las que rellena el juego
 setup.no-se-ha-podido-guardar = No se ha podido guardar: mira la terminal
 setup.guardado = Guardado en {}
 setup.escribe-antes-un-nombre = Escribe antes un nombre
@@ -199,6 +212,11 @@ setup.abrir-open = Abrir
 setup.guardar-como-save-as = Guardar como
 setup.importar-import = Importar
 setup.exportar-export = Exportar
+setup.importar-un-idioma = Importar un idioma
+setup.exportar-un-idioma = Exportar el idioma
+setup.escribe-el-codigo = Escribe el código del idioma que vas a hacer, o deja el mismo para mejorarlo
+setup.no-hay-ningun-idioma-txt = No hay ningún fichero .txt en la carpeta languages: exporta antes uno
+setup.elige-el-idioma-txt = Elige el fichero de texto, de la carpeta languages
 setup.escribe-un-nombre-o-elige = Escribe un nombre, o elige un fichero para sustituirlo
 setup.no-hay-ningun-fichero-conf = No hay ningún fichero .conf junto al juego
 setup.solo-se-lee-ningun-fichero = Solo se lee: ningún fichero cambia hasta que guardes
@@ -391,7 +409,7 @@ general.onda = Onda
 general.barrena = Barrena
 general.borda = Borda
 general.idioma = Idioma
-general.el-idioma-de-todo = El idioma de todo lo que se lee en el juego. Cambia en el momento; guárdalo para que se abra así.
+general.el-idioma-de-todo = El idioma de todo lo que se lee en el juego. Cambia en el momento; guárdalo para que se abra así. IMPORTAR IDIOMA trae uno de un fichero de texto; EXPORTAR IDIOMA escribe el que está puesto, para traducirlo o mejorarlo.
 general.volar-alrededor = Volar alrededor
 general.encendido-se-puede-salir = Encendido, se puede salir de la cubierta y volar alrededor de toda la nave capital, también por debajo. Apagado, solo por encima de la cubierta.
 general.espacio-alrededor = Espacio alrededor

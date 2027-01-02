@@ -1,8 +1,8 @@
 # UltraWing: alles, was man im Spiel liest, auf Deutsch (Deutschland).
 #
 # Jede Zeile ist ein Schlüssel, ein Gleichheitszeichen und ein Text. Übersetzt wird nur, was hinter dem Gleichheitszeichen steht: der Schlüssel bleibt, wie er ist.
-# Um eine Sprache hinzuzufügen, kopiere diese Datei, benenne sie nach dem Code der Sprache (en-GB.txt, pt-BR.txt...) und übersetze sie.
-# Sie erscheint beim nächsten Start des Spiels von selbst in OPTIONEN > ALLGEMEIN > Sprache.
+# Um eine Sprache hinzuzufügen, exportiere diese in OPTIONEN > ALLGEMEIN > Sprache mit dem Code der neuen (en-GB, pt-BR...) und übersetze die Datei.
+# Damit das Spiel sie benutzt, an derselben Stelle SPRACHE IMPORTIEREN: es prüft die Datei und bewahrt sie versiegelt auf, in einer .dat.
 #
 #   {}    hier setzt das Spiel eine Zahl oder einen Namen ein. Es müssen gleich viele sein. Um die Reihenfolge zu ändern, nummeriere sie: {1}, {2}...
 #   \n    ein Zeilenumbruch.
@@ -72,6 +72,8 @@ avisos.tus-ajustes-estan-ahora = Deine Einstellungen sind jetzt in ultrawing.dat
 avisos.el-fichero-de-ajustes-estaba-estropeado = Die Datei mit den Optionen war beschädigt: das sind die Standardwerte
 avisos.algunos-ajustes-tenian-errores = Einige Optionen waren fehlerhaft: es gelten ihre Standardwerte
 avisos.los-niveles-de-tus-ajustes = Die Level deiner Optionen lassen sich nicht öffnen: das sind die üblichen
+avisos.un-idioma-estaba-estropeado = Eine Sprachdatei war beschädigt: die letzte gute Kopie ist zurück
+avisos.un-idioma-se-ha-perdido = Eine Sprachdatei war beschädigt: importiere sie in OPTIONEN noch einmal
 
 # Während des Spiels
 juego.el-juego-no-puede-usar = Das Spiel kann das nicht verwenden: sieh im Terminal nach
@@ -161,6 +163,17 @@ setup.este-fichero-no-se-puede = Diese Datei ist nicht lesbar: nichts wurde geä
 setup.no-ha-cambiado-nada = Nichts wurde geändert. Fehler in Zeile {}: {}
 setup.importado-guardar-lo-conserva = {} importiert: SPEICHERN behält es
 setup.exportado = Exportiert nach {}
+setup.importar-idioma = SPRACHE IMPORTIEREN
+setup.exportar-idioma = SPRACHE EXPORTIEREN
+setup.idioma-importado-faltan = {} importiert. Nicht übersetzte Texte: {}. SPEICHERN behält es
+setup.ese-idioma-ya-esta = Die Sprache von {} gibt es schon: noch einmal anklicken ersetzt sie
+setup.no-es-un-codigo-de-idioma = Der Name muss ein Sprachcode sein, wie es-ES, en-GB oder pt-BR
+setup.el-idioma-no-esta-en-utf-8 = Nichts wurde geändert: die Datei muss in UTF-8 gespeichert sein
+setup.el-idioma-no-tiene-textos = Nichts wurde geändert: in der Datei ist kein Text übersetzt
+setup.linea-sin-igual = das Gleichheitszeichen fehlt
+setup.linea-clave-desconocida = diesen Schlüssel kennt das Spiel nicht
+setup.linea-clave-repetida = diesen Schlüssel gibt es schon weiter oben
+setup.linea-con-otros-huecos = die Klammern, die das Spiel füllt, stimmen nicht
 setup.no-se-ha-podido-guardar = Speichern nicht möglich: sieh im Terminal nach
 setup.guardado = Gespeichert in {}
 setup.escribe-antes-un-nombre = Gib zuerst einen Namen ein
@@ -199,6 +212,11 @@ setup.abrir-open = Öffnen
 setup.guardar-como-save-as = Speichern als
 setup.importar-import = Importieren
 setup.exportar-export = Exportieren
+setup.importar-un-idioma = Sprache importieren
+setup.exportar-un-idioma = Sprache exportieren
+setup.escribe-el-codigo = Gib den Code der neuen Sprache ein, oder lass ihn so, um diese zu verbessern
+setup.no-hay-ningun-idioma-txt = Im Ordner languages liegt keine .txt-Datei: exportiere zuerst eine
+setup.elige-el-idioma-txt = Wähle die Textdatei aus dem Ordner languages
 setup.escribe-un-nombre-o-elige = Gib einen Namen ein oder wähle eine Datei zum Ersetzen
 setup.no-hay-ningun-fichero-conf = Neben dem Spiel liegt keine .conf-Datei
 setup.solo-se-lee-ningun-fichero = Es wird nur gelesen: keine Datei ändert sich, bis du speicherst
@@ -391,7 +409,7 @@ general.onda = Welle
 general.barrena = Schraube
 general.borda = Über Bord
 general.idioma = Sprache
-general.el-idioma-de-todo = Die Sprache von allem, was man im Spiel liest. Ändert sich sofort; speichere es, damit es so startet.
+general.el-idioma-de-todo = Die Sprache von allem, was man im Spiel liest. Ändert sich sofort; speichere es, damit es so startet. SPRACHE IMPORTIEREN holt eine aus einer Textdatei; SPRACHE EXPORTIEREN schreibt die gewählte, um sie zu übersetzen oder zu verbessern.
 general.volar-alrededor = Rundum fliegen
 general.encendido-se-puede-salir = An: man kann das Deck verlassen und um das ganze Flaggschiff fliegen, auch darunter. Aus: nur über dem Deck.
 general.espacio-alrededor = Raum rundum

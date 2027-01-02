@@ -3368,7 +3368,7 @@ mod tests {
         let (mut j, carpeta) = con_setup("idiomas", "");
         j.jugando = false;
         let mut marcado = Vec::new();
-        let lenguas = idioma::del_repositorio().iter().map(Some);
+        let lenguas = idioma::lenguas().iter().map(Some);
         for lengua in lenguas.chain([None]) {
             // A la última, con todos los textos entre « y ».
             lengua.map_or_else(idioma::poner_marcado, idioma::poner_lengua);
@@ -3411,7 +3411,7 @@ mod tests {
             ver(&mut j, "pausa");
             j.empezada = false;
             j.configurando = true;
-            for i in 0..4 {
+            for i in 0..6 {
                 j.configurador.ir_a_ventana(Some(i));
                 ver(&mut j, &format!("ventana {i}"));
             }
@@ -3461,6 +3461,8 @@ mod tests {
             "English",
             ".conf",
             ".dat",
+            ".txt",
+            "en-US",
             TECLA_ARMAS,
             TECLA_AUXILIARES,
             "ultrawing",
@@ -3577,12 +3579,63 @@ mod tests {
         en_setup(&ctx, &mut j, 881.0, 80.0);
         assert!(lee(&mut j, "GUARDAR") && !lee(&mut j, "SAVE"));
         // VOLVER no lo cambia, y con la flecha se vuelve al inglés.
-        en_setup(&ctx, &mut j, 881.0, 80.0);
+        en_setup(&ctx, &mut j, 623.0, 80.0);
         assert!(lee(&mut j, "SAVE"));
         en_setup(&ctx, &mut j, 881.0, 80.0);
         en_setup(&ctx, &mut j, 1166.0, 670.0);
         assert!(!j.configurando && j.config.idioma == idioma::Idioma::ESPANOL);
         assert!(lee(&mut j, "EMPEZAR"));
+        std::fs::remove_dir_all(carpeta).unwrap();
+    }
+
+    #[test]
+    fn un_idioma_se_exporta_se_traduce_y_se_importa_en_setup() {
+        let (ctx, (mut j, carpeta)) = (egui::Context::default(), con_setup("lenguas", ""));
+        let lee = |j: &mut Juego, algo: &str| {
+            (letreros(&ctx, j).iter()).any(|(texto, _)| texto.contains(algo))
+        };
+        pulsar(&ctx, &mut j, &PORTADA, 3);
+        j.configurador.ir_a(0, 6, None);
+        // EXPORT con otro código, para traducirlo: sale en inglés, que es el elegido.
+        en_setup(&ctx, &mut j, 783.0, 128.0);
+        pasar(&ctx, &mut j, 2, vec![]);
+        pasar(&ctx, &mut j, 2, vec![Event::Text("no es".into())]);
+        en_setup(&ctx, &mut j, 525.0, 657.0);
+        assert!(!carpeta.join("languages").exists());
+        en_setup(&ctx, &mut j, 755.0, 657.0);
+        en_setup(&ctx, &mut j, 783.0, 128.0);
+        pasar(&ctx, &mut j, 2, vec![]);
+        pasar(&ctx, &mut j, 2, vec![Event::Text("pt_br".into())]);
+        en_setup(&ctx, &mut j, 525.0, 657.0);
+        let fichero = carpeta.join("languages/pt-BR.txt");
+        let texto = std::fs::read_to_string(&fichero).unwrap();
+        assert!(texto.contains(".volver = BACK\n"));
+        assert!(lee(&mut j, "languages/pt-BR.txt"));
+        // Con un error dice la línea y no cambia nada.
+        let malo = texto.replace("volver = BACK", "volver BACK");
+        std::fs::write(&fichero, malo).unwrap();
+        en_setup(&ctx, &mut j, 551.0, 128.0);
+        en_setup(&ctx, &mut j, 430.0, 256.0);
+        let linea = 1
+            + (texto.lines())
+                .position(|l| l.starts_with("portada.volver"))
+                .unwrap();
+        assert!(lee(&mut j, &format!("line {linea}:")));
+        assert!(!carpeta.join("languages/pt-BR.dat").exists());
+        // Bien traducido, se pone en el momento.
+        let bueno = texto.replace("volver = BACK", "volver = VOLTAR");
+        std::fs::write(&fichero, &bueno).unwrap();
+        en_setup(&ctx, &mut j, 430.0, 256.0);
+        assert!(lee(&mut j, "VOLTAR") && lee(&mut j, "pt-BR.txt"));
+        assert!(carpeta.join("languages/pt-BR.dat").exists());
+        // Si ya está, hay que pedirlo dos veces.
+        std::fs::write(&fichero, bueno.replace("VOLTAR", "ATRAS")).unwrap();
+        en_setup(&ctx, &mut j, 551.0, 128.0);
+        en_setup(&ctx, &mut j, 430.0, 256.0);
+        en_setup(&ctx, &mut j, 640.0, 200.0);
+        assert!(!lee(&mut j, "ATRAS"));
+        en_setup(&ctx, &mut j, 430.0, 256.0);
+        assert!(lee(&mut j, "ATRAS") && !lee(&mut j, "VOLTAR"));
         std::fs::remove_dir_all(carpeta).unwrap();
     }
 

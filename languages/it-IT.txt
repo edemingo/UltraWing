@@ -1,8 +1,8 @@
 # UltraWing: tutto ciò che si legge nel gioco, in italiano d'Italia.
 #
 # Ogni riga è una chiave, un segno uguale e un testo. Si traduce solo ciò che segue l'uguale: la chiave resta com'è.
-# Per aggiungere una lingua, copia questo file, dagli come nome il codice di quella lingua (en-GB.txt, pt-BR.txt...) e traducilo.
-# Compare da sola in OPZIONI > GENERALE > Lingua la prossima volta che apri il gioco.
+# Per aggiungere una lingua, esporta questa in OPZIONI > GENERALE > Lingua con il codice di quella nuova (en-GB, pt-BR...) e traduci quel file.
+# Perché il gioco la usi, nello stesso posto, IMPORTA LINGUA: controlla il file e lo conserva sigillato, in un .dat.
 #
 #   {}    lì il gioco mette un numero o un nome. Devono essere altrettanti. Per cambiarne l'ordine, numerali: {1}, {2}...
 #   \n    un a capo.
@@ -72,6 +72,8 @@ avisos.tus-ajustes-estan-ahora = Le tue impostazioni ora sono in ultrawing.dat: 
 avisos.el-fichero-de-ajustes-estaba-estropeado = Il file delle impostazioni era rovinato: queste sono le impostazioni predefinite
 avisos.algunos-ajustes-tenian-errores = Alcune impostazioni avevano errori: si usano i loro valori predefiniti
 avisos.los-niveles-de-tus-ajustes = I livelli delle tue impostazioni non si possono aprire: questi sono i soliti
+avisos.un-idioma-estaba-estropeado = Un file di lingua era rovinato: è tornata l'ultima copia buona
+avisos.un-idioma-se-ha-perdido = Un file di lingua era rovinato: importalo di nuovo in OPZIONI
 
 # Durante la partita
 juego.el-juego-no-puede-usar = Il gioco non può usare questo: guarda il terminale
@@ -161,6 +163,17 @@ setup.este-fichero-no-se-puede = Questo file non si può leggere: non è cambiat
 setup.no-ha-cambiado-nada = Non è cambiato nulla. C'è un errore alla riga {}: {}
 setup.importado-guardar-lo-conserva = {} importato: SALVA lo conserva
 setup.exportado = Esportato in {}
+setup.importar-idioma = IMPORTA LINGUA
+setup.exportar-idioma = ESPORTA LINGUA
+setup.idioma-importado-faltan = {} importato. Testi non tradotti: {}. SALVA lo conserva
+setup.ese-idioma-ya-esta = La lingua di {} c'è già: premilo di nuovo per sostituirla
+setup.no-es-un-codigo-de-idioma = Il nome deve essere un codice di lingua, come es-ES, en-GB o pt-BR
+setup.el-idioma-no-esta-en-utf-8 = Non è cambiato nulla: il file va salvato in UTF-8
+setup.el-idioma-no-tiene-textos = Non è cambiato nulla: il file non ha nessun testo tradotto
+setup.linea-sin-igual = manca il segno uguale
+setup.linea-clave-desconocida = il gioco non usa quella chiave
+setup.linea-clave-repetida = quella chiave è già più in alto
+setup.linea-con-otros-huecos = le graffe che riempie il gioco non sono le stesse
 setup.no-se-ha-podido-guardar = Non è stato possibile salvare: guarda il terminale
 setup.guardado = Salvato in {}
 setup.escribe-antes-un-nombre = Scrivi prima un nome
@@ -199,6 +212,11 @@ setup.abrir-open = Apri
 setup.guardar-como-save-as = Salva come
 setup.importar-import = Importa
 setup.exportar-export = Esporta
+setup.importar-un-idioma = Importa una lingua
+setup.exportar-un-idioma = Esporta la lingua
+setup.escribe-el-codigo = Scrivi il codice della lingua che vuoi creare, o lascia lo stesso per migliorarla
+setup.no-hay-ningun-idioma-txt = Non c'è nessun file .txt nella cartella languages: esportane prima uno
+setup.elige-el-idioma-txt = Scegli il file di testo, dalla cartella languages
 setup.escribe-un-nombre-o-elige = Scrivi un nome, o scegli un file da sostituire
 setup.no-hay-ningun-fichero-conf = Non c'è nessun file .conf accanto al gioco
 setup.solo-se-lee-ningun-fichero = Si legge soltanto: nessun file cambia finché non salvi
@@ -391,7 +409,7 @@ general.onda = Onda
 general.barrena = Avvitamento
 general.borda = Tuffo
 general.idioma = Lingua
-general.el-idioma-de-todo = La lingua di tutto ciò che si legge nel gioco. Cambia subito; salvala perché si apra così.
+general.el-idioma-de-todo = La lingua di tutto ciò che si legge nel gioco. Cambia subito; salvala perché si apra così. IMPORTA LINGUA ne prende una da un file di testo; ESPORTA LINGUA scrive quella scelta, per tradurla o migliorarla.
 general.volar-alrededor = Volare intorno
 general.encendido-se-puede-salir = Acceso, si può uscire dal ponte e volare intorno a tutta la nave ammiraglia, anche sotto. Spento, solo sopra il ponte.
 general.espacio-alrededor = Spazio intorno

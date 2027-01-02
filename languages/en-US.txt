@@ -1,8 +1,8 @@
 # UltraWing: everything you read in the game, in English (United States).
 #
 # Each line is a key, an equals sign and a text. Translate only what is after the equals sign: the key has to stay as it is.
-# To add a language, copy this file, name it with the code of that language (en-GB.txt, fr-FR.txt, pt-BR.txt...) and translate it.
-# It shows up on its own in SETUP > GENERAL > Language the next time you open the game.
+# To add a language, export this one in SETUP > GENERAL > Language with the code of the new one (en-GB, pt-BR...) and translate that file.
+# For the game to use it, in the same place, IMPORT LANGUAGE: it checks the file and keeps it sealed, in a .dat.
 #
 #   {}    the game puts a number or a name there. Keep as many as there are. To change their order, number them: {1}, {2}...
 #   \n    a line break.
@@ -72,6 +72,8 @@ avisos.tus-ajustes-estan-ahora = Your settings are now in ultrawing.dat: change 
 avisos.el-fichero-de-ajustes-estaba-estropeado = The settings file was damaged: these are the default settings
 avisos.algunos-ajustes-tenian-errores = Some settings had mistakes: their default values are used instead
 avisos.los-niveles-de-tus-ajustes = The levels in your settings can't be opened: these are the usual ones
+avisos.un-idioma-estaba-estropeado = A language file was damaged: the last good copy is back
+avisos.un-idioma-se-ha-perdido = A language file was damaged: import it again in SETUP
 
 # While you play
 juego.el-juego-no-puede-usar = The game can't use this: see the terminal
@@ -161,6 +163,17 @@ setup.este-fichero-no-se-puede = This file can't be read: nothing has changed
 setup.no-ha-cambiado-nada = Nothing has changed. There is a mistake in line {}: {}
 setup.importado-guardar-lo-conserva = {} is imported: SAVE keeps it
 setup.exportado = Exported to {}
+setup.importar-idioma = IMPORT LANGUAGE
+setup.exportar-idioma = EXPORT LANGUAGE
+setup.idioma-importado-faltan = {} is imported. Texts not translated: {}. SAVE keeps it
+setup.ese-idioma-ya-esta = The language of {} is already there: click it again to replace it
+setup.no-es-un-codigo-de-idioma = The name has to be a language code, like es-ES, en-GB or pt-BR
+setup.el-idioma-no-esta-en-utf-8 = Nothing has changed: the file has to be saved as UTF-8
+setup.el-idioma-no-tiene-textos = Nothing has changed: there are no translated texts in the file
+setup.linea-sin-igual = the equals sign is missing
+setup.linea-clave-desconocida = the game has no such key
+setup.linea-clave-repetida = that key is already further up
+setup.linea-con-otros-huecos = the braces that the game fills in are not the same
 setup.no-se-ha-podido-guardar = It could not be saved: see the terminal
 setup.guardado = Saved in {}
 setup.escribe-antes-un-nombre = Write a name first
@@ -199,6 +212,11 @@ setup.abrir-open = Open
 setup.guardar-como-save-as = Save as
 setup.importar-import = Import
 setup.exportar-export = Export
+setup.importar-un-idioma = Import a language
+setup.exportar-un-idioma = Export the language
+setup.escribe-el-codigo = Write the code of the language you are going to make, or keep this one to improve it
+setup.no-hay-ningun-idioma-txt = There are no .txt files in the languages folder: export one first
+setup.elige-el-idioma-txt = Choose the text file, from the languages folder
 setup.escribe-un-nombre-o-elige = Write a name, or choose a file to replace it
 setup.no-hay-ningun-fichero-conf = There are no .conf files next to the game
 setup.solo-se-lee-ningun-fichero = It is only loaded: no file changes until you save
@@ -391,7 +409,7 @@ general.onda = Shock wave
 general.barrena = Drill
 general.borda = Overboard
 general.idioma = Language
-general.el-idioma-de-todo = The language of everything you read in the game. It changes right away; save it to start like this.
+general.el-idioma-de-todo = The language of everything you read in the game. It changes right away; save it to start like this. IMPORT LANGUAGE brings one from a text file; EXPORT LANGUAGE writes the one in use, to translate it or improve it.
 general.volar-alrededor = Fly around the ship
 general.encendido-se-puede-salir = On, you can leave the deck and fly around the whole command ship, underneath too. Off, you stay above the deck.
 general.espacio-alrededor = Space around it

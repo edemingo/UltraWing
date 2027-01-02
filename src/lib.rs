@@ -59,13 +59,19 @@ type Niveles = Vec<(Config, Tablero)>;
 /// Permite cambiar la entrada de cada fotograma, para manejar el juego desde un guion.
 pub type Guion = Box<dyn FnMut(&egui::Context, &mut egui::RawInput)>;
 
+/// Escribe en una carpeta los idiomas del juego, sellados, para repartirlos.
+pub fn sellar_idiomas(carpeta: &Path) -> Result<(), String> {
+    idioma::sellar_los_de_fabrica(carpeta)
+}
+
 /// Lee la configuración y los mapas, abre la ventana y no vuelve hasta que se cierra.
 pub fn jugar(guion: Option<Guion>) -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Con `cargo run`, el .conf de al lado es el del repositorio: no se le cambia el nombre.
     let repartido = ir_a_la_carpeta_del_juego();
-    idioma::cargar(Path::new(idioma::CARPETA));
+    let de_idioma = idioma::cargar(Path::new(idioma::CARPETA));
     let (mut fichero, mut aviso) = sellado::al_empezar(Path::new("."), repartido);
+    aviso = aviso.or(de_idioma);
     let mut partidas = Partidas::leer(partidas::FICHERO.into());
     partidas.plantilla = Config::plantilla_de(&fichero)?;
     let nada = Retoques::new();

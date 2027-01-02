@@ -1860,17 +1860,24 @@ Lo que no se traduce son los nombres de las series propias y los avisos de la te
 
 #### Añadir un idioma
 
-Todo lo que se lee en el juego está en la carpeta `languages`, al lado del ejecutable, en un fichero de texto por
-idioma. Cada fichero se llama como el código internacional de su idioma: `es-ES.txt` es el español de España;
-`en-US.txt`, el inglés de Estados Unidos; `fr-FR.txt`, el francés de Francia; `it-IT.txt`, el italiano, y `de-DE.txt`, el
-alemán. El inglés de Inglaterra sería `en-GB.txt`.
+Los idiomas están en la carpeta `languages`, al lado del ejecutable, en un fichero por idioma que se llama como su código
+internacional: `es-ES.dat` es el español de España; `en-US.dat`, el inglés de Estados Unidos; `fr-FR.dat`, el francés de
+Francia; `it-IT.dat`, el italiano, y `de-DE.dat`, el alemán. El inglés de Inglaterra sería `en-GB.dat`.
 
-Para añadir uno:
+Están sellados, como la configuración: con un editor de texto no se ven ni se pueden cambiar sin querer. Para traducir se usa
+un fichero de texto, que el juego escribe y vuelve a leer con los dos botones de SETUP › GENERAL › **Language · Idioma**:
 
-1. Copia `es-ES.txt` o `en-US.txt` y ponle de nombre el código del idioma nuevo.
+1. Elige con < y > el idioma del que vas a partir y pulsa **EXPORT LANGUAGE**. Escribe el código del idioma nuevo, `pt-BR` por
+   ejemplo, y pulsa SAVE. En `languages` aparece `pt-BR.txt`, con todos los textos.
 2. Ábrelo con cualquier editor de texto y traduce lo que va detrás de cada `=`. La primera línea, `idioma.nombre`, es
-   el nombre con el que sale en la lista.
-3. Guárdalo en UTF-8, vuelve a abrir el juego y elígelo en SETUP › GENERAL › **Language · Idioma**.
+   el nombre con el que sale en la lista. Guárdalo en UTF-8.
+3. Pulsa **IMPORT LANGUAGE** y elige el fichero. El juego lo revisa, lo guarda sellado en `pt-BR.dat` y se pone en ese idioma en el
+   momento. Con SAVE se abre así las próximas veces.
+
+![IMPORT LANGUAGE avisa de la línea que está mal, y no cambia nada](capturas/importar-idioma.jpg)
+
+**Para mejorar uno de los que ya hay** es lo mismo, pero dejando su código al exportar. Al importarlo hay que pulsar el fichero dos
+veces, porque sustituye al que estaba.
 
 ```
 # Una nota: el juego se la salta
@@ -1883,10 +1890,16 @@ juego.nivel = Nível: {} de {}
 - En cada `{}` pone el juego un número o un nombre, y tiene que haber los mismos que en el original. Si en ese idioma van
   en otro orden, se numeran: `{2}` es el segundo.
 - `\n` es un salto de línea.
-- No hace falta traducirlo todo de una vez: lo que falte sale en otro idioma de la misma lengua, si lo hay, o en inglés.
-- Si algo está mal, se avisa en la terminal, con el fichero y la línea o la clave.
-- También se pueden retocar los textos de los que ya hay. El inglés y el español van además dentro del juego, que usa
-  esos si se borra su fichero.
+- No hace falta traducirlo todo de una vez: lo que se deje vacío detrás del `=` sale en otro idioma de la misma lengua, si lo hay, o en
+  inglés. Al importar se dice cuántos textos faltan, y al exportarlo otra vez salen juntos al final, con el original encima.
+- Si falta un `=`, una clave no existe o está repetida, o los `{}` no son los mismos, IMPORT LANGUAGE dice en qué línea está y no cambia
+  nada. En la terminal salen todas las líneas que están mal.
+- El juego solo usa los `.dat`. Los `.txt` se pueden borrar cuando se han importado, o guardar para seguir con ellos.
+- **Si un `.dat` se estropea**, vuelve la copia que se hizo al importarlo, `pt-BR.dat.bak`, o el que trae el juego dentro, y la portada
+  lo avisa. El estropeado queda como `pt-BR.dat.damaged`.
+- **Para volver a los textos de fábrica** de uno de los cinco, se borra su `.dat` con el juego cerrado: van también dentro del juego. Si es un
+  idioma añadido, borrarlo lo quita de la lista.
+- **Si vienes de la 1.56.0 o la 1.57.0**, donde los idiomas eran `.txt`, los que hubieras hecho o cambiado se traen con IMPORT LANGUAGE.
 
 Las letras del juego valen para los idiomas que se escriben con el alfabeto latino, el griego o el cirílico. Para el
 chino, el japonés, el coreano o el árabe habría que añadirle otra letra.
@@ -1927,6 +1940,7 @@ no se ve ni se puede cambiar nada sin que se note. Así no se estropea sin quere
 - **Si es de la 1.47.0 o anterior**, los mechas, que eran naranjas, tienen diseño nuevo, pero con el color que tuvieras guardado. Para verlos
   blancos, pulsa **Default colours** en SETUP › ENEMIES › Mechas.
 - **Si es de la 1.48.0 o anterior**, lo mismo con los mechas ligeros, que eran de color arena: **Default colours**, en SETUP › ENEMIES › Light mechas.
+- Los [idiomas](#añadir-un-idioma) están sellados igual, y se traen y se sacan con sus propios botones.
 - El sello evita accidentes, no trampas: no es una contraseña. Los mapas y `serie.conf` siguen siendo texto, para que
   cualquiera pueda hacer niveles.
 
@@ -2036,7 +2050,7 @@ Deja en `dist/` la carpeta `UltraWing` y la misma carpeta comprimida, que es lo 
 
     UltraWing.AppImage        el juego
     levels/                   las series de niveles
-    languages/                los textos del juego, un fichero por idioma
+    languages/                los textos del juego, un fichero sellado por idioma
     MANUAL.md
     capturas/                 las imágenes del manual
     LICENSE                   la licencia del juego

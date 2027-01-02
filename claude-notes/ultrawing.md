@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.58.0 PUBLICADA (2027-01-02), nada a medias: idiomas sellados en `.dat`, con importador y exportador.** Todo en [[ultrawing-idiomas]].
+
 **v1.57.0 PUBLICADA (2027-01-02), nada a medias: francés, italiano y alemán.** Todo en [[ultrawing-idiomas]].
 
 **v1.56.0 PUBLICADA (2027-01-02), nada a medias: los textos, en ficheros de `languages/`, uno por idioma.** Todo en [[ultrawing-idiomas]]. Preguntó por una versión de Windows: se le aconsejó un solo repositorio y una rama `windows`; sin respuesta, no empezar sin que lo pida.

@@ -5,7 +5,7 @@ use crate::armas::Pieza;
 use crate::capitales::CAPITALES;
 use crate::config::{self, ALEATORIA, COLORES, Config, FICHERO, en_mapa, escribir_en_mapa};
 use crate::enemigos::TIPOS;
-use crate::idioma::{self, Idioma, con, t};
+use crate::idioma::{self, Idioma, Motivo, con, t};
 use crate::juego::{opaco, placa, rotulo, titular};
 use crate::nave::Modelo;
 use crate::partidas::recortado;
@@ -169,6 +169,9 @@ enum Ventana {
     /// De un fichero de texto, y a uno.
     Importar,
     Exportar,
+    /// Lo mismo, con los de la carpeta de los idiomas.
+    ImportarIdioma,
+    ExportarIdioma,
 }
 
 impl Ventana {
@@ -177,12 +180,17 @@ impl Ventana {
         match self {
             Self::Abrir | Self::Guardar => EXTENSION,
             Self::Importar | Self::Exportar => TEXTO,
+            Self::ImportarIdioma | Self::ExportarIdioma => idioma::TEXTO,
         }
     }
 
     /// Si en ella se escribe un nombre.
     fn escribe(self) -> bool {
-        matches!(self, Self::Guardar | Self::Exportar)
+        matches!(self, Self::Guardar | Self::Exportar | Self::ExportarIdioma)
+    }
+
+    fn de_idiomas(self) -> bool {
+        matches!(self, Self::ImportarIdioma | Self::ExportarIdioma)
     }
 }
 
@@ -490,7 +498,15 @@ impl Configurador {
         use Ventana::*;
         self.ventana = None;
         if let Some(i) = cual {
-            self.abrir_ventana([Abrir, Guardar, Importar, Exportar][i]);
+            let todas = [
+                Abrir,
+                Guardar,
+                Importar,
+                Exportar,
+                ImportarIdioma,
+                ExportarIdioma,
+            ];
+            self.abrir_ventana(todas[i]);
         }
     }
 
@@ -574,6 +590,84 @@ impl Configurador {
         };
     }
 
+    fn carpeta_de_idiomas(&self) -> PathBuf {
+        self.carpeta.join(idioma::CARPETA)
+    }
+
+    /// Sella un idioma de un fichero de texto y lo elige. Si ya estaba, hay que pedirlo dos veces.
+    fn importar_idioma(&mut self, fichero: &str) {
+        let carpeta = self.carpeta_de_idiomas();
+        let suyo = idioma::de_fichero(fichero);
+        let esta = suyo.is_some_and(|i| idioma::lenguas().iter().any(|l| l.idioma == i));
+        if esta && self.pisar.as_deref() != Some(fichero) {
+            self.mensaje = con("setup.ese-idioma-ya-esta", &[&recortado(fichero, 24)]);
+            self.pisar = Some(fichero.into());
+            return;
+        }
+        self.pisar = None;
+        self.mensaje = match idioma::importar(&carpeta, fichero) {
+            Ok((cual, faltan)) => {
+                self.poner("idioma", cual.codigo());
+                self.ventana = None;
+                let fichero = recortado(fichero, 24);
+                match faltan {
+                    0 => con("setup.importado-guardar-lo-conserva", &[&fichero]),
+                    n => con("setup.idioma-importado-faltan", &[&fichero, &n]),
+                }
+            }
+            Err(fallo) => match fallo {
+                idioma::Fallo::Nombre => t("setup.no-es-un-codigo-de-idioma").into(),
+                idioma::Fallo::NoSeLee => t("setup.este-fichero-no-se-puede").into(),
+                idioma::Fallo::NoEsUtf8 => t("setup.el-idioma-no-esta-en-utf-8").into(),
+                idioma::Fallo::Vacio => t("setup.el-idioma-no-tiene-textos").into(),
+                idioma::Fallo::NoSeEscribe => t("setup.no-se-ha-podido-guardar").into(),
+                idioma::Fallo::Linea(numero, motivo) => {
+                    let motivo = t(match motivo {
+                        Motivo::SinIgual => "setup.linea-sin-igual",
+                        Motivo::NoExiste => "setup.linea-clave-desconocida",
+                        Motivo::Repetida => "setup.linea-clave-repetida",
+                        Motivo::Huecos => "setup.linea-con-otros-huecos",
+                    });
+                    con("setup.no-ha-cambiado-nada", &[&numero, &motivo])
+                }
+            },
+        };
+    }
+
+    /// Escribe en un fichero de texto el idioma elegido, para traducirlo o mejorarlo.
+    fn exportar_idioma(&mut self, fichero: &str) {
+        let carpeta = self.carpeta_de_idiomas();
+        self.mensaje = match idioma::exportar(&carpeta, self.config.idioma, fichero) {
+            Ok(()) => {
+                self.ventana = None;
+                con(
+                    "setup.exportado",
+                    &[&format!("{}/{fichero}", idioma::CARPETA)],
+                )
+            }
+            Err(e) => {
+                eprintln!("aviso: {e}");
+                t("setup.no-se-ha-podido-guardar").into()
+            }
+        };
+    }
+
+    /// Debajo del idioma, los botones para traer uno de un fichero de texto y para sacarlo.
+    fn botones_de_idioma(&mut self, ui: &egui::Ui, l: Lienzo, pagina: &'static Pagina) {
+        if !(pagina.ajustes.iter()).any(|a| matches!(a.control, Control::Idioma)) {
+            return;
+        }
+        for (x, nombre, ventana) in [
+            (440.0, "setup.importar-idioma", Ventana::ImportarIdioma),
+            (672.0, "setup.exportar-idioma", Ventana::ExportarIdioma),
+        ] {
+            if l.boton_de(ui, l.rect(x, 112.0, 222.0, 32.0), nombre, false, 15.0) {
+                self.abrir_ventana(ventana);
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
     /// Pone otra configuración, y cierra la ventana.
     fn cambiar_a(&mut self, config: Config, series: &Series) {
         // Si pide otros niveles, se cambia a ellos.
@@ -621,11 +715,23 @@ impl Configurador {
 
     /// Guarda, o exporta, con el nombre escrito. Si ya hay uno que se llama así, hay que pedirlo dos veces.
     fn guardar_como(&mut self, ventana: Ventana) -> Orden {
-        let Some(fichero) = nombre_de_fichero(&self.nombre, ventana.extension()) else {
-            self.mensaje = t("setup.escribe-antes-un-nombre").into();
+        let fichero = if ventana.de_idiomas() {
+            // Con sus mayúsculas: es-ES.
+            idioma::de_fichero(self.nombre.trim()).map(|i| format!("{i:?}{}", idioma::TEXTO))
+        } else {
+            nombre_de_fichero(&self.nombre, ventana.extension())
+        };
+        let Some(fichero) = fichero else {
+            self.mensaje = t(if ventana.de_idiomas() {
+                "setup.no-es-un-codigo-de-idioma"
+            } else {
+                "setup.escribe-antes-un-nombre"
+            })
+            .into();
             return Orden::Nada;
         };
-        if self.carpeta.join(&fichero).exists() && self.pisar.as_ref() != Some(&fichero) {
+        if self.carpeta_de(ventana).join(&fichero).exists() && self.pisar.as_ref() != Some(&fichero)
+        {
             self.mensaje = con("setup.ya-existe-pulsa-guardar-otra", &[&fichero]);
             self.pisar = Some(fichero);
             return Orden::Nada;
@@ -635,12 +741,28 @@ impl Configurador {
             self.exportar(&fichero);
             return Orden::Nada;
         }
+        if ventana == Ventana::ExportarIdioma {
+            self.exportar_idioma(&fichero);
+            return Orden::Nada;
+        }
         self.guardar(&fichero)
     }
 
+    fn carpeta_de(&self, ventana: Ventana) -> PathBuf {
+        if ventana.de_idiomas() {
+            self.carpeta_de_idiomas()
+        } else {
+            self.carpeta.clone()
+        }
+    }
+
     fn abrir_ventana(&mut self, ventana: Ventana) {
-        self.ficheros = configuraciones(&self.carpeta, ventana.extension());
-        self.nombre = sin_extension(&self.fichero).into();
+        self.ficheros = configuraciones(&self.carpeta_de(ventana), ventana.extension());
+        self.nombre = if ventana.de_idiomas() {
+            self.config.idioma.codigo().into()
+        } else {
+            sin_extension(&self.fichero).into()
+        };
         (self.ventana, self.hoja, self.pisar) = (Some(ventana), 0, None);
         self.seleccionar = true;
         self.mensaje.clear();
@@ -725,6 +847,7 @@ impl Configurador {
             self.fila(ui, l, y, ajuste, fijo, series, serie);
         }
         self.color_por_defecto(ui, l, pagina);
+        self.botones_de_idioma(ui, l, pagina);
         for ajuste in pagina.ajustes {
             if let Control::Modelo(nombres) = ajuste.control
                 && self.con_modelos(pagina)
@@ -1360,10 +1483,17 @@ impl Configurador {
             Ventana::Guardar => "setup.guardar-como-save-as",
             Ventana::Importar => "setup.importar-import",
             Ventana::Exportar => "setup.exportar-export",
+            Ventana::ImportarIdioma => "setup.importar-un-idioma",
+            Ventana::ExportarIdioma => "setup.exportar-un-idioma",
         });
         centrado(ui, 90.0, titular(34.0 * l.escala), Color32::WHITE, titulo);
         let (mensaje, color) = match (self.mensaje.as_str(), guardar) {
+            ("", true) if ventana.de_idiomas() => (t("setup.escribe-el-codigo"), SUAVE),
             ("", true) => (t("setup.escribe-un-nombre-o-elige"), SUAVE),
+            ("", false) if ventana.de_idiomas() && self.ficheros.is_empty() => {
+                (t("setup.no-hay-ningun-idioma-txt"), AMARILLO)
+            }
+            ("", false) if ventana.de_idiomas() => (t("setup.elige-el-idioma-txt"), SUAVE),
             ("", false) if ventana == Ventana::Importar && self.ficheros.is_empty() => {
                 (t("setup.no-hay-ningun-fichero-conf"), AMARILLO)
             }
@@ -1456,6 +1586,8 @@ impl Configurador {
                 self.mensaje.clear();
             } else if ventana == Ventana::Importar {
                 self.importar(&fichero, series);
+            } else if ventana == Ventana::ImportarIdioma {
+                self.importar_idioma(&fichero);
             } else {
                 self.leer(&fichero, series);
             }
@@ -1504,7 +1636,9 @@ fn configuraciones(carpeta: &Path, extension: &str) -> Vec<String> {
 
 fn sin_extension(fichero: &str) -> &str {
     let sin = |e| fichero.strip_suffix(e);
-    sin(EXTENSION).or_else(|| sin(TEXTO)).unwrap_or(fichero)
+    (sin(EXTENSION).or_else(|| sin(TEXTO)))
+        .or_else(|| sin(idioma::TEXTO))
+        .unwrap_or(fichero)
 }
 
 /// El fichero que corresponde a lo que se ha escrito, siempre dentro de la carpeta del juego.

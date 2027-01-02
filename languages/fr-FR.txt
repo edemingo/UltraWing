@@ -1,8 +1,8 @@
 # UltraWing : tout ce qu'on lit dans le jeu, en français de France.
 #
 # Chaque ligne est une clé, un signe égal et un texte. On ne traduit que ce qui suit le signe égal : la clé reste telle quelle.
-# Pour ajouter une langue, copie ce fichier, donne-lui comme nom le code de cette langue (en-GB.txt, pt-BR.txt...) et traduis-le.
-# Elle apparaît toute seule dans RÉGLAGES > GÉNÉRAL > Langue la prochaine fois que tu ouvres le jeu.
+# Pour ajouter une langue, exporte celle-ci dans RÉGLAGES > GÉNÉRAL > Langue avec le code de la nouvelle (en-GB, pt-BR...) et traduis ce fichier.
+# Pour que le jeu l'utilise, au même endroit, IMPORTER UNE LANGUE : il vérifie le fichier et le garde scellé, dans un .dat.
 #
 #   {}    le jeu y met un nombre ou un nom. Il doit y en avoir autant. Pour changer leur ordre, numérote-les : {1}, {2}...
 #   \n    un saut de ligne.
@@ -72,6 +72,8 @@ avisos.tus-ajustes-estan-ahora = Tes réglages sont maintenant dans ultrawing.da
 avisos.el-fichero-de-ajustes-estaba-estropeado = Le fichier de réglages était abîmé : voici les réglages d'origine
 avisos.algunos-ajustes-tenian-errores = Certains réglages avaient des erreurs : leurs valeurs d'origine sont utilisées
 avisos.los-niveles-de-tus-ajustes = Impossible d'ouvrir les niveaux de tes réglages : voici les niveaux habituels
+avisos.un-idioma-estaba-estropeado = Un fichier de langue était abîmé : la dernière bonne copie est de retour
+avisos.un-idioma-se-ha-perdido = Un fichier de langue était abîmé : importe-le à nouveau dans RÉGLAGES
 
 # Pendant la partie
 juego.el-juego-no-puede-usar = Le jeu ne peut pas utiliser ceci : regarde le terminal
@@ -161,6 +163,17 @@ setup.este-fichero-no-se-puede = Ce fichier est illisible : rien n'a changé
 setup.no-ha-cambiado-nada = Rien n'a changé. Il y a une erreur à la ligne {} : {}
 setup.importado-guardar-lo-conserva = {} importé : SAUVER le conserve
 setup.exportado = Exporté vers {}
+setup.importar-idioma = IMPORTER UNE LANGUE
+setup.exportar-idioma = EXPORTER LA LANGUE
+setup.idioma-importado-faltan = {} importé. Textes non traduits : {}. SAUVER le conserve
+setup.ese-idioma-ya-esta = La langue de {} existe déjà : clique encore dessus pour la remplacer
+setup.no-es-un-codigo-de-idioma = Le nom doit être un code de langue, comme es-ES, en-GB ou pt-BR
+setup.el-idioma-no-esta-en-utf-8 = Rien n'a changé : il faut enregistrer le fichier en UTF-8
+setup.el-idioma-no-tiene-textos = Rien n'a changé : le fichier n'a aucun texte traduit
+setup.linea-sin-igual = il manque le signe égal
+setup.linea-clave-desconocida = le jeu n'utilise pas cette clé
+setup.linea-clave-repetida = cette clé est déjà plus haut
+setup.linea-con-otros-huecos = les accolades que le jeu remplit ne sont pas les mêmes
 setup.no-se-ha-podido-guardar = Impossible de sauvegarder : regarde le terminal
 setup.guardado = Sauvegardé dans {}
 setup.escribe-antes-un-nombre = Écris d'abord un nom
@@ -199,6 +212,11 @@ setup.abrir-open = Ouvrir
 setup.guardar-como-save-as = Sauver sous
 setup.importar-import = Importer
 setup.exportar-export = Exporter
+setup.importar-un-idioma = Importer une langue
+setup.exportar-un-idioma = Exporter la langue
+setup.escribe-el-codigo = Écris le code de la langue que tu vas créer, ou garde le même pour l'améliorer
+setup.no-hay-ningun-idioma-txt = Il n'y a aucun fichier .txt dans le dossier languages : exportes-en un d'abord
+setup.elige-el-idioma-txt = Choisis le fichier texte, du dossier languages
 setup.escribe-un-nombre-o-elige = Écris un nom, ou choisis un fichier à remplacer
 setup.no-hay-ningun-fichero-conf = Il n'y a aucun fichier .conf à côté du jeu
 setup.solo-se-lee-ningun-fichero = Lecture seule : aucun fichier ne change avant de sauvegarder
@@ -391,7 +409,7 @@ general.onda = Onde
 general.barrena = Vrille
 general.borda = Plongeon
 general.idioma = Langue
-general.el-idioma-de-todo = La langue de tout ce qu'on lit dans le jeu. Le changement est immédiat ; sauvegarde-le pour démarrer ainsi.
+general.el-idioma-de-todo = La langue de tout ce qu'on lit dans le jeu. Le changement est immédiat ; sauvegarde-le pour démarrer ainsi. IMPORTER UNE LANGUE en prend une dans un fichier texte ; EXPORTER LA LANGUE écrit celle qui est choisie, pour la traduire ou l'améliorer.
 general.volar-alrededor = Voler autour
 general.encendido-se-puede-salir = Activé, on peut quitter le pont et voler autour de tout le vaisseau amiral, même en dessous. Désactivé, seulement au-dessus du pont.
 general.espacio-alrededor = Espace autour

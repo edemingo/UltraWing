@@ -43,12 +43,16 @@ ARCH=x86_64 $HERRAMIENTAS/appimagetool --appimage-extract-and-run --no-appstream
     --runtime-file $HERRAMIENTAS/runtime $MONTAJE/AppDir $JUEGO/UltraWing.AppImage
 
 # Y lo que va a su lado. La configuración no: la de fábrica va dentro del juego, que la escribe la primera vez.
-cp -r levels languages MANUAL.md capturas LICENSE $JUEGO/
+cp -r levels MANUAL.md capturas LICENSE $JUEGO/
+# Los idiomas, sellados: en texto solo están en el repositorio.
+mkdir $JUEGO/languages
+cp languages/README.md $JUEGO/languages/
+cargo run --quiet --release --locked --target-dir target --example sellar-idiomas $JUEGO/languages
 python3 empaquetar/licencias.py > $JUEGO/LICENCIAS-DE-TERCEROS.txt
 
 # En dist/ no se borra nada: ahí pueden estar las partidas de quien lo pruebe.
 mkdir -p dist
-# Los mapas de dist/ se pueden haber cambiado desde SETUP, y los idiomas, con un editor. Los que no son los de ningún paquete son de quien
+# Los mapas y los idiomas de dist/ se pueden haber cambiado desde SETUP. Los que no son los de ningún paquete son de quien
 # juega: se quedan como están, y los nuevos van a su lado.
 es_de_un_paquete() { # ruta dentro de UltraWing
     cmp -s "$JUEGO/$1" "dist/UltraWing/$1" && return
@@ -74,6 +78,12 @@ while IFS= read -r -d '' ruta; do
     mkdir -p "$(dirname "$destino")"
     cp --remove-destination "$JUEGO/$ruta" "$destino"
 done < <(cd $JUEGO && find . -type f -print0)
+# Hasta la 1.57.0 los idiomas se repartían en texto. Se quitan los que siguen como venían: los cambiados son de quien juega.
+for destino in dist/UltraWing/languages/*.txt; do
+    if [ -f "$destino" ] && es_de_un_paquete "languages/${destino##*/}"; then
+        rm "$destino"
+    fi
+done
 tar czf "dist/UltraWing-$VERSION-x86_64.tar.gz" -C $MONTAJE UltraWing
 echo
 echo "Hecho:"

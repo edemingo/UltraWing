@@ -1,4 +1,4 @@
-//! El fichero de la configuración: el texto de siempre, sellado para que nadie lo cambie sin querer con un editor.
+//! Los ficheros sellados, el de la configuración y los de los idiomas: el texto de siempre, para que nadie lo cambie sin querer con un editor.
 //! No es un secreto: solo evita accidentes. Al lado se guarda una copia, por si se estropea.
 
 use crate::config::{self, FICHERO};
@@ -12,7 +12,10 @@ pub const TEXTO: &str = ".conf";
 const ANTIGUO: &str = "ultrawing.conf";
 const APARTADO: &str = "ultrawing.original.conf";
 /// Con lo que empieza: ningún editor lo toma por texto. El último número es la versión.
-const MARCA: [u8; 8] = [0x89, b'U', b'W', b'C', 0x0D, 0x0A, 0x1A, 1];
+type Marca = [u8; 8];
+const MARCA: Marca = [0x89, b'U', b'W', b'C', 0x0D, 0x0A, 0x1A, 1];
+/// La de un idioma: así no se confunde con una configuración.
+pub const DE_IDIOMA: Marca = [0x89, b'U', b'W', b'L', 0x0D, 0x0A, 0x1A, 1];
 
 // Lo que se dice en la portada si ha pasado algo con la configuración.
 const DE_COPIA: &str = "avisos.el-fichero-de-ajustes-estaba";
@@ -20,6 +23,8 @@ const RECIEN_SELLADO: &str = "avisos.tus-ajustes-estan-ahora";
 const SIN_COPIA: &str = "avisos.el-fichero-de-ajustes-estaba-estropeado";
 const CON_ERRORES: &str = "avisos.algunos-ajustes-tenian-errores";
 pub const SIN_NIVELES: &str = "avisos.los-niveles-de-tus-ajustes";
+pub const IDIOMA_DE_COPIA: &str = "avisos.un-idioma-estaba-estropeado";
+pub const IDIOMA_PERDIDO: &str = "avisos.un-idioma-se-ha-perdido";
 
 #[derive(Debug, PartialEq)]
 pub enum Fallo {
@@ -30,8 +35,8 @@ pub enum Fallo {
 }
 
 /// La suma de comprobación (FNV-1a): con un solo byte distinto, sale otra.
-fn suma(texto: &[u8]) -> u64 {
-    MARCA
+fn suma(marca: &Marca, texto: &[u8]) -> u64 {
+    marca
         .iter()
         .chain(texto)
         .fold(0xCBF2_9CE4_8422_2325, |s, b| {
@@ -51,28 +56,36 @@ fn mezclar(texto: &[u8], semilla: u64) -> Vec<u8> {
 }
 
 fn sellar(texto: &str) -> Vec<u8> {
-    let suma = suma(texto.as_bytes());
-    let mezclado = mezclar(texto.as_bytes(), suma);
-    [&MARCA[..], &suma.to_le_bytes(), &mezclado].concat()
+    sellar_con(&MARCA, texto)
 }
 
-fn abrir(sellado: &[u8]) -> Option<String> {
-    let (cifras, mezclado) = sellado.strip_prefix(&MARCA)?.split_first_chunk()?;
+pub fn sellar_con(marca: &Marca, texto: &str) -> Vec<u8> {
+    let suma = suma(marca, texto.as_bytes());
+    let mezclado = mezclar(texto.as_bytes(), suma);
+    [&marca[..], &suma.to_le_bytes(), &mezclado].concat()
+}
+
+fn abrir(marca: &Marca, sellado: &[u8]) -> Option<String> {
+    let (cifras, mezclado) = sellado.strip_prefix(marca)?.split_first_chunk()?;
     let esperada = u64::from_le_bytes(*cifras);
     let texto = mezclar(mezclado, esperada);
-    (suma(&texto) == esperada).then(|| String::from_utf8(texto).ok())?
+    (suma(marca, &texto) == esperada).then(|| String::from_utf8(texto).ok())?
 }
 
 pub fn leer(fichero: &Path) -> Result<String, Fallo> {
+    leer_con(&MARCA, fichero)
+}
+
+pub fn leer_con(marca: &Marca, fichero: &Path) -> Result<String, Fallo> {
     match std::fs::read(fichero) {
-        Ok(sellado) => abrir(&sellado).ok_or(Fallo::Estropeado),
+        Ok(sellado) => abrir(marca, &sellado).ok_or(Fallo::Estropeado),
         Err(e) if e.kind() == ErrorKind::NotFound => Err(Fallo::NoEsta),
         Err(e) => Err(Fallo::Otro(e.to_string())),
     }
 }
 
 /// Otro fichero al lado, con algo más detrás del nombre.
-fn al_lado(fichero: &Path, detras: &str) -> PathBuf {
+pub fn al_lado(fichero: &Path, detras: &str) -> PathBuf {
     let mut nombre = fichero.as_os_str().to_owned();
     nombre.push(detras);
     nombre.into()
@@ -173,12 +186,14 @@ pub fn al_empezar(carpeta: &Path, apartar: bool) -> (String, Option<&'static str
 pub mod tests {
     use super::*;
 
-    pub const AVISOS: [&str; 5] = [
+    pub const AVISOS: [&str; 7] = [
         DE_COPIA,
         RECIEN_SELLADO,
         SIN_COPIA,
         CON_ERRORES,
         SIN_NIVELES,
+        IDIOMA_DE_COPIA,
+        IDIOMA_PERDIDO,
     ];
 
     /// Una carpeta vacía para una prueba, que se borra al acabar.
@@ -214,7 +229,7 @@ pub mod tests {
             "# Ñandú\r\ncolor = verde",
             &config::de_fabrica(),
         ] {
-            assert_eq!(abrir(&sellar(texto)).as_deref(), Some(texto));
+            assert_eq!(abrir(&MARCA, &sellar(texto)).as_deref(), Some(texto));
         }
         let bueno = sellar("# Mío\nvidas = 3\n");
         assert!(!String::from_utf8_lossy(&bueno).contains("vidas"));
@@ -222,12 +237,14 @@ pub mod tests {
             for cambio in 1..=255 {
                 let mut malo = bueno.clone();
                 malo[i] ^= cambio;
-                assert_eq!(abrir(&malo), None, "byte {i}");
+                assert_eq!(abrir(&MARCA, &malo), None, "byte {i}");
             }
-            assert_eq!(abrir(&bueno[..i]), None, "cortado en {i}");
+            assert_eq!(abrir(&MARCA, &bueno[..i]), None, "cortado en {i}");
         }
-        assert_eq!(abrir(&[&bueno[..], b"\n"].concat()), None);
-        assert_eq!(abrir(b"vidas = 3\n"), None);
+        assert_eq!(abrir(&MARCA, &[&bueno[..], b"\n"].concat()), None);
+        assert_eq!(abrir(&MARCA, b"vidas = 3\n"), None);
+        // Un idioma no vale como configuración.
+        assert_eq!(abrir(&DE_IDIOMA, &bueno), None);
     }
 
     #[test]
