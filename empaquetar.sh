@@ -1,5 +1,5 @@
 #!/bin/bash
-# Prepara la versión para repartir, en dist/: la carpeta UltraWing, con el .AppImage y los
+# Prepara la versión para repartir, en dist/: la carpeta UltraWing, con el .AppImage, los idiomas y los
 # niveles a su lado, y la misma carpeta comprimida.
 #
 # Vale para Linux de 64 bits con una glibc igual o más nueva que la del equipo donde se compila.
@@ -43,12 +43,12 @@ ARCH=x86_64 $HERRAMIENTAS/appimagetool --appimage-extract-and-run --no-appstream
     --runtime-file $HERRAMIENTAS/runtime $MONTAJE/AppDir $JUEGO/UltraWing.AppImage
 
 # Y lo que va a su lado. La configuración no: la de fábrica va dentro del juego, que la escribe la primera vez.
-cp -r levels MANUAL.md capturas LICENSE $JUEGO/
+cp -r levels languages MANUAL.md capturas LICENSE $JUEGO/
 python3 empaquetar/licencias.py > $JUEGO/LICENCIAS-DE-TERCEROS.txt
 
 # En dist/ no se borra nada: ahí pueden estar las partidas de quien lo pruebe.
 mkdir -p dist
-# Los mapas de dist/ se pueden haber cambiado desde SETUP. Los que no son los de ningún paquete son de quien
+# Los mapas de dist/ se pueden haber cambiado desde SETUP, y los idiomas, con un editor. Los que no son los de ningún paquete son de quien
 # juega: se quedan como están, y los nuevos van a su lado.
 es_de_un_paquete() { # ruta dentro de UltraWing
     cmp -s "$JUEGO/$1" "dist/UltraWing/$1" && return
@@ -63,8 +63,8 @@ while IFS= read -r -d '' ruta; do
     ruta=${ruta#./}
     destino=dist/UltraWing/$ruta
     case $ruta in
-    # Que no acabe en .txt: el juego lo tomaría por otro nivel.
-    levels/*) nuevo=$destino.nuevo ;;
+    # Que no acabe en .txt: el juego lo tomaría por otro nivel, o por otro idioma.
+    levels/* | languages/*) nuevo=$destino.nuevo ;;
     *) nuevo= ;;
     esac
     if [ -n "$nuevo" ] && [ -f "$destino" ] && ! es_de_un_paquete "$ruta"; then

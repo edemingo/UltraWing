@@ -64,6 +64,7 @@ pub fn jugar(guion: Option<Guion>) -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Con `cargo run`, el .conf de al lado es el del repositorio: no se le cambia el nombre.
     let repartido = ir_a_la_carpeta_del_juego();
+    idioma::cargar(Path::new(idioma::CARPETA));
     let (mut fichero, mut aviso) = sellado::al_empezar(Path::new("."), repartido);
     let mut partidas = Partidas::leer(partidas::FICHERO.into());
     partidas.plantilla = Config::plantilla_de(&fichero)?;

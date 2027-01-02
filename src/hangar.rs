@@ -25,19 +25,17 @@ pub enum Salida {
 /// Cómo es cada una, en una línea.
 fn lema(nave: Modelo) -> &'static str {
     match nave {
-        Modelo::Arrow => "The classic: balanced, with rapid fire and a cannon.",
-        Modelo::Claw => "The fastest guns, and some armour to get close.",
-        Modelo::Gunner => "Slow and tough: missiles in its pods, and a well loaded triGun.",
-        Modelo::Harpoon => "The fastest and most fragile. Every shot hits hard.",
-        Modelo::Falcon => "Heavy armour: made to take a beating.",
-        Modelo::Kross => "Agile, and with the most powerful triGun.",
-        Modelo::FlatWing => "A bomber: light, fast and loaded with bombs.",
-        Modelo::Bullhorn => {
-            "A walking gatling gun, with two cannons that unfold over its shoulders."
-        }
-        Modelo::Bruiser => "It shoots with both forearms and with the cannons on its shoulders.",
-        Modelo::Rampart => "The toughest and slowest: every shot of its heavy rifle counts.",
-        Modelo::Warden => "The nimblest: a rifle, two launchers and the highest jump.",
+        Modelo::Arrow => "hangar.la-de-siempre-equilibrada",
+        Modelo::Claw => "hangar.los-canones-mas-rapidos",
+        Modelo::Gunner => "hangar.lenta-y-dura-misiles",
+        Modelo::Harpoon => "hangar.la-mas-rapida",
+        Modelo::Falcon => "hangar.muy-blindada-hecha-para-aguantar",
+        Modelo::Kross => "hangar.agil-y-con-el-trigun",
+        Modelo::FlatWing => "hangar.un-bombardero-ligero-rapido",
+        Modelo::Bullhorn => "hangar.una-ametralladora-giratoria",
+        Modelo::Bruiser => "hangar.dispara-con-los-dos-antebrazos",
+        Modelo::Rampart => "hangar.el-mas-duro",
+        Modelo::Warden => "hangar.el-mas-agil-un-fusil",
     }
 }
 
@@ -83,16 +81,19 @@ impl Hangar {
             l.punto(640.0, 44.0),
             Align2::CENTER_CENTER,
             t(match self.mirada.mecha() {
-                Some(_) => "Choose your mecha",
-                None => "Choose your ship",
+                Some(_) => "hangar.elige-tu-mecha",
+                None => "hangar.elige-tu-nave",
             }),
             titular(34.0 * l.escala),
             Color32::WHITE,
         );
         self.teclas(ui);
-        for (i, (nombre, suyas)) in [("SHIPS", &MODELOS[..]), ("MECHAS", &MECHAS[..])]
-            .into_iter()
-            .enumerate()
+        for (i, (nombre, suyas)) in [
+            ("hangar.naves", &MODELOS[..]),
+            ("hangar.mechas", &MECHAS[..]),
+        ]
+        .into_iter()
+        .enumerate()
         {
             let sitio = l.rect(36.0 + 146.0 * i as f32, 26.0, 138.0, 38.0);
             let puesta = las_de(self.mirada) == suyas;
@@ -114,9 +115,20 @@ impl Hangar {
         }
         self.ficha(ui, l, config, fotos);
         let entra = ui.input(|i| i.key_pressed(Key::Enter));
-        if l.boton(ui, l.rect(36.0, 654.0, 150.0, 42.0), "BACK", false) {
+        if l.boton(
+            ui,
+            l.rect(36.0, 654.0, 150.0, 42.0),
+            "portada.volver",
+            false,
+        ) {
             Some(Salida::Volver)
-        } else if l.boton(ui, l.rect(1064.0, 654.0, 170.0, 42.0), "TAKE OFF", false) || entra {
+        } else if l.boton(
+            ui,
+            l.rect(1064.0, 654.0, 170.0, 42.0),
+            "hangar.despegar",
+            false,
+        ) || entra
+        {
             Some(Salida::Despegar(self.mirada))
         } else {
             None
@@ -142,7 +154,7 @@ impl Hangar {
         fotos: &Configurador,
     ) -> bool {
         let sitio = l.rect(x, y, ancho, alto);
-        let r = l.toca(ui, sitio, ("nave", nave.nombre()), nave.nombre());
+        let r = l.toca(ui, sitio, ("nave", nave.nombre()), t(nave.nombre()));
         let puesta = self.mirada == nave;
         let encendida = puesta || r.hovered() || r.has_focus();
         let pintor = ui.painter();
@@ -160,7 +172,7 @@ impl Hangar {
         pintor.text(
             l.punto(x + ancho / 2.0, y + 136.0),
             Align2::CENTER_CENTER,
-            nave.nombre(),
+            t(nave.nombre()),
             l.letra(16.0),
             if puesta { Color32::WHITE } else { SUAVE },
         );
@@ -181,7 +193,7 @@ impl Hangar {
         pintor.text(
             l.punto(X, 276.0),
             Align2::LEFT_CENTER,
-            nave.nombre(),
+            t(nave.nombre()),
             titular(30.0 * l.escala),
             Color32::WHITE,
         );
@@ -189,20 +201,22 @@ impl Hangar {
 
         type Rasgo = (&'static str, fn(&Ficha) -> f32, &'static str);
         let salto: Option<Rasgo> =
-            (nave.mecha()).map(|_| ("Jump", (|f| f.salto) as fn(&Ficha) -> f32, "{}"));
+            (nave.mecha()).map(|_| ("hangar.salto", (|f| f.salto) as fn(&Ficha) -> f32, "{}"));
         let rasgos: [Rasgo; 5] = [
-            ("Speed", |f| f.velocidad, "{}"),
-            ("Life", |f| f.vida as f32, "{}"),
-            ("Armour", |f| f.blindaje, "{} %"),
-            ("Shield", |f| f.escudo as f32, "{}"),
-            ("Firepower", potencia, "{} per second"),
+            ("hangar.velocidad", |f| f.velocidad, "{}"),
+            ("hangar.vida", |f| f.vida as f32, "{}"),
+            ("hangar.blindaje", |f| f.blindaje, "{} %"),
+            ("hangar.escudo", |f| f.escudo as f32, "{}"),
+            ("hangar.potencia-de-fuego", potencia, "hangar.por-segundo"),
         ];
         let cada = if salto.is_some() { 22.5 } else { 27.0 };
         for (i, (nombre, cuanto, unidad)) in rasgos.into_iter().chain(salto).enumerate() {
             let y = 340.0 + i as f32 * cada;
             // Con el daño entero, el de todos sus cañones.
             let cuanto = |n: Modelo| {
-                let veces = match nombre == "Firepower" && config.fichas[n as usize].dano_entero {
+                let veces = match nombre == "hangar.potencia-de-fuego"
+                    && config.fichas[n as usize].dano_entero
+                {
                     true => n.bocas_de(Arma::Normal) as f32,
                     false => 1.0,
                 };
@@ -214,15 +228,20 @@ impl Hangar {
             pintor.rect_filled(l.rect(660.0, y - 6.0, 400.0, 12.0), 0.0, APAGADO);
             pintor.rect_filled(l.rect(660.0, y - 6.0, 400.0 * parte, 12.0), 0.0, l.verde);
             let mut valor = con(unidad, &[&corto(cuanto(nave))]);
-            if nombre == "Shield" && ficha.escudo > 0 && ficha.regeneracion > 0.0 {
-                valor += &con(", +{} per second", &[&corto(ficha.regeneracion)]);
+            if nombre == "hangar.escudo" && ficha.escudo > 0 && ficha.regeneracion > 0.0 {
+                valor += &con("hangar.regeneracion", &[&corto(ficha.regeneracion)]);
             }
             l.escribe(ui, (1076.0, y), 16.0, Color32::WHITE, &valor);
         }
 
         // Las armas, con una columna para cada cosa.
         const COLUMNAS: [f32; 4] = [580.0, 760.0, 900.0, 1076.0];
-        let titulos = ["Weapon", "Damage", "Shots per second", "Full bar"];
+        let titulos = [
+            "hangar.arma",
+            "hangar.dano",
+            "hangar.disparos-por-segundo",
+            "hangar.barra-llena",
+        ];
         for (x, titulo) in COLUMNAS.into_iter().zip(titulos) {
             l.escribe(ui, (x, 474.0), 13.0, SUAVE, t(titulo));
         }
@@ -234,7 +253,7 @@ impl Hangar {
             let y = 506.0 + i as f32 * 31.0;
             l.escribe(ui, (X, y), 14.0, SUAVE, crate::juego::TECLA_ARMAS);
             let Some(arma) = arma else {
-                l.escribe(ui, (COLUMNAS[0], y), 15.0, SUAVE, t("Empty slot"));
+                l.escribe(ui, (COLUMNAS[0], y), 15.0, SUAVE, t("hangar.hueco-vacio"));
                 continue;
             };
             if con_iconos {
@@ -251,8 +270,8 @@ impl Hangar {
             };
             let cadencia = arma.cadencia(ficha);
             let barra = match arma {
-                Arma::Bombas => con("{} bombs", &[&ficha.bombas]),
-                _ => con("{} shots", &[&arma.caben_en(ficha)]),
+                Arma::Bombas => con("hangar.bombas", &[&ficha.bombas]),
+                _ => con("hangar.disparos", &[&arma.caben_en(ficha)]),
             };
             let nombre = t(arma.nombre()).to_owned();
             for (x, valor) in COLUMNAS.iter().zip([nombre, dano, corto(cadencia), barra]) {
@@ -274,22 +293,22 @@ impl Hangar {
             let suyo = match auxiliar {
                 Auxiliar::Rompescudos => [
                     t(auxiliar.nombre()).to_owned(),
-                    con("{} to shields", &[&ficha.rompescudos.dano]),
+                    con("hangar.a-escudos", &[&ficha.rompescudos.dano]),
                     corto(ficha.rompescudos.cadencia),
-                    con("{} shots", &[&ficha.rompescudos.maximo]),
+                    con("hangar.disparos", &[&ficha.rompescudos.maximo]),
                 ],
                 Auxiliar::Ralentizador => [
                     t(auxiliar.nombre()).to_owned(),
-                    t("Slows down").to_owned(),
+                    t("hangar.frena").to_owned(),
                     corto(ficha.cadencia_ralentizador),
-                    con("{} shots", &[&ficha.ralentizadores]),
+                    con("hangar.disparos", &[&ficha.ralentizadores]),
                 ],
             };
             for (x, valor) in COLUMNAS.iter().zip(suyo) {
                 l.escribe(ui, (*x, y), 16.0, Color32::WHITE, &valor);
             }
         }
-        let ayuda = t("Arrows or a click to look at another one, and Enter to take off");
+        let ayuda = t("hangar.flechas-o-un-clic");
         pintor.text(
             l.punto(625.0, 675.0),
             Align2::CENTER_CENTER,

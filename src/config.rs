@@ -15,7 +15,7 @@ use crate::enemigos::{TIPOS, Tipo};
 use crate::escena::rgb;
 use crate::escena::{APERTURA_MAX, APERTURA_MIN};
 use crate::fichas::{self, Auxiliares, CLAVES, DE_LA_FLOTA, DE_TODAS, Ficha};
-use crate::idioma::{IDIOMAS, Idioma};
+use crate::idioma::Idioma;
 use crate::mates::{Azar, V3, por};
 use crate::nave::{Modelo, TODOS};
 use crate::tablero::Cuadro;
@@ -673,7 +673,7 @@ impl Default for Config {
             edificios: 16,
             con_obstaculos: false,
             pantalla_completa: false,
-            idioma: Idioma::Ingles,
+            idioma: Idioma::INGLES,
             altura_muros: 7.2,
             altura_bloques: 16.0,
             altura_obstaculos: 0.25,
@@ -1031,7 +1031,11 @@ impl Config {
             "ancho" => self.ancho = numero(nombre, valor, 480.0..=7680.0)?,
             "alto" => self.alto = numero(nombre, valor, 360.0..=4320.0)?,
             "pantalla-completa" => self.pantalla_completa = numero(nombre, valor, 0..=1)? == 1,
-            "idioma" => self.idioma = modelo("idioma", &IDIOMAS, Idioma::nombre, valor)?,
+            "idioma" => {
+                self.idioma = Idioma::de(valor).ok_or_else(|| {
+                    format!("idioma no válido: '{valor}' (usa un código, como es-ES)")
+                })?;
+            }
             "color-menus" => self.color_menus = color(valor)?,
             "color-suelo" => self.color_suelo = color(valor)?,
             // El suelo ya no tiene líneas, pero los ficheros de antes lo dicen: no es un error.
@@ -1301,7 +1305,7 @@ impl Config {
             "ancho" => self.ancho.to_string(),
             "alto" => self.alto.to_string(),
             "pantalla-completa" => (self.pantalla_completa as u8).to_string(),
-            "idioma" => self.idioma.nombre().to_owned(),
+            "idioma" => self.idioma.codigo().to_owned(),
             "color-menus" => nombre_de_color(self.color_menus),
             "color-suelo" => nombre_de_color(self.color_suelo),
             "color-cielo" => nombre_de_color(self.color_cielo),
@@ -1902,6 +1906,7 @@ pub fn al_dia(texto: &str) -> Option<String> {
         flota_al_dia,
         cajas_al_dia,
         corbetas_al_dia,
+        idioma_al_dia,
     ];
     pasos.into_iter().fold(None, |nuevo, paso| {
         paso(nuevo.as_deref().unwrap_or(texto)).or(nuevo)
@@ -2275,6 +2280,25 @@ fn parametro_al_dia(nombre: &str) -> Option<String> {
         let que = nombre.strip_suffix(clave)?;
         Some(format!("{que}{}", Modelo::de_antes(antes)?.clave()))
     })
+}
+
+/// Lo de cuando solo había dos idiomas, y se ponía su nombre.
+fn idioma_al_dia(texto: &str) -> Option<String> {
+    let cambiada = |linea: &str| -> Option<String> {
+        if linea.trim() == "# El idioma de todo lo que se lee en el juego: Inglés o Español" {
+            let es = |l: &&str| l.starts_with("# El idioma de todo lo que se lee");
+            return DE_FABRICA.lines().find(es).map(str::to_owned);
+        }
+        let (nombre, valor) = linea.split_once('=')?;
+        let valor = valor.split('#').next()?.trim();
+        let idioma = Idioma::de(valor).filter(|i| nombre.trim() == "idioma" && i.codigo() != valor);
+        Some(format!("idioma = {}", idioma?.codigo()))
+    };
+    if !texto.lines().any(|l| cambiada(l).is_some()) {
+        return None;
+    }
+    let lineas = (texto.lines()).map(|l| cambiada(l).unwrap_or_else(|| l.to_owned()));
+    Some(lineas.collect::<Vec<_>>().join("\n") + "\n")
 }
 
 /// Lo de cuando las naves tenían el nombre en español. También cambia en lo que explican los comentarios.
@@ -2752,6 +2776,19 @@ mod tests {
     fn leer(fichero: &str, mapa: &str, args: &[&str]) -> Result<Config, String> {
         let args: Vec<_> = args.iter().map(|a| a.to_string()).collect();
         Config::leer(fichero, &args, |_| Ok(mapa.into())).map(|mut niveles| niveles.remove(0).0)
+    }
+
+    #[test]
+    fn el_idioma_de_antes_pasa_a_su_codigo() {
+        let antes = "# El idioma de todo lo que se lee en el juego: Inglés o Español\nidioma = Español\nvidas = 4\n";
+        let ahora = idioma_al_dia(antes).unwrap();
+        assert!(ahora.contains("languages") && ahora.ends_with("\nidioma = es-ES\nvidas = 4\n"));
+        assert_eq!(idioma_al_dia(&ahora), None);
+        assert_eq!(idioma_al_dia(DE_FABRICA), None);
+        let mut config = Config::default();
+        config.aplicar("idioma", "pt-br").unwrap();
+        assert_eq!(config.idioma.codigo(), "pt-BR");
+        assert!(config.aplicar("idioma", "¿?").is_err());
     }
 
     #[test]

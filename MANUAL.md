@@ -1849,15 +1849,46 @@ configuración sea la de siempre, se abre con OPEN y se guarda con SAVE AS como 
 
 ![Los ajustes en español, con la página del idioma](capturas/idioma.jpg)
 
-El juego está en inglés y en español. Se cambia en SETUP › GENERAL › **Language · Idioma**, con < y >, y todo pasa al
+El juego trae el inglés de Estados Unidos y el español de España, y se le pueden [añadir más](#añadir-un-idioma). Se cambia en SETUP › GENERAL › **Language · Idioma**, con < y >, y todo pasa al
 otro idioma en el momento: menús, ajustes con sus explicaciones, marcadores y avisos. Para que se abra así las
-próximas veces hay que guardarlo con SAVE. En el fichero es `idioma`.
+próximas veces hay que guardarlo con SAVE. En el fichero es `idioma`, con el código del idioma: `es-ES`.
 
 Este manual usa los nombres en inglés. En español, SETUP es AJUSTES; SAVE, GUARDAR; LOAD, CARGAR; LEVELS, NIVELES;
 BACK, VOLVER; y DEFAULTS, RESTAURAR. Shield breaker es Rompescudos, y Slowdown, Ralentizador. De las armas cambian Rapid fire, que es Fuego rápido, y Cannon, que es Cañón.
 
-Lo que no se traduce son los nombres de las naves, los modelos y las series propias, y los avisos de la terminal,
-que siempre salen en español.
+Lo que no se traduce son los nombres de las series propias y los avisos de la terminal, que siempre salen en español.
+
+#### Añadir un idioma
+
+Todo lo que se lee en el juego está en la carpeta `languages`, al lado del ejecutable, en un fichero de texto por
+idioma. Cada fichero se llama como el código internacional de su idioma: `es-ES.txt` es el español de España;
+`en-US.txt`, el inglés de Estados Unidos; `en-GB.txt` sería el de Inglaterra, y `fr-FR.txt`, el francés de Francia.
+
+Para añadir uno:
+
+1. Copia `es-ES.txt` o `en-US.txt` y ponle de nombre el código del idioma nuevo.
+2. Ábrelo con cualquier editor de texto y traduce lo que va detrás de cada `=`. La primera línea, `idioma.nombre`, es
+   el nombre con el que sale en la lista.
+3. Guárdalo en UTF-8, vuelve a abrir el juego y elígelo en SETUP › GENERAL › **Language · Idioma**.
+
+```
+# Una nota: el juego se la salta
+idioma.nombre = Français
+portada.empezar = COMMENCER
+juego.nivel = Niveau {} sur {}
+```
+
+- Lo que va delante del `=` es la clave, y no se cambia.
+- En cada `{}` pone el juego un número o un nombre, y tiene que haber los mismos que en el original. Si en ese idioma van
+  en otro orden, se numeran: `{2}` es el segundo.
+- `\n` es un salto de línea.
+- No hace falta traducirlo todo de una vez: lo que falte sale en otro idioma de la misma lengua, si lo hay, o en inglés.
+- Si algo está mal, se avisa en la terminal, con el fichero y la línea o la clave.
+- También se pueden retocar los textos del español y del inglés. Si se borra alguno de los dos ficheros, el juego usa
+  los que lleva dentro.
+
+Las letras del juego valen para los idiomas que se escriben con el alfabeto latino, el griego o el cirílico. Para el
+chino, el japonés, el coreano o el árabe habría que añadirle otra letra.
 
 ### Los ficheros
 
@@ -1911,7 +1942,7 @@ Los parámetros valen también en la línea de comandos, con dos guiones delante
 | `frente-nave` y `frente-enemigos` | Los grados que abarca el frente de tu nave y el de los enemigos: solo disparan cara a cara | 100 |
 | `separacion-enemigos` | Los cuerpos de nave que dejan los enemigos [entre ellos y contigo](#la-distancia-entre-las-naves), de 0 a 6 | 3 |
 | `volumen` | El volumen, de 0 a 100 | 70 |
-| `idioma` | El de todo lo que se lee en el juego: `Inglés` o `Español` | `Inglés` |
+| `idioma` | El de todo lo que se lee en el juego: el código de uno de los ficheros de [`languages`](#añadir-un-idioma) | `en-US` |
 | `pantalla-completa` | Con 1, el juego ocupa toda la pantalla; con 0, una ventana maximizada | 0 |
 | `ancho` y `alto` | El tamaño de la ventana cuando no está maximizada | 1280 y 720 |
 | `armas-avanzadas` | Con 0, el botón derecho [dispara a los escudos](#el-disparo-contra-los-escudos) con el arma que se lleva; con 1, las naves llevan [auxiliares](#las-armas-avanzadas) | 0 |
@@ -2004,15 +2035,16 @@ Deja en `dist/` la carpeta `UltraWing` y la misma carpeta comprimida, que es lo 
 
     UltraWing.AppImage        el juego
     levels/                   las series de niveles
+    languages/                los textos del juego, un fichero por idioma
     MANUAL.md
     capturas/                 las imágenes del manual
     LICENSE                   la licencia del juego
     LICENCIAS-DE-TERCEROS.txt las de las bibliotecas y tipos de letra que lleva dentro
 
-- El juego busca `levels` junto al `.AppImage`, se abra desde donde se abra, y deja ahí `ultrawing.dat`, su copia y
+- El juego busca `levels` y `languages` junto al `.AppImage`, se abra desde donde se abra, y deja ahí `ultrawing.dat`, su copia y
   `partidas.txt`. La primera vez pone la configuración de fábrica, con los trucos apagados. Hay que mover la carpeta entera.
 - Para pasar a una versión nueva, se descomprime en otra carpeta y se copian a ella `partidas.txt`, `ultrawing.dat`, las carpetas
-  de niveles propios y los mapas que se hayan cambiado en SETUP › LEVELS.
-- `empaquetar.sh` no toca en `dist/` la configuración ni las partidas, ni pisa los mapas que se hayan cambiado: deja los nuevos
+  de niveles propios, los mapas que se hayan cambiado en SETUP › LEVELS y los idiomas añadidos en `languages`.
+- `empaquetar.sh` no toca en `dist/` la configuración ni las partidas, ni pisa los mapas ni los idiomas que se hayan cambiado: deja los nuevos
   al lado, con `.nuevo` en el nombre.
 - La primera vez descarga las herramientas oficiales de AppImage en `target/`.

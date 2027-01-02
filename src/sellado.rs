@@ -15,12 +15,11 @@ const APARTADO: &str = "ultrawing.original.conf";
 const MARCA: [u8; 8] = [0x89, b'U', b'W', b'C', 0x0D, 0x0A, 0x1A, 1];
 
 // Lo que se dice en la portada si ha pasado algo con la configuración.
-const DE_COPIA: &str = "The settings file was damaged or missing: the last good copy is back";
-const RECIEN_SELLADO: &str = "Your settings are now in ultrawing.dat: change them in SETUP";
-const SIN_COPIA: &str = "The settings file was damaged: these are the default settings";
-const CON_ERRORES: &str = "Some settings had mistakes: their default values are used instead";
-pub const SIN_NIVELES: &str =
-    "The levels in your settings can't be opened: these are the usual ones";
+const DE_COPIA: &str = "avisos.el-fichero-de-ajustes-estaba";
+const RECIEN_SELLADO: &str = "avisos.tus-ajustes-estan-ahora";
+const SIN_COPIA: &str = "avisos.el-fichero-de-ajustes-estaba-estropeado";
+const CON_ERRORES: &str = "avisos.algunos-ajustes-tenian-errores";
+pub const SIN_NIVELES: &str = "avisos.los-niveles-de-tus-ajustes";
 
 #[derive(Debug, PartialEq)]
 pub enum Fallo {

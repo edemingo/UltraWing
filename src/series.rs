@@ -8,8 +8,9 @@ use std::path::Path;
 pub const CARPETA: &str = "levels";
 /// La que sale primero, y cómo se llama en la pantalla lo que no es una carpeta de `levels`.
 const PRIMERA: &str = "default";
-const OTRA: &str = "Custom levels";
-const AL_AZAR: &str = "Random maze";
+const DE_SERIE: &str = "partidas.niveles-de-serie";
+const OTRA: &str = "partidas.otros-niveles";
+const AL_AZAR: &str = "partidas.laberinto-al-azar";
 
 /// Lee los niveles de una plantilla, con lo que diga el texto de un fichero de configuración.
 /// Lo último son los mapas cambiados en SETUP y sin guardar.
@@ -52,7 +53,11 @@ impl Series {
                     mapas: mapas_de(&plantilla)
                         .ok()
                         .filter(|_| !carpeta.contains(','))?,
-                    nombre: titulo(&plantilla).unwrap_or(carpeta),
+                    nombre: match titulo(&plantilla) {
+                        // La del juego se traduce.
+                        Some(t) if t == "Default levels" => DE_SERIE.into(),
+                        otro => otro.unwrap_or(carpeta),
+                    },
                     plantilla,
                 })
             })
@@ -202,7 +207,7 @@ pub mod tests {
     #[test]
     fn estan_las_que_trae_el_juego() {
         let series = Series::buscar(CARPETA, String::new(), Box::new(|_, _, _| Ok(Vec::new())));
-        for (nombre, total) in [("Default levels", 11), ("theHunt", 6)] {
+        for (nombre, total) in [("partidas.niveles-de-serie", 11), ("theHunt", 6)] {
             let serie = series.lista().iter().find(|s| s.nombre == nombre);
             assert_eq!(serie.map(|s| s.mapas.len()), Some(total), "{nombre}");
         }

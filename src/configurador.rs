@@ -5,7 +5,7 @@ use crate::armas::Pieza;
 use crate::capitales::CAPITALES;
 use crate::config::{self, ALEATORIA, COLORES, Config, FICHERO, en_mapa, escribir_en_mapa};
 use crate::enemigos::TIPOS;
-use crate::idioma::{Idioma, con, t};
+use crate::idioma::{self, Idioma, con, t};
 use crate::juego::{opaco, placa, rotulo, titular};
 use crate::nave::Modelo;
 use crate::partidas::recortado;
@@ -132,11 +132,11 @@ const FOTOS: [(&str, &str, &[u8]); 36] = [
 
 /// Las secciones en las que cada página lleva su foto.
 const CON_FOTOS: [&str; 5] = [
-    "SHIPS",
-    "MECHAS",
-    "ENEMIES",
-    "ENEMY CORVETTES",
-    "CAPITAL SHIPS",
+    "hangar.naves",
+    "hangar.mechas",
+    "setup.enemigos",
+    "setup.corbetas-enemigas",
+    "setup.naves-capitales",
 ];
 
 /// Los ficheros que caben en la ventana de elegir uno.
@@ -198,13 +198,13 @@ enum Boton {
 }
 
 const BOTONES: [(&str, Boton, f32); 7] = [
-    ("OPEN", Boton::Abrir, 290.0),
-    ("SAVE", Boton::Guardar, 425.0),
-    ("SAVE AS", Boton::GuardarComo, 560.0),
-    ("DEFAULTS", Boton::DeSerie, 695.0),
-    ("IMPORT", Boton::Importar, 830.0),
-    ("EXPORT", Boton::Exportar, 965.0),
-    ("BACK", Boton::Volver, 1100.0),
+    ("setup.abrir", Boton::Abrir, 290.0),
+    ("portada.guardar", Boton::Guardar, 425.0),
+    ("setup.guardar-como", Boton::GuardarComo, 560.0),
+    ("setup.restaurar", Boton::DeSerie, 695.0),
+    ("setup.importar", Boton::Importar, 830.0),
+    ("setup.exportar", Boton::Exportar, 965.0),
+    ("portada.volver", Boton::Volver, 1100.0),
 ];
 
 pub struct Configurador {
@@ -518,11 +518,11 @@ impl Configurador {
                 self.cambiar_a(config.clone(), series);
                 (self.guardada, self.texto) = (config, texto);
                 self.fichero = fichero.into();
-                con("{} is loaded", &[&fichero])
+                con("setup.se-ha-leido", &[&fichero])
             }
             Err(e) => {
                 eprintln!("aviso: {fichero}: {e:?}");
-                t("This file is damaged: nothing has changed").into()
+                t("setup.este-fichero-esta-estropeado").into()
             }
         };
     }
@@ -533,14 +533,14 @@ impl Configurador {
             Ok(texto) => texto,
             Err(e) => {
                 eprintln!("aviso: no se puede leer {fichero}: {e}");
-                self.mensaje = t("This file can't be read: nothing has changed").into();
+                self.mensaje = t("setup.este-fichero-no-se-puede").into();
                 return;
             }
         };
         if let Some((numero, linea, error)) = config::linea_mala(&texto) {
             eprintln!("aviso: {fichero}, línea {numero}: {error}");
             self.mensaje = con(
-                "Nothing has changed. There is a mistake in line {}: {}",
+                "setup.no-ha-cambiado-nada",
                 &[&numero, &recortado(linea, 40)],
             );
             return;
@@ -549,7 +549,10 @@ impl Configurador {
         match ajustes::leer(&texto) {
             Ok(config) => {
                 self.cambiar_a(config, series);
-                self.mensaje = con("{} is imported: SAVE keeps it", &[&recortado(fichero, 24)]);
+                self.mensaje = con(
+                    "setup.importado-guardar-lo-conserva",
+                    &[&recortado(fichero, 24)],
+                );
             }
             Err(e) => eprintln!("aviso: {fichero}: {e}"),
         }
@@ -562,11 +565,11 @@ impl Configurador {
         self.mensaje = match escrito {
             Ok(()) => {
                 self.ventana = None;
-                con("Exported to {}", &[&fichero])
+                con("setup.exportado", &[&fichero])
             }
             Err(e) => {
                 eprintln!("aviso: {e}");
-                t("It could not be saved: see the terminal").into()
+                t("setup.no-se-ha-podido-guardar").into()
             }
         };
     }
@@ -585,7 +588,7 @@ impl Configurador {
     fn guardar(&mut self, fichero: &str) -> Orden {
         if let Err(e) = self.guardar_mapas() {
             eprintln!("aviso: {e}");
-            self.mensaje = t("It could not be saved: see the terminal").into();
+            self.mensaje = t("setup.no-se-ha-podido-guardar").into();
             return Orden::Nada;
         }
         let sitio = self.carpeta.join(fichero);
@@ -603,14 +606,14 @@ impl Configurador {
             Ok((config, texto)) => {
                 (self.guardada, self.config, self.texto) = (config.clone(), config, texto);
                 (self.fichero, self.ventana) = (fichero.into(), None);
-                self.mensaje = con("Saved in {}", &[&fichero]);
+                self.mensaje = con("setup.guardado", &[&fichero]);
                 if fichero == FICHERO {
                     return Orden::Guardada;
                 }
             }
             Err(e) => {
                 eprintln!("aviso: no se puede guardar {fichero}: {e}");
-                self.mensaje = t("It could not be saved: see the terminal").into();
+                self.mensaje = t("setup.no-se-ha-podido-guardar").into();
             }
         }
         Orden::Nada
@@ -619,14 +622,11 @@ impl Configurador {
     /// Guarda, o exporta, con el nombre escrito. Si ya hay uno que se llama así, hay que pedirlo dos veces.
     fn guardar_como(&mut self, ventana: Ventana) -> Orden {
         let Some(fichero) = nombre_de_fichero(&self.nombre, ventana.extension()) else {
-            self.mensaje = t("Write a name first").into();
+            self.mensaje = t("setup.escribe-antes-un-nombre").into();
             return Orden::Nada;
         };
         if self.carpeta.join(&fichero).exists() && self.pisar.as_ref() != Some(&fichero) {
-            self.mensaje = con(
-                "{} already exists: press SAVE again to replace it",
-                &[&fichero],
-            );
+            self.mensaje = con("setup.ya-existe-pulsa-guardar-otra", &[&fichero]);
             self.pisar = Some(fichero);
             return Orden::Nada;
         }
@@ -654,7 +654,7 @@ impl Configurador {
                 m.texto.clone_from(&m.guardado);
             }
             self.mapas_tocados = true;
-            self.mensaje = t("The levels are back to what their files say").into();
+            self.mensaje = t("setup.los-niveles-estan-otra-vez").into();
             return;
         }
         let serie = Config::default();
@@ -664,7 +664,10 @@ impl Configurador {
                 self.poner(ajuste.nombre, &ajustes::valor(&serie, ajuste.nombre));
             }
         }
-        self.mensaje = con("{} is back to its defaults", &[&t(self.pagina().nombre)]);
+        self.mensaje = con(
+            "setup.puestos-los-valores-de-serie",
+            &[&t(self.pagina().nombre)],
+        );
     }
 
     fn poner(&mut self, nombre: &'static str, valor: &str) {
@@ -713,7 +716,7 @@ impl Configurador {
             let serie = &series.lista()[serie];
             self.niveles(ui, l, &serie.mapas);
             let carpeta = Path::new(&serie.plantilla).to_string_lossy();
-            let ficheros = con("Files: {}", &[&recortado(&carpeta, 40)]);
+            let ficheros = con("setup.ficheros", &[&recortado(&carpeta, 40)]);
             return self.pie(ui, l, escape, ficheros);
         }
         self.armeria(ui, l, pagina);
@@ -731,7 +734,7 @@ impl Configurador {
         }
         self.explicacion(ui, l, pagina, &fijados);
         self.fijados = Some((serie, fijados));
-        let fichero = con("File: {}", &[&self.fichero]);
+        let fichero = con("setup.fichero", &[&self.fichero]);
         self.pie(ui, l, escape, fichero)
     }
 
@@ -740,7 +743,7 @@ impl Configurador {
         ui.painter().text(
             l.punto(44.0, 46.0),
             Align2::LEFT_CENTER,
-            t("SETUP"),
+            t("portada.ajustes"),
             titular(34.0 * l.escala),
             Color32::WHITE,
         );
@@ -754,7 +757,7 @@ impl Configurador {
             y += ENTRE_SECCIONES;
             // La de las auxiliares, solo si se usan.
             let avanzadas = self.config.armas_avanzadas;
-            let vale = |j: usize| avanzadas || seccion.paginas[j].nombre != "Slowdown";
+            let vale = |j: usize| avanzadas || seccion.paginas[j].nombre != "armas.ralentizador";
             if !vale(self.paginas[i]) {
                 self.paginas[i] = 0;
             }
@@ -839,7 +842,7 @@ impl Configurador {
             .size();
         let x = 308.0 + largo.x / l.escala;
         let (unidad, tono) = match (fijo, AL_AZAR.contains(&nombre)) {
-            (true, false) => (t("set by the levels"), AMARILLO),
+            (true, false) => (t("setup.lo-dicen-los-niveles"), AMARILLO),
             _ => (t(ajuste.unidad), SUAVE),
         };
         l.escribe(ui, (x, medio + 1.0), 12.5, tono, unidad);
@@ -857,7 +860,7 @@ impl Configurador {
                 let (sitio, letra) = (l.punto(892.0, medio), l.letra(16.0));
                 let valor = self.numero(nombre);
                 let visto = if ajustes::segun_el_nivel(nombre, valor) {
-                    t("Level").into()
+                    t("setup.nivel").into()
                 } else {
                     barra.visto(valor).to_string()
                 };
@@ -885,7 +888,10 @@ impl Configurador {
                 );
                 let boton = l.rect(lado, y + 8.0, 20.0, 17.0);
                 placa(ui.painter(), boton, Color32::WHITE, Stroke::NONE);
-                let (texto, letra) = (if puesto { t("On") } else { t("Off") }, l.letra(16.0));
+                let (texto, letra) = (
+                    if puesto { t("setup.si") } else { t("setup.no") },
+                    l.letra(16.0),
+                );
                 let sitio = l.punto(824.0, medio);
                 (ui.painter()).text(sitio, Align2::RIGHT_CENTER, texto, letra, color);
                 if r.clicked() {
@@ -908,6 +914,19 @@ impl Configurador {
                     self.serie = Some(i);
                     self.poner(nombre, &series.lista()[i].plantilla);
                 }
+            }
+            Control::Idioma => {
+                let lenguas = idioma::lenguas();
+                let (cuantas, puesta) = (lenguas.len(), idioma::sitio(self.config.idioma));
+                for (signo, x, paso) in [("<", 610.0, cuantas - 1), (">", 868.0, 1)] {
+                    if pulsador(ui, l, l.rect(x, y + 4.0, 26.0, 25.0), signo, nombre).clicked() {
+                        let otra = lenguas[(puesta + paso) % cuantas].idioma;
+                        self.poner(nombre, otra.codigo());
+                    }
+                }
+                let (sitio, letra) = (l.punto(752.0, medio), l.letra(16.0));
+                let texto = recortado(lenguas[puesta].nombre(), 24);
+                (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, letra, color);
             }
             Control::Lista(nombres) => {
                 let cuantos = nombres.len();
@@ -976,7 +995,7 @@ impl Configurador {
         let y = (ultima + ALTO + 8.0).min(HASTA_LOS_BOTONES);
         let sitio = l.rect(690.0, y, 206.0, 29.0);
         let cambiados = (colores.iter()).any(|(n, v)| ajustes::valor(&self.config, n) != *v);
-        let nombre = "Default colours";
+        let nombre = "setup.color-por-defecto";
         if !cambiados {
             ui.painter().text(
                 sitio.center(),
@@ -991,10 +1010,7 @@ impl Configurador {
             for (nombre, valor) in colores {
                 self.poner(nombre, &valor);
             }
-            self.mensaje = con(
-                "{}: the colours are back to their defaults",
-                &[&t(pagina.nombre)],
-            );
+            self.mensaje = con("setup.los-colores-vuelven-a-ser", &[&t(pagina.nombre)]);
         }
     }
 
@@ -1003,7 +1019,7 @@ impl Configurador {
         let ahora = ajustes::valor(&self.config, nombre);
         for (i, modelo) in nombres.iter().enumerate() {
             let sitio = l.rect(290.0 + i as f32 * 206.0, 499.0, 198.0, 110.0);
-            let r = l.toca(ui, sitio, ("modelo", nombre, i), modelo);
+            let r = l.toca(ui, sitio, ("modelo", nombre, i), t(modelo));
             if r.hovered() {
                 self.mirado = Some(nombre);
             }
@@ -1020,7 +1036,13 @@ impl Configurador {
             let pie = sitio.center_bottom() - vec2(0.0, 13.0) * l.escala;
             for (corre, color) in [(1.0, Color32::BLACK), (0.0, Color32::WHITE)] {
                 let sitio = pie + vec2(corre, corre);
-                pintor.text(sitio, Align2::CENTER_CENTER, modelo, l.letra(14.0), color);
+                pintor.text(
+                    sitio,
+                    Align2::CENTER_CENTER,
+                    t(modelo),
+                    l.letra(14.0),
+                    color,
+                );
             }
             if r.clicked() {
                 self.poner(nombre, modelo);
@@ -1098,33 +1120,24 @@ impl Configurador {
         let nombre = ajuste.nombre;
         let mut lineas = vec![(t(ajuste.ayuda).to_owned(), SUAVE)];
         if let Some(tiros) = ajustes::aguante(nombre, &self.config) {
-            lineas.push((
-                con("Now: {} normal shots to destroy one.", &[&tiros]),
-                SUAVE,
-            ));
+            lineas.push((con("setup.ahora-disparos-normales", &[&tiros]), SUAVE));
         }
         if let Control::Barra(barra) = ajuste.control {
             let [a, b] = barra.extremos();
             let serie = ajustes::valor(&Config::default(), nombre);
             let serie = serie.parse().unwrap_or_default();
             let limites = if ajustes::segun_el_nivel(nombre, serie) {
-                con(
-                    "From {} to {}, or Level. Default: Level.",
-                    &[&(a + 1.0), &b],
-                )
+                con("setup.de-a-o-nivel", &[&(a + 1.0), &b])
             } else {
-                con(
-                    "From {} to {}. Default: {}.",
-                    &[&a, &b, &barra.visto(serie)],
-                )
+                con("setup.de-a-de-serie", &[&a, &b, &barra.visto(serie)])
             };
             lineas.push((limites, Color32::from_gray(140)));
         }
         if fijados.contains(nombre) {
             let aviso = if AL_AZAR.contains(&nombre) {
-                t("Only for random mazes: choose one in Levels, on the Board page.")
+                t("setup.solo-para-los-laberintos")
             } else {
-                t("The levels you are playing set their own, so this changes nothing in them.")
+                t("setup.los-niveles-que-juegas-dicen")
             };
             lineas.push((aviso.into(), AMARILLO));
         }
@@ -1138,11 +1151,9 @@ impl Configurador {
     /// Todos los niveles de la serie, uno en cada fila: su nave capital y cuántos enemigos la defienden.
     fn niveles(&mut self, ui: &egui::Ui, l: Lienzo, mapas: &[String]) {
         let ayuda = if mapas.iter().any(String::is_empty) {
-            t("The random maze has no files: change it in ENEMIES and CAPITAL SHIPS.")
+            t("setup.el-laberinto-al-azar")
         } else {
-            t(
-                "The capital ship of each level, and its enemies before the multipliers. SAVE writes them in the file of each map.",
-            )
+            t("setup.la-nave-capital")
         };
         l.escribe(ui, (298.0, 70.0), 14.0, SUAVE, ayuda);
         let mapas: Vec<_> = (mapas.iter().enumerate())
@@ -1151,15 +1162,15 @@ impl Configurador {
         if mapas.is_empty() {
             return;
         }
-        l.escribe(ui, (298.0, 100.0), 15.0, SUAVE, t("Level"));
+        l.escribe(ui, (298.0, 100.0), 15.0, SUAVE, t("setup.nivel"));
         let titulos = [
-            "Capital ship",
-            "Hovercraft",
-            "Mechas",
-            "Light mechas",
-            "Biped tanks",
-            "Heavy bipeds",
-            "Fighters",
+            "setup.nave-capital",
+            "setup.aerodeslizadores",
+            "setup.mechas",
+            "setup.mechas-ligeros",
+            "setup.tanques-bipedos",
+            "setup.bipedos-pesados",
+            "setup.cazas",
         ];
         for (x, titulo) in COLUMNAS.into_iter().zip(titulos) {
             let sitio = l.punto(x, 100.0);
@@ -1185,11 +1196,9 @@ impl Configurador {
             l.escribe(ui, (298.0, medio), 16.0, Color32::WHITE, &texto);
             self.nivel(ui, l, medio, *nivel, mapa);
         }
-        let nota = t(
-            "General: what the other pages say. In grey, without buttons: what that ship sets in CAPITAL SHIPS.",
-        );
+        let nota = t("setup.general-lo-que-digan");
         l.escribe(ui, (298.0, 596.0), 13.0, SUAVE, nota);
-        if hojas > 1 && l.boton(ui, l.rect(930.0, 650.0, 140.0, 40.0), "MORE", false) {
+        if hojas > 1 && l.boton(ui, l.rect(930.0, 650.0, 140.0, 40.0), "portada.mas", false) {
             self.hoja_de_niveles += 1;
         }
     }
@@ -1219,7 +1228,7 @@ impl Configurador {
         {
             suya = general.nave_capital;
         }
-        let como = suya.fija(nivel).map_or("Random", |c| c.nombre());
+        let como = suya.fija(nivel).map_or("setup.al-azar", |c| c.nombre());
         let mut cambio = None;
         // La nave: la general, cada una de las cinco, y al azar.
         let mut opciones = vec![None];
@@ -1240,7 +1249,7 @@ impl Configurador {
         }
         let texto = match dicha {
             Some(_) => t(como).to_owned(),
-            None => con("General ({})", &[&t(como)]),
+            None => con("setup.general", &[&t(como)]),
         };
         let mapa = &self.mapas[cual];
         let color = |nombre: &str| {
@@ -1276,7 +1285,7 @@ impl Configurador {
             escribe(
                 x,
                 color(nombre),
-                &ahora.map_or(t("General").to_owned(), |n| n.to_string()),
+                &ahora.map_or(t("setup.general-general").to_owned(), |n| n.to_string()),
             );
             // Por debajo de 0 está lo general.
             let nuevo = (ahora.unwrap_or(-1) + pasos).clamp(-1, 50);
@@ -1302,8 +1311,8 @@ impl Configurador {
         let cuantos = self.sin_guardar();
         let (estado, color) = match (self.mensaje.as_str(), cuantos) {
             ("", 0) => (String::new(), SUAVE),
-            ("", 1) => (t("1 change not saved").into(), AMARILLO),
-            ("", n) => (con("{} changes not saved", &[&n]), AMARILLO),
+            ("", 1) => (t("setup.1-cambio-sin-guardar").into(), AMARILLO),
+            ("", n) => (con("setup.cambios-sin-guardar", &[&n]), AMARILLO),
             (mensaje, _) => (mensaje.into(), l.verde),
         };
         l.escribe(
@@ -1347,22 +1356,21 @@ impl Configurador {
             (ui.painter()).text(sitio, Align2::CENTER_CENTER, texto, letra, color);
         };
         let titulo = t(match ventana {
-            Ventana::Abrir => "Open",
-            Ventana::Guardar => "Save as",
-            Ventana::Importar => "Import",
-            Ventana::Exportar => "Export",
+            Ventana::Abrir => "setup.abrir-open",
+            Ventana::Guardar => "setup.guardar-como-save-as",
+            Ventana::Importar => "setup.importar-import",
+            Ventana::Exportar => "setup.exportar-export",
         });
         centrado(ui, 90.0, titular(34.0 * l.escala), Color32::WHITE, titulo);
         let (mensaje, color) = match (self.mensaje.as_str(), guardar) {
-            ("", true) => (t("Write a name, or choose a file to replace it"), SUAVE),
+            ("", true) => (t("setup.escribe-un-nombre-o-elige"), SUAVE),
             ("", false) if ventana == Ventana::Importar && self.ficheros.is_empty() => {
-                (t("There are no .conf files next to the game"), AMARILLO)
+                (t("setup.no-hay-ningun-fichero-conf"), AMARILLO)
             }
-            ("", false) if self.cambios().is_empty() => (
-                t("It is only loaded: no file changes until you save"),
-                SUAVE,
-            ),
-            ("", false) => (t("The changes you haven't saved will be lost"), AMARILLO),
+            ("", false) if self.cambios().is_empty() => {
+                (t("setup.solo-se-lee-ningun-fichero"), SUAVE)
+            }
+            ("", false) => (t("setup.se-perderan-los-cambios"), AMARILLO),
             (mensaje, _) => (mensaje, AMARILLO),
         };
         centrado(ui, 130.0, l.letra(16.0), color, mensaje);
@@ -1396,7 +1404,13 @@ impl Configurador {
                 r.request_focus();
             }
             l.escribe(ui, (770.0, 178.0), 17.0, SUAVE, ventana.extension());
-            if l.boton(ui, l.rect(420.0, 636.0, 210.0, 42.0), "SAVE", false) || intro {
+            if l.boton(
+                ui,
+                l.rect(420.0, 636.0, 210.0, 42.0),
+                "portada.guardar",
+                false,
+            ) || intro
+            {
                 orden = self.guardar_como(ventana);
             }
         }
@@ -1425,8 +1439,8 @@ impl Configurador {
             let texto = recortado(fichero, 30);
             (ui.painter()).text(izquierda, Align2::LEFT_CENTER, texto, l.letra(18.0), letras);
             let nota = match (*fichero == self.fichero, fichero == FICHERO) {
-                (true, _) => t("open now"),
-                (_, true) => t("used at the start"),
+                (true, _) => t("setup.abierto-ahora"),
+                (_, true) => t("setup.el-que-se-usa"),
                 _ => "",
             };
             let derecha = sitio.right_center() - vec2(20.0, 0.0) * l.escala;
@@ -1448,12 +1462,12 @@ impl Configurador {
             ui.ctx().request_repaint();
         }
         if self.ficheros.len() > POR_PAGINA
-            && l.boton(ui, l.rect(900.0, 636.0, 150.0, 42.0), "MORE", false)
+            && l.boton(ui, l.rect(900.0, 636.0, 150.0, 42.0), "portada.mas", false)
         {
             self.hoja = (self.hoja + 1) % self.ficheros.len().div_ceil(POR_PAGINA);
         }
         let x = if guardar { 650.0 } else { 535.0 };
-        if l.boton(ui, l.rect(x, 636.0, 210.0, 42.0), "CANCEL", false) {
+        if l.boton(ui, l.rect(x, 636.0, 210.0, 42.0), "setup.cancelar", false) {
             self.ventana = None;
             self.mensaje.clear();
         }

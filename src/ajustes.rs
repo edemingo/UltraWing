@@ -26,6 +26,8 @@ pub enum Control {
     Niveles,
     /// Uno de unos cuantos nombres: el del fichero y el que se enseña.
     Lista(&'static [(&'static str, &'static str)]),
+    /// Uno de los de la carpeta de los idiomas.
+    Idioma,
     /// Los huecos de una nave, que se rellenan con los iconos de las armas.
     Armas,
     Auxiliares,
@@ -269,16 +271,16 @@ const fn con((nombre, titulo, unidad, ayuda): Textos, control: Control) -> Ajust
 }
 
 const fn color(nombre: &'static str, titulo: &'static str) -> Ajuste {
-    let ayuda = "Click a colour. The file also takes any RRGGBB code.";
+    let ayuda = "enemigos.pulsa-un-color";
     con((nombre, titulo, "", ayuda), Control::Color)
 }
 
 const ALERTA: Ajuste = barra(
     (
         "alerta-enemigos",
-        "Alert time",
-        "seconds, all enemies",
-        "How long they stay under cover after being hit by someone they can't see. With 0 they never hide.",
+        "enemigos.tiempo-de-alerta",
+        "enemigos.segundos-todos",
+        "enemigos.cuanto-siguen-a-cubierto-despues",
     ),
     [0.0, 120.0],
     1.0,
@@ -286,9 +288,9 @@ const ALERTA: Ajuste = barra(
 const ATACANTES: Ajuste = barra(
     (
         "atacantes",
-        "Shooting at once",
-        "mechas and fighters",
-        "How many mechas and fighters, together, can shoot at you at the same time. The others wait for their turn.",
+        "enemigos.disparan-a-la-vez",
+        "enemigos.mechas-y-cazas",
+        "enemigos.cuantos-mechas-y-cazas-juntos",
     ),
     [0.0, 300.0],
     1.0,
@@ -297,9 +299,9 @@ const ATACANTES: Ajuste = barra(
 const FRENTE_NAVE: Ajuste = barra(
     (
         "frente-nave",
-        "Your front",
-        "degrees",
-        "Enemies only shoot at you when they are inside this angle in front of your ship. At 360 they shoot from anywhere.",
+        "enemigos.tu-frente",
+        "enemigos.grados",
+        "enemigos.los-enemigos-solo-te-disparan",
     ),
     [20.0, 360.0],
     5.0,
@@ -307,9 +309,9 @@ const FRENTE_NAVE: Ajuste = barra(
 const FRENTE_ENEMIGOS: Ajuste = barra(
     (
         "frente-enemigos",
-        "Their front",
-        "degrees",
-        "Enemies only shoot at you when you are inside this angle in front of them. At 360 it doesn't matter where they face.",
+        "enemigos.su-frente",
+        "enemigos.grados",
+        "enemigos.los-enemigos-solo-te-disparan-si",
     ),
     [20.0, 360.0],
     5.0,
@@ -318,43 +320,42 @@ const FRENTE_ENEMIGOS: Ajuste = barra(
 const SEPARACION: Ajuste = barra(
     (
         "separacion-enemigos",
-        "Distance",
-        "ship lengths",
-        "The gap enemies of any kind keep between each other and with you, in lengths of the bigger ship. At 0 they only try not to touch.",
+        "enemigos.separacion",
+        "enemigos.largos-de-nave",
+        "enemigos.el-hueco-que-dejan",
     ),
     [0.0, 6.0],
     0.5,
 );
 
-const MULTIPLICADOR: &str = "Multiplies the number of them in every level: at 200 % there are twice as many. The levels keep getting harder.";
-const CUANTOS: &str = "How many there are when the level doesn't say. To change the game's levels, use the multiplier.";
-const DUREZA: &str =
-    "How much each plate resists: at 3, it takes three times as much damage to destroy them.";
-const RAPIDEZ: &str = "How fast they move, compared to the enemy base speed of GENERAL › Game.";
-const VISION: &str = "How far they can see you.";
-const ESPERA: &str = "The time each one needs between two shots.";
+const MULTIPLICADOR: &str = "enemigos.multiplica";
+const CUANTOS: &str = "enemigos.los";
+const DUREZA: &str = "enemigos.lo-que-resiste-cada-placa";
+const RAPIDEZ: &str = "enemigos.lo-que-corren-comparado";
+const VISION: &str = "enemigos.desde-lo-lejos";
+const ESPERA: &str = "enemigos.lo-que-cada-uno-necesita";
 
 const NAVE_CAPITAL: Ajuste = con(
     (
         "nave-capital",
-        "Ships in the levels",
+        "capitales.naves-de-los-niveles",
         "",
-        "One of each: every level has a different ship, in this order: Daga, Martillo, Tridente, Manta and Lanza. Or the same one in all of them. Random: drawn in each game, without repeating any until all five are out.",
+        "capitales.una-de-cada-cada-nivel",
     ),
     Control::Lista(&[
-        ("Variadas", "One of each"),
-        ("Daga", "Always Daga"),
-        ("Martillo", "Always Martillo"),
-        ("Tridente", "Always Tridente"),
-        ("Manta", "Always Manta"),
-        ("Lanza", "Always Lanza"),
-        ("Aleatoria", "Random"),
+        ("Variadas", "capitales.una"),
+        ("Daga", "capitales.siempre-la-daga"),
+        ("Martillo", "capitales.siempre-el-martillo"),
+        ("Tridente", "capitales.siempre-el-tridente"),
+        ("Manta", "capitales.siempre-la-manta"),
+        ("Lanza", "capitales.siempre-la-lanza"),
+        ("Aleatoria", "setup.al-azar"),
     ]),
 );
 
 /// Los modelos de una corbeta.
 const CORBETAS: Control = Control::Lista(&[
-    ("Azar", "Random"),
+    ("Azar", "setup.al-azar"),
     ("Anvil", "Anvil"),
     ("Cyclops", "Cyclops"),
     ("Moray", "Moray"),
@@ -365,15 +366,14 @@ const CORBETAS: Control = Control::Lista(&[
     ("Nautilus", "Nautilus"),
 ]);
 
-const DEFENSA: &str = "How many of them defend this ship, in every level where it appears. At \"Level\", as many as the level says.";
-const VIDA_PUNTOS: &str = "The damage each strategic point of this ship can take. At \"Level\", the same as in GENERAL › Game.";
-const VIDA_LUCES: &str =
-    "The damage each light of its bridge can take. At \"Level\", the same as in GENERAL › Game.";
+const DEFENSA: &str = "capitales.los-que-defienden-esta-nave";
+const VIDA_PUNTOS: &str = "capitales.el-dano-que-aguanta";
+const VIDA_LUCES: &str = "capitales.el-dano-que-aguanta-cada";
 
-const ESPERA_DE_TANQUE: &str = "The seconds from one shot of the cannon to the burst, and from the burst to the next shot of the cannon.";
-const RAFAGA: &str = "The weapon it fires in bursts, one between every two shots of the main one.";
-const TIROS_DE_RAFAGA: &str = "The shots of each burst.";
-const RITMO_DE_RAFAGA: &str = "The seconds between two shots of the same burst.";
+const ESPERA_DE_TANQUE: &str = "enemigos.los-segundos-que-pasan";
+const RAFAGA: &str = "enemigos.el-arma-que-dispara";
+const TIROS_DE_RAFAGA: &str = "enemigos.los-disparos-de-cada-rafaga";
+const RITMO_DE_RAFAGA: &str = "enemigos.los-segundos-entre-dos-disparos";
 
 /// La página de una nave capital: su nombre, y como acaban los de sus parámetros.
 macro_rules! capital {
@@ -384,44 +384,69 @@ macro_rules! capital {
             ajustes: &[
                 NAVE_CAPITAL,
                 barra(
-                    (concat!("helicopteros-", $clave), "Hovercraft", "", DEFENSA),
+                    (
+                        concat!("helicopteros-", $clave),
+                        "setup.aerodeslizadores",
+                        "",
+                        DEFENSA,
+                    ),
                     [-1.0, 50.0],
                     1.0,
                 ),
                 barra(
-                    (concat!("tanques-", $clave), "Mechas", "", DEFENSA),
+                    (concat!("tanques-", $clave), "setup.mechas", "", DEFENSA),
                     [-1.0, 50.0],
                     1.0,
                 ),
                 barra(
-                    (concat!("ligeros-", $clave), "Light mechas", "", DEFENSA),
+                    (
+                        concat!("ligeros-", $clave),
+                        "setup.mechas-ligeros",
+                        "",
+                        DEFENSA,
+                    ),
                     [-1.0, 50.0],
                     1.0,
                 ),
                 barra(
-                    (concat!("bipedos-", $clave), "Biped tanks", "", DEFENSA),
+                    (
+                        concat!("bipedos-", $clave),
+                        "setup.tanques-bipedos",
+                        "",
+                        DEFENSA,
+                    ),
                     [-1.0, 50.0],
                     1.0,
                 ),
                 barra(
-                    (concat!("acorazados-", $clave), "Heavy bipeds", "", DEFENSA),
+                    (
+                        concat!("acorazados-", $clave),
+                        "setup.bipedos-pesados",
+                        "",
+                        DEFENSA,
+                    ),
                     [-1.0, 50.0],
                     1.0,
                 ),
                 barra(
-                    (concat!("cazas-", $clave), "Fighters", "", DEFENSA),
+                    (concat!("cazas-", $clave), "setup.cazas", "", DEFENSA),
                     [-1.0, 50.0],
                     1.0,
                 ),
                 barra(
-                    (concat!("ortoedros-", $clave), "Towers", "", DEFENSA),
+                    (
+                        concat!("ortoedros-", $clave),
+                        "capitales.torres",
+                        "",
+                        DEFENSA,
+                    ),
                     [-1.0, 10.0],
                     1.0,
                 ),
                 barra(
                     (
                         concat!("lanzacohetes-", $clave),
-                        "Rocket towers",
+                        "capitales.torres-de-cohetes",
                         "",
                         DEFENSA,
                     ),
@@ -431,7 +456,7 @@ macro_rules! capital {
                 barra(
                     (
                         concat!("vida-puntos-", $clave),
-                        "Strategic point toughness",
+                        "capitales.dureza-de-los-puntos",
                         "",
                         VIDA_PUNTOS,
                     ),
@@ -441,8 +466,8 @@ macro_rules! capital {
                 barra(
                     (
                         concat!("vida-luces-", $clave),
-                        "Bridge toughness",
-                        "each light",
+                        "capitales.dureza-del-puente",
+                        "capitales.cada-luz",
                         VIDA_LUCES,
                     ),
                     [0.0, 500.0],
@@ -456,9 +481,9 @@ macro_rules! capital {
 const NAVE: Ajuste = con(
     (
         "nave",
-        "Ship already picked",
+        "enemigos.nave-ya-elegida",
         "",
-        "The one picked when you press START. There you can choose another one for each game.",
+        "enemigos.la-que-sale-elegida",
     ),
     Control::Lista(&[
         ("Arrow", "Arrow"),
@@ -471,8 +496,8 @@ const NAVE: Ajuste = con(
     ]),
 );
 
-const DANO_ARMA: &str = "Damage of each projectile. A triGun shot fires three.";
-const MAXIMO: &str = "Shots in a full bar.";
+const DANO_ARMA: &str = "enemigos.el-dano-de-cada-proyectil";
+const MAXIMO: &str = "enemigos.los-disparos-de-una-barra";
 
 /// El escudo y las armas de un enemigo, por como se llama en el fichero. Lo del ralentizador es de todos.
 macro_rules! combate {
@@ -485,8 +510,8 @@ macro_rules! combate {
             barra(
                 (
                     concat!("escudo-", $clave),
-                    "Shield",
-                    "points",
+                    "hangar.escudo",
+                    "enemigos.puntos",
                     $escudo,
                 ),
                 [0.0, 200.0],
@@ -496,57 +521,57 @@ macro_rules! combate {
             con(
                 (
                     concat!("arma-", $clave),
-                    "Main weapon",
+                    "armeria.arma-principal",
                     "",
-                    "The one that does damage.",
+                    "enemigos.la-que-hace-dano",
                 ),
                 Control::Armas,
             ),
             con(
                 (
                     concat!("auxiliares-", $clave),
-                    "Auxiliaries",
+                    "armeria.auxiliares",
                     "",
-                    "Each shot is from a single weapon: having more doesn't make them shoot more.",
+                    "armeria.cada-disparo",
                 ),
                 Control::Auxiliares,
             ),
             barra(
                 (
                     concat!("dano-rompescudos-", $clave),
-                    "Shield damage",
-                    "points per hit",
-                    "What each hit takes from your shield. It never takes life.",
+                    "enemigos.dano-al-escudo",
+                    "enemigos.puntos-por-impacto",
+                    "enemigos.lo-que-quita-cada-impacto",
                 ),
                 [1.0, 50.0],
                 1.0,
             ),
             barra(
-                (concat!("dano-", $clave), "Damage", "per shot", DANO_ENEMIGO),
+                (concat!("dano-", $clave), "hangar.dano", "enemigos.por-disparo", DANO_ENEMIGO),
                 [0.0, 20.0],
                 1.0,
             ),
             barra(
-                (concat!("dano-rapida-", $clave), "Damage", "per shot", DANO_ENEMIGO),
+                (concat!("dano-rapida-", $clave), "hangar.dano", "enemigos.por-disparo", DANO_ENEMIGO),
                 [0.0, 20.0],
                 1.0,
             ),
             barra(
-                (concat!("dano-tridente-", $clave), "Damage", "per projectile", DANO_ENEMIGO),
+                (concat!("dano-tridente-", $clave), "hangar.dano", "enemigos.por-proyectil", DANO_ENEMIGO),
                 [0.0, 20.0],
                 1.0,
             ),
             barra(
-                (concat!("dano-canon-", $clave), "Damage", "per shot", DANO_ENEMIGO),
+                (concat!("dano-canon-", $clave), "hangar.dano", "enemigos.por-disparo", DANO_ENEMIGO),
                 [0.0, 50.0],
                 1.0,
             ),
             barra(
                 (
                     "freno-helicopteros",
-                    "Slowdown per shot",
-                    "%, all enemies",
-                    "Their shots slow you down. Several add up, to 70 % at most.",
+                    "enemigos.freno-por-disparo",
+                    "enemigos.todos",
+                    "enemigos.sus-disparos-te-frenan-varios",
                 ),
                 [0.0, 100.0],
                 1.0,
@@ -554,9 +579,9 @@ macro_rules! combate {
             barra(
                 (
                     "tiempo-freno",
-                    "Slowdown time",
-                    "seconds, all enemies",
-                    "How long each slowdown lasts.",
+                    "enemigos.tiempo-de-freno",
+                    "enemigos.segundos-todos",
+                    "enemigos.lo-que-dura-cada-freno",
                 ),
                 [0.1, 60.0],
                 0.5,
@@ -566,8 +591,7 @@ macro_rules! combate {
     };
 }
 
-const ESCUDO_ENEMIGO: &str =
-    "While it is up they lose no plates. It doesn't come back. With 0, they have none.";
+const ESCUDO_ENEMIGO: &str = "enemigos.mientras-esta-en-pie";
 
 /// La página de un caza: su nombre, y como acaban los de sus parámetros.
 macro_rules! caza {
@@ -577,13 +601,13 @@ macro_rules! caza {
             foto: Some(concat!("caza-", $clave)),
             ajustes: combate!(
                 $clave,
-                "While it is up it loses no life. With 0, it has none.",
+                "enemigos.mientras-aguanta-no-pierde-vida",
                 [barra(
                     (
                         concat!("regeneracion-", $clave),
-                        "Regeneration",
-                        "points per second",
-                        "How fast its shield comes back on its own. With 0, never.",
+                        "enemigos.regeneracion",
+                        "enemigos.puntos-por-segundo",
+                        "enemigos.lo-rapido-que-vuelve-solo",
                     ),
                     [0.0, 50.0],
                     0.1,
@@ -592,56 +616,74 @@ macro_rules! caza {
                     barra(
                         (
                             "multiplicador-cazas",
-                            "Multiplier",
-                            "%, all fighters",
+                            "enemigos.multiplicador",
+                            "enemigos.todos-los-cazas",
                             MULTIPLICADOR,
                         ),
                         [0.0, 300.0],
                         10.0,
                     ),
                     barra(
-                        ("cazas", "How many", "all fighters", CUANTOS),
+                        (
+                            "cazas",
+                            "enemigos.cuantos",
+                            "enemigos.todos-los-cazas-all-fighters",
+                            CUANTOS
+                        ),
                         [0.0, 50.0],
                         1.0,
                     ),
                     barra(
                         (
                             concat!("proporcion-", $clave),
-                            "Share",
-                            "of each kind of fighter",
-                            "The three kinds come out mixed. With 2 here and 1 in the others, there are twice as many of this one. With 0, none.",
+                            "enemigos.proporcion",
+                            "enemigos.de-cada-tipo-de-caza",
+                            "enemigos.los-tres-salen-mezclados",
                         ),
                         [0.0, 10.0],
                         1.0,
                     ),
                     rapidez(
-                        (concat!("lentitud-", $clave), "Speed", "% of the base", RAPIDEZ),
+                        (
+                            concat!("lentitud-", $clave),
+                            "hangar.velocidad",
+                            "enemigos.de-la-base",
+                            RAPIDEZ
+                        ),
                         90.0,
                     ),
                     rapidez(
                         (
                             concat!("lentitud-persecucion-", $clave),
-                            "Chase speed",
-                            "% of the base",
-                            "How fast it comes after you once it has seen you.",
+                            "enemigos.velocidad-al-perseguir",
+                            "enemigos.de-la-base",
+                            "enemigos.lo-rapido-que-va",
                         ),
                         90.0,
                     ),
                     barra(
-                        (concat!("vision-", $clave), "Sight", "cells", VISION),
+                        (
+                            concat!("vision-", $clave),
+                            "enemigos.vista",
+                            "enemigos.huecos",
+                            VISION
+                        ),
                         [1.0, 50.0],
                         1.0,
                     ),
                     ALERTA,
                     SEPARACION,
-                    color(concat!("color-", $clave), "Hull colour"),
-                    color(concat!("color-disparos-", $clave), "Shots colour"),
+                    color(concat!("color-", $clave), "enemigos.color-del-casco"),
+                    color(
+                        concat!("color-disparos-", $clave),
+                        "enemigos.color-de-los-disparos"
+                    ),
                     barra(
                         (
                             concat!("vida-", $clave),
-                            "Life",
-                            "points",
-                            "The damage it can take before running out of life. The next hit destroys it.",
+                            "hangar.vida",
+                            "enemigos.puntos",
+                            "enemigos.el-dano-que-aguanta-antes",
                         ),
                         [1.0, 600.0],
                         1.0,
@@ -649,9 +691,9 @@ macro_rules! caza {
                     barra(
                         (
                             concat!("blindaje-", $clave),
-                            "Armour",
-                            "% of each hit",
-                            "The part of the damage of each hit that it stops. At 50, it lasts twice as long.",
+                            "hangar.blindaje",
+                            "enemigos.de-cada-golpe",
+                            "enemigos.la-parte-del-dano",
                         ),
                         [0.0, 90.0],
                         5.0,
@@ -661,9 +703,9 @@ macro_rules! caza {
                     barra(
                         (
                             concat!("espera-", $clave),
-                            "Time between shots",
-                            "seconds",
-                            "The time it needs between two shots, whatever the weapon.",
+                            "enemigos.tiempo-entre-disparos",
+                            "enemigos.segundos",
+                            "enemigos.lo-que-tarda-entre-dos",
                         ),
                         [0.2, 60.0],
                         0.1,
@@ -682,286 +724,295 @@ macro_rules! corbeta {
             nombre: $nombre,
             foto: Some(concat!("corbeta-", $clave)),
             ajustes: &[
-                    barra(
-                        (
-                            concat!("vida-", $clave),
-                            "Life",
-                            "points",
-                            "Damage they take once the shield is down.",
-                        ),
-                        [1.0, 1000.0],
-                        1.0,
+                barra(
+                    (
+                        concat!("vida-", $clave),
+                        "hangar.vida",
+                        "enemigos.puntos",
+                        "corbetas.el-dano-que-aguantan",
                     ),
-                    barra(
-                        (
-                            concat!("blindaje-", $clave),
-                            "Armour",
-                            "% of the damage",
-                            "The share of every hit that their armour stops.",
-                        ),
-                        [0.0, 90.0],
-                        5.0,
+                    [1.0, 1000.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("blindaje-", $clave),
+                        "hangar.blindaje",
+                        "corbetas.del-dano",
+                        "corbetas.la-parte-de-cada-impacto",
                     ),
-                    barra(
-                        (
-                            concat!("escudo-", $clave),
-                            "Shield",
-                            "points",
-                            "Only your shield breaker wears it down. Until it falls, nothing else hurts them.",
-                        ),
-                        [0.0, 1000.0],
-                        10.0,
+                    [0.0, 90.0],
+                    5.0,
+                ),
+                barra(
+                    (
+                        concat!("escudo-", $clave),
+                        "hangar.escudo",
+                        "enemigos.puntos",
+                        "corbetas.solo-lo-gasta-tu-rompescudos",
                     ),
-                    barra(
-                        (
-                            concat!("tamano-", $clave),
-                            "Size",
-                            "times your ship",
-                            "How many times bigger than your ships they are.",
-                        ),
-                        [2.0, 20.0],
-                        0.5,
+                    [0.0, 1000.0],
+                    10.0,
+                ),
+                barra(
+                    (
+                        concat!("tamano-", $clave),
+                        "corbetas.tamano",
+                        "corbetas.veces-tu-nave",
+                        "corbetas.cuantas-veces-son-mas-grandes",
                     ),
-                    barra(
-                        (
-                            concat!("velocidad-", $clave),
-                            "Flight speed",
-                            "cells/s",
-                            "How fast they fly.",
-                        ),
-                        [1.0, 20.0],
-                        0.5,
+                    [2.0, 20.0],
+                    0.5,
+                ),
+                barra(
+                    (
+                        concat!("velocidad-", $clave),
+                        "corbetas.velocidad-de-vuelo",
+                        "corbetas.huecos-s",
+                        "corbetas.lo-rapido-que-vuelan",
                     ),
-                    barra(
-                        (
-                            concat!("explosion-", $clave),
-                            "Corvette blast",
-                            "times a mecha",
-                            "How much bigger the explosion of a corvette is than the one of a mecha.",
-                        ),
-                        [1.0, 30.0],
-                        1.0,
+                    [1.0, 20.0],
+                    0.5,
+                ),
+                barra(
+                    (
+                        concat!("explosion-", $clave),
+                        "corbetas.explosion-de-una-corbeta",
+                        "corbetas.veces-un-mecha",
+                        "corbetas.cuantas-veces-es-mayor",
                     ),
-                    barra(
-                        (
-                            concat!("trozos-", $clave),
-                            "Corvette debris",
-                            "pieces",
-                            "Pieces that fly off when a corvette explodes. The fewer there are, the bigger they get.",
-                        ),
-                        [0.0, 200.0],
-                        5.0,
+                    [1.0, 30.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("trozos-", $clave),
+                        "corbetas.trozos-de-una-corbeta",
+                        "corbetas.trozos",
+                        "corbetas.los-que-saltan-al-explotar",
                     ),
-                    barra(
-                        (
-                            concat!("alcance-", $clave),
-                            "Attack range",
-                            "cells",
-                            "How far away from you they start shooting.",
-                        ),
-                        [20.0, 200.0],
-                        5.0,
+                    [0.0, 200.0],
+                    5.0,
+                ),
+                barra(
+                    (
+                        concat!("alcance-", $clave),
+                        "corbetas.alcance-de-ataque",
+                        "enemigos.huecos",
+                        "corbetas.desde-cuantos-huecos-empiezan",
                     ),
-                    barra(
-                        (
-                            concat!("correccion-", $clave),
-                            "Aim ahead",
-                            "%",
-                            "How much of what you are about to do they count on. For the rockets too.",
-                        ),
-                        [0.0, 100.0],
-                        5.0,
+                    [20.0, 200.0],
+                    5.0,
+                ),
+                barra(
+                    (
+                        concat!("correccion-", $clave),
+                        "corbetas.punteria-adelantada",
+                        "%",
+                        "corbetas.con-cuanto",
                     ),
-                    barra(
-                        (
-                            concat!("canones-", $clave),
-                            "Nose guns",
-                            "guns",
-                            "How many of the four guns on the nose it carries. They all fire at once.",
-                        ),
-                        [0.0, 4.0],
-                        1.0,
+                    [0.0, 100.0],
+                    5.0,
+                ),
+                barra(
+                    (
+                        concat!("canones-", $clave),
+                        "corbetas.canones-del-morro",
+                        "corbetas.canones",
+                        "corbetas.cuantos-de-los-cuatro-canones",
                     ),
-                    barra(
-                        (
-                            concat!("dano-", $clave),
-                            "Cannon damage",
-                            "points",
-                            "What the four front cannons do together, if you have no shield left.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
+                    [0.0, 4.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("dano-", $clave),
+                        "corbetas.dano-de-los-canones",
+                        "enemigos.puntos",
+                        "corbetas.lo-que-hacen-juntos",
                     ),
-                    barra(
-                        (
-                            concat!("dano-rompescudos-", $clave),
-                            "Cannons against shields",
-                            "points",
-                            "What the four of them take from your shield while it lasts.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
+                    [0.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("dano-rompescudos-", $clave),
+                        "corbetas.canones-contra-escudos",
+                        "enemigos.puntos",
+                        "corbetas.lo-que-quitan-entre",
                     ),
-                    barra(
-                        (
-                            concat!("cadencia-", $clave),
-                            "Cannon rate",
-                            "shots/s",
-                            "Volleys of the four cannons in a second.",
-                        ),
-                        [0.1, 10.0],
-                        0.1,
+                    [0.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("cadencia-", $clave),
+                        "corbetas.cadencia-de-los-canones",
+                        "corbetas.disparos-s",
+                        "corbetas.andanadas-de-los-cuatro-canones",
                     ),
-                    barra(
-                        (
-                            concat!("velocidad-disparos-", $clave),
-                            "Shot speed",
-                            "cells/s",
-                            "How fast the shots of their cannons fly.",
-                        ),
-                        [5.0, 60.0],
-                        1.0,
+                    [0.1, 10.0],
+                    0.1,
+                ),
+                barra(
+                    (
+                        concat!("velocidad-disparos-", $clave),
+                        "corbetas.velocidad-de-los-disparos",
+                        "corbetas.huecos-s",
+                        "corbetas.lo-rapido-que-van",
                     ),
-                    barra(
-                        (
-                            concat!("lanzaderas-", $clave),
-                            "Rocket launchers",
-                            "launchers",
-                            "How many of the two launchers on its back it carries.",
-                        ),
-                        [0.0, 2.0],
-                        1.0,
+                    [5.0, 60.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("lanzaderas-", $clave),
+                        "corbetas.lanzaderas-de-cohetes",
+                        "corbetas.lanzaderas",
+                        "corbetas.cuantas-de-las-dos-lanzaderas",
                     ),
-                    barra(
-                        (
-                            concat!("cohetes-", $clave),
-                            "Rockets per launcher",
-                            "rockets",
-                            "Rockets each of its two launchers fires in a row. At 0 they carry none.",
-                        ),
-                        [0.0, 6.0],
-                        1.0,
+                    [0.0, 2.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("cohetes-", $clave),
+                        "corbetas.cohetes-por-lanzadera",
+                        "corbetas.cohetes",
+                        "corbetas.los-que-lanza-seguidos",
                     ),
-                    barra(
-                        (
-                            concat!("dano-cohetes-", $clave),
-                            "Rocket damage",
-                            "points",
-                            "What each rocket does, if you have no shield left.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
+                    [0.0, 6.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("dano-cohetes-", $clave),
+                        "corbetas.dano-de-los-cohetes",
+                        "enemigos.puntos",
+                        "corbetas.lo-que-hace-cada-cohete",
                     ),
-                    barra(
-                        (
-                            concat!("escudo-cohetes-", $clave),
-                            "Rockets against shields",
-                            "points",
-                            "What each rocket takes from your shield.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
+                    [0.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("escudo-cohetes-", $clave),
+                        "corbetas.cohetes-contra-escudos",
+                        "enemigos.puntos",
+                        "corbetas.lo-que-quita-cada-cohete",
                     ),
-                    barra(
-                        (
-                            concat!("ritmo-cohetes-", $clave),
-                            "Time between rockets",
-                            "seconds",
-                            "The time between two rockets of the same launcher.",
-                        ),
-                        [0.05, 2.0],
-                        0.05,
+                    [0.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("ritmo-cohetes-", $clave),
+                        "corbetas.tiempo-entre-cohetes",
+                        "enemigos.segundos",
+                        "corbetas.el-que-pasa-entre-dos",
                     ),
-                    barra(
-                        (
-                            concat!("recarga-cohetes-", $clave),
-                            "Launcher reload",
-                            "seconds",
-                            "The time an empty launcher needs to fill up.",
-                        ),
-                        [0.5, 60.0],
-                        0.5,
+                    [0.05, 2.0],
+                    0.05,
+                ),
+                barra(
+                    (
+                        concat!("recarga-cohetes-", $clave),
+                        "corbetas.recarga-de-la-lanzadera",
+                        "enemigos.segundos",
+                        "corbetas.lo-que-tarda-en-llenarse",
                     ),
-                    barra(
-                        (
-                            concat!("velocidad-cohetes-", $clave),
-                            "Rocket speed",
-                            "cells/s",
-                            "How fast their rockets fly.",
-                        ),
-                        [2.0, 40.0],
-                        1.0,
+                    [0.5, 60.0],
+                    0.5,
+                ),
+                barra(
+                    (
+                        concat!("velocidad-cohetes-", $clave),
+                        "corbetas.velocidad-de-los-cohetes",
+                        "corbetas.huecos-s",
+                        "corbetas.lo-rapido-que-van-sus",
                     ),
-                    barra(
-                        (
-                            concat!("torretas-", $clave),
-                            "Side turrets",
-                            "turrets",
-                            "How many of the four turrets on its sides it carries, with two guns each. First the front ones.",
-                        ),
-                        [0.0, 4.0],
-                        1.0,
+                    [2.0, 40.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("torretas-", $clave),
+                        "corbetas.torretas-de-los-costados",
+                        "corbetas.torretas",
+                        "corbetas.cuantas-de-las-cuatro-torretas",
                     ),
-                    barra(
-                        (
-                            concat!("cupulas-", $clave),
-                            "Domes",
-                            "turrets",
-                            "The turrets with three guns in the middle of the ship: with one, only the upper one.",
-                        ),
-                        [0.0, 2.0],
-                        1.0,
+                    [0.0, 4.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("cupulas-", $clave),
+                        "corbetas.cupulas",
+                        "corbetas.torretas",
+                        "corbetas.las-torretas-de-tres-canones",
                     ),
-                    barra(
-                        (
-                            concat!("dano-torretas-", $clave),
-                            "Turret damage",
-                            "",
-                            "What all the guns of one turret do together, if you have no shield left.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
+                    [0.0, 2.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("dano-torretas-", $clave),
+                        "corbetas.dano-de-las-torretas",
+                        "",
+                        "corbetas.lo-que-hacen-juntos-todos",
                     ),
-                    barra(
-                        (
-                            concat!("escudo-torretas-", $clave),
-                            "Turrets against shields",
-                            "",
-                            "What they take together from your shield while it lasts.",
-                        ),
-                        [0.0, 50.0],
-                        1.0,
+                    [0.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("escudo-torretas-", $clave),
+                        "corbetas.torretas-contra-escudos",
+                        "",
+                        "corbetas.lo-que-quitan-juntos",
                     ),
-                    barra(
-                        (
-                            concat!("cadencia-torretas-", $clave),
-                            "Turret rate",
-                            "shots/s",
-                            "Volleys of each turret in a second.",
-                        ),
-                        [0.1, 10.0],
-                        0.1,
+                    [0.0, 50.0],
+                    1.0,
+                ),
+                barra(
+                    (
+                        concat!("cadencia-torretas-", $clave),
+                        "corbetas.cadencia-de-las-torretas",
+                        "corbetas.disparos-s",
+                        "corbetas.andanadas-de-cada-torreta",
                     ),
-                    barra(
-                        (
-                            concat!("giro-torretas-", $clave),
-                            "Turret turning",
-                            "degrees/s",
-                            "How fast they turn to follow you.",
-                        ),
-                        [10.0, 360.0],
-                        10.0,
+                    [0.1, 10.0],
+                    0.1,
+                ),
+                barra(
+                    (
+                        concat!("giro-torretas-", $clave),
+                        "corbetas.giro-de-las-torretas",
+                        "corbetas.grados-s",
+                        "corbetas.lo-rapido-que-giran",
                     ),
-                    color(concat!("color-", $clave), "Hull colour"),
-                    color(concat!("color-adorno-", $clave), "Stripe colour"),
-                    color(concat!("color-disparos-", $clave), "Shot colour"),
-                    color(concat!("color-motores-", $clave), "Engine colour"),
+                    [10.0, 360.0],
+                    10.0,
+                ),
+                color(concat!("color-", $clave), "enemigos.color-del-casco"),
+                color(
+                    concat!("color-adorno-", $clave),
+                    "corbetas.color-de-las-franjas",
+                ),
+                color(
+                    concat!("color-disparos-", $clave),
+                    "corbetas.color-de-los-disparos",
+                ),
+                color(
+                    concat!("color-motores-", $clave),
+                    "corbetas.color-de-los-motores",
+                ),
             ],
         }
     };
 }
 
-const DANO_ENEMIGO: &str = "Life each of their shots takes from your ship, before its armour.";
+const DANO_ENEMIGO: &str = "enemigos.la-vida-que-quita";
 
 /// La página de una nave del jugador: su nombre, y como acaban los de sus parámetros.
 /// La página de una nave o de un mecha. Cambia lo que dicen unos pocos, y los mechas tienen alguno más.
@@ -974,8 +1025,8 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("velocidad-", $clave),
-                        "Speed",
-                        "cells per second",
+                        "hangar.velocidad",
+                        "naves.huecos-por-segundo",
                         $velocidad,
                     ),
                     [1.0, 15.0],
@@ -984,9 +1035,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("vida-", $clave),
-                        "Life",
-                        "points",
-                        "The damage it can take before running out of life. The next hit destroys it.",
+                        "hangar.vida",
+                        "enemigos.puntos",
+                        "enemigos.el-dano-que-aguanta-antes",
                     ),
                     [1.0, 200.0],
                     1.0,
@@ -994,9 +1045,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("blindaje-", $clave),
-                        "Armour",
-                        "% of each hit",
-                        "The part of the damage of each hit that it stops. At 50, your ship lasts twice as long.",
+                        "hangar.blindaje",
+                        "enemigos.de-cada-golpe",
+                        "naves.la-parte-del-dano",
                     ),
                     [0.0, 90.0],
                     5.0,
@@ -1004,9 +1055,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("escudo-", $clave),
-                        "Shield",
-                        "points",
-                        "While it is up you lose no life. With 0, the ship has none.",
+                        "hangar.escudo",
+                        "enemigos.puntos",
+                        "naves.mientras-esta-en-pie",
                     ),
                     [0.0, 200.0],
                     1.0,
@@ -1014,9 +1065,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("regeneracion-", $clave),
-                        "Regeneration",
-                        "points per second",
-                        "How fast the shield comes back on its own. With 0, not until your next life.",
+                        "enemigos.regeneracion",
+                        "enemigos.puntos-por-segundo",
+                        "naves.lo-deprisa-que-vuelve-solo",
                     ),
                     [0.0, 50.0],
                     0.1,
@@ -1024,27 +1075,27 @@ macro_rules! jugador {
                 con(
                     (
                         concat!("armas-", $clave),
-                        "Main weapons",
+                        "armeria.armas-principales",
                         "",
-                        "Click on it or drag it to a slot. Each weapon, only once.",
+                        "armeria.haz-clic-en-ella",
                     ),
                     Control::Armas,
                 ),
                 con(
                     (
                         concat!("auxiliares-", $clave),
-                        "Auxiliaries",
+                        "armeria.auxiliares",
                         "",
-                        "Pick one with E, and fire it with the right button, without putting the main weapon away.",
+                        "naves.se-elige",
                     ),
                     Control::Auxiliares,
                 ),
                 barra(
                     (
                         concat!("dano-rompescudos-", $clave),
-                        "Shield damage",
-                        "points per hit",
-                        "What each hit takes from the shield of an enemy. It never takes life.",
+                        "enemigos.dano-al-escudo",
+                        "enemigos.puntos-por-impacto",
+                        "naves.lo-que-quita-cada-impacto",
                     ),
                     [1.0, 50.0],
                     1.0,
@@ -1052,9 +1103,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("cadencia-rompescudos-", $clave),
-                        "Fire rate",
-                        "per second",
-                        "How fast you can fire them.",
+                        "naves.cadencia",
+                        "naves.por-segundo",
+                        "naves.lo-rapido-que-puedes-dispararlos",
                     ),
                     [0.2, 20.0],
                     0.2,
@@ -1062,8 +1113,8 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("maximo-rompescudos-", $clave),
-                        "Capacity",
-                        "shots",
+                        "naves.capacidad",
+                        "naves.disparos",
                         MAXIMO,
                     ),
                     [1.0, 99.0],
@@ -1072,9 +1123,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("dano-", $clave),
-                        "Damage",
-                        "per shot",
-                        "Damage of each shot of the normal weapon, the Blaster.",
+                        "hangar.dano",
+                        "enemigos.por-disparo",
+                        "naves.el-dano-de-cada-disparo",
                     ),
                     [1.0, 20.0],
                     1.0,
@@ -1082,9 +1133,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("cadencia-", $clave),
-                        "Fire rate",
-                        "per second",
-                        "With the normal weapon, while its bar lasts.",
+                        "naves.cadencia",
+                        "naves.por-segundo",
+                        "naves.con-el-arma-normal-mientras",
                     ),
                     [0.5, 20.0],
                     0.5,
@@ -1092,8 +1143,8 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("dano-rapida-", $clave),
-                        "Damage",
-                        "per shot",
+                        "hangar.dano",
+                        "enemigos.por-disparo",
                         DANO_ARMA,
                     ),
                     [1.0, 20.0],
@@ -1102,8 +1153,8 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("maximo-rapida-", $clave),
-                        "Capacity",
-                        "shots",
+                        "naves.capacidad",
+                        "naves.disparos",
                         MAXIMO,
                     ),
                     [1.0, 999.0],
@@ -1112,8 +1163,8 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("dano-tridente-", $clave),
-                        "Damage",
-                        "each of the three",
+                        "hangar.dano",
+                        "naves.cada-uno-de-los-tres",
                         DANO_ARMA,
                     ),
                     [1.0, 20.0],
@@ -1122,8 +1173,8 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("maximo-tridente-", $clave),
-                        "Capacity",
-                        "shots",
+                        "naves.capacidad",
+                        "naves.disparos",
                         MAXIMO,
                     ),
                     [1.0, 999.0],
@@ -1132,8 +1183,8 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("dano-canon-", $clave),
-                        "Damage",
-                        "per shot",
+                        "hangar.dano",
+                        "enemigos.por-disparo",
                         DANO_ARMA,
                     ),
                     [1.0, 200.0],
@@ -1142,8 +1193,8 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("maximo-canon-", $clave),
-                        "Capacity",
-                        "shots",
+                        "naves.capacidad",
+                        "naves.disparos",
                         MAXIMO,
                     ),
                     [1.0, 999.0],
@@ -1152,9 +1203,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("bombas-", $clave),
-                        "Capacity",
-                        "bombs",
-                        "How many it carries. They come back on their own.",
+                        "naves.capacidad",
+                        "naves.bombas",
+                        "naves.las-que-lleva-vuelven-solas",
                     ),
                     [1.0, 99.0],
                     1.0,
@@ -1162,9 +1213,9 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("dano-bombas-", $clave),
-                        "Damage",
-                        "each bomb",
-                        "Taken from every enemy the blast reaches.",
+                        "hangar.dano",
+                        "naves.cada-bomba",
+                        "naves.el-que-recibe-cada-enemigo",
                     ),
                     [1.0, 100.0],
                     1.0,
@@ -1172,27 +1223,27 @@ macro_rules! jugador {
                 rapidez(
                         (
                             concat!("recarga-lenta-armas-", $clave),
-                            "Recharge, the others",
-                            "% of the fire rate",
-                            "How fast the bars of all the weapons but the Blaster fill up again.",
+                            "naves.recarga-las-demas",
+                            "naves.de-la-cadencia",
+                            "naves.lo-rapido-que-se-vuelven",
                         ),
                         99.0,
                     ),
                 con(
                         (
                             concat!("dano-entero-", $clave),
-                            "Full damage per cannon",
+                            "naves.dano-entero-por-canon",
                             "",
-                            "Every cannon of the ship fires at once. Off, they share the damage of the shot. On, each projectile does all of it: a ship with four cannons hits four times as hard.",
+                            "naves.todos-los-canones",
                         ),
                         Control::Interruptor,
                     ),
                 barra(
                         (
                             concat!("disparos-", $clave),
-                            "Capacity",
-                            "shots",
-                            "Shots in a full bar.",
+                            "naves.capacidad",
+                            "naves.disparos",
+                            "enemigos.los-disparos-de-una-barra",
                         ),
                         [1.0, 20.0],
                         1.0,
@@ -1200,18 +1251,18 @@ macro_rules! jugador {
                 rapidez(
                         (
                             concat!("recarga-lenta-", $clave),
-                            "Recharge",
-                            "% of the fire rate",
-                            "How fast its bar fills up again.",
+                            "naves.recarga",
+                            "naves.de-la-cadencia",
+                            "naves.lo-rapido-que-se-vuelve",
                         ),
                         95.0,
                     ),
                 barra(
                         (
                             concat!("cadencia-rapida-", $clave),
-                            "Fire rate",
-                            "per second",
-                            "How fast it shoots.",
+                            "naves.cadencia",
+                            "naves.por-segundo",
+                            "naves.lo-rapido-que-dispara",
                         ),
                         [0.5, 20.0],
                         0.5,
@@ -1219,9 +1270,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("cadencia-tridente-", $clave),
-                            "Fire rate",
-                            "per second",
-                            "How fast it shoots.",
+                            "naves.cadencia",
+                            "naves.por-segundo",
+                            "naves.lo-rapido-que-dispara",
                         ),
                         [0.5, 20.0],
                         0.5,
@@ -1229,9 +1280,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("cadencia-canon-", $clave),
-                            "Fire rate",
-                            "per second",
-                            "How fast it shoots.",
+                            "naves.cadencia",
+                            "naves.por-segundo",
+                            "naves.lo-rapido-que-dispara",
                         ),
                         [0.2, 20.0],
                         0.2,
@@ -1239,9 +1290,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("cadencia-bombas-", $clave),
-                            "Drop rate",
-                            "per second",
-                            "How fast you can drop them.",
+                            "naves.cadencia-drop-rate",
+                            "naves.por-segundo",
+                            "naves.lo-rapido-que-puedes-soltarlas",
                         ),
                         [0.2, 20.0],
                         0.2,
@@ -1249,9 +1300,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("alcance-bombas-", $clave),
-                            "Blast reach",
-                            "mecha widths",
-                            "How far the blast goes from where the bomb lands.",
+                            "naves.alcance",
+                            "naves.anchos-de-mecha",
+                            "naves.hasta-donde-llega-la-explosion",
                         ),
                         [0.5, 10.0],
                         0.5,
@@ -1259,9 +1310,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("ralentizadores-", $clave),
-                            "Capacity",
-                            "shots",
-                            "Shots that do no damage, but slow enemies down.",
+                            "naves.capacidad",
+                            "naves.disparos",
+                            "naves.disparos-que-no-hacen-dano",
                         ),
                         [1.0, 99.0],
                         1.0,
@@ -1269,9 +1320,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("cadencia-ralentizador-", $clave),
-                            "Fire rate",
-                            "per second",
-                            "How fast you can fire them.",
+                            "naves.cadencia",
+                            "naves.por-segundo",
+                            "naves.lo-rapido-que-puedes-dispararlos",
                         ),
                         [0.2, 20.0],
                         0.2,
@@ -1279,9 +1330,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("freno-enemigos-", $clave),
-                            "Slowdown per shot",
+                            "enemigos.freno-por-disparo",
                             "%",
-                            "How much slower the enemy moves, turns and shoots. Several add up, to 70 % at most.",
+                            "naves.lo-que-se-frena",
                         ),
                         [0.0, 100.0],
                         1.0,
@@ -1289,24 +1340,24 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("tiempo-freno-enemigos-", $clave),
-                            "Slowdown time",
-                            "seconds",
-                            "How long each slowdown lasts.",
+                            "enemigos.tiempo-de-freno",
+                            "enemigos.segundos",
+                            "enemigos.lo-que-dura-cada-freno",
                         ),
                         [0.1, 60.0],
                         0.5,
                     ),
                 barra(
-                        (concat!("vidas-", $clave), "Lives", "", "Lives in each level."),
+                        (concat!("vidas-", $clave), "naves.vidas", "", "naves.las-vidas-de-cada-nivel"),
                         [1.0, 99.0],
                         1.0,
                     ),
                 barra(
                         (
                             concat!("proteccion-", $clave),
-                            "Start protection",
-                            "seconds",
-                            "When you appear, nobody sees you or hurts you for this long.",
+                            "naves.proteccion-inicial",
+                            "enemigos.segundos",
+                            "naves.al-aparecer-nadie-te-ve",
                         ),
                         [0.0, 30.0],
                         0.5,
@@ -1314,9 +1365,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("dano-choque-", $clave),
-                            "Crash damage",
-                            "points",
-                            "What hitting a wall or an enemy costs you, before the armour.",
+                            "naves.dano-por-choque",
+                            "enemigos.puntos",
+                            "naves.lo-que-te-cuesta-darte",
                         ),
                         [0.0, 20.0],
                         1.0,
@@ -1324,7 +1375,7 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("chispas-choque-", $clave),
-                            "Sparks",
+                            "naves.chispas",
                             "%",
                             $chispas,
                         ),
@@ -1334,9 +1385,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("empuje-", $clave),
-                            "Crash push",
+                            "naves.empuje-al-chocar",
                             "",
-                            "How hard hitting an enemy pushes you away.",
+                            "naves.la-fuerza",
                         ),
                         [0.0, 5.0],
                         0.1,
@@ -1344,9 +1395,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("espera-curacion-", $clave),
-                            "Time to start healing",
-                            "seconds",
-                            "Without being hurt, before life comes back.",
+                            "naves.espera-para-curarse",
+                            "enemigos.segundos",
+                            "naves.sin-recibir-dano-antes",
                         ),
                         [0.0, 600.0],
                         1.0,
@@ -1354,9 +1405,9 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("ritmo-curacion-", $clave),
-                            "Time per point",
-                            "seconds",
-                            "How long each point of life takes to come back.",
+                            "naves.tiempo-por-punto",
+                            "enemigos.segundos",
+                            "naves.lo-que-tarda-en-volver",
                         ),
                         [0.1, 600.0],
                         0.1,
@@ -1364,8 +1415,8 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("turbo-", $clave),
-                            "Boost time",
-                            "seconds",
+                            "naves.duracion-del-turbo",
+                            "enemigos.segundos",
                             $dura,
                         ),
                         [0.0, 30.0],
@@ -1374,7 +1425,7 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("velocidad-turbo-", $clave),
-                            "Boost speed",
+                            "naves.velocidad-con-turbo",
                             $corre.0,
                             $corre.1,
                         ),
@@ -1384,8 +1435,8 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("recarga-turbo-", $clave),
-                            "Boost recharge",
-                            "seconds per second",
+                            "naves.recarga-del-turbo",
+                            "naves.segundos-por-segundo",
                             $recarga,
                         ),
                         [0.0, 20.0],
@@ -1395,21 +1446,21 @@ macro_rules! jugador {
                 barra(
                         (
                             concat!("estela-", $clave),
-                            "Trail",
-                            "seconds",
+                            "naves.estela",
+                            "enemigos.segundos",
                             $estela,
                         ),
                         [0.0, 3.0],
                         0.05,
                     ),
                 color(concat!("color-", $clave), $color),
-                color(concat!("color-aristas-", $clave), "Edge colour"),
+                color(concat!("color-aristas-", $clave), "naves.color-de-las-aristas"),
                 barra(
                     (
                         concat!("ancho-aristas-", $clave),
-                        "Edge width",
+                        "naves.ancho-de-aristas",
                         "",
-                        "How thick the lines along its edges are. At 0 there are none.",
+                        "naves.lo-gruesas",
                     ),
                     [0.0, 12.0],
                     0.25,
@@ -1417,17 +1468,17 @@ macro_rules! jugador {
                 barra(
                     (
                         concat!("brillo-aristas-", $clave),
-                        "Edge brightness",
+                        "naves.luz-de-las-aristas",
                         "%",
-                        "How bright the lines along its edges are. Above 100 they glow.",
+                        "naves.lo-que-brillan-las-lineas",
                     ),
                     [0.0, 200.0],
                     5.0,
                 ),
-                color(concat!("color-disparos-", $clave), "Shots colour"),
-                color(concat!("color-turbo-", $clave), "Boost bar colour"),
-                color(concat!("color-rompescudos-", $clave), "Shield breaker colour"),
-                color(concat!("color-ralentizador-", $clave), "Slowdown colour"),
+                color(concat!("color-disparos-", $clave), "enemigos.color-de-los-disparos"),
+                color(concat!("color-turbo-", $clave), "naves.color-de-la-barra"),
+                color(concat!("color-rompescudos-", $clave), "naves.color-del-rompescudos"),
+                color(concat!("color-ralentizador-", $clave), "naves.color-del-ralentizador"),
             ],
         }
     };
@@ -1438,16 +1489,13 @@ macro_rules! nave {
         jugador!(
             $nombre,
             $clave,
-            "Without speeding up or slowing down. The speed of the enemies doesn't depend on it.",
-            "How many sparks fly off your ship where it touches the hull, the floor or a wall. At 0 there are none.",
-            "How long a full boost lasts while you hold the space bar. At 0 there is no boost.",
-            (
-                "% of the top speed",
-                "At 200 the ship flies twice as fast as when it speeds up."
-            ),
-            "How long each second of boost you use takes to come back.",
-            "How long the trail your wings leave in the air lasts. At 0 there is none.",
-            "Ship colour",
+            "naves.sin-acelerar-ni-frenar",
+            "naves.cuantas-chispas-saltan",
+            "naves.lo-que-dura-el-turbo",
+            ("naves.de-la-maxima", "naves.con-200-la-nave-corre"),
+            "naves.lo-que-tarda-en-volver-cada",
+            "naves.lo-que-tarda-en-apagarse",
+            "naves.color-de-la-nave",
             []
         )
     };
@@ -1458,22 +1506,19 @@ macro_rules! mecha {
         jugador!(
             $nombre,
             $clave,
-            "How fast it walks. The speed of the enemies doesn't depend on it.",
-            "How many sparks fly off its feet when it lands hard. At 0 there are none.",
-            "How long the repulsors on its back push while you hold the space bar. At 0 it can't fly.",
-            (
-                "% of its walking speed",
-                "How fast it slides over the surface with its repulsors. At 200, twice as fast as it walks."
-            ),
-            "How long each second of repulsors you use takes to come back.",
-            "How long the trail of its repulsors lasts. At 0 there is none.",
-            "Mecha colour",
+            "naves.lo-que-corre-andando",
+            "naves.las-chispas-que-saltan",
+            "naves.lo-que-empujan-los-repulsores",
+            ("naves.de-lo-que-anda", "naves.lo-deprisa-que-se-desliza"),
+            "naves.lo-que-tarda-en-volver-cada-segundo",
+            "naves.lo-que-dura-la-estela",
+            "naves.color-del-mecha",
             [barra(
                 (
                     concat!("salto-", $clave),
-                    "Jump height",
-                    "cells",
-                    "How high its repulsors can lift it above the place it takes off from. The low buildings are 7 cells high.",
+                    "naves.alto-del-salto",
+                    "enemigos.huecos",
+                    "naves.hasta-donde-lo-suben",
                 ),
                 [1.0, 20.0],
                 0.5,
@@ -1484,27 +1529,27 @@ macro_rules! mecha {
 
 pub const SECCIONES: &[Seccion] = &[
     Seccion {
-        nombre: "GENERAL",
+        nombre: "paginas.general",
         paginas: &[
             Pagina {
-                nombre: "Board",
+                nombre: "paginas.tablero",
                 foto: None,
                 ajustes: &[
                     con(
                         (
                             "plantilla",
-                            "Levels",
+                            "general.niveles",
                             "",
-                            "The levels to play. A random maze is different every time and uses the size, buildings and walls of this page.",
+                            "general.los-niveles-que-se-juegan",
                         ),
                         Control::Niveles,
                     ),
                     barra(
                         (
                             "horizontales",
-                            "Width",
-                            "cells",
-                            "Cells of the deck, from side to side.",
+                            "general.ancho",
+                            "enemigos.huecos",
+                            "general.huecos-de-la-cubierta",
                         ),
                         [3.0, 100.0],
                         1.0,
@@ -1512,9 +1557,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "verticales",
-                            "Length",
-                            "cells",
-                            "Cells of the deck, from the bow to the stern. In the game's levels it is four times the width.",
+                            "general.largo",
+                            "enemigos.huecos",
+                            "general.huecos-de-la-cubierta-de",
                         ),
                         [3.0, 400.0],
                         1.0,
@@ -1522,9 +1567,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "edificios",
-                            "Buildings",
-                            "random maze",
-                            "Buildings in a random maze, each one with a tunnel. If they don't all fit, there are fewer.",
+                            "general.edificios",
+                            "general.laberinto-al-azar",
+                            "general.edificios-de-un-laberinto",
                         ),
                         [0.0, 40.0],
                         1.0,
@@ -1532,17 +1577,17 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "bloqueados",
-                            "Walls",
-                            "random maze",
-                            "Cells with a wall in a random maze. They never close off any area.",
+                            "general.muros",
+                            "general.laberinto-al-azar",
+                            "general.huecos-con-muro",
                         ),
                         [0.0, 9999.0],
                         1.0,
                     ),
                     Ajuste {
                         nombre: "altura-bloques",
-                        titulo: "Building height",
-                        unidad: "cells",
+                        titulo: "general.altura-de-edificios",
+                        unidad: "enemigos.huecos",
                         control: Control::Barra(Barra {
                             min: 1.5,
                             max: 20.0,
@@ -1550,14 +1595,14 @@ pub const SECCIONES: &[Seccion] = &[
                             escala: 0.8,
                             al_reves: false,
                         }),
-                        ayuda: "How tall the buildings are, in every level.",
+                        ayuda: "general.lo-altos",
                     },
                     barra(
                         (
                             "altura-muros",
-                            "Wall height",
-                            "cells",
-                            "How tall the walls are, in every level.",
+                            "general.altura-de-muros",
+                            "enemigos.huecos",
+                            "general.lo-altos-que",
                         ),
                         [0.8, 12.0],
                         0.2,
@@ -1565,9 +1610,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "altura-tuneles",
-                            "Tunnel height",
-                            "cells",
-                            "How tall the tunnels are inside. Low tunnels are harder to fly through.",
+                            "general.altura-de-tuneles",
+                            "enemigos.huecos",
+                            "general.lo-altos-que-son",
                         ),
                         [1.5, 6.0],
                         0.1,
@@ -1575,18 +1620,18 @@ pub const SECCIONES: &[Seccion] = &[
                     con(
                         (
                             "con-obstaculos",
-                            "Low obstacles",
+                            "general.obstaculos-bajos",
                             "",
-                            "Puts the low fences of the levels, and those of the random maze.",
+                            "general.pone-las-vallas-bajas",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "obstaculos",
-                            "Obstacles",
-                            "random maze",
-                            "Low fences in a random maze. They need low obstacles switched on.",
+                            "general.obstaculos",
+                            "general.laberinto-al-azar",
+                            "general.vallas-bajas-de-un-laberinto",
                         ),
                         [0.0, 9999.0],
                         1.0,
@@ -1594,9 +1639,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "altura-obstaculos",
-                            "Obstacle height",
-                            "cells",
-                            "How tall the low obstacles are.",
+                            "general.altura-de-obstaculos",
+                            "enemigos.huecos",
+                            "general.lo-altos-que-son-los",
                         ),
                         [0.05, 0.4],
                         0.05,
@@ -1604,9 +1649,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "dianas",
-                            "Practice targets",
+                            "general.dianas-de-practica",
                             "",
-                            "Targets spread around the board. They only count to win when there are no enemies.",
+                            "general.dianas-repartidas-por-el-tablero",
                         ),
                         [0.0, 100.0],
                         1.0,
@@ -1614,34 +1659,34 @@ pub const SECCIONES: &[Seccion] = &[
                 ],
             },
             Pagina {
-                nombre: "Game",
+                nombre: "paginas.partida",
                 foto: None,
                 ajustes: &[
                     NAVE,
                     con(
                         (
                             "armas-avanzadas",
-                            "Advanced weapons",
+                            "general.armas-avanzado",
                             "",
-                            "Off, the left button shoots and the right one shoots at shields, with the same weapon. On, the ships also carry auxiliary weapons, which are chosen apart.",
+                            "general.apagado-el-boton-izquierdo-dispara",
                         ),
                         Control::Interruptor,
                     ),
                     con(
                         (
                             "objetivos",
-                            "Attack the ship",
+                            "general.atacar-la-nave",
                             "",
-                            "Win by destroying the strategic points and the bridge. Switched off, by destroying all the enemies.",
+                            "general.se-gana-al-destruir",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "vida-puntos",
-                            "Strategic point life",
-                            "points",
-                            "Damage each strategic point takes. They feed the shield of the bridge.",
+                            "general.vida-de-los-puntos",
+                            "enemigos.puntos",
+                            "general.el-dano-que-aguanta",
                         ),
                         [1.0, 500.0],
                         1.0,
@@ -1649,9 +1694,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "vida-luces",
-                            "Bridge light life",
-                            "points",
-                            "Damage each light of the bridge takes, once its shield is down.",
+                            "general.vida-de-las-luces",
+                            "enemigos.puntos",
+                            "general.el-dano-que-aguanta-cada",
                         ),
                         [1.0, 500.0],
                         1.0,
@@ -1659,9 +1704,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "explosion-puntos",
-                            "Strategic point blast",
-                            "times a mecha",
-                            "How much bigger the explosion of a strategic point is than the one of a mecha.",
+                            "general.explosion-de-puntos",
+                            "corbetas.veces-un-mecha",
+                            "general.cuanto-mayor-es-la-explosion",
                         ),
                         [1.0, 30.0],
                         1.0,
@@ -1669,9 +1714,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "rotura-puntos",
-                            "Blast damage",
-                            "% of the point",
-                            "How much of the strategic point is blown up, from the top. At 0 it stays standing.",
+                            "general.rotura",
+                            "general.del-punto",
+                            "general.que-parte-del-punto-estrategico",
                         ),
                         [0.0, 90.0],
                         5.0,
@@ -1679,9 +1724,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "trozos-puntos",
-                            "Blast debris",
-                            "pieces",
-                            "Pieces of the strategic point that fly off when it explodes. The fewer there are, the bigger they get.",
+                            "general.trozos",
+                            "corbetas.trozos",
+                            "general.los-trozos-del-punto-estrategico",
                         ),
                         [0.0, 200.0],
                         5.0,
@@ -1691,9 +1736,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "velocidad-enemigos",
-                            "Enemy base speed",
-                            "cells per second",
-                            "The speed of each enemy is a percentage of this one: it is the Arrow's, whatever ship you fly.",
+                            "general.velocidad-base-enemiga",
+                            "naves.huecos-por-segundo",
+                            "general.la-de-cada-enemigo",
                         ),
                         [1.0, 15.0],
                         0.25,
@@ -1701,9 +1746,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "radar",
-                            "Radar range",
-                            "cells",
-                            "Enemies further away are shown on its edge. With 0 there is no radar.",
+                            "general.alcance-del-radar",
+                            "enemigos.huecos",
+                            "general.los-enemigos",
                         ),
                         [0.0, 100.0],
                         1.0,
@@ -1711,9 +1756,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "ayudas",
-                            "Power-ups",
-                            "per level",
-                            "Targets with health or a weapon inside that appear in each level.",
+                            "general.ayudas",
+                            "general.por-nivel",
+                            "general.las-dianas-con-salud",
                         ),
                         [0.0, 50.0],
                         1.0,
@@ -1721,9 +1766,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "ayudas-a-la-vez",
-                            "Power-ups at once",
+                            "general.ayudas-a-la-vez",
                             "",
-                            "How many can be waiting at the same time.",
+                            "general.cuantas-puede-haber-esperando",
                         ),
                         [1.0, 20.0],
                         1.0,
@@ -1731,9 +1776,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "espera-ayudas",
-                            "Time between power-ups",
-                            "seconds",
-                            "More or less, from one to the next.",
+                            "general.tiempo-entre-ayudas",
+                            "enemigos.segundos",
+                            "general.mas-o-menos",
                         ),
                         [1.0, 600.0],
                         1.0,
@@ -1741,9 +1786,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "caras-salud",
-                            "Health power-up",
-                            "points",
-                            "Life that health gives back to your ship.",
+                            "general.ayuda-de-salud",
+                            "enemigos.puntos",
+                            "general.la-vida-que-devuelve",
                         ),
                         [1.0, 20.0],
                         1.0,
@@ -1751,30 +1796,35 @@ pub const SECCIONES: &[Seccion] = &[
                 ],
             },
             Pagina {
-                nombre: "Controls",
+                nombre: "paginas.controles",
                 foto: None,
                 ajustes: &[
                     barra(
                         (
                             "sensibilidad",
-                            "Mouse speed",
+                            "general.velocidad-del-raton",
                             "",
-                            "How fast the sight moves with the mouse.",
+                            "general.lo-rapido-que-se-mueve",
                         ),
                         [0.1, 10.0],
                         0.1,
                     ),
                     barra(
-                        ("volumen", "Volume", "%", "With 0 there is no sound."),
+                        (
+                            "volumen",
+                            "general.volumen",
+                            "%",
+                            "general.con-0-no-hay-sonido",
+                        ),
                         [0.0, 100.0],
                         1.0,
                     ),
                     barra(
                         (
                             "apertura",
-                            "Camera angle",
-                            "degrees",
-                            "How wide the view starts. The mouse wheel changes it while you play.",
+                            "general.angulo-de-la-camara",
+                            "enemigos.grados",
+                            "general.lo-abierta-que-empieza",
                         ),
                         [55.0, 100.0],
                         1.0,
@@ -1782,18 +1832,18 @@ pub const SECCIONES: &[Seccion] = &[
                     con(
                         (
                             "pantalla-completa",
-                            "Full Screen",
+                            "general.pantalla-completa",
                             "",
-                            "The game takes up the whole screen. Off, it plays in a maximized window. It changes right away; save it to start like this.",
+                            "general.el-juego-ocupa-toda",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "ancho",
-                            "Window width",
-                            "pixels",
-                            "Size of the game window when it is not maximized or in full screen.",
+                            "general.ancho-de-la-ventana",
+                            "general.pixeles",
+                            "general.el-tamano-de-la-ventana",
                         ),
                         [480.0, 7680.0],
                         10.0,
@@ -1801,9 +1851,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "alto",
-                            "Window height",
-                            "pixels",
-                            "Size of the game window when it is not maximized or in full screen.",
+                            "general.alto-de-la-ventana",
+                            "general.pixeles",
+                            "general.el-tamano-de-la-ventana",
                         ),
                         [360.0, 4320.0],
                         10.0,
@@ -1811,9 +1861,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "cuadritos",
-                            "Floor light detail",
+                            "general.detalle-de-la-luz",
                             "",
-                            "The higher, the smoother the light on the floor. Lower it if the game runs slowly.",
+                            "general.cuanto-mas-alto-mas-suave",
                         ),
                         [1.0, 20.0],
                         1.0,
@@ -1821,9 +1871,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "tamano-circulos",
-                            "Radar and status size",
+                            "general.tamano-del-radar",
                             "%",
-                            "The size of the two circles at the bottom: the radar, and the one with the life, the shield and the weapons.",
+                            "general.lo-que-miden-los-dos",
                         ),
                         [50.0, 150.0],
                         5.0,
@@ -1831,23 +1881,23 @@ pub const SECCIONES: &[Seccion] = &[
                 ],
             },
             Pagina {
-                nombre: "Colours",
+                nombre: "paginas.colores",
                 foto: None,
                 ajustes: &[
-                    color("color-menus", "Menus"),
-                    color("color-vida", "Life bar"),
-                    color("color-escudo", "Shield bar"),
-                    color("color-suelo", "Floor"),
-                    color("color-cielo", "Sky"),
-                    color("color-muros", "Walls"),
-                    color("color-bloques", "Buildings"),
-                    color("color-aristas", "Wall and building edges"),
+                    color("color-menus", "general.menus"),
+                    color("color-vida", "general.barra-de-la-vida"),
+                    color("color-escudo", "general.barra-del-escudo"),
+                    color("color-suelo", "general.suelo"),
+                    color("color-cielo", "general.cielo"),
+                    color("color-muros", "general.muros"),
+                    color("color-bloques", "general.edificios"),
+                    color("color-aristas", "general.aristas-de-muros-y-edificios"),
                     barra(
                         (
                             "intensidad-aristas",
-                            "Edge intensity",
+                            "general.intensidad-de-aristas",
                             "%",
-                            "How strong the colour of the edges is. At 0 they are not drawn.",
+                            "general.lo-fuerte",
                         ),
                         [0.0, 100.0],
                         5.0,
@@ -1855,9 +1905,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "ancho-aristas",
-                            "Edge width",
-                            "% of a cell",
-                            "How wide the edges are. From far away they never get too thin to see.",
+                            "naves.ancho-de-aristas",
+                            "general.de-un-hueco",
+                            "general.lo-anchas",
                         ),
                         [1.0, 30.0],
                         1.0,
@@ -1865,9 +1915,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "largo-disparos",
-                            "Shot length",
-                            "cells",
-                            "How long the shots look, yours and the enemies'. The Cannon ones are longer.",
+                            "general.largo-de-los-disparos",
+                            "enemigos.huecos",
+                            "general.lo-largos-que-se-ven",
                         ),
                         [0.3, 6.0],
                         0.1,
@@ -1875,43 +1925,43 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "ancho-disparos",
-                            "Shot width",
-                            "% of a cell",
-                            "How wide the shots look. It doesn't change what they hit.",
+                            "general.ancho-de-los-disparos",
+                            "general.de-un-hueco",
+                            "general.lo-anchos-que-se-ven",
                         ),
                         [1.0, 20.0],
                         1.0,
                     ),
-                    color("color-objetivos", "Strategic points and bridge"),
-                    color("color-obstaculos", "Low obstacles"),
-                    color("color-dianas", "Targets"),
+                    color("color-objetivos", "general.puntos-estrategicos-y-puente"),
+                    color("color-obstaculos", "general.obstaculos-bajos"),
+                    color("color-dianas", "general.dianas"),
                 ],
             },
             Pagina {
-                nombre: "Space",
+                nombre: "paginas.espacio",
                 foto: None,
                 ajustes: &[
-                    color("color-motores", "Your engines"),
-                    color("color-motores-enemigos", "Enemy engines"),
-                    color("color-motores-rojos", "Engines of red enemies"),
-                    color("color-casco", "Ship under the deck"),
+                    color("color-motores", "general.tus-motores"),
+                    color("color-motores-enemigos", "general.motores-enemigos"),
+                    color("color-motores-rojos", "general.motores-de-los-rojos"),
+                    color("color-casco", "general.nave-bajo-la-cubierta"),
                     barra(
                         (
                             "giro-turbinas",
-                            "Ship turbine speed",
-                            "turns per minute",
-                            "How fast the intakes of the Daga and the Tridente spin. At 0 they stand still.",
+                            "general.giro-de-la-turbina",
+                            "general.vueltas-por-minuto",
+                            "general.lo-rapido-que-giran",
                         ),
                         [0.0, 120.0],
                         1.0,
                     ),
-                    color("color-turbinas", "Ship turbine fire"),
+                    color("color-turbinas", "general.fuego-de-la-turbina"),
                     barra(
                         (
                             "fuego-turbinas",
-                            "Turbine fire intensity",
+                            "general.intensidad-del-fuego",
                             "%",
-                            "How bright the fire inside the turbine is. At 0 it is out.",
+                            "general.lo-que-brilla-el-fuego",
                         ),
                         [0.0, 100.0],
                         5.0,
@@ -1919,35 +1969,35 @@ pub const SECCIONES: &[Seccion] = &[
                     con(
                         (
                             "ventanas",
-                            "Windows",
+                            "general.ventanas",
                             "",
-                            "Those of buildings and Towers, and the lights on the sides of command ships. Mixed: some of each. Line: thin, all the way around. Glass: a wide band with a bright edge. Broken line: a long stroke and a short one.",
+                            "general.las-de-los-edificios",
                         ),
                         Control::Lista(&[
-                            ("Mezcladas", "Mixed"),
-                            ("Continua", "Line"),
-                            ("Ventanal", "Glass"),
-                            ("Corte", "Broken line"),
+                            ("Mezcladas", "general.mezcladas"),
+                            ("Continua", "general.linea"),
+                            ("Ventanal", "general.ventanal"),
+                            ("Corte", "general.linea-con-corte"),
                         ]),
                     ),
                     barra(
                         (
                             "grosor-ventanas",
-                            "Window line width",
+                            "general.grosor-de-la-linea",
                             "%",
-                            "How thick the light line of the windows is.",
+                            "general.lo-gruesa",
                         ),
                         [25.0, 200.0],
                         5.0,
                     ),
-                    color("color-ventanas", "Lower windows"),
-                    color("color-ventanas-altas", "Upper windows"),
+                    color("color-ventanas", "general.ventanas-de-abajo"),
+                    color("color-ventanas-altas", "general.ventanas-de-arriba"),
                     barra(
                         (
                             "estrellas",
-                            "Stars",
+                            "general.estrellas",
                             "",
-                            "How many there are in the sky. At 0 there are none.",
+                            "general.cuantas-hay-en-el-cielo",
                         ),
                         [0.0, 5000.0],
                         100.0,
@@ -1955,18 +2005,18 @@ pub const SECCIONES: &[Seccion] = &[
                     con(
                         (
                             "flota",
-                            "Distant fleet",
+                            "general.flota-lejana",
                             "",
-                            "The ships of the other levels, far away. Those you have beaten are wrecked. Only for show.",
+                            "general.las-naves-de-los-demas",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "distancia-flota",
-                            "Fleet distance",
-                            "metres",
-                            "From your target to each of them. A cell is 5 metres.",
+                            "general.distancia-de-la-flota",
+                            "general.metros",
+                            "general.de-tu-objetivo",
                         ),
                         [500.0, 10000.0],
                         100.0,
@@ -1974,83 +2024,78 @@ pub const SECCIONES: &[Seccion] = &[
                 ],
             },
             Pagina {
-                nombre: "Ending",
+                nombre: "paginas.final",
                 foto: None,
                 ajustes: &[
                     con(
                         (
                             "secuencia",
-                            "Ending sequence",
+                            "general.escena-final",
                             "",
-                            "Beating a level shows the ship blow up, and you set course for the next one. Off, a countdown.",
+                            "general.al-superar-un-nivel",
                         ),
                         Control::Interruptor,
                     ),
                     con(
                         (
                             "escena-final",
-                            "Which ending sequence",
+                            "general.cual-de-ellas",
                             "",
-                            "Random: a different one from the last. Overtake: the camera looks back. Flyby: camera cuts, like in a film. Dive: seen from above. Keel: seen from below.",
+                            "general.al-azar-distinta",
                         ),
                         Control::Lista(&[
-                            ("Aleatoria", "Random"),
-                            ("Adelanto", "Overtake"),
-                            ("Cruce", "Flyby"),
-                            ("Picado", "Dive"),
-                            ("Quilla", "Keel"),
+                            ("Aleatoria", "setup.al-azar"),
+                            ("Adelanto", "general.adelanto"),
+                            ("Cruce", "general.cruce"),
+                            ("Picado", "general.picado"),
+                            ("Quilla", "general.quilla"),
                         ]),
                     ),
                     con(
                         (
                             "escena-final-mechas",
-                            "Ending sequence of the mechas",
+                            "general.escena-final-de-los-mechas",
                             "",
-                            "Liftoff: it turns round to watch the blast. Shock wave: the blast sends it tumbling. Drill: it climbs spinning. Overboard: it dives under the hull.",
+                            "general.despegue-se-vuelve-a-ver",
                         ),
                         Control::Lista(&[
-                            ("Aleatoria", "Random"),
-                            ("Despegue", "Liftoff"),
-                            ("Onda", "Shock wave"),
-                            ("Barrena", "Drill"),
-                            ("Borda", "Overboard"),
+                            ("Aleatoria", "setup.al-azar"),
+                            ("Despegue", "general.despegue"),
+                            ("Onda", "general.onda"),
+                            ("Barrena", "general.barrena"),
+                            ("Borda", "general.borda"),
                         ]),
                     ),
                 ],
             },
             Pagina {
                 // En los dos idiomas, para encontrarla sin entender el que está puesto.
-                nombre: "Language · Idioma",
+                nombre: "paginas.idioma-language",
                 foto: None,
                 ajustes: &[con(
-                    (
-                        "idioma",
-                        "Language",
-                        "",
-                        "The language of everything you read in the game. It changes right away; save it to start like this.",
-                    ),
-                    Control::Lista(&[("Inglés", "English"), ("Español", "Español")]),
+                    ("idioma", "general.idioma", "", "general.el-idioma-de-todo"),
+                    Control::Idioma,
                 )],
             },
             Pagina {
-                nombre: "Around the ship",
+                nombre: "paginas.alrededor-de-la-nave",
                 foto: None,
                 ajustes: &[
                     con(
                         (
                             "vuelo-libre",
-                            "Fly around the ship",
+                            "general.volar-alrededor",
                             "",
-                            "On, you can leave the deck and fly around the whole command ship, underneath too. Off, you stay above the deck.",
+                            "general.encendido-se-puede-salir",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "margen-vuelo",
-                            "Space around it",
-                            "cells",
-                            "How far from the ship you can go, on every side.",
+                            "general.espacio-alrededor",
+                            "enemigos.huecos",
+                            "general.lo-que-se-puede-alejar",
                         ),
                         [10.0, 100.0],
                         5.0,
@@ -2058,18 +2103,18 @@ pub const SECCIONES: &[Seccion] = &[
                     con(
                         (
                             "gravedad-casco",
-                            "The hull is always down",
+                            "general.el-casco-siempre-abajo",
                             "",
-                            "On, outside the deck down is always the nearest part of the ship, for you and for everybody else. Off, down is always the same.",
+                            "general.encendido-por-fuera",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "giro-gravedad",
-                            "Turn around the edges",
-                            "degrees/s",
-                            "How fast you turn, at most, when you go from one side of the ship to another.",
+                            "general.giro-en-los-bordes",
+                            "corbetas.grados-s",
+                            "general.lo-rapido-que-se-gira",
                         ),
                         [30.0, 360.0],
                         10.0,
@@ -2077,9 +2122,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "puntos-fuera",
-                            "Points on the hull",
+                            "general.puntos-en-el-casco",
                             "",
-                            "Strategic points on the sides and the belly of the ship, besides the four on the deck. At 0 there are none.",
+                            "general.puntos-estrategicos",
                         ),
                         [0.0, 4.0],
                         1.0,
@@ -2087,9 +2132,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "torres-fuera",
-                            "Towers on the hull",
+                            "general.torres-en-el-casco",
                             "",
-                            "Towers standing on the sides and the belly, besides those of the deck. Where the deck has none, there are none here either.",
+                            "general.torres-de-pie-sobre",
                         ),
                         [0.0, 20.0],
                         1.0,
@@ -2097,9 +2142,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "cazas-fuera",
-                            "Fighters outside",
-                            "% of the fighters",
-                            "How many of the fighters of the level fly around the hull instead of over the deck.",
+                            "general.cazas-por-fuera",
+                            "general.de-los-cazas",
+                            "general.cuantos-de-los-cazas",
                         ),
                         [0.0, 100.0],
                         10.0,
@@ -2107,9 +2152,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "helicopteros-fuera",
-                            "Hovercraft outside",
-                            "% of the hovercraft",
-                            "How many of the hovercraft of the level fly around the hull instead of over the deck.",
+                            "general.aerodeslizadores-por-fuera",
+                            "general.de-los-aerodeslizadores",
+                            "general.cuantos-de-los-aerodeslizadores",
                         ),
                         [0.0, 100.0],
                         10.0,
@@ -2117,9 +2162,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "tanques-fuera",
-                            "Mechas on the hull",
-                            "% of the mechas",
-                            "How many of the mechas of the level walk on the sides and the belly of the ship.",
+                            "general.mechas-por-el-casco",
+                            "general.de-los-mechas",
+                            "general.cuantos-de-los-mechas",
                         ),
                         [0.0, 100.0],
                         10.0,
@@ -2127,9 +2172,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "ligeros-fuera",
-                            "Light mechas on the hull",
-                            "% of the light mechas",
-                            "How many of the light mechas of the level walk on the sides and the belly of the ship.",
+                            "general.mechas-ligeros-por-el-casco",
+                            "general.de-los-mechas-ligeros",
+                            "general.cuantos-de-los-mechas-ligeros",
                         ),
                         [0.0, 100.0],
                         10.0,
@@ -2137,9 +2182,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "bipedos-fuera",
-                            "Biped tanks on the hull",
-                            "% of the biped tanks",
-                            "How many of the biped tanks of the level walk on the sides and the belly of the ship.",
+                            "general.tanques-bipedos-por-el-casco",
+                            "general.de-los-tanques-bipedos",
+                            "general.cuantos-de-los-tanques-bipedos",
                         ),
                         [0.0, 100.0],
                         10.0,
@@ -2147,9 +2192,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "acorazados-fuera",
-                            "Heavy bipeds on the hull",
-                            "% of the heavy bipeds",
-                            "How many of the heavy bipeds of the level walk on the sides and the belly of the ship.",
+                            "general.bipedos-pesados-por-el-casco",
+                            "general.de-los-bipedos-pesados",
+                            "general.cuantos-de-los-bipedos-pesados",
                         ),
                         [0.0, 100.0],
                         10.0,
@@ -2157,18 +2202,18 @@ pub const SECCIONES: &[Seccion] = &[
                     con(
                         (
                             "laberinto",
-                            "Maze on the deck",
+                            "general.laberinto-en-la-cubierta",
                             "",
-                            "On, the deck has the walls and buildings of the maps. Off, only a few constructions of the ship itself.",
+                            "general.encendido-la-cubierta-lleva",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "construcciones",
-                            "Constructions on the deck",
+                            "general.construcciones-en-la-cubierta",
                             "",
-                            "Small groups plated like the ship. They need the maze switched off.",
+                            "general.grupos-pequenos-de-la-misma",
                         ),
                         [0.0, 24.0],
                         1.0,
@@ -2176,9 +2221,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "construcciones-casco",
-                            "Constructions on the hull",
+                            "general.construcciones-en-el-casco",
                             "",
-                            "Small groups plated like the ship, all over the sides and the belly.",
+                            "general.grupos-pequenos-de-la-misma-chapa",
                         ),
                         [0.0, 60.0],
                         1.0,
@@ -2186,17 +2231,17 @@ pub const SECCIONES: &[Seccion] = &[
                 ],
             },
             Pagina {
-                nombre: "Damage effects",
+                nombre: "paginas.efectos-de-dano",
                 foto: None,
                 ajustes: &[
-                    color("color-chispas", "Sparks"),
-                    color("color-humo", "Smoke"),
+                    color("color-chispas", "naves.chispas"),
+                    color("color-humo", "general.humo"),
                     barra(
                         (
                             "cantidad-chispas",
-                            "Amount of sparks",
+                            "general.cantidad-de-chispas",
                             "%",
-                            "How many sparks fly from the places that have been hit, on everybody. At 0 there are none.",
+                            "general.cuantas-chispas-saltan",
                         ),
                         [0.0, 100.0],
                         5.0,
@@ -2204,9 +2249,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "cantidad-humo",
-                            "Amount of smoke",
+                            "general.cantidad-de-humo",
                             "%",
-                            "How much smoke the damaged ones give off. At 0 there is none.",
+                            "general.cuanto-humo-echan",
                         ),
                         [0.0, 100.0],
                         5.0,
@@ -2216,26 +2261,26 @@ pub const SECCIONES: &[Seccion] = &[
         ],
     },
     Seccion {
-        nombre: "CHEATS",
+        nombre: "paginas.trucos",
         paginas: &[Pagina {
-            nombre: "Cheats",
+            nombre: "paginas.trucos-cheats",
             foto: None,
             ajustes: &[
                 con(
                     (
                         "godMode",
-                        "God mode",
+                        "trucos.modo-dios",
                         "",
-                        "Nothing takes plates or lives away. Hovercraft still slow you down.",
+                        "trucos.nada-te-quita-placas",
                     ),
                     Control::Interruptor,
                 ),
                 con(
                     (
                         "noReload",
-                        "No reload",
+                        "trucos.sin-recarga",
                         "",
-                        "Shooting doesn't use up the bar of any weapon.",
+                        "trucos.disparar-no-gasta-la-barra",
                     ),
                     Control::Interruptor,
                 ),
@@ -2243,7 +2288,7 @@ pub const SECCIONES: &[Seccion] = &[
         }],
     },
     Seccion {
-        nombre: "SHIPS",
+        nombre: "hangar.naves",
         paginas: &[
             nave!("Arrow", "arrow"),
             nave!("Claw", "claw"),
@@ -2255,7 +2300,7 @@ pub const SECCIONES: &[Seccion] = &[
         ],
     },
     Seccion {
-        nombre: "MECHAS",
+        nombre: "hangar.mechas",
         paginas: &[
             mecha!("Bullhorn", "bullhorn"),
             mecha!("Bruiser", "bruiser"),
@@ -2264,24 +2309,24 @@ pub const SECCIONES: &[Seccion] = &[
         ],
     },
     Seccion {
-        nombre: "ENEMIES",
+        nombre: "setup.enemigos",
         paginas: &[
             Pagina {
-                nombre: "Hovercraft",
+                nombre: "setup.aerodeslizadores",
                 foto: Some("modelo-helicopteros"),
                 ajustes: combate!(
                     "helicopteros",
                     [
                         barra(
-                            ("dureza-helicopteros", "Toughness", "", DUREZA),
+                            ("dureza-helicopteros", "enemigos.dureza", "", DUREZA),
                             [1.0, 50.0],
                             1.0,
                         ),
                         barra(
                             (
                                 "espera-helicopteros",
-                                "Time between shots",
-                                "seconds",
+                                "enemigos.tiempo-entre-disparos",
+                                "enemigos.segundos",
                                 ESPERA,
                             ),
                             [0.2, 60.0],
@@ -2290,9 +2335,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "atacantes-helicopteros",
-                                "Shooting at once",
-                                "hovercraft",
-                                "How many hovercraft can shoot at you at the same time. The others wait for their turn.",
+                                "enemigos.disparan-a-la-vez",
+                                "enemigos.aerodeslizadores",
+                                "enemigos.cuantos-aerodeslizadores",
                             ),
                             [0.0, 300.0],
                             1.0,
@@ -2302,57 +2347,81 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "multiplicador-helicopteros",
-                                "Multiplier",
+                                "enemigos.multiplicador",
                                 "%",
                                 MULTIPLICADOR,
                             ),
                             [0.0, 300.0],
                             10.0,
                         ),
-                        barra(("helicopteros", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        barra(
+                            ("helicopteros", "enemigos.cuantos", "", CUANTOS),
+                            [0.0, 50.0],
+                            1.0
+                        ),
                         rapidez(
-                            ("lentitud-helicopteros", "Speed", "% of the base", RAPIDEZ),
+                            (
+                                "lentitud-helicopteros",
+                                "hangar.velocidad",
+                                "enemigos.de-la-base",
+                                RAPIDEZ
+                            ),
                             90.0,
                         ),
                         rapidez(
                             (
                                 "lentitud-huida",
-                                "Escape speed",
-                                "% of the base",
-                                "How fast they run away to hide when you shoot at them.",
+                                "enemigos.velocidad-de-huida",
+                                "enemigos.de-la-base",
+                                "enemigos.lo-rapido-que-huyen",
                             ),
                             90.0,
                         ),
                         barra(
-                            ("vision-helicopteros", "Sight", "cells", VISION),
+                            (
+                                "vision-helicopteros",
+                                "enemigos.vista",
+                                "enemigos.huecos",
+                                VISION
+                            ),
                             [1.0, 50.0],
                             1.0,
                         ),
                         ALERTA,
                         SEPARACION,
-                        color("color-helicopteros", "Colour"),
+                        color("color-helicopteros", "enemigos.color"),
                         con(
-                            ("modelo-helicopteros", "Model", "", "Both behave the same."),
+                            (
+                                "modelo-helicopteros",
+                                "enemigos.modelo",
+                                "",
+                                "enemigos.los-dos-se-comportan-igual"
+                            ),
                             Control::Modelo(aerodeslizadores),
                         ),
-                        color("color-cobra", "Cobra hull"),
-                        color("color-libelula", "Libelula hull"),
+                        color("color-cobra", "enemigos.casco-de-la-cobra"),
+                        color("color-libelula", "enemigos.casco-de-la-libelula"),
                     ]
                 ),
             },
             Pagina {
-                nombre: "Mechas",
+                nombre: "setup.mechas",
                 foto: Some("tanques"),
                 ajustes: combate!(
                     "tanques",
                     [
                         barra(
-                            ("dureza-tanques", "Toughness", "", DUREZA),
+                            ("dureza-tanques", "enemigos.dureza", "", DUREZA),
                             [1.0, 50.0],
                             1.0,
                         ),
                         barra(
-                            ("espera-tanques", "Time between shots", "seconds", ESPERA),
+                            (
+                                "espera-tanques",
+                                "enemigos.tiempo-entre-disparos",
+                                "enemigos.segundos",
+                                ESPERA
+                            ),
                             [0.2, 60.0],
                             0.2,
                         ),
@@ -2360,21 +2429,35 @@ pub const SECCIONES: &[Seccion] = &[
                     ],
                     [
                         barra(
-                            ("multiplicador-tanques", "Multiplier", "%", MULTIPLICADOR),
+                            (
+                                "multiplicador-tanques",
+                                "enemigos.multiplicador",
+                                "%",
+                                MULTIPLICADOR
+                            ),
                             [0.0, 300.0],
                             10.0,
                         ),
-                        barra(("tanques", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        barra(
+                            ("tanques", "enemigos.cuantos", "", CUANTOS),
+                            [0.0, 50.0],
+                            1.0
+                        ),
                         rapidez(
-                            ("lentitud-tanques", "Speed", "% of the base", RAPIDEZ),
+                            (
+                                "lentitud-tanques",
+                                "hangar.velocidad",
+                                "enemigos.de-la-base",
+                                RAPIDEZ
+                            ),
                             90.0,
                         ),
                         barra(
                             (
                                 "zona-tanques",
-                                "Patrol area",
-                                "cells",
-                                "Each mecha patrols this far around the place where it starts.",
+                                "enemigos.zona-de-patrulla",
+                                "enemigos.huecos",
+                                "enemigos.hasta-donde-patrulla-cada-mecha",
                             ),
                             [1.0, 20.0],
                             1.0,
@@ -2382,9 +2465,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "maniobra-tanques",
-                                "Time between moves",
-                                "seconds",
-                                "How often it climbs a wall or jumps, more or less.",
+                                "enemigos.tiempo-entre-maniobras",
+                                "enemigos.segundos",
+                                "enemigos.cada-cuanto-trepa",
                             ),
                             [1.0, 60.0],
                             1.0,
@@ -2392,9 +2475,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "trepa-tanques",
-                                "Climbing speed",
-                                "cells per second",
-                                "How fast it climbs the buildings. While it climbs, it cannot shoot. With 0 it does not climb.",
+                                "enemigos.velocidad-al-trepar",
+                                "naves.huecos-por-segundo",
+                                "enemigos.lo-rapido-que-trepa",
                             ),
                             [0.0, 8.0],
                             0.2,
@@ -2402,9 +2485,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "salto-tanques",
-                                "Jump length",
-                                "cells",
-                                "How far its jumps reach. With less than 2 it does not jump.",
+                                "enemigos.largo-del-salto",
+                                "enemigos.huecos",
+                                "enemigos.hasta-donde-llegan-sus-saltos",
                             ),
                             [0.0, 15.0],
                             1.0,
@@ -2412,68 +2495,92 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "alto-salto-tanques",
-                                "Jump height",
-                                "cells",
-                                "How much higher than where it stands it can land.",
+                                "naves.alto-del-salto",
+                                "enemigos.huecos",
+                                "enemigos.cuanto-mas-arriba-de-donde",
                             ),
                             [0.0, 10.0],
                             0.5,
                         ),
                         barra(
-                            ("vision-tanques", "Sight", "cells", VISION),
+                            (
+                                "vision-tanques",
+                                "enemigos.vista",
+                                "enemigos.huecos",
+                                VISION
+                            ),
                             [1.0, 50.0],
                             1.0,
                         ),
                         ALERTA,
                         SEPARACION,
-                        color("color-tanques", "Colour"),
+                        color("color-tanques", "enemigos.color"),
                     ]
                 ),
             },
             Pagina {
-                nombre: "Light mechas",
+                nombre: "setup.mechas-ligeros",
                 foto: Some("ligeros"),
                 ajustes: combate!(
                     "ligeros",
                     [
                         barra(
-                            ("dureza-ligeros", "Toughness", "", DUREZA),
+                            ("dureza-ligeros", "enemigos.dureza", "", DUREZA),
                             [1.0, 50.0],
                             1.0,
                         ),
                         barra(
                             (
                                 "fuerza-ligeros",
-                                "Damage strength",
+                                "enemigos.fuerza-del-dano",
                                 "%",
-                                "How much of the damage of its weapons it really does, to your life and to your shield. At 60, each shot does 40 % less than the same one of a mecha.",
+                                "enemigos.cuanto-del-dano",
                             ),
                             [0.0, 300.0],
                             5.0,
                         ),
                         barra(
-                            ("espera-ligeros", "Time between shots", "seconds", ESPERA),
+                            (
+                                "espera-ligeros",
+                                "enemigos.tiempo-entre-disparos",
+                                "enemigos.segundos",
+                                ESPERA
+                            ),
                             [0.2, 60.0],
                             0.2,
                         )
                     ],
                     [
                         barra(
-                            ("multiplicador-ligeros", "Multiplier", "%", MULTIPLICADOR),
+                            (
+                                "multiplicador-ligeros",
+                                "enemigos.multiplicador",
+                                "%",
+                                MULTIPLICADOR
+                            ),
                             [0.0, 300.0],
                             10.0,
                         ),
-                        barra(("ligeros", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        barra(
+                            ("ligeros", "enemigos.cuantos", "", CUANTOS),
+                            [0.0, 50.0],
+                            1.0
+                        ),
                         rapidez(
-                            ("lentitud-ligeros", "Speed", "% of the base", RAPIDEZ),
+                            (
+                                "lentitud-ligeros",
+                                "hangar.velocidad",
+                                "enemigos.de-la-base",
+                                RAPIDEZ
+                            ),
                             90.0,
                         ),
                         barra(
                             (
                                 "zona-ligeros",
-                                "Patrol area",
-                                "cells",
-                                "Each mecha patrols this far around the place where it starts.",
+                                "enemigos.zona-de-patrulla",
+                                "enemigos.huecos",
+                                "enemigos.hasta-donde-patrulla-cada-mecha",
                             ),
                             [1.0, 20.0],
                             1.0,
@@ -2481,9 +2588,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "maniobra-ligeros",
-                                "Time between moves",
-                                "seconds",
-                                "How often it climbs a wall or jumps, more or less.",
+                                "enemigos.tiempo-entre-maniobras",
+                                "enemigos.segundos",
+                                "enemigos.cada-cuanto-trepa",
                             ),
                             [1.0, 60.0],
                             1.0,
@@ -2491,9 +2598,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "trepa-ligeros",
-                                "Climbing speed",
-                                "cells per second",
-                                "How fast it climbs the buildings. While it climbs, it cannot shoot. With 0 it does not climb.",
+                                "enemigos.velocidad-al-trepar",
+                                "naves.huecos-por-segundo",
+                                "enemigos.lo-rapido-que-trepa",
                             ),
                             [0.0, 8.0],
                             0.2,
@@ -2501,9 +2608,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "salto-ligeros",
-                                "Jump length",
-                                "cells",
-                                "How far its jumps reach. With less than 2 it does not jump.",
+                                "enemigos.largo-del-salto",
+                                "enemigos.huecos",
+                                "enemigos.hasta-donde-llegan-sus-saltos",
                             ),
                             [0.0, 15.0],
                             1.0,
@@ -2511,41 +2618,46 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "alto-salto-ligeros",
-                                "Jump height",
-                                "cells",
-                                "How much higher than where it stands it can land.",
+                                "naves.alto-del-salto",
+                                "enemigos.huecos",
+                                "enemigos.cuanto-mas-arriba-de-donde",
                             ),
                             [0.0, 10.0],
                             0.5,
                         ),
                         barra(
-                            ("vision-ligeros", "Sight", "cells", VISION),
+                            (
+                                "vision-ligeros",
+                                "enemigos.vista",
+                                "enemigos.huecos",
+                                VISION
+                            ),
                             [1.0, 50.0],
                             1.0,
                         ),
                         ALERTA,
                         SEPARACION,
-                        color("color-ligeros", "Colour"),
+                        color("color-ligeros", "enemigos.color"),
                     ]
                 ),
             },
             Pagina {
-                nombre: "Biped tanks",
+                nombre: "setup.tanques-bipedos",
                 foto: Some("bipedos"),
                 ajustes: combate!(
                     "bipedos",
                     [
                         barra(
-                            ("dureza-bipedos", "Toughness", "", DUREZA),
+                            ("dureza-bipedos", "enemigos.dureza", "", DUREZA),
                             [1.0, 50.0],
                             1.0,
                         ),
                         barra(
                             (
                                 "fuerza-bipedos",
-                                "Damage strength",
+                                "enemigos.fuerza-del-dano",
                                 "%",
-                                "How much of the damage of its weapons it really does, to your life and to your shield. At 100, all of it.",
+                                "enemigos.cuanto-del-dano-de",
                             ),
                             [0.0, 300.0],
                             5.0,
@@ -2553,24 +2665,32 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "espera-bipedos",
-                                "Time between shots",
-                                "seconds",
+                                "enemigos.tiempo-entre-disparos",
+                                "enemigos.segundos",
                                 ESPERA_DE_TANQUE
                             ),
                             [0.2, 60.0],
                             0.2,
                         ),
-                        con(("arma-rafaga-bipedos", "Burst", "", RAFAGA), Control::Armas,),
+                        con(
+                            ("arma-rafaga-bipedos", "armeria.rafaga", "", RAFAGA),
+                            Control::Armas,
+                        ),
                         barra(
-                            ("rafaga-bipedos", "Shots per burst", "", TIROS_DE_RAFAGA),
+                            (
+                                "rafaga-bipedos",
+                                "enemigos.disparos-por-rafaga",
+                                "",
+                                TIROS_DE_RAFAGA
+                            ),
                             [1.0, 12.0],
                             1.0,
                         ),
                         barra(
                             (
                                 "ritmo-rafaga-bipedos",
-                                "Between two of them",
-                                "seconds",
+                                "enemigos.entre-dos-de-ellos",
+                                "enemigos.segundos",
                                 RITMO_DE_RAFAGA
                             ),
                             [0.05, 2.0],
@@ -2579,21 +2699,35 @@ pub const SECCIONES: &[Seccion] = &[
                     ],
                     [
                         barra(
-                            ("multiplicador-bipedos", "Multiplier", "%", MULTIPLICADOR),
+                            (
+                                "multiplicador-bipedos",
+                                "enemigos.multiplicador",
+                                "%",
+                                MULTIPLICADOR
+                            ),
                             [0.0, 300.0],
                             10.0,
                         ),
-                        barra(("bipedos", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        barra(
+                            ("bipedos", "enemigos.cuantos", "", CUANTOS),
+                            [0.0, 50.0],
+                            1.0
+                        ),
                         rapidez(
-                            ("lentitud-bipedos", "Speed", "% of the base", RAPIDEZ),
+                            (
+                                "lentitud-bipedos",
+                                "hangar.velocidad",
+                                "enemigos.de-la-base",
+                                RAPIDEZ
+                            ),
                             90.0,
                         ),
                         barra(
                             (
                                 "zona-bipedos",
-                                "Patrol area",
-                                "cells",
-                                "Each tank patrols this far around the place where it starts.",
+                                "enemigos.zona-de-patrulla",
+                                "enemigos.huecos",
+                                "enemigos.cada-tanque-patrulla-hasta",
                             ),
                             [1.0, 20.0],
                             1.0,
@@ -2601,9 +2735,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "maniobra-bipedos",
-                                "Time between moves",
-                                "seconds",
-                                "How often it climbs a wall or jumps, more or less.",
+                                "enemigos.tiempo-entre-maniobras",
+                                "enemigos.segundos",
+                                "enemigos.cada-cuanto-trepa",
                             ),
                             [1.0, 60.0],
                             1.0,
@@ -2611,9 +2745,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "trepa-bipedos",
-                                "Climbing speed",
-                                "cells per second",
-                                "How fast it climbs the buildings. While it climbs, it cannot shoot. With 0 it does not climb.",
+                                "enemigos.velocidad-al-trepar",
+                                "naves.huecos-por-segundo",
+                                "enemigos.lo-rapido-que-trepa",
                             ),
                             [0.0, 8.0],
                             0.2,
@@ -2621,9 +2755,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "salto-bipedos",
-                                "Jump length",
-                                "cells",
-                                "How far its jumps reach. With less than 2 it does not jump.",
+                                "enemigos.largo-del-salto",
+                                "enemigos.huecos",
+                                "enemigos.hasta-donde-llegan-sus-saltos",
                             ),
                             [0.0, 15.0],
                             1.0,
@@ -2631,41 +2765,46 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "alto-salto-bipedos",
-                                "Jump height",
-                                "cells",
-                                "How much higher than where it stands it can land.",
+                                "naves.alto-del-salto",
+                                "enemigos.huecos",
+                                "enemigos.cuanto-mas-arriba-de-donde",
                             ),
                             [0.0, 10.0],
                             0.5,
                         ),
                         barra(
-                            ("vision-bipedos", "Sight", "cells", VISION),
+                            (
+                                "vision-bipedos",
+                                "enemigos.vista",
+                                "enemigos.huecos",
+                                VISION
+                            ),
                             [1.0, 50.0],
                             1.0,
                         ),
                         ALERTA,
                         SEPARACION,
-                        color("color-bipedos", "Colour"),
+                        color("color-bipedos", "enemigos.color"),
                     ]
                 ),
             },
             Pagina {
-                nombre: "Heavy bipeds",
+                nombre: "setup.bipedos-pesados",
                 foto: Some("acorazados"),
                 ajustes: combate!(
                     "acorazados",
                     [
                         barra(
-                            ("dureza-acorazados", "Toughness", "", DUREZA),
+                            ("dureza-acorazados", "enemigos.dureza", "", DUREZA),
                             [1.0, 50.0],
                             1.0,
                         ),
                         barra(
                             (
                                 "fuerza-acorazados",
-                                "Damage strength",
+                                "enemigos.fuerza-del-dano",
                                 "%",
-                                "How much of the damage of its weapons it really does, to your life and to your shield. At 100, all of it.",
+                                "enemigos.cuanto-del-dano-de",
                             ),
                             [0.0, 300.0],
                             5.0,
@@ -2673,27 +2812,32 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "espera-acorazados",
-                                "Time between shots",
-                                "seconds",
+                                "enemigos.tiempo-entre-disparos",
+                                "enemigos.segundos",
                                 ESPERA_DE_TANQUE
                             ),
                             [0.2, 60.0],
                             0.2,
                         ),
                         con(
-                            ("arma-rafaga-acorazados", "Burst", "", RAFAGA),
+                            ("arma-rafaga-acorazados", "armeria.rafaga", "", RAFAGA),
                             Control::Armas,
                         ),
                         barra(
-                            ("rafaga-acorazados", "Shots per burst", "", TIROS_DE_RAFAGA),
+                            (
+                                "rafaga-acorazados",
+                                "enemigos.disparos-por-rafaga",
+                                "",
+                                TIROS_DE_RAFAGA
+                            ),
                             [1.0, 12.0],
                             1.0,
                         ),
                         barra(
                             (
                                 "ritmo-rafaga-acorazados",
-                                "Between two of them",
-                                "seconds",
+                                "enemigos.entre-dos-de-ellos",
+                                "enemigos.segundos",
                                 RITMO_DE_RAFAGA
                             ),
                             [0.05, 2.0],
@@ -2702,21 +2846,35 @@ pub const SECCIONES: &[Seccion] = &[
                     ],
                     [
                         barra(
-                            ("multiplicador-acorazados", "Multiplier", "%", MULTIPLICADOR),
+                            (
+                                "multiplicador-acorazados",
+                                "enemigos.multiplicador",
+                                "%",
+                                MULTIPLICADOR
+                            ),
                             [0.0, 300.0],
                             10.0,
                         ),
-                        barra(("acorazados", "How many", "", CUANTOS), [0.0, 50.0], 1.0),
+                        barra(
+                            ("acorazados", "enemigos.cuantos", "", CUANTOS),
+                            [0.0, 50.0],
+                            1.0
+                        ),
                         rapidez(
-                            ("lentitud-acorazados", "Speed", "% of the base", RAPIDEZ),
+                            (
+                                "lentitud-acorazados",
+                                "hangar.velocidad",
+                                "enemigos.de-la-base",
+                                RAPIDEZ
+                            ),
                             90.0,
                         ),
                         barra(
                             (
                                 "zona-acorazados",
-                                "Patrol area",
-                                "cells",
-                                "Each tank patrols this far around the place where it starts.",
+                                "enemigos.zona-de-patrulla",
+                                "enemigos.huecos",
+                                "enemigos.cada-tanque-patrulla-hasta",
                             ),
                             [1.0, 20.0],
                             1.0,
@@ -2724,9 +2882,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "maniobra-acorazados",
-                                "Time between moves",
-                                "seconds",
-                                "How often it climbs a wall or jumps, more or less.",
+                                "enemigos.tiempo-entre-maniobras",
+                                "enemigos.segundos",
+                                "enemigos.cada-cuanto-trepa",
                             ),
                             [1.0, 60.0],
                             1.0,
@@ -2734,9 +2892,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "trepa-acorazados",
-                                "Climbing speed",
-                                "cells per second",
-                                "How fast it climbs the buildings. While it climbs, it cannot shoot. With 0 it does not climb.",
+                                "enemigos.velocidad-al-trepar",
+                                "naves.huecos-por-segundo",
+                                "enemigos.lo-rapido-que-trepa",
                             ),
                             [0.0, 8.0],
                             0.2,
@@ -2744,9 +2902,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "salto-acorazados",
-                                "Jump length",
-                                "cells",
-                                "How far its jumps reach. With less than 2 it does not jump.",
+                                "enemigos.largo-del-salto",
+                                "enemigos.huecos",
+                                "enemigos.hasta-donde-llegan-sus-saltos",
                             ),
                             [0.0, 15.0],
                             1.0,
@@ -2754,21 +2912,26 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "alto-salto-acorazados",
-                                "Jump height",
-                                "cells",
-                                "How much higher than where it stands it can land.",
+                                "naves.alto-del-salto",
+                                "enemigos.huecos",
+                                "enemigos.cuanto-mas-arriba-de-donde",
                             ),
                             [0.0, 10.0],
                             0.5,
                         ),
                         barra(
-                            ("vision-acorazados", "Sight", "cells", VISION),
+                            (
+                                "vision-acorazados",
+                                "enemigos.vista",
+                                "enemigos.huecos",
+                                VISION
+                            ),
                             [1.0, 50.0],
                             1.0,
                         ),
                         ALERTA,
                         SEPARACION,
-                        color("color-acorazados", "Colour"),
+                        color("color-acorazados", "enemigos.color"),
                     ]
                 ),
             },
@@ -2776,7 +2939,7 @@ pub const SECCIONES: &[Seccion] = &[
             caza!("Red Scorpion", "red-scorpion"),
             caza!("Aguijon", "aguijon"),
             Pagina {
-                nombre: "Towers",
+                nombre: "capitales.torres",
                 foto: Some("ortoedros"),
                 ajustes: combate!(
                     "ortoedros",
@@ -2784,9 +2947,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "dureza-ortoedros",
-                                "Toughness",
-                                "hits per plate",
-                                "Hits it takes to break each plate, however strong your shots are.",
+                                "enemigos.dureza",
+                                "enemigos.impactos-por-placa",
+                                "enemigos.los-impactos-que-cuesta-romper",
                             ),
                             [1.0, 50.0],
                             1.0,
@@ -2794,15 +2957,20 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "vida-canones",
-                                "Cannon life",
-                                "points",
-                                "Damage their cannon takes before breaking. Without it, the Tower can't do anything.",
+                                "enemigos.vida-del-canon",
+                                "enemigos.puntos",
+                                "enemigos.el-dano-que-aguanta",
                             ),
                             [1.0, 500.0],
                             1.0,
                         ),
                         barra(
-                            ("espera-ortoedros", "Time between shots", "seconds", ESPERA),
+                            (
+                                "espera-ortoedros",
+                                "enemigos.tiempo-entre-disparos",
+                                "enemigos.segundos",
+                                ESPERA
+                            ),
                             [0.2, 60.0],
                             0.2,
                         )
@@ -2811,9 +2979,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "ortoedros",
-                                "How many",
-                                "in every level",
-                                "They stand still, spread evenly along both sides of the ship.",
+                                "enemigos.cuantos",
+                                "enemigos.en-cada-nivel",
+                                "enemigos.estan-quietas-repartidas",
                             ),
                             [0.0, 10.0],
                             1.0,
@@ -2821,9 +2989,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "explosion-torres",
-                                "Tower blast",
-                                "times a mecha",
-                                "How much bigger the explosion of a Tower is than the one of a mecha.",
+                                "enemigos.explosion-de-la-torre",
+                                "corbetas.veces-un-mecha",
+                                "enemigos.cuanto-mayor-es-la-explosion",
                             ),
                             [1.0, 30.0],
                             1.0,
@@ -2831,9 +2999,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "trozos-torres",
-                                "Tower debris",
-                                "pieces",
-                                "Pieces that fly off when a Tower explodes. The fewer there are, the bigger they get.",
+                                "enemigos.trozos-de-la-torre",
+                                "corbetas.trozos",
+                                "enemigos.los-trozos-que-salen-volando",
                             ),
                             [0.0, 200.0],
                             5.0,
@@ -2841,9 +3009,9 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "explosion-canones",
-                                "Cannon blast",
-                                "times a mecha",
-                                "How much bigger the explosion of the cannon of a Tower is than the one of a mecha.",
+                                "enemigos.explosion-del-canon",
+                                "corbetas.veces-un-mecha",
+                                "enemigos.cuanto-mayor-es-la-explosion-del",
                             ),
                             [1.0, 30.0],
                             1.0,
@@ -2851,24 +3019,29 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "trozos-canones",
-                                "Cannon debris",
-                                "pieces",
-                                "Pieces that fly off when the cannon of a Tower breaks. The fewer there are, the bigger they get.",
+                                "enemigos.trozos-del-canon",
+                                "corbetas.trozos",
+                                "enemigos.los-trozos-que-salen-volando-al",
                             ),
                             [0.0, 200.0],
                             2.0,
                         ),
                         barra(
-                            ("vision-ortoedros", "Sight", "cells", VISION),
+                            (
+                                "vision-ortoedros",
+                                "enemigos.vista",
+                                "enemigos.huecos",
+                                VISION
+                            ),
                             [1.0, 100.0],
                             1.0,
                         ),
                         barra(
                             (
                                 "alcance-ortoedros",
-                                "Firing range",
-                                "cells",
-                                "How far they can shoot at you. They need to see you too.",
+                                "enemigos.alcance",
+                                "enemigos.huecos",
+                                "enemigos.desde-lo-lejos-que",
                             ),
                             [1.0, 100.0],
                             1.0,
@@ -2876,27 +3049,27 @@ pub const SECCIONES: &[Seccion] = &[
                         barra(
                             (
                                 "atras-ortoedros",
-                                "Parting shots",
-                                "seconds",
-                                "How long they can still shoot at you once you leave them behind.",
+                                "enemigos.al-dejarlas-atras",
+                                "enemigos.segundos",
+                                "enemigos.lo-que-aun-te-pueden",
                             ),
                             [0.0, 5.0],
                             0.1,
                         ),
-                        color("color-ortoedros", "Colour"),
+                        color("color-ortoedros", "enemigos.color"),
                     ]
                 ),
             },
             Pagina {
-                nombre: "Rocket towers",
+                nombre: "capitales.torres-de-cohetes",
                 foto: Some("lanzacohetes"),
                 ajustes: &[
                     barra(
                         (
                             "dureza-lanzacohetes",
-                            "Toughness",
-                            "hits per plate",
-                            "Hits it takes to break each plate, however strong your shots are.",
+                            "enemigos.dureza",
+                            "enemigos.impactos-por-placa",
+                            "enemigos.los-impactos-que-cuesta-romper",
                         ),
                         [1.0, 50.0],
                         1.0,
@@ -2904,9 +3077,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "vida-caja",
-                            "Launcher life",
-                            "points",
-                            "Damage its box of tubes takes before breaking. Without it, the tower can't fire any more.",
+                            "enemigos.vida-de-la-lanzadera",
+                            "enemigos.puntos",
+                            "enemigos.el-dano-que-aguanta-la",
                         ),
                         [1.0, 500.0],
                         1.0,
@@ -2914,9 +3087,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "escudo-lanzacohetes",
-                            "Shield",
-                            "points",
-                            "While it is up they lose no plates. It doesn't come back. With 0, they have none.",
+                            "hangar.escudo",
+                            "enemigos.puntos",
+                            "enemigos.mientras-esta-en-pie",
                         ),
                         [0.0, 200.0],
                         1.0,
@@ -2924,9 +3097,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "cohetes-salva",
-                            "Rockets per salvo",
-                            "each half",
-                            "How many it fires in a row with the top half of its tubes. Then it is the turn of the bottom half, while the other one reloads.",
+                            "enemigos.cohetes-por-salva",
+                            "enemigos.cada-mitad",
+                            "enemigos.los-que-lanza-seguidos",
                         ),
                         [1.0, 10.0],
                         1.0,
@@ -2934,9 +3107,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "ritmo-cohetes",
-                            "Time between rockets",
-                            "seconds",
-                            "The time between two rockets of the same salvo.",
+                            "corbetas.tiempo-entre-cohetes",
+                            "enemigos.segundos",
+                            "enemigos.el-tiempo-entre-dos-cohetes",
                         ),
                         [0.05, 2.0],
                         0.01,
@@ -2944,9 +3117,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "espera-lanzacohetes",
-                            "Reload time",
-                            "seconds",
-                            "How long each half of the tubes needs to reload once it is empty.",
+                            "enemigos.tiempo-de-recarga",
+                            "enemigos.segundos",
+                            "enemigos.lo-que-tarda-cada-mitad",
                         ),
                         [0.2, 60.0],
                         0.2,
@@ -2954,9 +3127,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "velocidad-cohetes",
-                            "Rocket speed",
-                            "cells per second",
-                            "They fly straight and don't follow you. Laser shots fly at 18.",
+                            "corbetas.velocidad-de-los-cohetes",
+                            "naves.huecos-por-segundo",
+                            "enemigos.van-rectos",
                         ),
                         [3.0, 30.0],
                         0.5,
@@ -2964,9 +3137,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "correccion-cohetes",
-                            "Aim correction",
+                            "enemigos.correccion-de-tiro",
                             "%",
-                            "How well they aim where you are going to be, turns included. At 0 % they aim where you are.",
+                            "enemigos.lo-bien-que-apuntan-adonde",
                         ),
                         [0.0, 100.0],
                         5.0,
@@ -2974,9 +3147,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "derribo-cohetes",
-                            "Shooting them down",
-                            "cells",
-                            "How close to a rocket one of your shots has to pass to bring it down. The corvettes' too. With 0 they can't be shot down.",
+                            "enemigos.derribar-los-cohetes",
+                            "enemigos.huecos",
+                            "enemigos.a-cuanto-de-un-cohete",
                         ),
                         [0.0, 1.0],
                         0.05,
@@ -2984,9 +3157,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "dano-lanzacohetes",
-                            "Damage",
-                            "per rocket",
-                            "Life each rocket takes from your ship when your shield is down.",
+                            "hangar.dano",
+                            "enemigos.por-cohete",
+                            "enemigos.la-vida-que-cada-cohete",
                         ),
                         [0.0, 20.0],
                         1.0,
@@ -2994,9 +3167,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "dano-rompescudos-lanzacohetes",
-                            "Shield damage",
-                            "per rocket",
-                            "What each rocket takes from your shield while it is up.",
+                            "enemigos.dano-al-escudo",
+                            "enemigos.por-cohete",
+                            "enemigos.lo-que-cada-cohete",
                         ),
                         [1.0, 50.0],
                         1.0,
@@ -3004,9 +3177,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "lanzacohetes",
-                            "How many",
-                            "in every level",
-                            "They stand still on both sides of the ship, between the Towers.",
+                            "enemigos.cuantos",
+                            "enemigos.en-cada-nivel",
+                            "enemigos.estan-quietas-a-los-dos",
                         ),
                         [0.0, 10.0],
                         1.0,
@@ -3014,24 +3187,29 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "lanzacohetes-fuera",
-                            "How many on the hull",
+                            "enemigos.cuantas-en-el-casco",
                             "",
-                            "Rocket towers on the sides and the belly, besides those of the deck. Where the deck has none, there are none here either.",
+                            "enemigos.torres-de-cohetes",
                         ),
                         [0.0, 20.0],
                         1.0,
                     ),
                     barra(
-                        ("vision-lanzacohetes", "Sight", "cells", VISION),
+                        (
+                            "vision-lanzacohetes",
+                            "enemigos.vista",
+                            "enemigos.huecos",
+                            VISION,
+                        ),
                         [1.0, 100.0],
                         1.0,
                     ),
                     barra(
                         (
                             "alcance-lanzacohetes",
-                            "Firing range",
-                            "cells",
-                            "How far they can shoot at you. They need to see you too.",
+                            "enemigos.alcance",
+                            "enemigos.huecos",
+                            "enemigos.desde-lo-lejos-que",
                         ),
                         [1.0, 100.0],
                         1.0,
@@ -3039,9 +3217,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "atras-lanzacohetes",
-                            "Parting shots",
-                            "seconds",
-                            "How long they can still shoot at you once you leave them behind.",
+                            "enemigos.al-dejarlas-atras",
+                            "enemigos.segundos",
+                            "enemigos.lo-que-aun-te-pueden",
                         ),
                         [0.0, 5.0],
                         0.1,
@@ -3049,9 +3227,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "explosion-lanzacohetes",
-                            "Tower blast",
-                            "times a mecha",
-                            "How much bigger the explosion of a rocket tower is than the one of a mecha.",
+                            "enemigos.explosion-de-la-torre",
+                            "corbetas.veces-un-mecha",
+                            "enemigos.cuanto-mayor-es-la-explosion-de",
                         ),
                         [1.0, 30.0],
                         1.0,
@@ -3059,9 +3237,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "trozos-lanzacohetes",
-                            "Tower debris",
-                            "pieces",
-                            "Pieces that fly off when a rocket tower explodes. The fewer there are, the bigger they get.",
+                            "enemigos.trozos-de-la-torre",
+                            "corbetas.trozos",
+                            "enemigos.los-trozos-que-salen-volando-al-explotar",
                         ),
                         [0.0, 200.0],
                         5.0,
@@ -3069,9 +3247,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "explosion-caja",
-                            "Launcher blast",
-                            "times a mecha",
-                            "How much bigger the explosion of its launcher is than the one of a mecha.",
+                            "enemigos.explosion-de-la-lanzadera",
+                            "corbetas.veces-un-mecha",
+                            "enemigos.cuanto-mayor-es-la-explosion-de-su",
                         ),
                         [1.0, 30.0],
                         1.0,
@@ -3079,35 +3257,35 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "trozos-caja",
-                            "Launcher debris",
-                            "pieces",
-                            "Pieces that fly off when a launcher breaks. The fewer there are, the bigger they get.",
+                            "enemigos.trozos-de-la-lanzadera",
+                            "corbetas.trozos",
+                            "enemigos.los-trozos-que-salen-volando-al-romperse",
                         ),
                         [0.0, 200.0],
                         2.0,
                     ),
-                    color("color-lanzacohetes", "Colour"),
+                    color("color-lanzacohetes", "enemigos.color"),
                 ],
             },
             Pagina {
-                nombre: "Hangars",
+                nombre: "paginas.hangares",
                 foto: None,
                 ajustes: &[
                     con(
                         (
                             "hangares",
-                            "Hangars on the deck",
+                            "enemigos.hangares-en-la-cubierta",
                             "",
-                            "Two on every deck: fighters and hovercraft come out of one, mechas out of the other. They need the maze switched off.",
+                            "enemigos.dos-en-cada-cubierta",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "reponer-cada",
-                            "Time per enemy",
-                            "seconds",
-                            "Every this many seconds, one of the enemies you have shot down comes back.",
+                            "enemigos.tiempo-por-enemigo",
+                            "enemigos.segundos",
+                            "enemigos.cada-tantos-segundos-vuelve-uno",
                         ),
                         [0.5, 120.0],
                         0.5,
@@ -3115,9 +3293,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "reponer-desde",
-                            "Reinforce below",
-                            "% of the enemies",
-                            "They start when fewer than these are left on the deck, and go on until all of them are back. At 0 they never come.",
+                            "enemigos.reponer-por-debajo",
+                            "enemigos.de-los-enemigos",
+                            "enemigos.empiezan-cuando-en-la-cubierta",
                         ),
                         [0.0, 100.0],
                         5.0,
@@ -3125,9 +3303,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "escudo-hangares",
-                            "Shield",
-                            "points",
-                            "Only your shield breaker wears it down. Until it falls, nothing else hurts them.",
+                            "hangar.escudo",
+                            "enemigos.puntos",
+                            "corbetas.solo-lo-gasta-tu-rompescudos",
                         ),
                         [0.0, 1000.0],
                         10.0,
@@ -3135,9 +3313,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "vida-hangares",
-                            "Life",
-                            "points",
-                            "Damage they take once the shield is down. A destroyed hangar brings nobody back.",
+                            "hangar.vida",
+                            "enemigos.puntos",
+                            "enemigos.el-dano-que-aguantan",
                         ),
                         [1.0, 1000.0],
                         1.0,
@@ -3145,9 +3323,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "explosion-hangares",
-                            "Hangar blast",
-                            "times a mecha",
-                            "How much bigger the explosion of a hangar is than the one of a mecha.",
+                            "enemigos.explosion-del-hangar",
+                            "corbetas.veces-un-mecha",
+                            "enemigos.las-veces-que-la-explosion",
                         ),
                         [1.0, 30.0],
                         1.0,
@@ -3155,40 +3333,40 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "trozos-hangares",
-                            "Hangar debris",
-                            "pieces",
-                            "Pieces that fly off when a hangar explodes. The fewer there are, the bigger they get.",
+                            "enemigos.trozos-del-hangar",
+                            "corbetas.trozos",
+                            "enemigos.los-trozos-que-saltan",
                         ),
                         [0.0, 200.0],
                         5.0,
                     ),
-                    color("color-hangares", "Door colour"),
+                    color("color-hangares", "enemigos.color-de-la-puerta"),
                 ],
             },
         ],
     },
     Seccion {
-        nombre: "ENEMY CORVETTES",
+        nombre: "setup.corbetas-enemigas",
         paginas: &[
             Pagina {
-                nombre: "All corvettes",
+                nombre: "paginas.todas-las-corbetas",
                 foto: Some("corbetas"),
                 ajustes: &[
                     con(
                         (
                             "corbetas",
-                            "Escort corvettes",
+                            "corbetas.corbetas-de-escolta",
                             "",
-                            "Two escort ships, one on each side of every capital ship. They need free flight around the ship.",
+                            "corbetas.dos-naves-de-escolta",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "activar-corbetas",
-                            "They attack after",
-                            "% of the deck points",
-                            "They stay still until you destroy this share of the strategic points on the deck. Of the four there are, 60 % means three.",
+                            "corbetas.atacan-despues",
+                            "corbetas.de-los-puntos",
+                            "corbetas.no-se-mueven-hasta",
                         ),
                         [0.0, 100.0],
                         5.0,
@@ -3196,36 +3374,36 @@ pub const SECCIONES: &[Seccion] = &[
                     con(
                         (
                             "despiertan-corbetas",
-                            "Wake up if attacked",
+                            "corbetas.despiertan-si-las-atacas",
                             "",
-                            "A corvette you attack before then goes after you at once.",
+                            "corbetas.la-corbeta-que-ataques-antes",
                         ),
                         Control::Interruptor,
                     ),
                     con(
                         (
                             "modelo-corbeta-izquierda",
-                            "Left corvette",
+                            "corbetas.corbeta-izquierda",
                             "",
-                            "Which of the eight models escorts the left side. Random: a different one every time.",
+                            "corbetas.cual-de-los-ocho-modelos",
                         ),
                         CORBETAS,
                     ),
                     con(
                         (
                             "modelo-corbeta-derecha",
-                            "Right corvette",
+                            "corbetas.corbeta-derecha",
                             "",
-                            "Which of the eight models escorts the right side.",
+                            "corbetas.cual-de-los-ocho-modelos-escolta",
                         ),
                         CORBETAS,
                     ),
                     barra(
                         (
                             "altura-corbetas",
-                            "Hunting height",
-                            "% of the ceiling",
-                            "The highest they go over the capital ship when they hunt you, compared to the highest you can fly.",
+                            "corbetas.altura-de-caza",
+                            "corbetas.del-techo",
+                            "corbetas.lo-mas-alto-que-suben",
                         ),
                         [20.0, 100.0],
                         5.0,
@@ -3233,9 +3411,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "encima-corbetas",
-                            "Height above you",
-                            "cells",
-                            "How far above you they fly, never higher than their hunting height nor touching the ship.",
+                            "corbetas.altura-sobre-ti",
+                            "enemigos.huecos",
+                            "corbetas.a-cuantos-huecos-por-encima",
                         ),
                         [2.0, 80.0],
                         1.0,
@@ -3243,9 +3421,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "distancia-corbetas",
-                            "Distance to you",
-                            "cells",
-                            "How far ahead of you they place themselves.",
+                            "corbetas.distancia-a-ti",
+                            "enemigos.huecos",
+                            "corbetas.a-cuantos-huecos-por-delante",
                         ),
                         [5.0, 80.0],
                         1.0,
@@ -3253,9 +3431,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "separacion-corbetas",
-                            "Escort distance",
-                            "cells",
-                            "How far they are from the edge of the capital ship while they escort it.",
+                            "corbetas.distancia-de-escolta",
+                            "enemigos.huecos",
+                            "corbetas.a-cuantos-huecos-del-borde",
                         ),
                         [1.0, 60.0],
                         1.0,
@@ -3263,18 +3441,18 @@ pub const SECCIONES: &[Seccion] = &[
                     con(
                         (
                             "cara-a-cara-corbetas",
-                            "Only face to face",
+                            "corbetas.solo-cara-a-cara",
                             "",
-                            "They only shoot when you have them in front of you, like the other enemies.",
+                            "corbetas.solo-disparan-si-las-tienes",
                         ),
                         Control::Interruptor,
                     ),
                     barra(
                         (
                             "tiempo-frente-corbetas",
-                            "Time head-on",
-                            "seconds",
-                            "How long they attack with the nose towards you before they turn side-on.",
+                            "corbetas.tiempo-de-frente",
+                            "enemigos.segundos",
+                            "corbetas.lo-que-atacan",
                         ),
                         [0.0, 60.0],
                         1.0,
@@ -3282,9 +3460,9 @@ pub const SECCIONES: &[Seccion] = &[
                     barra(
                         (
                             "tiempo-costado-corbetas",
-                            "Time side-on",
-                            "seconds",
-                            "How long they pass in front of you side-on, firing the turrets of that side. At 0, never.",
+                            "corbetas.tiempo-de-perfil",
+                            "enemigos.segundos",
+                            "corbetas.lo-que-pasan-por-delante",
                         ),
                         [0.0, 60.0],
                         1.0,
@@ -3302,7 +3480,7 @@ pub const SECCIONES: &[Seccion] = &[
         ],
     },
     Seccion {
-        nombre: "CAPITAL SHIPS",
+        nombre: "setup.naves-capitales",
         paginas: &[
             capital!("Daga", "daga"),
             capital!("Martillo", "martillo"),
@@ -3312,10 +3490,10 @@ pub const SECCIONES: &[Seccion] = &[
         ],
     },
     Seccion {
-        nombre: "LEVELS",
+        nombre: "portada.niveles",
         // Sin ajustes: lo suyo está en los mapas, y se enseña de otra forma.
         paginas: &[Pagina {
-            nombre: "Levels",
+            nombre: "general.niveles",
             foto: None,
             ajustes: &[],
         }],

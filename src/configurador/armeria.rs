@@ -127,35 +127,21 @@ impl Pieza {
 
     fn para_que(self) -> &'static str {
         match self {
-            Self::Principal(Arma::Normal) => {
-                "The all-round weapon. Its bar refills much faster than the others."
-            }
-            Self::Principal(Arma::Rapida) => {
-                "It shoots very fast. The power-ups of each level fill its bar."
-            }
-            Self::Principal(Arma::Tridente) => {
-                "Three shots at once, in a triangle. The power-ups fill its bar."
-            }
-            Self::Principal(Arma::Canon) => {
-                "Slow, but every shot hits very hard. The power-ups fill its bar."
-            }
-            Self::Principal(Arma::Bombas) => {
-                "They fall to the ground and hurt every enemy near. They come back on their own."
-            }
-            Self::Auxiliar(Auxiliar::Rompescudos) => {
-                "The only weapon that wears shields down. It takes no life. It reloads on its own."
-            }
-            Self::Auxiliar(Auxiliar::Ralentizador) => {
-                "It slows down the enemies it hits. It reloads on its own."
-            }
+            Self::Principal(Arma::Normal) => "armeria.el-arma-de-siempre",
+            Self::Principal(Arma::Rapida) => "armeria.dispara-muy-rapido-las-ayudas",
+            Self::Principal(Arma::Tridente) => "armeria.tres-disparos-a-la-vez",
+            Self::Principal(Arma::Canon) => "armeria.lento-pero-cada-disparo-pega",
+            Self::Principal(Arma::Bombas) => "armeria.caen-al-suelo-y-danan",
+            Self::Auxiliar(Auxiliar::Rompescudos) => "armeria.la-unica-arma-que-gasta",
+            Self::Auxiliar(Auxiliar::Ralentizador) => "armeria.frena-a-los-enemigos",
         }
     }
 
     /// Lo que hace en la de un caza o de un tanque bípedo, que tienen su propio ritmo.
     fn para_que_un_caza(self) -> &'static str {
         match self {
-            Self::Principal(Arma::Rapida) => "Small, quick shots.",
-            Self::Principal(Arma::Canon) => "A single heavy shot.",
+            Self::Principal(Arma::Rapida) => "armeria.disparos-pequenos-y-rapidos",
+            Self::Principal(Arma::Canon) => "armeria.un-solo-disparo-muy-fuerte",
             _ => self.para_que_un_enemigo(),
         }
     }
@@ -163,16 +149,12 @@ impl Pieza {
     /// Lo que hace en manos de un enemigo.
     fn para_que_un_enemigo(self) -> &'static str {
         match self {
-            Self::Principal(Arma::Rapida) => "It shoots three times faster than the Blaster.",
-            Self::Principal(Arma::Tridente) => "Three shots at once, in a triangle.",
-            Self::Principal(Arma::Canon) => "Half as fast as the Blaster, but it hits harder.",
-            Self::Principal(_) => "One shot each time.",
-            Self::Auxiliar(Auxiliar::Rompescudos) => {
-                "It only wears your shield down, and it is the one they use while it is up."
-            }
-            Self::Auxiliar(Auxiliar::Ralentizador) => {
-                "It slows you down and takes no life. They use it when your shield is down and, once you are slow, they change to the main weapon."
-            }
+            Self::Principal(Arma::Rapida) => "armeria.dispara-tres-veces-mas-deprisa",
+            Self::Principal(Arma::Tridente) => "armeria.tres-disparos-a-la-vez-en",
+            Self::Principal(Arma::Canon) => "armeria.la-mitad-de-rapido",
+            Self::Principal(_) => "armeria.un-disparo-cada-vez",
+            Self::Auxiliar(Auxiliar::Rompescudos) => "armeria.solo-gasta-tu-escudo",
+            Self::Auxiliar(Auxiliar::Ralentizador) => "armeria.te-frena-y-no-quita",
         }
     }
 }
@@ -200,15 +182,27 @@ const BAJO_LAS_PESTANAS: f32 = 36.0;
 const DEL_ARMA: f32 = 460.0;
 
 /// Las pestañas de los enemigos: lo que hacen, y su escudo con sus armas.
-const PESTANAS: [&str; 2] = ["Behaviour and colour", "Defence and weapons"];
+const PESTANAS: [&str; 2] = ["armeria.conducta-y-color", "armeria.defensa-y-armas"];
 /// Las de las naves del jugador.
-const DE_LAS_NAVES: [&str; 3] = ["Weapons", "Defence", "Flight and colours"];
+const DE_LAS_NAVES: [&str; 3] = [
+    "armeria.armas",
+    "armeria.defensa",
+    "armeria.vuelo-y-colores",
+];
 
 /// Las de los mechas que lleva.
-const DE_LOS_MECHAS: [&str; 3] = ["Weapons", "Defence", "Movement and colours"];
+const DE_LOS_MECHAS: [&str; 3] = [
+    "armeria.armas",
+    "armeria.defensa",
+    "armeria.movimiento-y-colores",
+];
 
 /// Las de cada corbeta.
-const DE_LAS_CORBETAS: [&str; 3] = ["Defence and colours", "Weapons", "Turrets"];
+const DE_LAS_CORBETAS: [&str; 3] = [
+    "armeria.defensa-y-colores",
+    "armeria.armas",
+    "armeria.torretas",
+];
 
 fn de_una_corbeta(pagina: &Pagina) -> bool {
     pagina.foto.is_some_and(|f| f.starts_with("corbeta-"))
@@ -352,15 +346,23 @@ impl Configurador {
         // En las naves, con la tecla que las va pasando.
         let [principales, auxiliares] = match dueno {
             Dueno::Nave(_) => [
-                format!("{} · {}", t("Main weapons"), crate::juego::TECLA_ARMAS),
-                format!("{} · {}", t("Auxiliaries"), crate::juego::TECLA_AUXILIARES),
+                format!(
+                    "{} · {}",
+                    t("armeria.armas-principales"),
+                    crate::juego::TECLA_ARMAS
+                ),
+                format!(
+                    "{} · {}",
+                    t("armeria.auxiliares"),
+                    crate::juego::TECLA_AUXILIARES
+                ),
             ],
             _ => {
                 let suya = match dueno.principales() {
-                    1 => "Main weapon",
-                    _ => "Main weapon and burst",
+                    1 => "armeria.arma-principal",
+                    _ => "armeria.arma-principal-y-rafaga",
                 };
-                [suya, "Auxiliaries"].map(|n| t(n).to_owned())
+                [suya, "armeria.auxiliares"].map(|n| t(n).to_owned())
             }
         };
         l.escribe(ui, (290.0, 241.0), 14.0, Color32::WHITE, &principales);
@@ -370,7 +372,7 @@ impl Configurador {
         for hueco in 0..dueno.huecos(&self.config) {
             self.hueco_de(ui, l, dueno, hueco);
         }
-        let como = t("Click on a weapon, or drag it to a slot");
+        let como = t("armeria.haz-clic-en-un-arma");
         l.escribe(ui, (290.0, 352.0), 13.0, SUAVE, como);
         for pieza in dueno.piezas(&self.config).collect::<Vec<_>>() {
             self.de_la_bandeja(ui, l, dueno, pieza);
@@ -385,7 +387,7 @@ impl Configurador {
                 pieza.dibujar(ui, l.punto(305.0, 441.0), color, l.escala);
                 t(pieza.nombre())
             }
-            None => t("Empty slot"),
+            None => t("hangar.hueco-vacio"),
         };
         ui.painter().text(
             l.punto(330.0, 441.0),
@@ -395,7 +397,7 @@ impl Configurador {
             Color32::WHITE,
         );
         let nota = match elegida {
-            None => t("Choose a weapon above to fill it."),
+            None => t("armeria.elige-un-arma-de-arriba"),
             _ => return,
         };
         l.escribe(ui, (298.0, 476.0), 15.0, SUAVE, nota);
@@ -410,10 +412,10 @@ impl Configurador {
             // El orden en el que se van pasando.
             (Dueno::Nave(_), auxiliar) => (auxiliar.unwrap_or(hueco) + 1).to_string(),
             (_, None) if dueno.principales() == 1 => String::new(),
-            (_, None) => t(["Main", "Burst"][hueco]).to_owned(),
-            (_, Some(i)) => t(["First", "Second"][i]).to_owned(),
+            (_, None) => t(["armeria.principal", "armeria.rafaga"][hueco]).to_owned(),
+            (_, Some(i)) => t(["armeria.primera", "armeria.segunda"][i]).to_owned(),
         };
-        let nombre = pieza.map_or(t("Empty slot"), |p| t(p.nombre()));
+        let nombre = pieza.map_or(t("hangar.hueco-vacio"), |p| t(p.nombre()));
         let r = l.toca(ui, zona, ("hueco", hueco), &format!("{tecla}: {nombre}"));
         if r.clicked() {
             (self.hueco, self.mirado) = (hueco, None);
@@ -491,7 +493,7 @@ impl Configurador {
             ui,
             cruz,
             ("vaciar", hueco),
-            &format!("{} {nombre}", t("Remove")),
+            &format!("{} {nombre}", t("armeria.quitar")),
         );
         let tinta = match r.hovered() || r.has_focus() {
             true => Color32::WHITE,
@@ -672,7 +674,7 @@ impl Configurador {
             self.config.fichas[nave as usize].principales = huecos;
             self.elegir_hueco(hueco);
         } else {
-            self.mensaje = t("Leave at least one weapon").into();
+            self.mensaje = t("armeria.deja-al-menos-un-arma").into();
         }
     }
 
@@ -682,17 +684,19 @@ impl Configurador {
         if self.mirado.is_some() && self.apuntada.is_none() {
             return None;
         }
-        let como = t("Click on it or drag it to a slot. Each weapon, only once.").to_owned();
+        let como = t("armeria.haz-clic-en-ella").to_owned();
         let serie = Config::default();
         let suyas = (0..dueno.huecos(&self.config))
             .filter_map(|h| dueno.puesta(&serie, h))
             .map(|p| t(p.nombre()))
             .collect::<Vec<_>>();
-        let de_serie = con("Default: {}.", &[&suyas.join(", ")]);
+        let de_serie = con("armeria.de-serie", &[&suyas.join(", ")]);
         let pieza = self
             .apuntada
             .or_else(|| dueno.puesta(&self.config, self.hueco));
-        let titulo = pieza.map_or(t("Empty slot"), |p| t(p.nombre())).to_owned();
+        let titulo = pieza
+            .map_or(t("hangar.hueco-vacio"), |p| t(p.nombre()))
+            .to_owned();
         let mut lineas = Vec::new();
         match dueno {
             Dueno::Nave(_) => {
@@ -706,10 +710,7 @@ impl Configurador {
                     _ => Pieza::para_que_un_enemigo,
                 };
                 lineas.extend(pieza.map(|p| t(para_que(p)).to_owned()));
-                lineas.push(
-                    t("Each shot is from a single weapon: having more doesn't make them shoot more.")
-                        .to_owned(),
-                );
+                lineas.push(t("armeria.cada-disparo").to_owned());
             }
         }
         lineas.push(de_serie);
@@ -758,7 +759,7 @@ mod tests {
                     pieza.para_que_un_enemigo(),
                     pieza.para_que_un_caza(),
                 ] {
-                    assert!(crate::idioma::es_igual(texto).is_some(), "{texto}");
+                    assert!(crate::idioma::es_clave(texto), "{texto}");
                 }
             }
         }

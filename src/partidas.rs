@@ -124,15 +124,15 @@ impl Partida {
             Some((serie, i)) => {
                 let cuando = hace(ahora().saturating_sub(self.cuando));
                 let cuantos = series[serie].mapas.len();
-                con("Level {} of {}  ·  {}", &[&(i + 1), &cuantos, &cuando])
+                con("partidas.nivel", &[&(i + 1), &cuantos, &cuando])
             }
             None => {
                 let nombre = self.mapa.rsplit('/').next().unwrap_or_default();
-                con("{} is not in this game", &[&nombre])
+                con("partidas.no-esta-en-este-juego", &[&nombre])
             }
         };
         let serie = donde.map(|(serie, _)| recortado(t(&series[serie].nombre), 20));
-        let nave = self.nave.map(|m| m.nombre().to_owned());
+        let nave = self.nave.map(|m| t(m.nombre()).to_owned());
         let detalles: Vec<_> = serie.into_iter().chain(nave).collect();
         [nivel, recortado(&detalles.join("  ·  "), 54)]
     }
@@ -149,11 +149,11 @@ pub fn recortado(texto: &str, letras: usize) -> String {
 
 fn hace(segundos: u64) -> String {
     match segundos {
-        0..60 => t("just now").into(),
-        60..3600 => con("{} min ago", &[&(segundos / 60)]),
-        3600..86_400 => con("{} h ago", &[&(segundos / 3600)]),
-        86_400..172_800 => t("1 day ago").into(),
-        _ => con("{} days ago", &[&(segundos / 86_400)]),
+        0..60 => t("partidas.ahora-mismo").into(),
+        60..3600 => con("partidas.hace-min", &[&(segundos / 60)]),
+        3600..86_400 => con("partidas.hace-h", &[&(segundos / 3600)]),
+        86_400..172_800 => t("partidas.hace-1-dia").into(),
+        _ => con("partidas.hace-dias", &[&(segundos / 86_400)]),
     }
 }
 

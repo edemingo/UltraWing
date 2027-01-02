@@ -40,8 +40,8 @@ pub const AUXILIARES: [Auxiliar; 2] = [Auxiliar::Rompescudos, Auxiliar::Ralentiz
 impl Auxiliar {
     pub fn nombre(self) -> &'static str {
         match self {
-            Self::Rompescudos => "Shield breaker",
-            Self::Ralentizador => "Slowdown",
+            Self::Rompescudos => "armas.rompescudos",
+            Self::Ralentizador => "armas.ralentizador",
         }
     }
 
@@ -92,11 +92,11 @@ impl Arma {
     /// Como sale en la pantalla.
     pub fn nombre(self) -> &'static str {
         match self {
-            Self::Normal => "Blaster",
-            Self::Rapida => "Rapid fire",
-            Self::Tridente => "triGun",
-            Self::Canon => "Cannon",
-            Self::Bombas => "Bombs",
+            Self::Normal => "armas.blaster",
+            Self::Rapida => "armas.fuego-rapido",
+            Self::Tridente => "armas.trigun",
+            Self::Canon => "armas.canon",
+            Self::Bombas => "armas.bombas",
         }
     }
 

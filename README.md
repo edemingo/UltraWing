@@ -17,7 +17,7 @@ Desde el código:
     cargo run
 
 Cómo se juega, las naves, los enemigos y sus modelos: [MANUAL.md](MANUAL.md). Los niveles: [levels/default](levels/default/README.md) y
-[levels/theHunt](levels/theHunt/README.md). La configuración se cambia dentro del juego, con el botón
+[levels/theHunt](levels/theHunt/README.md). Los idiomas, y cómo añadir otro: [languages](languages/README.md). La configuración se cambia dentro del juego, con el botón
 SETUP, y se guarda sellada en `ultrawing.dat`. Cada parámetro está explicado en `ultrawing.conf`, la de fábrica.
 
 Para preparar un `.AppImage`: `./empaquetar.sh`.
