@@ -38,6 +38,7 @@ mod sellado;
 mod series;
 mod solido;
 mod sonido;
+mod supercorbeta;
 mod tablero;
 mod torre;
 mod turbo;

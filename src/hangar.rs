@@ -7,19 +7,20 @@ use crate::fichas::Ficha;
 use crate::idioma::{con, t};
 use crate::juego::{icono, icono_auxiliar, opaco, titular};
 use crate::nave::{MECHAS, MODELOS, Modelo, TODOS};
+use crate::supercorbeta::{self, Elegida};
 use eframe::egui::{self, Align2, Color32, Key, Rect, Stroke, StrokeKind};
 
 const SUAVE: Color32 = Color32::from_rgb(0xAA, 0xB5, 0xB0);
 const APAGADO: Color32 = Color32::from_rgb(0x33, 0x40, 0x3A);
 
 pub struct Hangar {
-    pub mirada: Modelo,
+    pub mirada: Elegida,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Salida {
     Volver,
-    Despegar(Modelo),
+    Despegar(Elegida),
 }
 
 /// Cómo es cada una, en una línea.
@@ -59,11 +60,56 @@ fn hueco(i: usize, cuantas: usize) -> [f32; 4] {
 }
 
 /// Las que se ven con una: las naves, o los mechas.
-fn las_de(nave: Modelo) -> &'static [Modelo] {
-    match nave.mecha() {
-        Some(_) => &MECHAS,
-        None => &MODELOS,
+fn las_de(elegida: Elegida) -> &'static [Modelo] {
+    match elegida {
+        Elegida::Super => &[],
+        Elegida::Nave(nave) if nave.mecha().is_some() => &MECHAS,
+        Elegida::Nave(_) => &MODELOS,
     }
+}
+
+/// La de la Super Corbeta: lo que aguanta entera y lo que hace cada torreta.
+fn ficha_de_la_super(ui: &egui::Ui, l: Lienzo, suya: &supercorbeta::Ajustes, fotos: &Configurador) {
+    const X: f32 = 690.0;
+    let pintor = ui.painter();
+    if let Some(foto) = fotos.foto_de_la_super() {
+        let sitio = l.rect(36.0, 110.0, 620.0, 465.0);
+        pintar(ui, foto, sitio, Color32::WHITE);
+        let borde = Stroke::new(2.0 * l.escala, l.verde);
+        pintor.rect_stroke(sitio, 0.0, borde, StrokeKind::Inside);
+    }
+    let parrafo = |y: f32, clave: &str| {
+        let ancho = 544.0 * l.escala;
+        let texto = pintor.layout(t(clave).to_owned(), l.letra(16.0), SUAVE, ancho);
+        pintor.galley(l.punto(X, y), texto, SUAVE);
+    };
+    parrafo(106.0, "super.eres-el-artillero");
+    let titulo = |y: f32, clave: &str| {
+        let sitio = l.punto(X, y);
+        let letra = titular(22.0 * l.escala);
+        pintor.text(sitio, Align2::LEFT_CENTER, t(clave), letra, Color32::WHITE);
+        pintor.rect_filled(l.rect(X, y + 15.0, 544.0, 1.0), 0.0, Color32::from_gray(60));
+    };
+    let linea = |y: f32, clave: &str, valor: String| {
+        l.escribe(ui, (X, y), 16.0, SUAVE, t(clave));
+        l.escribe(ui, (X + 330.0, y), 16.0, Color32::WHITE, &valor);
+    };
+    titulo(226.0, "super.la-nave");
+    linea(262.0, "hangar.vida", suya.vida.to_string());
+    let mut escudo = suya.escudo.to_string();
+    if suya.escudo > 0 && suya.regeneracion > 0.0 {
+        escudo += &con("hangar.regeneracion", &[&corto(suya.regeneracion)]);
+    }
+    linea(289.0, "hangar.escudo", escudo);
+    linea(316.0, "hangar.velocidad", corto(suya.velocidad));
+    titulo(364.0, "super.cada-torreta");
+    linea(400.0, "hangar.vida", suya.vida_torretas.to_string());
+    linea(427.0, "hangar.escudo", suya.escudo_torretas.to_string());
+    linea(454.0, "hangar.dano", suya.dano.to_string());
+    linea(481.0, "super.dano-a-los-escudos", suya.rompe.to_string());
+    let espera = con("super.segundos", &[&corto(suya.espera)]);
+    linea(508.0, "super.tiempo-entre-disparos", espera);
+    parrafo(540.0, "super.como-se-maneja");
 }
 
 impl Hangar {
@@ -78,33 +124,37 @@ impl Hangar {
         ui.painter()
             .rect_filled(zona, 0.0, Color32::from_black_alpha(242));
         ui.painter().text(
-            l.punto(640.0, 44.0),
+            l.punto(900.0, 44.0),
             Align2::CENTER_CENTER,
-            t(match self.mirada.mecha() {
-                Some(_) => "hangar.elige-tu-mecha",
-                None => "hangar.elige-tu-nave",
+            t(match self.mirada {
+                Elegida::Super => "super.super-corbeta",
+                Elegida::Nave(nave) if nave.mecha().is_some() => "hangar.elige-tu-mecha",
+                Elegida::Nave(_) => "hangar.elige-tu-nave",
             }),
             titular(34.0 * l.escala),
             Color32::WHITE,
         );
         self.teclas(ui);
-        for (i, (nombre, suyas)) in [
-            ("hangar.naves", &MODELOS[..]),
-            ("hangar.mechas", &MECHAS[..]),
+        for (i, (nombre, suya)) in [
+            ("hangar.naves", Elegida::Nave(MODELOS[0])),
+            ("hangar.mechas", Elegida::Nave(MECHAS[0])),
+            ("super.super-corbeta", Elegida::Super),
         ]
         .into_iter()
         .enumerate()
         {
-            let sitio = l.rect(36.0 + 146.0 * i as f32, 26.0, 138.0, 38.0);
-            let puesta = las_de(self.mirada) == suyas;
+            let ancho = if suya == Elegida::Super { 200.0 } else { 138.0 };
+            let sitio = l.rect(36.0 + 146.0 * i as f32, 26.0, ancho, 38.0);
+            let puesta = las_de(self.mirada) == las_de(suya);
             if l.boton(ui, sitio, nombre, puesta) && !puesta {
-                self.mirada = suyas[0];
+                self.mirada = suya;
                 ui.ctx().request_repaint();
             }
         }
         let fila = las_de(self.mirada);
         for (i, nave) in fila.iter().copied().enumerate() {
             if self.casilla(ui, l, hueco(i, fila.len()), nave, fotos) {
+                let nave = Elegida::Nave(nave);
                 // Otro clic en la que ya se está mirando.
                 if self.mirada == nave {
                     return Some(Salida::Despegar(nave));
@@ -113,7 +163,10 @@ impl Hangar {
                 ui.ctx().request_repaint();
             }
         }
-        self.ficha(ui, l, config, fotos);
+        match self.mirada {
+            Elegida::Nave(nave) => self.ficha(ui, l, config, fotos, nave),
+            Elegida::Super => ficha_de_la_super(ui, l, &config.super_corbeta, fotos),
+        }
         let entra = ui.input(|i| i.key_pressed(Key::Enter));
         if l.boton(
             ui,
@@ -139,9 +192,15 @@ impl Hangar {
         let paso = ui.input(|i| {
             let pulsa = |teclas: [Key; 2]| teclas.iter().any(|t| i.key_pressed(*t)) as usize;
             // Hacia atrás, casi una vuelta entera hacia delante.
-            pulsa([Key::ArrowRight, Key::D]) + (TODOS.len() - 1) * pulsa([Key::ArrowLeft, Key::A])
+            pulsa([Key::ArrowRight, Key::D]) + TODOS.len() * pulsa([Key::ArrowLeft, Key::A])
         });
-        self.mirada = TODOS[(self.mirada as usize + paso) % TODOS.len()];
+        // La Super Corbeta va detrás de todas.
+        let cual = match self.mirada {
+            Elegida::Nave(nave) => nave as usize,
+            Elegida::Super => TODOS.len(),
+        };
+        let cual = (cual + paso) % (TODOS.len() + 1);
+        self.mirada = (TODOS.get(cual)).map_or(Elegida::Super, |nave| Elegida::Nave(*nave));
     }
 
     /// Una de las de arriba. Devuelve si se ha pulsado.
@@ -155,7 +214,7 @@ impl Hangar {
     ) -> bool {
         let sitio = l.rect(x, y, ancho, alto);
         let r = l.toca(ui, sitio, ("nave", nave.nombre()), t(nave.nombre()));
-        let puesta = self.mirada == nave;
+        let puesta = self.mirada == Elegida::Nave(nave);
         let encendida = puesta || r.hovered() || r.has_focus();
         let pintor = ui.painter();
         pintor.rect_filled(sitio, 0.0, Color32::from_black_alpha(200));
@@ -180,9 +239,9 @@ impl Hangar {
     }
 
     /// Lo que hace la que se está mirando, comparado con las demás.
-    fn ficha(&self, ui: &egui::Ui, l: Lienzo, config: &Config, fotos: &Configurador) {
+    fn ficha(&self, ui: &egui::Ui, l: Lienzo, config: &Config, fotos: &Configurador, nave: Modelo) {
         const X: f32 = 520.0;
-        let (nave, pintor) = (self.mirada, ui.painter());
+        let pintor = ui.painter();
         let ficha = &config.fichas[nave as usize];
         if let Some(foto) = fotos.foto_de_nave(nave) {
             let sitio = l.rect(36.0, 258.0, 448.0, 336.0);
@@ -222,7 +281,11 @@ impl Hangar {
                 };
                 cuanto(&config.fichas[n as usize]) * veces
             };
-            let mayor = las_de(nave).iter().copied().map(cuanto).fold(0.0, f32::max);
+            let mayor = las_de(self.mirada)
+                .iter()
+                .copied()
+                .map(cuanto)
+                .fold(0.0, f32::max);
             let parte = cuanto(nave) / mayor.max(1e-3);
             l.escribe(ui, (X, y), 16.0, Color32::WHITE, t(nombre));
             pintor.rect_filled(l.rect(660.0, y - 6.0, 400.0, 12.0), 0.0, APAGADO);

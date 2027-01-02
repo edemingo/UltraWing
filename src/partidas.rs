@@ -2,8 +2,8 @@
 
 use crate::capitales::CAPITALES;
 use crate::idioma::{con, t};
-use crate::nave::Modelo;
 use crate::series::Serie;
+use crate::supercorbeta::Elegida;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -27,7 +27,7 @@ pub struct Partida {
     /// Si se sortearon, la nave capital de cada nivel, por su puesto en `CAPITALES`.
     pub naves: Vec<usize>,
     /// La del jugador. Las partidas de antes no la dicen.
-    pub nave: Option<Modelo>,
+    pub nave: Option<Elegida>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -79,7 +79,7 @@ impl Partida {
         // Las capitales van en cifras, y la del jugador, por su nombre.
         let capitales = cuando.next_if(|t| t.starts_with(|c: char| c.is_ascii_digit()));
         let nave = match cuando.next() {
-            Some(nombre) => Some(Modelo::llamado(nombre)?),
+            Some(nombre) => Some(Elegida::llamado(nombre)?),
             None => None,
         };
         Some(Self {
@@ -96,7 +96,7 @@ impl Partida {
     fn escribir(&self) -> String {
         let (nivel, cuando, mapa) = (self.nivel, self.cuando, &self.mapa);
         let naves: String = self.naves.iter().map(usize::to_string).collect();
-        let nave = self.nave.map_or("", Modelo::nombre);
+        let nave = self.nave.map_or("", Elegida::nombre);
         let cuando: Vec<_> = [cuando.to_string().as_str(), &naves, nave]
             .into_iter()
             .filter(|t| !t.is_empty())
@@ -227,15 +227,15 @@ impl Partidas {
     }
 
     /// La última nave elegida. Si después se ha cambiado la de la configuración, manda la nueva.
-    pub fn ultima_nave(&self, configurada: Modelo) -> Modelo {
+    pub fn ultima_nave(&self, configurada: Elegida) -> Elegida {
         (self.nave.as_ref())
-            .filter(|(_, antes)| Modelo::llamado(antes) == Some(configurada))
-            .and_then(|(nave, _)| Modelo::llamado(nave))
+            .filter(|(_, antes)| Elegida::llamado(antes) == Some(configurada))
+            .and_then(|(nave, _)| Elegida::llamado(nave))
             .unwrap_or(configurada)
     }
 
     /// Apunta la nave que se acaba de elegir, para la próxima vez.
-    pub fn recordar_nave(&mut self, nave: Modelo, configurada: Modelo) -> Result<(), String> {
+    pub fn recordar_nave(&mut self, nave: Elegida, configurada: Elegida) -> Result<(), String> {
         let nave = Some((nave.nombre().to_owned(), configurada.nombre().to_owned()));
         if nave != self.nave {
             self.escribir(&self.huecos, &self.serie, &nave)?;
@@ -274,7 +274,7 @@ impl Partidas {
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use crate::nave::TODOS;
+    use crate::nave::{Modelo, TODOS};
     use crate::series::tests::inventadas;
 
     /// Un fichero que no existe todavía, distinto cada vez.
@@ -374,7 +374,7 @@ pub mod tests {
         for nave in TODOS {
             for naves in [vec![], vec![0, 4, 2]] {
                 let partida = Partida {
-                    nave: Some(nave),
+                    nave: Some(Elegida::Nave(nave)),
                     naves,
                     ..Partida::new(3, "levels/a|b.txt")
                 };
@@ -387,21 +387,33 @@ pub mod tests {
         assert_eq!(Partida::leer("3 | 1 2 3 | 1700000000 Nadie | x"), None);
         // Con el nombre que tenía antes la nave.
         let vieja = Partida::leer("3 | 1 2 3 | 1700000000 0421 Garra | x").unwrap();
-        assert_eq!(vieja.nave, Some(Modelo::Claw));
+        assert_eq!(vieja.nave, Some(Elegida::Nave(Modelo::Claw)));
         // La última elegida, hasta que se cambia la de la configuración.
         let fichero = fichero_de_prueba();
         let mut partidas = Partidas::leer(fichero.clone());
-        assert_eq!(partidas.ultima_nave(Modelo::Kross), Modelo::Kross);
+        assert_eq!(
+            partidas.ultima_nave(Elegida::Nave(Modelo::Kross)),
+            Elegida::Nave(Modelo::Kross)
+        );
         partidas
-            .recordar_nave(Modelo::Falcon, Modelo::Arrow)
+            .recordar_nave(Elegida::Nave(Modelo::Falcon), Elegida::Nave(Modelo::Arrow))
             .unwrap();
         partidas.recordar("levels/theHunt").unwrap();
         let leidas = Partidas::leer(fichero.clone());
         std::fs::remove_file(&fichero).unwrap();
-        assert_eq!(leidas.ultima_nave(Modelo::Arrow), Modelo::Falcon);
-        assert_eq!(leidas.ultima_nave(Modelo::Claw), Modelo::Claw);
+        assert_eq!(
+            leidas.ultima_nave(Elegida::Nave(Modelo::Arrow)),
+            Elegida::Nave(Modelo::Falcon)
+        );
+        assert_eq!(
+            leidas.ultima_nave(Elegida::Nave(Modelo::Claw)),
+            Elegida::Nave(Modelo::Claw)
+        );
         let mut leidas = leidas;
         leidas.nave = Some(("Halcón".into(), "Flecha".into()));
-        assert_eq!(leidas.ultima_nave(Modelo::Arrow), Modelo::Falcon);
+        assert_eq!(
+            leidas.ultima_nave(Elegida::Nave(Modelo::Arrow)),
+            Elegida::Nave(Modelo::Falcon)
+        );
     }
 }

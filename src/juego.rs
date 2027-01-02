@@ -5,17 +5,17 @@ use crate::capitales::CAPITALES;
 use crate::config::{self, Config, Eleccion, EscenaFinal};
 use crate::configurador::{Configurador, Orden};
 use crate::enemigos::se_ven;
-use crate::escena::{Camara, Escena};
+use crate::escena::{APERTURA_MIN, Camara, Escena};
 use crate::flota::Camino;
 use crate::hangar::{Hangar, Salida};
 use crate::idioma::{self, con, t};
 use crate::mates::{Azar, V3, largo, por, resta, suma, unitario};
 use crate::mundo::{self, Final, Mundo, Ordenes};
-use crate::nave::Modelo;
 use crate::objetivos::{Meta, Objetivo};
 use crate::partidas::{self, HUECOS, Hueco, Partida, Partidas, recortado};
 use crate::series::Series;
 use crate::sonido::{Altavoz, Sonido, Suceso};
+use crate::supercorbeta::{self, Elegida, SuperCorbeta};
 use crate::viaje::{self, REVIENTA, Viaje};
 use crate::{Guion, Niveles};
 use eframe::egui::{
@@ -64,7 +64,7 @@ struct Juego {
     eligiendo: Option<Eligiendo>,
     /// La pantalla para elegir nave, si está abierta, y la nave que dice la configuración.
     hangar: Option<Hangar>,
-    configurada: Modelo,
+    configurada: Elegida,
     /// La pantalla de la configuración, y si está abierta.
     configurador: Configurador,
     configurando: bool,
@@ -141,6 +141,8 @@ pub const TECLA_AUXILIARES: &str = "E";
 const AYUDA: &str = "portada.controles";
 /// Con las armas avanzadas.
 const AYUDA_AVANZADA: &str = "portada.controles-avanzados";
+/// En la Super Corbeta.
+const AYUDA_DE_ARTILLERO: &str = "super.controles";
 
 impl Juego {
     fn new(
@@ -157,6 +159,9 @@ impl Juego {
         let mut camara = Camara::new(config.apertura);
         camara.mirar(mundo.tablero.rumbo());
         camara.seguir(mundo.centro(), &mundo.tablero, 0.0);
+        if let Some(s) = &mundo.super_corbeta {
+            camara.en_primera(s.ojo(), s.punteria(), 0.0);
+        }
         Self {
             niveles,
             nivel: 0,
@@ -182,7 +187,7 @@ impl Juego {
             series,
             eligiendo: None,
             hangar: None,
-            configurada: config.nave,
+            configurada: Elegida::de(&config),
             configurador,
             config,
             configurando: false,
@@ -218,8 +223,21 @@ impl Juego {
         }
         self.config = config;
         // La cámara se queda como la haya dejado la rueda.
-        self.camara = Camara::new(self.camara.apertura_pedida());
+        let pedida = self.camara.apertura_pedida();
+        self.camara = Camara::new(pedida);
         self.camara.mirar(self.mundo.tablero.rumbo());
+        match &self.mundo.super_corbeta {
+            Some(s) => self.camara.en_primera(s.ojo(), s.punteria(), 0.0),
+            // La de una torreta se puede haber acercado más.
+            None if pedida < APERTURA_MIN => {
+                self.camara = {
+                    let mut camara = Camara::new(self.config.apertura);
+                    camara.mirar(self.mundo.tablero.rumbo());
+                    camara
+                }
+            }
+            None => {}
+        }
     }
 
     /// Cómo ha acabado la partida. Superar un nivel no la acaba si queda otro.
@@ -262,6 +280,9 @@ impl Juego {
         let (venia, de_pie) = self.mundo.como_estaba();
         let viaje = Viaje::new(desde, nave, tablero, self.nivel, camino.as_ref(), cual)
             .que_venia(venia, de_pie);
+        if let Some(s) = &mut self.mundo.super_corbeta {
+            s.escapar(camino.map(|c| c.centro));
+        }
         self.viaje = Some((viaje, self.camara.vista()));
         if let Some(escena) = &mut self.escena {
             escena.preparar_final(&self.niveles, self.nivel);
@@ -282,11 +303,17 @@ impl Juego {
         }
         let (sitio, angulos) = viaje.nave();
         let prisa = if viaje.de_camino() { 2.4 } else { 1.7 };
-        self.mundo
-            .llevar(segundos, sitio, angulos, prisa, &viaje.pose());
-        let (apertura, de_golpe) = viaje.apertura();
+        let suya = self.mundo.escapar(segundos, viaje.hace);
+        if suya.is_none() {
+            self.mundo
+                .llevar(segundos, sitio, angulos, prisa, &viaje.pose());
+        }
+        let (apertura, de_golpe) = match suya {
+            Some(_) => (viaje::APERTURA, true),
+            None => viaje.apertura(),
+        };
         let tarda = if de_golpe { f32::INFINITY } else { segundos };
-        let (mut ojo, blanco) = viaje.camara(*antes);
+        let (mut ojo, blanco) = suya.unwrap_or_else(|| viaje.camara(*antes));
         if self.mundo.andante.is_some() && !viaje.ha_reventado() {
             // El mecha sale desde el suelo, y puede haber un edificio al lado.
             let hasta = resta(ojo, sitio);
@@ -363,14 +390,14 @@ impl Juego {
             let cual = |c: &Config| CAPITALES.iter().position(|n| *n == c.capital);
             partida.naves = self.niveles.iter().filter_map(|(c, _)| cual(c)).collect();
         }
-        partida.nave = Some(self.config.nave);
+        partida.nave = Some(Elegida::de(&self.config));
         partida
     }
 
     /// Se lleva otra nave en todos los niveles.
-    fn poner_nave(&mut self, nave: Modelo) {
+    fn poner_nave(&mut self, nave: Elegida) {
         for (config, _) in &mut self.niveles {
-            config.nave = nave;
+            nave.poner(config);
         }
     }
 
@@ -404,7 +431,7 @@ impl Juego {
         match self.series.leer(serie) {
             Ok(niveles) => {
                 (self.niveles, self.serie) = (niveles, serie);
-                self.configurada = self.niveles[0].0.nave;
+                self.configurada = Elegida::de(&self.niveles[0].0);
                 let plantilla = &self.series.lista()[serie].plantilla;
                 if let Err(e) = self.partidas.recordar(plantilla) {
                     eprintln!("aviso: {e}");
@@ -440,7 +467,7 @@ impl Juego {
         self.configurador.mapas_tocados = false;
         let antes = self.config.clone();
         (self.niveles, self.serie) = (niveles, serie);
-        self.configurada = self.niveles[0].0.nave;
+        self.configurada = Elegida::de(&self.niveles[0].0);
         self.al_principio();
         let ahora = &self.config;
         if let Some(escena) = &mut self.escena {
@@ -623,8 +650,14 @@ impl Juego {
             // En egui el tabulador pasa de un botón a otro: que no quede uno elegido en la pausa.
             ui.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
         }
-        self.camara.apuntar(raton, self.config.sensibilidad);
-        self.camara.abrir(rueda);
+        if self.mundo.super_corbeta.is_some() {
+            let sensibilidad = self.config.sensibilidad * self.camara.cerca();
+            self.camara.apuntar(raton, sensibilidad);
+            self.camara.abrir_la_mira(rueda);
+        } else {
+            self.camara.apuntar(raton, self.config.sensibilidad);
+            self.camara.abrir(rueda);
+        }
         // Apretado desde antes de empezar a jugar no cuenta.
         let sigue = |antes: bool, (apretado, sigue): (bool, bool)| apretado || (antes && sigue);
         self.gatillo = sigue(self.gatillo, izquierdo);
@@ -696,7 +729,13 @@ impl Juego {
         }
         let bombardea = self.mundo.vivo() && self.mundo.arsenal.actual == Arma::Bombas;
         let estalla = bombardea.then(|| self.mundo.donde_se_vera_estallar());
-        if self.viaje.is_none() {
+        if let Some(s) = &self.mundo.super_corbeta {
+            if self.viaje.is_none() && s.desde_fuera {
+                (self.camara).enfocar(s.vista_de_fuera(), viaje::APERTURA, f32::INFINITY);
+            } else if self.viaje.is_none() {
+                self.camara.en_primera(s.ojo(), s.punteria(), segundos);
+            }
+        } else if self.viaje.is_none() {
             self.camara.base = self.mundo.nave.base;
             self.camara.asomarse(estalla, segundos);
             self.camara
@@ -728,7 +767,12 @@ impl Juego {
         }
         if self.jugando {
             if self.mundo.a_salvo() && self.mundo.vivo() {
-                let sitio = zona.center_bottom() - vec2(0.0, 84.0);
+                let alto = if self.mundo.super_corbeta.is_some() {
+                    122.0
+                } else {
+                    84.0
+                };
+                let sitio = zona.center_bottom() - vec2(0.0, alto);
                 let linea = con("juego.proteccion", &[&self.mundo.escudo().ceil()]);
                 texto(ui.painter(), sitio, Align2::CENTER_CENTER, 18.0, &linea);
             }
@@ -803,7 +847,11 @@ impl Juego {
         } else {
             egui::pos2(-100.0, -100.0)
         };
-        if arma != Arma::Bombas {
+        if let Some(s) = &self.mundo.super_corbeta {
+            if self.mundo.vivo() {
+                self.mira_del_artillero(pintor, mira, s);
+            }
+        } else if arma != Arma::Bombas {
             reticula(pintor, mira, arma, color);
         } else if self.jugando && self.mundo.vivo() {
             let (cae, _) = self.mundo.donde_caeria();
@@ -817,8 +865,14 @@ impl Juego {
         }
 
         self.estado(pintor, zona);
-        self.armas(pintor, zona);
-        self.auxiliares(pintor, zona);
+        if let Some(s) = &self.mundo.super_corbeta {
+            if self.mundo.vivo() {
+                self.torretas(pintor, zona, s);
+            }
+        } else {
+            self.armas(pintor, zona);
+            self.auxiliares(pintor, zona);
+        }
         self.barras_enemigos(pintor, zona);
         self.barras_hangares(pintor, zona);
         self.barras_corbetas(pintor, zona);
@@ -863,7 +917,7 @@ impl Juego {
         if self.jugando {
             self.senalar_objetivos(pintor, zona);
         }
-        if self.config.radar > 0.0 {
+        if self.con_lo_suyo().radar > 0.0 {
             self.radar(pintor, zona);
         }
 
@@ -916,7 +970,7 @@ impl Juego {
         }
         // Cerca del límite, que no se ve, hay que decirlo.
         let falta = mundo.tablero.al_limite(mundo.centro());
-        if falta.is_some_and(|f| f < AL_LIMITE) {
+        if mundo.super_corbeta.is_none() && falta.is_some_and(|f| f < AL_LIMITE) {
             let sitio = zona.center_top() + vec2(0.0, zona.height() * 0.3);
             let linea = t("juego.limite-de-la-zona-vuelve");
             texto(pintor, sitio, Align2::CENTER_CENTER, 20.0, linea);
@@ -965,6 +1019,128 @@ impl Juego {
         altura(pintor, atras - hacia * 16.0 + vec2(24.0, 0.0), sube, color);
     }
 
+    /// La configuración de lo que se lleva: en la Super Corbeta, la suya.
+    fn con_lo_suyo(&self) -> &Config {
+        match self.mundo.super_corbeta {
+            Some(_) => self.mundo.config(),
+            None => &self.config,
+        }
+    }
+
+    /// La del artillero: una cruz abierta, dentro de un aro que se cierra según se recargan los cañones.
+    fn mira_del_artillero(&self, pintor: &egui::Painter, mira: egui::Pos2, s: &SuperCorbeta) {
+        let carga = s.carga();
+        let color = match carga >= 1.0 {
+            true => opaco(s.ajustes.color_disparos),
+            false => Color32::from_rgb(255, 190, 90),
+        };
+        for (grueso, color) in [(4.0, Color32::from_black_alpha(150)), (1.8, color)] {
+            let raya = Stroke::new(grueso, color);
+            for hacia in [
+                vec2(1.0, 0.0),
+                vec2(-1.0, 0.0),
+                vec2(0.0, 1.0),
+                vec2(0.0, -1.0),
+            ] {
+                pintor.line_segment([mira + hacia * 9.0, mira + hacia * 24.0], raya);
+            }
+            let vuelta: Vec<_> = (0..=48)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * carga * i as f32 / 48.0;
+                    mira + 34.0 * egui::Vec2::angled(a - std::f32::consts::FRAC_PI_2)
+                })
+                .collect();
+            pintor.add(egui::Shape::line(vuelta, raya));
+        }
+        pintor.circle_filled(mira, 2.0, color);
+    }
+
+    /// Las seis torretas de la Super Corbeta: dónde está cada una, su escudo y su vida. La que se lleva, con el borde
+    /// grueso y las teclas que pasan a otra.
+    fn torretas(&self, pintor: &egui::Painter, zona: Rect, s: &SuperCorbeta) {
+        const CASILLA: egui::Vec2 = vec2(66.0, 66.0);
+        const HUECO: f32 = 8.0;
+        let cuantas = supercorbeta::TORRETAS as f32;
+        let ancho = cuantas * (CASILLA.x + HUECO) - HUECO;
+        let esquina = zona.center_bottom() - vec2(ancho / 2.0, CASILLA.y + 16.0);
+        let suyo = opaco(s.ajustes.color_disparos);
+        for (i, t) in s.torretas.iter().enumerate() {
+            let x = i as f32 * (CASILLA.x + HUECO);
+            let sitio = Rect::from_min_size(esquina + vec2(x, 0.0), CASILLA);
+            let (viva, actual) = (t.viva(), i == s.actual && self.mundo.vivo());
+            pintor.rect_filled(sitio, 5.0, Color32::from_black_alpha(190));
+            let borde = match actual {
+                true => Stroke::new(3.0, suyo),
+                false => Stroke::new(1.0, Color32::from_gray(if viva { 150 } else { 70 })),
+            };
+            pintor.rect_stroke(sitio, 5.0, borde, egui::StrokeKind::Inside);
+            // La nave, vista desde arriba, con la torreta en su sitio.
+            let medio = sitio.center_top() + vec2(0.0, 25.0);
+            let gris = Color32::from_gray(if viva { 120 } else { 55 });
+            let silueta = [
+                (0.0, -20.0),
+                (5.0, -14.0),
+                (9.0, 9.0),
+                (9.0, 15.0),
+                (4.0, 18.0),
+            ];
+            let otro = silueta.iter().rev().map(|(x, y)| (-x, *y));
+            let silueta: Vec<_> = (silueta.iter().copied().chain(otro))
+                .map(|(x, y)| medio + vec2(x, y))
+                .collect();
+            pintor.add(egui::Shape::closed_line(silueta, Stroke::new(1.5, gris)));
+            let [x, _, z] = s.soporte(i).sitio;
+            let en = medio + vec2(if x == 0.0 { 0.0 } else { 10.0 * x.signum() }, 17.0 * z);
+            let color = match (viva, actual) {
+                (false, _) => Color32::from_rgb(170, 50, 40),
+                (_, true) => suyo,
+                _ => Color32::WHITE,
+            };
+            if !viva {
+                for lado in [1.0, -1.0] {
+                    let v = vec2(4.5, 4.5 * lado);
+                    pintor.line_segment([en - v, en + v], Stroke::new(2.5, color));
+                }
+            } else if i == supercorbeta::TORRETAS - 1 {
+                // La de abajo, hueca: está al otro lado.
+                pintor.circle_stroke(en, 4.0, Stroke::new(2.0, color));
+            } else {
+                pintor.circle_filled(en, 4.5, color);
+            }
+            let a = &s.ajustes;
+            let golpe = (1.0 - t.tocada / 0.3).clamp(0.0, 1.0);
+            let barras = [
+                (t.escudo, a.escudo_torretas, opaco(mundo::ESCUDO)),
+                (t.vida, a.vida_torretas, VIDA),
+            ];
+            for (j, (queda, entero, color)) in barras.into_iter().enumerate() {
+                let barra = Rect::from_min_size(
+                    sitio.left_bottom() + vec2(7.0, -17.0 + 7.0 * j as f32),
+                    vec2(CASILLA.x - 14.0, 5.0),
+                );
+                pintor.rect_filled(barra, 1.0, Color32::from_gray(45));
+                let mut llena = barra;
+                llena.set_width(barra.width() * (queda / entero.max(1) as f32).clamp(0.0, 1.0));
+                pintor.rect_filled(llena, 1.0, color.lerp_to_gamma(Color32::WHITE, 0.7 * golpe));
+            }
+        }
+        if s.quedan() > 1 {
+            let medio = CASILLA.y / 2.0;
+            for (x, tecla) in [(-16.0, TECLA_AUXILIARES), (ancho + 16.0, TECLA_ARMAS)] {
+                texto(
+                    pintor,
+                    esquina + vec2(x, medio),
+                    Align2::CENTER_CENTER,
+                    18.0,
+                    tecla,
+                );
+            }
+        }
+        let nombre = t(supercorbeta::NOMBRES[s.actual]);
+        let encima = esquina + vec2(ancho / 2.0, -14.0);
+        texto(pintor, encima, Align2::CENTER_CENTER, 17.0, nombre);
+    }
+
     /// Lo que miden de radio el círculo del estado y el del radar.
     fn radio(&self) -> f32 {
         93.6 * self.config.tamano_circulos / 100.0
@@ -973,7 +1149,7 @@ impl Juego {
     /// Abajo a la izquierda, un círculo en cuartos. Arriba, la vida de la nave y su escudo; en medio, el turbo; abajo, la energía y
     /// el símbolo del arma y de la auxiliar que se llevan. Todas las barras siguen el borde.
     fn estado(&self, pintor: &egui::Painter, zona: Rect) {
-        let (mundo, config, radio) = (&self.mundo, &self.config, self.radio());
+        let (mundo, config, radio) = (&self.mundo, self.con_lo_suyo(), self.radio());
         let veces = radio / 93.6;
         let centro = zona.left_bottom() + vec2(radio + 16.0, -radio - 16.0);
         let gris = Color32::from_gray;
@@ -1062,7 +1238,10 @@ impl Juego {
             true => apagado,
             false => color,
         };
-        let parte = mundo.arsenal.parte(arma, config);
+        let parte = match &mundo.super_corbeta {
+            Some(s) => s.carga(),
+            None => mundo.arsenal.parte(arma, config),
+        };
         barra(-1.0, 1.0, 12.0, parte, color);
         let sitio = |lado: f32| centro + vec2(lado * 33.0, 33.0) * veces;
         if solo_el_arma {
@@ -1083,6 +1262,9 @@ impl Juego {
 
     /// Los controles.
     fn ayuda(&self) -> &'static str {
+        if self.mundo.super_corbeta.is_some() {
+            return t(AYUDA_DE_ARTILLERO);
+        }
         t(match self.config.armas_avanzadas {
             true => AYUDA_AVANZADA,
             false => AYUDA,
@@ -1261,7 +1443,7 @@ impl Juego {
         pintor.vline(centro.x, centro.y - radio..=centro.y + radio, linea);
         pintor.circle_stroke(centro, radio, Stroke::new(1.5, Color32::from_gray(130)));
         for e in &self.mundo.enemigos {
-            let (sitio, cerca, sube) = self.en_radar(e.cuerpo.centro(), self.config.radar);
+            let (sitio, cerca, sube) = self.en_radar(e.cuerpo.centro(), self.con_lo_suyo().radar);
             let punto = centro + sitio * (radio - 6.0);
             // Las torres, cuadradas.
             if e.tipo.vigila() {
@@ -1298,7 +1480,7 @@ impl Juego {
             aros.push(([ancho / 2.0, 20.0, largo + 8.0], suyo));
         }
         for (donde, color) in aros {
-            let (sitio, _, sube) = self.en_radar(donde, self.config.radar);
+            let (sitio, _, sube) = self.en_radar(donde, self.con_lo_suyo().radar);
             let punto = centro + sitio * (radio - 8.0);
             pintor.circle_stroke(punto, 6.5, Stroke::new(6.0, Color32::BLACK));
             pintor.circle_stroke(punto, 6.5, Stroke::new(3.0, color));
@@ -1306,7 +1488,7 @@ impl Juego {
         }
         // Los hangares, un portón.
         for h in self.mundo.hangares.iter().filter(|h| h.en_pie()) {
-            let (sitio, cerca, sube) = self.en_radar(h.hangar.bulto()[0], self.config.radar);
+            let (sitio, cerca, sube) = self.en_radar(h.hangar.bulto()[0], self.con_lo_suyo().radar);
             // Los que están lejos, por dentro de los aros del borde: así no se tapan.
             let punto = centro + sitio * (radio - if cerca { 8.0 } else { 23.0 });
             let color = opaco(self.config.color_hangares);
@@ -1327,7 +1509,7 @@ impl Juego {
         }
         // Las corbetas, un huso que mira hacia donde ellas.
         for c in &self.mundo.corbetas {
-            let (sitio, cerca, sube) = self.en_radar(c.centro, self.config.radar);
+            let (sitio, cerca, sube) = self.en_radar(c.centro, self.con_lo_suyo().radar);
             let punto = centro + sitio * (radio - if cerca { 8.0 } else { 36.0 });
             let [x, _, z] = self.camara.base.traer(c.frente());
             let (hacia, _) = en_radar([0.0; 2], self.camara.frente, 1.0, [100.0 * x, 100.0 * z]);
@@ -1352,7 +1534,7 @@ impl Juego {
         // Las ayudas, un rombo.
         for a in &self.mundo.ayudas {
             let [x, z] = a.sitio;
-            let (sitio, ..) = self.en_radar([x, 1.0, z], self.config.radar);
+            let (sitio, ..) = self.en_radar([x, 1.0, z], self.con_lo_suyo().radar);
             let punto = centro + sitio * (radio - 7.0);
             let rombo = [(0.0, -6.0), (6.0, 0.0), (0.0, 6.0), (-6.0, 0.0)];
             pintor.add(egui::Shape::convex_polygon(
@@ -1367,7 +1549,7 @@ impl Juego {
         let borde = Stroke::new(1.0, Color32::BLACK);
         pintor.add(egui::Shape::convex_polygon(
             flecha,
-            opaco(self.config.ficha().color_disparos),
+            opaco(self.con_lo_suyo().ficha().color_disparos),
             borde,
         ));
     }
@@ -2326,6 +2508,7 @@ pub fn abrir(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::nave::Modelo;
     use crate::series::Retoques;
     use crate::series::tests::{inventadas, nivel as nivel_de};
     use crate::tablero::Tablero;
@@ -3403,7 +3586,9 @@ mod tests {
             ver(&mut j, "series");
             j.eligiendo = None;
             for mirada in crate::nave::MODELOS {
-                j.hangar = Some(Hangar { mirada });
+                j.hangar = Some(Hangar {
+                    mirada: Elegida::Nave(mirada),
+                });
                 ver(&mut j, mirada.nombre());
             }
             j.hangar = None;
@@ -3644,16 +3829,20 @@ mod tests {
         let (mut j, carpeta) = con_setup("hangar", "nave = Kross\n");
         let ctx = egui::Context::default();
         pulsar(&ctx, &mut j, &PORTADA, 0);
-        assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(Modelo::Kross));
-        // Con la flecha: detrás de las naves van los mechas, y después del último, la primera.
+        assert_eq!(
+            j.hangar.as_ref().map(|h| h.mirada),
+            Some(Elegida::Nave(Modelo::Kross))
+        );
+        // Con la flecha: detrás de las naves van los mechas; después, la Super Corbeta, y otra vez la primera.
         for quiero in [
-            Modelo::FlatWing,
-            Modelo::Bullhorn,
-            Modelo::Bruiser,
-            Modelo::Rampart,
-            Modelo::Warden,
-            Modelo::Arrow,
-            Modelo::Claw,
+            Elegida::Nave(Modelo::FlatWing),
+            Elegida::Nave(Modelo::Bullhorn),
+            Elegida::Nave(Modelo::Bruiser),
+            Elegida::Nave(Modelo::Rampart),
+            Elegida::Nave(Modelo::Warden),
+            Elegida::Super,
+            Elegida::Nave(Modelo::Arrow),
+            Elegida::Nave(Modelo::Claw),
         ] {
             pasar(&ctx, &mut j, 1, vec![tecla(Key::ArrowRight, true)]);
             pasar(&ctx, &mut j, 1, vec![tecla(Key::ArrowRight, false)]);
@@ -3661,15 +3850,21 @@ mod tests {
         }
         // Los botones de arriba pasan de unas a otros.
         en_setup(&ctx, &mut j, 250.0, 45.0);
-        assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(Modelo::Bullhorn));
+        assert_eq!(
+            j.hangar.as_ref().map(|h| h.mirada),
+            Some(Elegida::Nave(Modelo::Bullhorn))
+        );
         en_setup(&ctx, &mut j, 100.0, 45.0);
-        assert_eq!(j.hangar.as_ref().map(|h| h.mirada), Some(Modelo::Arrow));
+        assert_eq!(
+            j.hangar.as_ref().map(|h| h.mirada),
+            Some(Elegida::Nave(Modelo::Arrow))
+        );
         // Escape vuelve sin empezar nada.
         pasar(&ctx, &mut j, 2, vec![tecla(Key::Escape, true)]);
         assert!(j.hangar.is_none() && !j.empezada && j.config.nave == Modelo::Kross);
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Escape, false)]);
         pulsar(&ctx, &mut j, &PORTADA, 0);
-        j.hangar.as_mut().unwrap().mirada = Modelo::Claw;
+        j.hangar.as_mut().unwrap().mirada = Elegida::Nave(Modelo::Claw);
         pasar(&ctx, &mut j, 1, vec![tecla(Key::Enter, true)]);
         assert!(j.jugando && j.hangar.is_none());
         assert!(j.niveles.iter().all(|(c, _)| c.nave == Modelo::Claw));
@@ -3677,17 +3872,23 @@ mod tests {
         assert_eq!(j.mundo.arsenal.queda(Arma::Rapida), 300.0);
         // Se guarda con la partida, y al cargarla vuelve aunque se haya elegido otra.
         let partida = j.por_guardar();
-        assert_eq!(partida.nave, Some(Modelo::Claw));
+        assert_eq!(partida.nave, Some(Elegida::Nave(Modelo::Claw)));
         j.partidas.guardar(0, partida).unwrap();
         j.elegir(&ctx, Some(Opcion::Portada));
-        j.poner_nave(Modelo::Gunner);
+        j.poner_nave(Elegida::Nave(Modelo::Gunner));
         j.elegir(&ctx, Some(Opcion::Cargar));
         j.pulsar_ranura(&ctx, 0);
         assert_eq!(j.mundo.modelo(), Modelo::Claw);
         // La próxima vez sale ya elegida, salvo que se cambie la de SETUP.
         let partidas = Partidas::leer(carpeta.join("partidas.txt"));
-        assert_eq!(partidas.ultima_nave(Modelo::Kross), Modelo::Claw);
-        assert_eq!(partidas.ultima_nave(Modelo::Falcon), Modelo::Falcon);
+        assert_eq!(
+            partidas.ultima_nave(Elegida::Nave(Modelo::Kross)),
+            Elegida::Nave(Modelo::Claw)
+        );
+        assert_eq!(
+            partidas.ultima_nave(Elegida::Nave(Modelo::Falcon)),
+            Elegida::Nave(Modelo::Falcon)
+        );
         std::fs::remove_dir_all(carpeta).unwrap();
     }
 

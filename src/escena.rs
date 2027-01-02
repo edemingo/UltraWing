@@ -42,6 +42,8 @@ use std::sync::{Arc, Mutex};
 /// ventana; con más, los bordes se deforman demasiado.
 pub const APERTURA_MIN: f32 = 55.0;
 pub const APERTURA_MAX: f32 = 100.0;
+/// Lo que acerca la mira de una torreta.
+const APERTURA_DE_MIRA: f32 = 15.0;
 /// Grados que cambia con cada paso de la rueda, y rapidez con la que llega a ellos.
 const PASO_RUEDA: f32 = 5.0;
 const ABRIR: f32 = 12.0;
@@ -66,6 +68,8 @@ const BAJADA: f32 = 0.6;
 /// Huecos hasta los que se busca lo que hay en la mira, y hasta los que se ve: de punta a punta de la nave
 /// más larga.
 const APUNTA: f32 = 200.0;
+/// Lo mismo, desde la Super Corbeta, que va por fuera.
+const APUNTA_DE_LEJOS: f32 = 450.0;
 const LEJOS: [f32; 2] = [0.03, 800.0];
 
 /// La mira y la cámara que la sigue por detrás de la nave.
@@ -123,6 +127,24 @@ impl Camara {
     /// Abre o cierra lo que se ve, en pasos de la rueda: hacia arriba se cierra.
     pub fn abrir(&mut self, pasos: f32) {
         self.pedida = (self.pedida - pasos * PASO_RUEDA).clamp(APERTURA_MIN, APERTURA_MAX);
+    }
+
+    /// Lo mismo, para un artillero: su mira acerca mucho más.
+    pub fn abrir_la_mira(&mut self, pasos: f32) {
+        self.pedida = (self.pedida - pasos * PASO_RUEDA).clamp(APERTURA_DE_MIRA, APERTURA_MAX);
+    }
+
+    /// Lo que se ve, en veces lo que se ve de serie: cuanto más cerca, más despacio gira.
+    pub fn cerca(&self) -> f32 {
+        (self.apertura / 75.0).min(1.0)
+    }
+
+    /// Se pone en los ojos del artillero: mira justo a donde apuntan sus cañones.
+    pub fn en_primera(&mut self, ojo: V3, [frente, alza]: [f32; 2], segundos: f32) {
+        self.apertura = self.pedida + (self.apertura - self.pedida) * (-ABRIR * segundos).exp();
+        (self.frente, self.giro, self.alza) = (frente, frente, alza);
+        (self.base, self.ojo, self.ladeo) = (Base::RECTA, ojo, 0.0);
+        (self.de_mas, self.bajada) = (-INCLINACION, 0.0);
     }
 
     /// Grados que se ven en vertical, sin contar lo que falte por abrir o cerrar.
@@ -246,7 +268,11 @@ impl Camara {
         let (ojo, rayo) = (self.ojo, self.rayo());
         // Lo que hay entre la cámara y la nave no cuenta: dispararía hacia atrás.
         let desde = escalar(resta(mundo.centro(), ojo), rayo) + 0.6;
-        let hasta = mundo.en_linea(ojo, rayo, [desde, APUNTA]);
+        let alcance = match mundo.super_corbeta {
+            Some(_) => APUNTA_DE_LEJOS,
+            None => APUNTA,
+        };
+        let hasta = mundo.en_linea(ojo, rayo, [desde, alcance]);
         Mira {
             ojo,
             rayo,
@@ -2021,6 +2047,61 @@ fn estampas_de_cohetes(mundo: &Mundo, camara: &Camara, aspecto: f32) -> Vec<Esta
         .collect()
 }
 
+/// La Super Corbeta y sus torretas. De la que lleva el artillero, que mira desde dentro, solo los cañones.
+fn estampas_de_la_super(mundo: &Mundo) -> Vec<EstampaDeNave> {
+    let Some(s) = mundo.super_corbeta.as_ref().filter(|_| mundo.vivo()) else {
+        return Vec::new();
+    };
+    let sus_torretas = caza::MODELOS.len()
+        + aerodeslizador::MODELOS.len()
+        + MODELOS.len()
+        + corbetas::modelos::MODELOS.len();
+    // Va la última, detrás de los cohetes.
+    let casco =
+        sus_torretas + corbetas::torretas::partes().len() + corbetas::modelos::armas().len() + 1;
+    let suyo = s.ajustes;
+    let [color, luces, motores] = [suyo.color, suyo.color_luces, suyo.color_motores].map(rgb);
+    let filo = Filo {
+        color: [0.14, 0.15, 0.17],
+        ancho: 0.0009,
+        luz: 0.6,
+    };
+    let mut todas = vec![EstampaDeNave {
+        cual: casco,
+        postura: postura(s.giro(), s.escala(), s.centro),
+        tonos: corbetas::nuestra::tonos(color, luces, motores),
+        cerca: true,
+        filo,
+    }];
+    let tonos = corbetas::torretas::tonos(color);
+    for (i, t) in s.torretas.iter().enumerate() {
+        let soporte = s.soporte(i);
+        let desde_dentro = i == s.actual && !s.desde_fuera;
+        for (parte, mueve) in soporte.clase.partes() {
+            let apunta = *mueve == corbetas::torretas::Mueve::Apunta;
+            // A la que han destruido le queda el pie.
+            if desde_dentro && !apunta || !t.viva() && *mueve != corbetas::torretas::Mueve::Nada {
+                continue;
+            }
+            let giro = soporte.giro(*mueve, t.angulos);
+            let atras = if apunta { s.retroceso(i) } else { 0.0 };
+            let sitio = suma(soporte.sitio, giro.girar([0.0, 0.0, atras]));
+            todas.push(EstampaDeNave {
+                cual: sus_torretas
+                    + match desde_dentro {
+                        true => corbetas::torretas::POR_DENTRO,
+                        false => *parte,
+                    },
+                postura: postura(giro.luego(s.giro()), s.escala(), s.en(sitio)),
+                tonos,
+                cerca: true,
+                filo,
+            });
+        }
+    }
+    todas
+}
+
 /// El giro de lo que va de punta hacia un rumbo.
 fn hacia([x, y, z]: V3) -> Giro {
     Giro::new([1.0, 0.0, 0.0], y.atan2(x.hypot(z)))
@@ -2054,7 +2135,7 @@ fn estampa_del_mecha(mundo: &Mundo, ficha: &Ficha) -> Option<Estampa> {
 /// La de la nave del jugador, si no espera a volver.
 fn estampa_del_jugador(mundo: &Mundo, ficha: &Ficha) -> Option<EstampaDeNave> {
     let modelo = mundo.modelo();
-    if modelo.mecha().is_some() {
+    if modelo.mecha().is_some() || mundo.super_corbeta.is_some() {
         return None;
     }
     mundo.vivo().then(|| EstampaDeNave {
@@ -2381,7 +2462,7 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
     let blanco = [1.0; 3];
     // El corazón de un fuego es más claro.
     let claro = |color: V3| suma(por(color, 0.65), por(blanco, 0.35));
-    if mundo.vivo() {
+    if mundo.vivo() && mundo.super_corbeta.is_none() {
         // Las llamas de los motores, más largas cuanto más corre.
         let (giro, empuje) = (mundo.nave.giro(), mundo.empuje());
         for ([x, y, z], radio) in mundo.modelo().motores() {
@@ -2435,6 +2516,15 @@ fn malla_luz(mundo: &Mundo, camara: &Camara, color: V3, color_objetivos: V3) -> 
                 fuegos.halo(camara, en(z + 0.03), 0.09, fuego, -1.4);
                 fuegos.estela(camara, en(z + 0.4), en(z), 0.06, fuego, -1.8);
             }
+        }
+    }
+    if let Some(s) = mundo.super_corbeta.as_ref().filter(|_| mundo.vivo()) {
+        let fuego = rgb(s.ajustes.color_motores);
+        for ([x, y, z], radio) in corbetas::nuestra::TOBERAS {
+            let en = |atras: f32| s.en([x, y, z + atras]);
+            let radio = radio * s.escala();
+            fuegos.halo(camara, en(0.02), 1.5 * radio, fuego, -0.9);
+            fuegos.estela(camara, en(0.5), en(-0.02), 0.7 * radio, fuego, -1.5);
         }
     }
     for c in &mundo.corbetas {
@@ -3519,7 +3609,10 @@ impl Escena {
         let torretas = corbetas::torretas::partes().iter().map(|p| (&p[..], true));
         let suyas = (suyas.chain(torretas))
             .chain(armas.iter().map(|p| (&p[..], true)))
-            .chain([(cohetes::piezas(), true)]);
+            .chain([
+                (cohetes::piezas(), true),
+                (corbetas::nuestra::piezas(), true),
+            ]);
         for (piezas, medidas) in enemigas.map(|p| (p, false)).chain(suyas) {
             let (piezas, detalles) = malla_de_la_nave(piezas, medidas);
             let mut malla = Buffer::new(gl)?;
@@ -3591,6 +3684,7 @@ impl Escena {
         pintor.cielo = rgb(config.color_cielo);
         pintor.cuadritos = config.cuadritos as f32;
         self.ficha = *config.ficha();
+        self.corbetas = config.corbetas;
         self.danos = config.danos;
         self.color_dianas = rgb(config.color_dianas);
         self.color_objetivos = rgb(config.color_objetivos);
@@ -3643,7 +3737,7 @@ impl Escena {
         }
         let [x, z] = mundo.cuerpo.sitio;
         // Sin nave no hay sombra: bajo el suelo no se ve.
-        let suelo = if mundo.vivo() {
+        let suelo = if mundo.vivo() && mundo.super_corbeta.is_none() {
             mundo.tablero.debajo(mundo.centro())
         } else {
             -9.0
@@ -3736,6 +3830,7 @@ impl Escena {
                 .chain(estampas_de_corbetas(mundo, &self.corbetas, camara.ojo))
                 .chain(estampas_de_cohetes(mundo, camara, zona.aspect_ratio()))
                 .chain(estampa_del_jugador(mundo, &self.ficha))
+                .chain(estampas_de_la_super(mundo))
                 .collect(),
             cristal: malla_cristal(mundo, camara, zona.aspect_ratio()),
             luz,

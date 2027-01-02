@@ -5,6 +5,7 @@
 
 mod astillero;
 pub mod modelos;
+pub mod nuestra;
 pub mod torretas;
 
 use crate::caza::piezas::Pieza;
@@ -198,7 +199,7 @@ impl Propios {
 }
 
 /// Lo que ocupa un modelo, para saber qué lo toca: visto desde arriba, por celdas, de dónde a dónde llega en cada una.
-struct Bulto {
+pub struct Bulto {
     celdas: Vec<Option<[f32; 2]>>,
 }
 
@@ -208,6 +209,11 @@ const LARGO: usize = 48;
 
 impl Bulto {
     fn de(modelo: Modelo) -> Self {
+        Self::new(modelo.piezas(), modelo.soportes())
+    }
+
+    /// Con las torretas que se le digan.
+    pub fn new(piezas: &[Pieza], soportes: &[Soporte]) -> Self {
         let mut celdas: Vec<Option<[f32; 2]>> = vec![None; ANCHO * LARGO];
         // Lo fino apenas sobresale, y no se cuenta.
         fn gruesos(piezas: &[Pieza]) -> impl Iterator<Item = [V3; 3]> {
@@ -215,7 +221,7 @@ impl Bulto {
             gruesas.flat_map(|p| &p.triangulos).map(|t| t.0)
         }
         // De las torretas, lo que no son los tubos.
-        let suyas = modelo.soportes().iter().flat_map(|s| {
+        let suyas = soportes.iter().flat_map(|s| {
             (s.clase.partes().iter()).flat_map(move |(parte, mueve)| {
                 let giro = s.giro(*mueve, [0.0; 2]);
                 let cerca = |t: &[V3; 3]| t.iter().all(|p| largo(*p) < 0.13);
@@ -223,7 +229,7 @@ impl Bulto {
                 suyos.map(move |t| t.map(|p| suma(s.sitio, giro.girar(p))))
             })
         });
-        for [a, b, c] in gruesos(modelo.piezas()).chain(suyas) {
+        for [a, b, c] in gruesos(piezas).chain(suyas) {
             let (a, b, c) = (&a, &b, &c);
             let (ab, ac) = (resta(*b, *a), resta(*c, *a));
             let n = (largo(ab).max(largo(ac)).max(largo(resta(*c, *b))) / (CELDA * 0.4)).ceil();
@@ -253,14 +259,14 @@ impl Bulto {
     }
 
     /// Lo que mide de medio a lo ancho.
-    fn medio(&self) -> f32 {
+    pub fn medio(&self) -> f32 {
         let llenas = (0..ANCHO * LARGO).filter(|n| self.celdas[*n].is_some());
         let lejos = llenas.map(|n| (n % ANCHO) as f32 + 1.0 - ANCHO as f32 / 2.0);
         lejos.fold(0.0, f32::max) * CELDA
     }
 
     /// El punto más cercano a otro, de los que hay a menos de cierta distancia.
-    fn mas_cerca(&self, p: V3, radio: f32) -> Option<V3> {
+    pub fn mas_cerca(&self, p: V3, radio: f32) -> Option<V3> {
         let rango = |n: f32, total: usize| {
             let en = |n: f32| (n / CELDA + total as f32 / 2.0).clamp(0.0, total as f32) as usize;
             en(n - radio)..(en(n + radio) + 1).min(total)
@@ -1006,8 +1012,8 @@ mod tests {
             for s in modelo.soportes() {
                 // No flotan: su pie llega al casco.
                 let fuera = s.puesta.girar(match s.clase {
-                    torretas::Clase::Lateral => [0.0, 0.0, -1.0],
-                    torretas::Clase::Cupula => [0.0, 1.0, 0.0],
+                    torretas::Clase::Lateral | torretas::Clase::Cuadruple => [0.0, 0.0, -1.0],
+                    torretas::Clase::Cupula | torretas::Clase::Tumbada => [0.0, 1.0, 0.0],
                 });
                 let pie = resta(s.sitio, por(fuera, 0.13));
                 assert!(bulto(modelo).mas_cerca(pie, 0.05).is_some(), "{modelo:?}");

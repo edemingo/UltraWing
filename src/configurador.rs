@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 mod armeria;
 
 /// Las fotos de los modelos: el parámetro que los elige y el nombre de cada uno.
-const FOTOS: [(&str, &str, &[u8]); 36] = [
+const FOTOS: [(&str, &str, &[u8]); 37] = [
     ("nave-arrow", "", include_bytes!("modelos/arrow.png")),
     ("nave-claw", "", include_bytes!("modelos/claw.png")),
     ("nave-gunner", "", include_bytes!("modelos/gunner.png")),
@@ -62,6 +62,7 @@ const FOTOS: [(&str, &str, &[u8]); 36] = [
         "",
         include_bytes!("modelos/lanzacohetes.png"),
     ),
+    ("super", "", include_bytes!("modelos/super-corbeta.png")),
     ("corbetas", "", include_bytes!("modelos/corbetas.png")),
     (
         "corbeta-anvil",
@@ -131,7 +132,8 @@ const FOTOS: [(&str, &str, &[u8]); 36] = [
 ];
 
 /// Las secciones en las que cada página lleva su foto.
-const CON_FOTOS: [&str; 5] = [
+const CON_FOTOS: [&str; 6] = [
+    "super.super-corbetas",
     "hangar.naves",
     "hangar.mechas",
     "setup.enemigos",
@@ -364,7 +366,7 @@ fn fila(i: usize) -> f32 {
 }
 
 /// De una sección a la siguiente, en el menú.
-const ENTRE_SECCIONES: f32 = 40.0;
+const ENTRE_SECCIONES: f32 = 35.0;
 
 /// Lo que mide el botón de cada página de una sección, y lo que queda entre dos, según las que tenga.
 fn juntas(paginas: usize) -> (f32, f32) {
@@ -873,7 +875,7 @@ impl Configurador {
         let mut y = 88.0;
         for (i, seccion) in SECCIONES.iter().enumerate() {
             let abierta = self.seccion == i;
-            if l.boton(ui, l.rect(44.0, y, 210.0, 34.0), seccion.nombre, abierta) {
+            if l.boton(ui, l.rect(44.0, y, 210.0, 31.0), seccion.nombre, abierta) {
                 (self.seccion, self.mirado) = (i, None);
                 self.mensaje.clear();
             }
@@ -1185,7 +1187,7 @@ impl Configurador {
         let modelo = match parametro {
             "nave" => return self.foto_de_nave(self.config.nave),
             "ortoedros" | "lanzacohetes" | "tanques" | "ligeros" | "bipedos" | "acorazados"
-            | "corbetas" => String::new(),
+            | "corbetas" | "super" => String::new(),
             p if ["capital-", "nave-", "caza-", "corbeta-"]
                 .iter()
                 .any(|c| p.starts_with(c)) =>
@@ -1195,6 +1197,10 @@ impl Configurador {
             _ => ajustes::valor(&self.config, parametro),
         };
         self.foto_de(parametro, &modelo)
+    }
+
+    pub fn foto_de_la_super(&self) -> Option<&TextureHandle> {
+        self.foto_de("super", "")
     }
 
     pub fn foto_de_nave(&self, nave: Modelo) -> Option<&TextureHandle> {

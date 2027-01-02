@@ -128,6 +128,7 @@ enum Modelo {
     Nave(nave::Modelo),
     Corbeta(corbetas::modelos::Modelo),
     Torre(bool),
+    Super,
 }
 
 const MECHAS: usize = Hechura::PIEZAS.len();
@@ -136,7 +137,7 @@ const CAZAS: usize = caza::MODELOS.len();
 const LIGEROS: usize = aerodeslizador::MODELOS.len();
 const NAVES: usize = nave::MODELOS.len();
 const CORBETAS: usize = corbetas::modelos::MODELOS.len();
-const TODOS: usize = MECHAS + PILOTABLES + CAZAS + LIGEROS + NAVES + CORBETAS + 2;
+const TODOS: usize = MECHAS + PILOTABLES + CAZAS + LIGEROS + NAVES + CORBETAS + 3;
 
 impl Modelo {
     fn orden(self) -> usize {
@@ -149,6 +150,7 @@ impl Modelo {
             Self::Nave(m) => (m as usize, 4),
             Self::Corbeta(m) => (m as usize, 5),
             Self::Torre(cohetes) => (cohetes as usize, 6),
+            Self::Super => (2, 6),
         };
         antes[..familia].iter().sum::<usize>() + cual
     }
@@ -176,6 +178,7 @@ impl Modelo {
             Self::Aerodeslizador(m) => de_nave(m.piezas(), 9, 1.0),
             Self::Nave(m) => de_nave(m.piezas(), 9, 1.0),
             Self::Corbeta(m) => de_nave(&m.casco(), 16, 0.6),
+            Self::Super => de_nave(corbetas::nuestra::piezas(), 24, 0.3),
             Self::Torre(cohetes) => {
                 let (piezas, caben, talla) = match cohetes {
                     true => (piezas_de_cohetes::piezas(), 9, 1.0),
@@ -203,6 +206,7 @@ fn todos() -> impl Iterator<Item = Modelo> {
         .chain(nave::MODELOS.map(Modelo::Nave))
         .chain(corbetas::modelos::MODELOS.map(Modelo::Corbeta))
         .chain([false, true].map(Modelo::Torre))
+        .chain([Modelo::Super])
 }
 
 /// La postura de algo que está en un sitio, girado y con un tamaño.
@@ -290,6 +294,12 @@ impl Cuadro {
     }
 
     pub fn del_jugador(mundo: &Mundo) -> Self {
+        if let Some(s) = &mundo.super_corbeta {
+            return Self {
+                modelo: Modelo::Super,
+                huesos: vec![postura(s.giro(), s.escala(), s.centro)],
+            };
+        }
         let modelo = mundo.modelo();
         if let (Some(andante), Some(cual)) = (&mundo.andante, modelo.mecha()) {
             let (giro, pies) = (mundo.giro_del_mecha(), mundo.pies());

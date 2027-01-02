@@ -26,14 +26,19 @@ const BRONCE: usize = 7;
 pub enum Clase {
     Lateral,
     Cupula,
+    /// Las de la Super Corbeta: la misma, de cuatro cañones, contra un costado o tumbada sobre el casco.
+    Cuadruple,
+    Tumbada,
 }
 
 /// Lo que mide el radio de la bola de cada clase, en las medidas de la corbeta, y lo que hay de su centro al casco.
-const RADIO: [f32; 2] = [0.052, 0.062];
-const AL_CASCO: [f32; 2] = [1.55, 1.45];
+const RADIO: [f32; 4] = [0.052, 0.062, 0.0208, 0.0208];
+const AL_CASCO: [f32; 4] = [1.55, 1.45, 1.55, 1.55];
 
 /// Las partes de las dos, por orden: el pie y los cañones de una lateral, y el pie, los brazos y los cañones de una cúpula.
-pub const PARTES: usize = 5;
+pub const PARTES: usize = 10;
+/// Los cuatro cañones sin la bola: lo que ve el artillero desde dentro.
+pub const POR_DENTRO: usize = 9;
 
 /// Lo que se mueve una parte con la torreta.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -48,14 +53,17 @@ impl Clase {
         match self {
             Self::Lateral => &[(0, Mueve::Nada), (1, Mueve::Apunta)],
             Self::Cupula => &[(2, Mueve::Nada), (3, Mueve::Gira), (4, Mueve::Apunta)],
+            Self::Cuadruple => &[(5, Mueve::Nada), (6, Mueve::Apunta)],
+            Self::Tumbada => &[(7, Mueve::Nada), (8, Mueve::Gira), (6, Mueve::Apunta)],
         }
     }
 
     /// Lo más que gira hacia cada lado, y lo que baja y sube sus cañones.
     pub fn topes(self) -> (f32, [f32; 2]) {
         match self {
-            Self::Lateral => (1.05, [-0.85, 0.85]),
+            Self::Lateral | Self::Cuadruple => (1.05, [-0.85, 0.85]),
             Self::Cupula => (PI, [-0.06, 1.35]),
+            Self::Tumbada => (PI, [-0.06, 1.35]),
         }
     }
 
@@ -64,6 +72,13 @@ impl Clase {
         match self {
             Self::Lateral => &[[-1.42, 0.0, -4.3], [1.42, 0.0, -4.3]],
             Self::Cupula => &[[-0.6, 0.0, -3.5], [0.0, 0.0, -3.5], [0.6, 0.0, -3.5]],
+            // De dos en dos: las de arriba y las de abajo.
+            Self::Cuadruple | Self::Tumbada => &[
+                [-LADO, PISO, BOCA],
+                [LADO, PISO, BOCA],
+                [-LADO, -PISO, BOCA],
+                [LADO, -PISO, BOCA],
+            ],
         }
     }
 }
@@ -82,9 +97,11 @@ impl Soporte {
     /// Con el punto del casco en el que se apoya y hacia dónde mira el casco allí.
     pub fn new(clase: Clase, apoyo: V3, fuera: V3, piezas: &[Pieza]) -> Self {
         let puesta = match clase {
-            Clase::Lateral => Giro::new([0.0, 1.0, 0.0], -FRAC_PI_2 * fuera[0].signum()),
-            Clase::Cupula if fuera[1] < 0.0 => Giro::new([0.0, 0.0, 1.0], PI),
-            Clase::Cupula => Giro::default(),
+            Clase::Lateral | Clase::Cuadruple => {
+                Giro::new([0.0, 1.0, 0.0], -FRAC_PI_2 * fuera[0].signum())
+            }
+            Clase::Cupula | Clase::Tumbada if fuera[1] < 0.0 => Giro::new([0.0, 0.0, 1.0], PI),
+            Clase::Cupula | Clase::Tumbada => Giro::default(),
         };
         let lejos = |p: &Pieza| {
             let suyos = p
@@ -133,13 +150,18 @@ impl Soporte {
 pub fn partes() -> &'static [Vec<Pieza>; PARTES] {
     static TODAS: OnceLock<[Vec<Pieza>; PARTES]> = OnceLock::new();
     TODAS.get_or_init(|| {
-        let [lateral, cupula] = RADIO;
+        let [lateral, cupula, cuatro, tumbada] = RADIO;
         [
             pie_lateral().acabar(lateral),
             canones_laterales().acabar(lateral),
             pie_de_cupula().acabar(cupula),
             brazos_de_cupula().acabar(cupula),
             canones_de_cupula().acabar(cupula),
+            pie_fino().acabar(cuatro),
+            cuatro_canones().acabar(cuatro),
+            tumbar(trompeta()).acabar(tumbada),
+            tumbar(abrazo()).acabar(tumbada),
+            solo_los_cuatro().acabar(cuatro),
         ]
     })
 }
@@ -312,6 +334,28 @@ fn torno(tono: usize, n: usize, secciones: &[[f32; 2]]) -> Trozo {
 
 /// El pie de una lateral: una trompeta contra el casco y las dos pestañas que abrazan la bola por arriba y por abajo.
 fn pie_lateral() -> Taller {
+    let mut t = trompeta();
+    pestanas(&mut t, [1.0; 2]);
+    t
+}
+
+/// El de una de cuatro cañones: solo un cuello fino hasta el casco, sin plato.
+fn pie_fino() -> Taller {
+    let mut t = Taller::default();
+    let eje = [[0.0; 3], [0.0, 0.0, 1.0]];
+    let cuello = |tono, s: &[[f32; 2]]| redondo(tono, eje, 28, s, 1.0, [true, false]);
+    t.pon([
+        cuello(BLANCO, &[[0.66, 0.74], [0.95, 0.66], [1.12, 0.56]]),
+        cuello(SOMBRA, &[[1.12, 0.5], [1.2, 0.5]]),
+        cuello(BLANCO, &[[1.2, 0.56], [1.42, 0.58]]),
+        // Lo que se mete en el casco, que va inclinado.
+        cuello(GRIS, &[[1.42, 0.64], [3.4, 0.64]]),
+    ]);
+    pestanas(&mut t, [1.0; 2]);
+    t
+}
+
+fn trompeta() -> Taller {
     let mut t = Taller::default();
     let eje = [[0.0; 3], [0.0, 0.0, 1.0]];
     let trompeta = |tono, s: &[[f32; 2]]| redondo(tono, eje, 40, s, 1.0, [true, false]);
@@ -332,7 +376,12 @@ fn pie_lateral() -> Taller {
         // Lo que se mete en el casco, por si no es plano.
         trompeta(SOMBRA, &[[1.5, 1.78], [3.2, 1.6]]),
     ]);
-    for lado in [1.0, -1.0] {
+    t
+}
+
+/// Las dos pestañas, con la parte de su largo que tiene cada una.
+fn pestanas(t: &mut Taller, largos: [f32; 2]) {
+    for (lado, largo) in [(1.0, largos[0]), (-1.0, largos[1])] {
         let ancho = |u: f32| {
             let punta = ((u - 0.78) / 0.22).max(0.0);
             0.66 * (1.0 - 0.42 * punta * punta) * (1.0 - 0.18 * (1.0 - u))
@@ -340,7 +389,7 @@ fn pie_lateral() -> Taller {
         let pestana = |u0: f32, u1: f32, parte: f32, r0: f32, r1: f32| {
             move |u: f32, v: f32, h: f32| {
                 let u = u0 + (u1 - u0) * u;
-                let a = (168.0 - 112.0 * u).to_radians();
+                let a = (168.0 - 112.0 * largo * u).to_radians();
                 // Se abre hacia el casco.
                 let r = r0 + (r1 - r0) * h + 0.1 * (1.0 - u).powi(3);
                 let x = parte * ancho(u) * (2.0 * v - 1.0);
@@ -377,12 +426,83 @@ fn pie_lateral() -> Taller {
             pestana(0.52, 0.8, 0.2, 1.28, 1.3),
         ));
     }
+}
+
+/// Las pestañas de una tumbada: la de delante, corta, para que se vea el visor.
+fn abrazo() -> Taller {
+    let mut t = Taller::default();
+    pestanas(&mut t, [0.46, 1.0]);
     t
+}
+
+/// De apoyarse por detrás a apoyarse por debajo.
+fn tumbar(t: Taller) -> Taller {
+    let g = |[x, y, z]: V3| [x, -z, -y];
+    // Es un reflejo: se le da la vuelta a cada triángulo.
+    let vuelta = |(fino, (tono, ts)): (bool, Trozo)| {
+        let ts = ts.into_iter().map(|([a, b, c], [i, j, k], n)| {
+            (
+                [g(a), g(c), g(b)],
+                [i, k, j],
+                n.map(|[a, b, c]| [g(a), g(c), g(b)]),
+            )
+        });
+        (fino, (tono, ts.collect()))
+    };
+    Taller(t.0.into_iter().map(vuelta).collect())
 }
 
 /// Lo que se mueve de una lateral: la bola, sus dos tambores y los dos cañones.
 fn canones_laterales() -> Taller {
     let mut t = Taller::default();
+    bola(&mut t);
+    let desde = t.0.len();
+    un_canon_lateral(&mut t);
+    t.reflejar(desde);
+    t
+}
+
+/// Lo que están los cañones de una de cuatro por encima y por debajo del medio, y lo que adelgazan.
+const PISO: f32 = 0.55;
+const FINO: f32 = 1.12;
+/// Lo que queda de su largo: el 40 %, con la bola un 20 % menor.
+const CORTO: f32 = 0.5;
+/// Hasta dónde llegan, y lo que están hacia los lados.
+const BOCA: f32 = -4.3 * CORTO;
+const LADO: f32 = X + 0.06;
+
+/// Lo mismo, con cuatro cañones: dos por lado, uno encima de otro.
+fn cuatro_canones() -> Taller {
+    let mut t = Taller::default();
+    bola(&mut t);
+    t.0.extend(solo_los_cuatro().0);
+    t
+}
+
+fn solo_los_cuatro() -> Taller {
+    let mut t = Taller::default();
+    let desde = t.0.len();
+    tambor(&mut t);
+    fuelles(&mut t, 0.96);
+    let mut uno = Taller::default();
+    un_canon(&mut uno);
+    for y in [PISO, -PISO] {
+        let en = |[x, y0, z]: V3| [X + 0.06 + (x - X) * FINO, y + y0 * FINO, z * CORTO];
+        t.0.extend((uno.0.iter()).map(|(fino, t)| (*fino, mover(t, en, |n| n))));
+    }
+    // Lo que une los dos, por detrás y a media caña.
+    for (d, medio) in [(0.3, 0.16), (1.9 * CORTO, 0.09)] {
+        t.pon([caja(
+            GRIS,
+            [X - 0.15, -0.2, -d - medio],
+            [X + 0.15, 0.2, -d + medio],
+        )]);
+    }
+    t.reflejar(desde);
+    t
+}
+
+fn bola(t: &mut Taller) {
     t.pon([piel(GRIS, [36, 12], [0.0; 3], false, |u, v| {
         polar(1.0, 360.0 * u, 62.0 * (2.0 * v - 1.0))
     })]);
@@ -433,15 +553,19 @@ fn canones_laterales() -> Taller {
             barra(GRIS, en(0.21, s, c), en(0.21, s2, c2), 0.01),
         ]);
     }
-    let desde = t.0.len();
-    un_canon_lateral(&mut t);
-    t.reflejar(desde);
-    t
 }
+
+/// Donde va el cañón de la derecha.
+const X: f32 = 1.42;
 
 /// El tambor y el cañón de la derecha.
 fn un_canon_lateral(t: &mut Taller) {
-    const X: f32 = 1.42;
+    tambor(t);
+    fuelles(t, 0.74);
+    un_canon(t);
+}
+
+fn tambor(t: &mut Taller) {
     let eje = |a: f32, b: f32| [[a, 0.0, 0.0], [b, 0.0, 0.0]];
     let disco = |tono, a, b, s: &[[f32; 2]]| redondo(tono, eje(a, b), 36, s, 1.0, [false, true]);
     t.pon([
@@ -463,11 +587,14 @@ fn un_canon_lateral(t: &mut Taller) {
         let en = |[z, y]: [f32; 2]| [1.172, y, z];
         t.fino([barra(SOMBRA, en(a), en(b), 0.01)]);
     }
-    // Los fuelles, por encima y por debajo de donde nace el cañón.
+}
+
+/// Los fuelles, por encima y por debajo de donde nace el cañón.
+fn fuelles(t: &mut Taller, alto: f32) {
     for s in [1.0, -1.0] {
         let en = |k: f32| {
             let a = (128.0 - 72.0 * k).to_radians();
-            [1.0 + 0.3 * k, s * 0.74 * a.sin(), -0.95 * a.cos() - 0.05]
+            [1.0 + 0.3 * k, s * alto * a.sin(), -0.95 * a.cos() - 0.05]
         };
         for i in 0..13 {
             let (a, b) = (en(i as f32 / 13.0), en((i as f32 + 0.94) / 13.0));
@@ -475,6 +602,9 @@ fn un_canon_lateral(t: &mut Taller) {
             t.pon([rodillo(OLIVA, a, b, [r, r], 12)]);
         }
     }
+}
+
+fn un_canon(t: &mut Taller) {
     // La horquilla que lo une al tambor.
     let seccion = |d: f32, [a, b]: [f32; 2], c: f32| -> Vec<V3> {
         [

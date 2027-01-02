@@ -13,6 +13,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 - [Controles](#controles)
 - [La nave](#la-nave): las siete que hay, [sus parámetros](#los-parámetros-de-una-nave) y [sus colores](#los-colores-de-una-nave), vuelo, [el turbo](#el-turbo), choques, [su estado](#el-estado-de-la-nave), [la vida](#vida-y-vidas), y [el escudo](#el-escudo)
 - [Los mechas que manejas](#los-mechas-que-manejas): cuatro que andan por las naves capitales, [con repulsores](#los-repulsores) y [su página de ajustes](#los-parámetros-de-un-mecha)
+- [La Super Corbeta](#la-super-corbeta): eres su artillero, y va sola. [El puesto](#el-puesto-de-artillero), [lo que aguanta](#lo-que-aguanta) y [sus parámetros](#los-parámetros-de-la-super-corbeta)
 - [La cubierta](#la-cubierta), [volar alrededor de la nave](#volar-alrededor-de-la-nave) y [las naves capitales](#las-naves-capitales)
 - [El objetivo](#el-objetivo): los puntos estratégicos y el puente
 - [Las construcciones de la nave](#las-construcciones-de-la-nave), [sus ventanas](#las-ventanas), [los hangares](#los-hangares), [las corbetas de escolta](#las-corbetas) y [el laberinto](#el-laberinto), que viene apagado
@@ -41,7 +42,7 @@ En la versión para repartir, se abre `UltraWing.AppImage`.
 | Esc | Pausa y suelta el ratón; con sus botones se sigue, se empieza de nuevo, se guarda, se carga, se vuelve a la portada (MENU) o se cierra |
 
 Con un [mecha](#los-mechas-que-manejas), las flechas o W A S D lo hacen andar, y sin tocarlas se queda parado. La barra espaciadora
-enciende sus [repulsores](#los-repulsores).
+enciende sus [repulsores](#los-repulsores). En la [Super Corbeta](#el-puesto-de-artillero), Q y E pasan de una torreta a otra.
 
 ![El menú de pausa](capturas/pausa.jpg)
 
@@ -129,7 +130,8 @@ En cada disparo sale un proyectil por cada cañón de la nave, todos a la vez:
 
 ![La pantalla para elegir nave, con la Gunner](capturas/hangar.jpg)
 
-Arriba a la izquierda, SHIPS y MECHAS pasan de las naves a [los mechas](#los-mechas-que-manejas). Con las flechas, los mechas van detrás de la última nave.
+Arriba a la izquierda, SHIPS, MECHAS y SUPER CORVETTE pasan de las naves a [los mechas](#los-mechas-que-manejas) y a la [Super Corbeta](#la-super-corbeta).
+Con las flechas van en ese orden.
 
 Al pulsar START se elige con cuál se juega. Un clic, o las flechas, enseña otra; TAKE OFF, Enter o un segundo clic
 en ella despega. BACK o Esc vuelve a la portada.
@@ -446,6 +448,107 @@ significan estos, y hay uno más:
 
 Los colores que trae cada uno, y que devuelve **Default colours**: el Bullhorn, `444C58`; el Bruiser, `9E2A35`; el Rampart, `D8B41C`; y el
 Warden, `459C52`. Las aristas de los cuatro, `24272C`.
+
+## La Super Corbeta
+
+![La Super Corbeta, con sus dos motores y las torretas en el costado](capturas/super-corbeta.jpg)
+
+Es la nave más grande de nuestra flota: 64 veces tu nave. No se pilota. Da vueltas sola alrededor de la nave capital, y tú eres
+el artillero: miras desde dentro de una de sus seis torretas y disparas con ella.
+
+### Elegirla
+
+![La pestaña SUPER CORVETTE, al pulsar START](capturas/super-elegir.jpg)
+
+Al pulsar START, arriba a la izquierda, **SUPER CORVETTE**, y TAKE OFF. Con las flechas está detrás del último mecha. El juego la
+recuerda, y se guarda con la partida. Para que salga ya elegida está **Play with it**, en SETUP › SUPER CORVETTES; en el fichero,
+`super-corbeta = 1`.
+
+### El puesto de artillero
+
+![Dos de los cuatro cañones disparan hacia la cubierta](capturas/super-artillero.jpg)
+
+| Control | Qué hace |
+|---|---|
+| Ratón | Apunta la torreta, hasta donde le deja girar su sitio en el casco |
+| Botón izquierdo | Dispara; apretado, sigue disparando |
+| Botón derecho | Dispara contra los escudos |
+| Q | Pasa a la torreta siguiente |
+| E | Pasa a la anterior |
+| Rueda del ratón | Hacia arriba acerca la mira, mucho más que en una nave, y el ratón va más despacio |
+| Esc | Pausa |
+
+- Cada torreta tiene cuatro cañones, que disparan de dos en dos: los de arriba y, la vez siguiente, los de abajo. Hay un disparo
+  cada 1,3 segundos. El aro de la mira se cierra según se recargan.
+- Solo dispara la torreta que llevas. Cada una recuerda hacia dónde apuntaba.
+- Hay dos en cada costado, una arriba y otra abajo. La nave capital queda siempre a la derecha: las de la izquierda sirven para los
+  cazas y las corbetas que vienen por fuera.
+- En cada vuelta, la corbeta sube sobre la cubierta y baja por debajo de ella dos veces. Así se ven también los
+  [puntos del casco](#los-puntos-del-casco).
+
+El [objetivo](#el-objetivo) es el de siempre: los puntos estratégicos y, después, las luces del puente.
+
+### Lo que aguanta
+
+![Las seis torretas, al pie: la que se lleva, con el borde verde; una, destruida](capturas/super-torretas.jpg)
+
+La nave y cada torreta tienen su escudo y su vida, y el daño de una no lo nota otra:
+
+| | Escudo | Vida |
+|---|---|---|
+| La nave | 300, y se recupera solo | 400 |
+| Cada torreta | 150, y no se recupera | 200 |
+
+- El círculo de la izquierda es el de la nave. Las seis casillas de abajo son las torretas, cada una con su escudo, en azul, y su
+  vida, en amarillo. El punto dice dónde está; el de la de abajo es hueco.
+- Como en las demás naves, al escudo solo lo gastan los disparos contra escudos.
+- Si destruyen tu torreta, pasas a la siguiente. Una destruida sale con una cruz roja, y no vuelve hasta el nivel siguiente.
+- Se pierde si cae la nave o si no queda ninguna torreta. Solo hay una vida.
+- Los cazas, los aerodeslizadores y las torres la ven desde más lejos que a una nave, y te atacan más a la vez.
+
+![La Super Corbeta se rompe en pedazos](capturas/super-derrota.jpg)
+
+Al ganar, se aleja sola mientras la otra revienta, y sigue hacia la del nivel siguiente:
+
+| La explosión | El rumbo |
+|---|---|
+| ![La nave capital revienta detrás de la Super Corbeta](capturas/super-final.jpg) | ![La Super Corbeta, de camino a la siguiente](capturas/super-rumbo.jpg) |
+
+### Los parámetros de la Super Corbeta
+
+![La página The ship de SETUP › SUPER CORVETTES](capturas/setup-super.jpg)
+
+Están en [SETUP](#la-pantalla-setup) › **SUPER CORVETTES**, en tres páginas. **The ship**:
+
+| En SETUP | En el fichero | Qué es | Límites | De serie |
+|---|---|---|---|---|
+| **Play with it** | `super-corbeta` | Si se juega con ella en lugar de con una nave | 0 o 1 | 0 |
+| **Size** | `tamano-super` | Las veces que es mayor que tus naves | 20 a 100 | 64 |
+| **Speed** | `velocidad-super` | Los huecos por segundo a los que da la vuelta | 1 a 20 | 6 |
+| **Orbit distance** | `distancia-super` | Los huecos que deja entre su costado y la nave capital | 15 a 100 | 22 |
+| **Orbit height** | `altura-super` | Los huecos que sube sobre la cubierta. Por debajo baja una tercera parte | 10 a 100 | 45 |
+| **Life** | `vida-super` | El daño que aguanta la nave | 1 a 5000 | 400 |
+| **Shield** | `escudo-super` | Los puntos de su escudo | 0 a 5000 | 300 |
+| **Shield regeneration** | `regeneracion-super` | Los puntos que recupera por segundo | 0 a 50 | 2 |
+| **Attack range on you** | `vision-super` | Desde cuántos huecos la ven y le disparan. Con más, es más difícil | 20 a 300 | 80 |
+
+![La página Turrets](capturas/setup-super-torretas.jpg)
+
+**Turrets**, lo de cada torreta:
+
+| En SETUP | En el fichero | Qué es | Límites | De serie |
+|---|---|---|---|---|
+| **Life** | `vida-torretas-super` | El daño que aguanta | 1 a 5000 | 200 |
+| **Shield** | `escudo-torretas-super` | Los puntos de su escudo | 0 a 5000 | 150 |
+| **Time between shots** | `espera-torretas-super` | Los segundos entre dos disparos | 0.1 a 10 | 1.3 |
+| **Damage** | `dano-torretas-super` | El de los dos proyectiles juntos | 1 a 500 | 30 |
+| **Damage to shields** | `rompescudos-torretas-super` | Lo que quitan los dos a un escudo, con el botón derecho | 0 a 500 | 30 |
+| **Shot speed** | `velocidad-disparos-super` | Los huecos por segundo de sus disparos | 18 a 150 | 60 |
+
+![La página Colours](capturas/setup-super-colores.jpg)
+
+**Colours**: el casco, `color-super`; las luces, `color-luces-super`; los motores, `color-motores-super`; los disparos,
+`color-disparos-super`; y los que van contra escudos, `color-rompescudos-super`. **Default colours** devuelve los de serie.
 
 ## La cubierta
 
@@ -836,7 +939,7 @@ cuatro, y cada vez sale una al azar, distinta de la última:
 | **Picado** | Sube girando sobre sí misma, y todo se ve desde arriba | Da otro giro y cae en picado |
 | **Quilla** | Se tira por la borda, y todo se ve desde abajo | Se acerca por debajo, y remonta delante de ella |
 
-Con un [mecha](#los-mechas-que-manejas) hay otras cuatro. Se agacha, da a los repulsores mucha más fuerza de la que tienen jugando, y con ellos
+La [Super Corbeta](#lo-que-aguanta) tiene la suya. Con un [mecha](#los-mechas-que-manejas) hay otras cuatro. Se agacha, da a los repulsores mucha más fuerza de la que tienen jugando, y con ellos
 llega hasta la nave siguiente:
 
 ![Las escenas de los mechas: Despegue y Onda arriba; Barrena y Borda abajo](capturas/escenas-mechas.jpg)
@@ -1806,7 +1909,7 @@ También valen al arrancar: `cargo run -- --godMode 1 --noReload 1`.
 
 ![La pantalla SETUP, con los parámetros de los mechas](capturas/setup.jpg)
 
-Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene ocho secciones:
+Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene nueve secciones:
 
 | Sección | Qué se cambia |
 |---|---|
@@ -1814,6 +1917,7 @@ Con SETUP, en la portada, se cambia la configuración sin salir del juego. Tiene
 | CHEATS | Los dos [trucos](#trucos) |
 | SHIPS | Una página para [cada nave](#los-huecos-de-las-armas), con todo lo suyo en tres pestañas. **Weapons**: las armas de sus huecos, los números de cada una, la recarga, y si cada cañón hace el daño entero. **Defence**: vida, blindaje, escudo y su regeneración, vidas, protección de la salida, choques y curación. **Flight and colours**: velocidad, [turbo](#el-turbo), estela y [sus colores](#los-colores-de-una-nave) |
 | MECHAS | Una página para [cada mecha de los que manejas](#los-parámetros-de-un-mecha), con las mismas tres pestañas, y su altura de salto |
+| SUPER CORVETTES | La [Super Corbeta](#los-parámetros-de-la-super-corbeta): si se juega con ella, su órbita, su defensa, sus torretas y sus colores |
 | ENEMIES | Aerodeslizadores, mechas, mechas ligeros, tanques bípedos, bípedos pesados, los tres [cazas](#cazas), Torres y torres de cohetes, cada uno en su página, con dos pestañas. **Behaviour and colour**: cuántos, velocidad, vista, [distancia](#la-distancia-entre-las-naves), color y modelo. **Defence and weapons**: escudo, dureza, ritmo de disparo y [sus armas](#los-escudos-y-las-armas-de-los-enemigos). Y [los hangares](#los-hangares) que los reponen |
 | ENEMY CORVETTES | Las [corbetas](#las-corbetas): una página para lo de todas y [una para cada modelo](#cada-corbeta-a-tu-gusto), con tres pestañas. **Defence and colours**: vida, blindaje, escudo, tamaño, velocidad, explosión y colores. **Weapons**: alcance, puntería, cañones del morro y cohetes. **Turrets**: cuántas lleva, su daño y su ritmo |
 | CAPITAL SHIPS | Una página para cada nave capital: qué nave sale en los niveles, los enemigos que la defienden y la dureza de sus puntos y de su puente |

@@ -4,7 +4,8 @@ Juego en 3D para Linux, hecho en Rust con IA. Pilotas una nave que nunca se para
 un destructor espacial, alrededor de él y por debajo, entre sus construcciones y las Torres que lo vigilan por todos
 los lados. El objetivo es destruir
 la nave: sus seis puntos estratégicos y, después, el puente de mando. Hay siete naves para elegir, cada una con sus
-armas, su vida y su velocidad, y cuatro mechas que andan por la cubierta y por el casco. Está empezando: el motor viene de ICO Adventures 1.8.10.
+armas, su vida y su velocidad, y cuatro mechas que andan por la cubierta y por el casco. Y una Super Corbeta que da vueltas
+sola alrededor de la nave capital, contigo de artillero. Está empezando: el motor viene de ICO Adventures 1.8.10.
 
 ![Un combate: un aerodeslizador, un caza y un mecha atacan a la nave](capturas/combate.jpg)
 

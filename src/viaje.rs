@@ -14,7 +14,7 @@ use std::f32::consts::{PI, TAU};
 pub const REVIENTA: f32 = 4.2;
 const VUELVE: f32 = 6.8;
 pub const ACELERA: f32 = 7.6;
-const LLEGA: f32 = 12.2;
+pub const LLEGA: f32 = 12.2;
 /// Lo que tarda en oscurecerse al final.
 const FUNDIDO: f32 = 0.6;
 /// Después de la última no hay adónde ir: se acaba mirándola arder.

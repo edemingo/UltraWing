@@ -2309,6 +2309,183 @@ pub const SECCIONES: &[Seccion] = &[
         ],
     },
     Seccion {
+        nombre: "super.super-corbetas",
+        paginas: &[
+            Pagina {
+                nombre: "super.la-nave",
+                foto: Some("super"),
+                ajustes: &[
+                    con(
+                        (
+                            "super-corbeta",
+                            "super.jugar-con-ella",
+                            "",
+                            "super.en-lugar-de-una-nave",
+                        ),
+                        Control::Interruptor,
+                    ),
+                    barra(
+                        (
+                            "tamano-super",
+                            "corbetas.tamano",
+                            "corbetas.veces-tu-nave",
+                            "super.cuantas-veces-es-mayor",
+                        ),
+                        [20.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "velocidad-super",
+                            "hangar.velocidad",
+                            "corbetas.huecos-s",
+                            "super.lo-rapido-que-da-la-vuelta",
+                        ),
+                        [1.0, 20.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "distancia-super",
+                            "super.distancia-a-la-nave",
+                            "enemigos.huecos",
+                            "super.los-huecos-que-deja",
+                        ),
+                        [15.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "altura-super",
+                            "super.altura-de-la-orbita",
+                            "enemigos.huecos",
+                            "super.lo-que-sube",
+                        ),
+                        [10.0, 100.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "vida-super",
+                            "hangar.vida",
+                            "enemigos.puntos",
+                            "super.el-dano-que-aguanta",
+                        ),
+                        [1.0, 5000.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "escudo-super",
+                            "hangar.escudo",
+                            "enemigos.puntos",
+                            "super.su-escudo",
+                        ),
+                        [0.0, 5000.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "regeneracion-super",
+                            "super.regeneracion",
+                            "enemigos.puntos-por-segundo",
+                            "super.lo-que-recupera",
+                        ),
+                        [0.0, 50.0],
+                        0.5,
+                    ),
+                    barra(
+                        (
+                            "vision-super",
+                            "super.desde-donde-te-ven",
+                            "enemigos.huecos",
+                            "super.a-que-distancia-te-ven",
+                        ),
+                        [20.0, 300.0],
+                        5.0,
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "super.torretas",
+                foto: Some("super"),
+                ajustes: &[
+                    barra(
+                        (
+                            "vida-torretas-super",
+                            "hangar.vida",
+                            "enemigos.puntos",
+                            "super.la-vida-de-cada-torreta",
+                        ),
+                        [1.0, 5000.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "escudo-torretas-super",
+                            "hangar.escudo",
+                            "enemigos.puntos",
+                            "super.el-escudo-de-cada-torreta",
+                        ),
+                        [0.0, 5000.0],
+                        10.0,
+                    ),
+                    barra(
+                        (
+                            "espera-torretas-super",
+                            "super.tiempo-entre-disparos",
+                            "enemigos.segundos",
+                            "super.lo-que-pasa-entre-dos",
+                        ),
+                        [0.1, 10.0],
+                        0.1,
+                    ),
+                    barra(
+                        (
+                            "dano-torretas-super",
+                            "hangar.dano",
+                            "enemigos.puntos",
+                            "super.lo-que-hacen-los-dos",
+                        ),
+                        [1.0, 500.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "rompescudos-torretas-super",
+                            "super.dano-a-los-escudos",
+                            "enemigos.puntos",
+                            "super.lo-que-quitan-a-un-escudo",
+                        ),
+                        [0.0, 500.0],
+                        1.0,
+                    ),
+                    barra(
+                        (
+                            "velocidad-disparos-super",
+                            "super.velocidad-de-los-disparos",
+                            "corbetas.huecos-s",
+                            "super.lo-rapido-que-van",
+                        ),
+                        [18.0, 150.0],
+                        1.0,
+                    ),
+                ],
+            },
+            Pagina {
+                nombre: "paginas.colores",
+                foto: Some("super"),
+                ajustes: &[
+                    color("color-super", "super.color-del-casco"),
+                    color("color-luces-super", "super.color-de-las-luces"),
+                    color("color-motores-super", "super.color-de-los-motores"),
+                    color("color-disparos-super", "super.color-de-los-disparos"),
+                    color("color-rompescudos-super", "super.color-contra-escudos"),
+                ],
+            },
+        ],
+    },
+    Seccion {
         nombre: "setup.enemigos",
         paginas: &[
             Pagina {

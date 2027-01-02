@@ -18,6 +18,7 @@ use crate::fichas::{self, Auxiliares, CLAVES, DE_LA_FLOTA, DE_TODAS, Ficha};
 use crate::idioma::Idioma;
 use crate::mates::{Azar, V3, por};
 use crate::nave::{Modelo, TODOS};
+use crate::supercorbeta;
 use crate::tablero::Cuadro;
 use crate::torre::PUESTOS;
 use crate::torre::cohetes::SALVA;
@@ -601,6 +602,8 @@ pub struct Config {
     /// La que lleva el jugador, y la ficha de cada una, en el orden de `TODOS`.
     pub nave: Modelo,
     pub fichas: [Ficha; TODOS.len()],
+    /// La Super Corbeta, de la que se es artillero en lugar de llevar una nave.
+    pub super_corbeta: supercorbeta::Ajustes,
     /// Los modelos de los enemigos.
     pub modelo_aerodeslizadores: aerodeslizador::Modelo,
     /// En el orden de `caza::MODELOS`.
@@ -778,6 +781,7 @@ impl Default for Config {
             },
             nave: Modelo::Arrow,
             fichas: TODOS.map(Ficha::de_fabrica),
+            super_corbeta: supercorbeta::Ajustes::default(),
             modelo_aerodeslizadores: aerodeslizador::Modelo::Cobra,
             cazas: cazas_de_fabrica(),
             altura_tuneles: 3.0,
@@ -1261,7 +1265,8 @@ impl Config {
             }
             "separacion-enemigos" => self.separacion_enemigos = numero(nombre, valor, 0.0..=6.0)?,
             _ => {
-                if !self.aplicar_ficha(nombre, valor)?
+                if !self.super_corbeta.aplicar(nombre, valor)?
+                    && !self.aplicar_ficha(nombre, valor)?
                     && !self.aplicar_rasgo(nombre, valor)?
                     && !self.aplicar_caza(nombre, valor)?
                     && !self.aplicar_corbeta(nombre, valor)?
@@ -1434,8 +1439,8 @@ impl Config {
             "godMode" => (self.sin_dano as u8).to_string(),
             "noReload" => (self.sin_gasto as u8).to_string(),
             _ => {
-                return self
-                    .valor_de_ficha(nombre)
+                return (self.super_corbeta.valor(nombre))
+                    .or_else(|| self.valor_de_ficha(nombre))
                     .or_else(|| self.valor_de_rasgo(nombre))
                     .or_else(|| self.valor_de_caza(nombre))
                     .or_else(|| self.valor_de_corbeta(nombre))

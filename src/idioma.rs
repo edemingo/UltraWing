@@ -557,7 +557,7 @@ mod tests {
     use std::collections::HashSet;
 
     /// Todo el código en el que hay claves.
-    const CODIGO: [&str; 14] = [
+    const CODIGO: [&str; 15] = [
         include_str!("ajustes.rs"),
         include_str!("armas.rs"),
         include_str!("juego.rs"),
@@ -573,6 +573,7 @@ mod tests {
         include_str!("caza.rs"),
         include_str!("aerodeslizador.rs"),
         include_str!("corbetas/modelos.rs"),
+        include_str!("supercorbeta.rs"),
     ];
 
     #[test]
