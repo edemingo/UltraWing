@@ -14,3 +14,5 @@ Pedido el 2027-01-02: poder añadir idiomas con ficheros de texto clave-valor, u
 
 **Why:** traducir costaba tocar el código.
 **How to apply:** texto nuevo = clave en los DOS ficheros, en el mismo orden; las pruebas fallan si falta, si sobra o si algo se pinta sin pasar por `t`. `copia2.sh` no copia `languages`: hay que copiarla a `$S/esc`. Las capturas de las notas con `--idioma Inglés` siguen valiendo. Ver [[ultrawing]] y [[ultrawing-manual-al-dia]].
+
+**v1.57.0 PUBLICADA (2027-01-02), tarea cerrada:** francés, italiano y alemán completos (`fr-FR`, `it-IT`, `de-DE`), pedidos a partir del español. Solo van en la carpeta, no dentro del ejecutable. `src/letra.ttf` tiene ahora los acentos que le faltaban (`claude-notes/herramientas/idiomas/acentos.py`). Una prueba mira todas las pantallas en todos los ficheros de `languages`; no ve si un texto pisa un botón: mirar en captura SETUP › LEVELS (ahí «General» tiene que ser corto: `Gen.`, `Allg.`) y el título de SETUP.

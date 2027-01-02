@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.57.0 PUBLICADA (2027-01-02), nada a medias: francés, italiano y alemán.** Todo en [[ultrawing-idiomas]].
+
 **v1.56.0 PUBLICADA (2027-01-02), nada a medias: los textos, en ficheros de `languages/`, uno por idioma.** Todo en [[ultrawing-idiomas]]. Preguntó por una versión de Windows: se le aconsejó un solo repositorio y una rama `windows`; sin respuesta, no empezar sin que lo pida.
 
 **v1.55.1 PUBLICADA (2027-01-02), nada a medias: la corbeta Barracuda, más baja, con la cabina pequeña y sin motores laterales.** Todo en [[ultrawing-corbetas]].

@@ -339,6 +339,19 @@ pub fn es_clave(clave: &str) -> bool {
     lenguas()[0].textos.contains_key(clave)
 }
 
+/// Los de los ficheros del repositorio, también los que no van dentro del juego.
+#[cfg(test)]
+pub fn del_repositorio() -> &'static [Lengua] {
+    static TODAS: OnceLock<Vec<Lengua>> = OnceLock::new();
+    TODAS.get_or_init(|| juntar(leer_carpeta(Path::new(CARPETA)).0))
+}
+
+/// Uno de ellos, para esta prueba.
+#[cfg(test)]
+pub fn poner_lengua(lengua: &'static Lengua) {
+    ACTUAL.set(Some(lengua));
+}
+
 /// Un idioma con todos los textos entre « y »: lo que salga sin ellas no está en los ficheros.
 #[cfg(test)]
 pub fn poner_marcado() {
@@ -404,6 +417,22 @@ mod tests {
             .filter(|c| ![".rs", ".txt"].iter().any(|f| c.ends_with(f)) && !hay.contains(c))
             .collect();
         assert!(faltan.is_empty(), "no están en los ficheros: {faltan:#?}");
+    }
+
+    #[test]
+    fn los_idiomas_del_repositorio_estan_enteros() {
+        let (leidos, avisos) = leer_carpeta(Path::new(CARPETA));
+        assert!(avisos.is_empty(), "{avisos:#?}");
+        assert!(leidos.len() >= DE_FABRICA.len());
+        let claves = |texto: &str| -> Vec<_> { leer(texto).0.into_iter().map(|p| p.0).collect() };
+        let todas = claves(DE_FABRICA[0].1);
+        for (idioma, _) in leidos {
+            let texto = std::fs::read_to_string(format!("{CARPETA}/{idioma:?}.txt")).unwrap();
+            let suyas = claves(&texto);
+            let faltan: Vec<_> = todas.iter().filter(|c| !suyas.contains(c)).collect();
+            assert!(faltan.is_empty(), "{idioma:?}: {faltan:#?}");
+            assert_eq!(suyas, todas, "{idioma:?}: en otro orden o repetidas");
+        }
     }
 
     #[test]

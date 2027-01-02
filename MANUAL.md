@@ -1849,7 +1849,7 @@ configuración sea la de siempre, se abre con OPEN y se guarda con SAVE AS como 
 
 ![Los ajustes en español, con la página del idioma](capturas/idioma.jpg)
 
-El juego trae el inglés de Estados Unidos y el español de España, y se le pueden [añadir más](#añadir-un-idioma). Se cambia en SETUP › GENERAL › **Language · Idioma**, con < y >, y todo pasa al
+El juego trae cinco idiomas: inglés de Estados Unidos, español de España, francés, italiano y alemán. Se le pueden [añadir más](#añadir-un-idioma). Se cambia en SETUP › GENERAL › **Language · Idioma**, con < y >, y todo pasa al
 otro idioma en el momento: menús, ajustes con sus explicaciones, marcadores y avisos. Para que se abra así las
 próximas veces hay que guardarlo con SAVE. En el fichero es `idioma`, con el código del idioma: `es-ES`.
 
@@ -1862,7 +1862,8 @@ Lo que no se traduce son los nombres de las series propias y los avisos de la te
 
 Todo lo que se lee en el juego está en la carpeta `languages`, al lado del ejecutable, en un fichero de texto por
 idioma. Cada fichero se llama como el código internacional de su idioma: `es-ES.txt` es el español de España;
-`en-US.txt`, el inglés de Estados Unidos; `en-GB.txt` sería el de Inglaterra, y `fr-FR.txt`, el francés de Francia.
+`en-US.txt`, el inglés de Estados Unidos; `fr-FR.txt`, el francés de Francia; `it-IT.txt`, el italiano, y `de-DE.txt`, el
+alemán. El inglés de Inglaterra sería `en-GB.txt`.
 
 Para añadir uno:
 
@@ -1873,9 +1874,9 @@ Para añadir uno:
 
 ```
 # Una nota: el juego se la salta
-idioma.nombre = Français
-portada.empezar = COMMENCER
-juego.nivel = Niveau {} sur {}
+idioma.nombre = Português
+portada.empezar = COMEÇAR
+juego.nivel = Nível: {} de {}
 ```
 
 - Lo que va delante del `=` es la clave, y no se cambia.
@@ -1884,8 +1885,8 @@ juego.nivel = Niveau {} sur {}
 - `\n` es un salto de línea.
 - No hace falta traducirlo todo de una vez: lo que falte sale en otro idioma de la misma lengua, si lo hay, o en inglés.
 - Si algo está mal, se avisa en la terminal, con el fichero y la línea o la clave.
-- También se pueden retocar los textos del español y del inglés. Si se borra alguno de los dos ficheros, el juego usa
-  los que lleva dentro.
+- También se pueden retocar los textos de los que ya hay. El inglés y el español van además dentro del juego, que usa
+  esos si se borra su fichero.
 
 Las letras del juego valen para los idiomas que se escriben con el alfabeto latino, el griego o el cirílico. Para el
 chino, el japonés, el coreano o el árabe habría que añadirle otra letra.

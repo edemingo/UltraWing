@@ -3360,7 +3360,7 @@ mod tests {
     }
 
     #[test]
-    fn todas_las_pantallas_estan_en_los_dos_idiomas_y_caben() {
+    fn todas_las_pantallas_estan_en_todos_los_idiomas_y_caben() {
         use crate::ajustes::SECCIONES;
         use crate::idioma::Idioma;
         let ctx = egui::Context::default();
@@ -3368,14 +3368,15 @@ mod tests {
         let (mut j, carpeta) = con_setup("idiomas", "");
         j.jugando = false;
         let mut marcado = Vec::new();
-        for idioma in [Some(Idioma::INGLES), Some(Idioma::ESPANOL), None] {
-            // A la tercera, con todos los textos entre « y ».
-            idioma.map_or_else(idioma::poner_marcado, idioma::poner);
+        let lenguas = idioma::del_repositorio().iter().map(Some);
+        for lengua in lenguas.chain([None]) {
+            // A la última, con todos los textos entre « y ».
+            lengua.map_or_else(idioma::poner_marcado, idioma::poner_lengua);
             let mut ver = |j: &mut Juego, donde: &str| {
                 let textos = letreros(&ctx, j);
                 assert!(!textos.is_empty(), "{donde}");
-                match idioma {
-                    Some(i) => sin_pisarse(&textos, &format!("{i:?}, {donde}")),
+                match lengua {
+                    Some(l) => sin_pisarse(&textos, &format!("{:?}, {donde}", l.idioma)),
                     None => marcado.extend(textos.into_iter().map(|t| t.0)),
                 }
             };
