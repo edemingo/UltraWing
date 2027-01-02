@@ -1849,12 +1849,14 @@ configuración sea la de siempre, se abre con OPEN y se guarda con SAVE AS como 
 
 ![Los ajustes en español, con la página del idioma](capturas/idioma.jpg)
 
-El juego trae cinco idiomas: inglés de Estados Unidos, español de España, francés, italiano y alemán. Se le pueden [añadir más](#añadir-un-idioma). Se cambia en SETUP › GENERAL › **Language · Idioma**, con < y >, y todo pasa al
+El juego trae seis idiomas: inglés de Estados Unidos, español de España, francés, italiano, alemán y ruso. Se le pueden [añadir más](#añadir-un-idioma). Se cambia en SETUP › GENERAL › **Language · Idioma**, con < y >, y todo pasa al
 otro idioma en el momento: menús, ajustes con sus explicaciones, marcadores y avisos. Para que se abra así las
 próximas veces hay que guardarlo con SAVE. En el fichero es `idioma`, con el código del idioma: `es-ES`.
 
 Este manual usa los nombres en inglés. En español, SETUP es AJUSTES; SAVE, GUARDAR; LOAD, CARGAR; LEVELS, NIVELES;
 BACK, VOLVER; y DEFAULTS, RESTAURAR. Shield breaker es Rompescudos, y Slowdown, Ralentizador. De las armas cambian Rapid fire, que es Fuego rápido, y Cannon, que es Cañón.
+
+![Elegir la nave, en ruso](capturas/ruso.jpg)
 
 Lo que no se traduce son los nombres de las series propias y los avisos de la terminal, que siempre salen en español.
 
@@ -1862,7 +1864,7 @@ Lo que no se traduce son los nombres de las series propias y los avisos de la te
 
 Los idiomas están en la carpeta `languages`, al lado del ejecutable, en un fichero por idioma que se llama como su código
 internacional: `es-ES.dat` es el español de España; `en-US.dat`, el inglés de Estados Unidos; `fr-FR.dat`, el francés de
-Francia; `it-IT.dat`, el italiano, y `de-DE.dat`, el alemán. El inglés de Inglaterra sería `en-GB.dat`.
+Francia; `it-IT.dat`, el italiano; `de-DE.dat`, el alemán, y `ru-RU.dat`, el ruso. El inglés de Inglaterra sería `en-GB.dat`.
 
 Están sellados, como la configuración: con un editor de texto no se ven ni se pueden cambiar sin querer. Para traducir se usa
 un fichero de texto, que el juego escribe y vuelve a leer con los dos botones de SETUP › GENERAL › **Language · Idioma**:
@@ -1897,11 +1899,12 @@ juego.nivel = Nível: {} de {}
 - El juego solo usa los `.dat`. Los `.txt` se pueden borrar cuando se han importado, o guardar para seguir con ellos.
 - **Si un `.dat` se estropea**, vuelve la copia que se hizo al importarlo, `pt-BR.dat.bak`, o el que trae el juego dentro, y la portada
   lo avisa. El estropeado queda como `pt-BR.dat.damaged`.
-- **Para volver a los textos de fábrica** de uno de los cinco, se borra su `.dat` con el juego cerrado: van también dentro del juego. Si es un
+- **Para volver a los textos de fábrica** de uno de los seis, se borra su `.dat` con el juego cerrado: van también dentro del juego. Si es un
   idioma añadido, borrarlo lo quita de la lista.
 - **Si vienes de la 1.56.0 o la 1.57.0**, donde los idiomas eran `.txt`, los que hubieras hecho o cambiado se traen con IMPORT LANGUAGE.
 
-Las letras del juego valen para los idiomas que se escriben con el alfabeto latino, el griego o el cirílico. Para el
+Las letras del juego valen para los idiomas que se escriben con el alfabeto latino, el griego o el cirílico. Los títulos y los botones tienen su propia
+letra para el latino y el ruso; lo que le falte sale con la de los demás textos. Para el
 chino, el japonés, el coreano o el árabe habría que añadirle otra letra.
 
 ### Los ficheros

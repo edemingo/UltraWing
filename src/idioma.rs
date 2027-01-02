@@ -20,7 +20,7 @@ const SIN_TRADUCIR: &str = "# Not translated yet · Sin traducir todavía";
 
 /// Los que trae el juego dentro, por si falta la carpeta o se estropea un fichero. El primero es el de serie, y el que
 /// dice qué claves hay.
-const DE_FABRICA: [(Idioma, &str); 5] = [
+const DE_FABRICA: [(Idioma, &str); 6] = [
     (Idioma::INGLES, include_str!("../languages/en-US.txt")),
     (Idioma::ESPANOL, include_str!("../languages/es-ES.txt")),
     (
@@ -34,6 +34,10 @@ const DE_FABRICA: [(Idioma, &str); 5] = [
     (
         Idioma(*b"de-DE\0\0\0\0\0\0\0"),
         include_str!("../languages/de-DE.txt"),
+    ),
+    (
+        Idioma(*b"ru-RU\0\0\0\0\0\0\0"),
+        include_str!("../languages/ru-RU.txt"),
     ),
 ];
 
@@ -721,7 +725,10 @@ mod tests {
             "Français",
             "Italiano",
         ];
-        assert_eq!(nombres, [&esperados[..], &["Português"]].concat());
+        assert_eq!(
+            nombres,
+            [&esperados[..], &["Português", "Русский"]].concat()
+        );
         assert_eq!(lee("en-US", "portada.pausa"), "Break");
         assert_eq!(lee("es-MX", "portada.pausa"), "Descanso");
         assert_eq!(lee("pt-BR", "juego.nivel"), "{2} níveis, {1}\nbis");

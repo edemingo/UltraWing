@@ -117,7 +117,7 @@ const NOMBRE: &str = "UltraWing";
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 const LOGO: &[u8] = include_bytes!("../logo.png");
 /// La letra de los títulos y los botones: la de «Adventures» en el logo, con el resto del alfabeto
-/// dibujado igual. Solo tiene mayúsculas, que valen también por las minúsculas, cifras, «!» y «?».
+/// dibujado igual. También tiene las rusas. Solo tiene mayúsculas, que valen también por las minúsculas, cifras, «!» y «?».
 const LETRA: &[u8] = include_bytes!("letra.ttf");
 /// Lo que se inclina esa letra, y con ella los botones.
 const INCLINA: f32 = 0.2;

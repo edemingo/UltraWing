@@ -5,6 +5,8 @@ metadata:
   type: project
 ---
 
+**v1.59.0 PUBLICADA (2027-01-02), nada a medias: ruso, con letras propias en los títulos.** En `dist/UltraWing` ha cambiado los mapas 1, 2 y 3: no pisarlos. Todo en [[ultrawing-idiomas]].
+
 **v1.58.0 PUBLICADA (2027-01-02), nada a medias: idiomas sellados en `.dat`, con importador y exportador.** Todo en [[ultrawing-idiomas]].
 
 **v1.57.0 PUBLICADA (2027-01-02), nada a medias: francés, italiano y alemán.** Todo en [[ultrawing-idiomas]].
